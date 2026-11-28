@@ -22,9 +22,7 @@ import { POST as authPostHandler } from "../../../app/api/auth/[...all]/route"
 import AdminSettingsPage from "../../../app/admin/(dashboard)/settings/page"
 import {
   maskSecretLast4,
-  projectSafeLinkedDeviceDto,
   projectSafeSocialIntegrationDto,
-  projectSafeWhatsappAccountDto,
   sanitizeSocialIntegrationMetadataForClient,
 } from "../../../components/admin/settings/safe-settings-dto"
 
@@ -79,7 +77,9 @@ async function runInNextRenderContext<T>(
     page: "/admin/(dashboard)/settings/page",
     route: "/admin/settings",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -89,13 +89,19 @@ async function runInNextRenderContext<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   } satisfies WorkStore
 
   const requestStore = {
     type: "request",
     phase: "render",
     implicitTags: { tags: [], expirationsByCacheKind: new Map() },
-    url: { pathname: "/admin/settings", search: "?tab=waba" },
+    url: { pathname: "/admin/settings", search: "?tab=connections" },
     headers: sealedHeaders,
     cookies: sealedCookies,
     mutableCookies,
@@ -112,7 +118,6 @@ async function runInNextRenderContext<T>(
 
 describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
   const createdUserIds: string[] = []
-  const createdWhatsappAccountIds: string[] = []
   const createdSocialIntegrationIds: string[] = []
 
   after(async () => {
@@ -120,11 +125,6 @@ describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
       await db
         .delete(schema.socialIntegrations)
         .where(inArray(schema.socialIntegrations.id, createdSocialIntegrationIds))
-    }
-    if (createdWhatsappAccountIds.length > 0) {
-      await db
-        .delete(schema.whatsappAccounts)
-        .where(inArray(schema.whatsappAccounts.id, createdWhatsappAccountIds))
     }
     if (createdUserIds.length > 0) {
       await db
@@ -140,7 +140,7 @@ describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
     await closeDatabasePool()
   })
 
-  it("T-038a: DTO projectors strip encrypted tokens, nested OAuth candidate tokens, Baileys auth keys, and plaintext verify tokens", () => {
+  it("T-038a: DTO projectors strip encrypted tokens, nested OAuth candidate tokens, and secret-bearing metadata keys", () => {
     const rawMeta = {
       businessId: "biz-12345",
       encryptedPageAccessToken: "ENC_PAGE_TOKEN_SUPER_SECRET_999",
@@ -192,52 +192,7 @@ describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
     assert.equal(safeSocial.hasRefreshToken, true)
     assert.equal("encryptedAccessToken" in safeSocial, false)
     assert.equal("encryptedRefreshToken" in safeSocial, false)
-
-    const safeWaba = projectSafeWhatsappAccountDto({
-      id: crypto.randomUUID(),
-      name: "Primary WABA",
-      phoneNumberId: "9988776655",
-      wabaId: "waba-554433",
-      displayPhoneNumber: "+92 327 4029701",
-      verifiedName: "Al Ramlah Travels",
-      qualityRating: "GREEN",
-      messagingLimit: "TIER_1K",
-      encryptedAccessToken: "AES256GCM_WABA_BEARER_CIPHERTEXT_333",
-      webhookVerifyToken: "PLAIN_WEBHOOK_VERIFY_SECRET_X9Z8",
-      isActive: true,
-      isDefault: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-
-    const serializedWaba = JSON.stringify(safeWaba)
-    assert.ok(!serializedWaba.includes("AES256GCM_WABA_BEARER_CIPHERTEXT_333"))
-    assert.ok(!serializedWaba.includes("PLAIN_WEBHOOK_VERIFY_SECRET_X9Z8"))
-    assert.equal(safeWaba.hasAccessToken, true)
-    assert.equal(safeWaba.hasVerifyToken, true)
-    assert.equal(safeWaba.verifyTokenPreview, "••••••••X9Z8")
-    assert.equal("webhookVerifyToken" in safeWaba, false)
-    assert.equal("encryptedAccessToken" in safeWaba, false)
-
-    const safeDevice = projectSafeLinkedDeviceDto({
-      id: crypto.randomUUID(),
-      sessionKey: "legacy-device",
-      label: "Legacy Sunset Session",
-      phoneNumber: "+923274029701",
-      pushName: "Al Ramlah Desk",
-      status: "disconnected",
-      groupsSyncedCount: 0,
-      lastError: null,
-      lastConnectedAt: null,
-      lastSyncedAt: null,
-      encryptedAuthCreds: "BAILEYS_ENCRYPTED_AUTH_CREDS_444",
-      encryptedAuthKeys: "BAILEYS_ENCRYPTED_AUTH_KEYS_555",
-    })
-    const serializedDevice = JSON.stringify(safeDevice)
-    assert.ok(!serializedDevice.includes("BAILEYS_ENCRYPTED_AUTH_CREDS_444"))
-    assert.ok(!serializedDevice.includes("BAILEYS_ENCRYPTED_AUTH_KEYS_555"))
-    assert.equal(safeDevice.hasAuthCreds, true)
-    assert.equal(safeDevice.hasAuthKeys, true)
+    assert.equal(maskSecretLast4("CANARY_VERIFY_9481"), "••••••••9481")
     assert.equal(maskSecretLast4("short"), "••••••••")
     assert.equal(maskSecretLast4(""), null)
   })
@@ -256,28 +211,10 @@ describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
     })
     createdUserIds.push(adminUser.id)
 
-    const wabaAccessCanary = `CANARY_WABA_ENC_ACCESS_${suffix}_SECRET`
-    const wabaVerifyCanary = `CANARY_WABA_VERIFY_${suffix}_9481`
     const socialAccessCanary = `CANARY_SOCIAL_ENC_ACCESS_${suffix}_SECRET`
     const socialRefreshCanary = `CANARY_SOCIAL_ENC_REFRESH_${suffix}_SECRET`
     const candidateTokenCanary = `CANARY_CANDIDATE_ENC_TOKEN_${suffix}_SECRET`
     const pageTokenCanary = `CANARY_PAGE_ENC_TOKEN_${suffix}_SECRET`
-
-    const [insertedWaba] = await db
-      .insert(schema.whatsappAccounts)
-      .values({
-        name: `F-ADMIN Test WABA ${suffix}`,
-        phoneNumberId: `f-admin-pn-${suffix}`,
-        wabaId: `f-admin-waba-${suffix}`,
-        displayPhoneNumber: "+92 327 4029701",
-        verifiedName: "Al Ramlah Audit WABA",
-        encryptedAccessToken: wabaAccessCanary,
-        webhookVerifyToken: wabaVerifyCanary,
-        isActive: true,
-        isDefault: false,
-      })
-      .returning({ id: schema.whatsappAccounts.id })
-    createdWhatsappAccountIds.push(insertedWaba!.id)
 
     const [insertedSocial] = await db
       .insert(schema.socialIntegrations)
@@ -310,19 +247,11 @@ describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
 
     const element = await runInNextRenderContext(cookieHeader, () =>
       AdminSettingsPage({
-        searchParams: Promise.resolve({ tab: "waba" }),
+        searchParams: Promise.resolve({ tab: "connections" }),
       })
     )
 
     const serializedElementProps = JSON.stringify(element.props)
-    assert.ok(
-      !serializedElementProps.includes(wabaAccessCanary),
-      "WABA encryptedAccessToken must never appear in RSC client props"
-    )
-    assert.ok(
-      !serializedElementProps.includes(wabaVerifyCanary),
-      "Plaintext webhookVerifyToken must never appear in RSC client props"
-    )
     assert.ok(
       !serializedElementProps.includes(socialAccessCanary),
       "Social encryptedAccessToken must never appear in RSC client props"
@@ -339,18 +268,6 @@ describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
       !serializedElementProps.includes(pageTokenCanary),
       "Nested encryptedPageAccessToken must never appear in RSC client props"
     )
-
-    const wabaAccounts = element.props.whatsappAccounts as Array<{
-      id: string
-      hasAccessToken: boolean
-      hasVerifyToken: boolean
-      verifyTokenPreview: string | null
-    }>
-    const targetWaba = wabaAccounts.find((acc) => acc.id === insertedWaba!.id)
-    assert.ok(targetWaba, "Inserted WABA account DTO should be present")
-    assert.equal(targetWaba.hasAccessToken, true)
-    assert.equal(targetWaba.hasVerifyToken, true)
-    assert.equal(targetWaba.verifyTokenPreview, "••••••••9481")
 
     const socialAccounts = element.props.socialIntegrations as Array<{
       id: string

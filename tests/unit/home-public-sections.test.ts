@@ -14,6 +14,7 @@ import {
 import {
   coerceMaktabCode,
   HajjInquirySection,
+  type HajjInquirySectionProps,
 } from "@/components/public/hajj-inquiry-section"
 import {
   HeroSlider,
@@ -33,6 +34,7 @@ import {
 import {
   sanitizeTrackRefParam,
   StatusTracker,
+  type StatusTrackerProps,
 } from "@/components/public/status-tracker"
 import {
   sanitizeHomePlannerCatalog,
@@ -53,11 +55,11 @@ function buildOpenGroupPackage(
     makkahNights: 8,
     madinahNights: 6,
     sharingPricePkr: 0,
+    quintPricePkr: 0,
     quadPricePkr: 485000,
     triplePricePkr: 545000,
     doublePricePkr: 635000,
     infantPricePkr: 92000,
-    bannerUrl: "https://images.unsplash.com/photo-1564769625905-50e93615e769",
     highlights: ["Haramain High-Speed Train", "Private GMC Transfer"],
     includesVisa: true,
     includesTransport: true,
@@ -84,6 +86,7 @@ function buildOpenGroupPackage(
         madinahHotelName: "Movenpick Madinah",
         madinahDistance: "50m",
         sharingPricePkr: 0,
+        quintPricePkr: 0,
         quadPricePkr: 485000,
         triplePricePkr: 545000,
         doublePricePkr: 635000,
@@ -96,6 +99,7 @@ function buildOpenGroupPackage(
         madinahHotelName: "Oberoi Madinah",
         madinahDistance: "20m",
         sharingPricePkr: 0,
+        quintPricePkr: 0,
         quadPricePkr: 590000,
         triplePricePkr: 675000,
         doublePricePkr: 790000,
@@ -295,7 +299,9 @@ describe("HajjInquirySection and coerceMaktabCode (Spec 0026 AC-7)", () => {
   // covers: AC-7
   it("renders quota updating notice while keeping consultation form active when hajjPackages is explicitly empty", () => {
     const html = renderToStaticMarkup(
-      React.createElement(HajjInquirySection, { hajjPackages: [] })
+      React.createElement<HajjInquirySectionProps>(HajjInquirySection, {
+        hajjPackages: [],
+      })
     )
 
     expect(html).toContain("Hajj 2027 Tier Allotments Currently Updating")
@@ -321,7 +327,9 @@ describe("StatusTracker and sanitizeTrackRefParam (Spec 0026 AC-8)", () => {
   // covers: AC-8
   it("renders compact horizontal #track-status lookup bar with labeled #tracker-ref and #tracker-phone inputs", () => {
     const html = renderToStaticMarkup(
-      React.createElement(StatusTracker, { agencyWhatsapp: "+923274029701" })
+      React.createElement<StatusTrackerProps>(StatusTracker, {
+        agencyWhatsapp: "+923274029701",
+      })
     )
 
     expect(html).toContain('id="track-status"')
@@ -344,20 +352,26 @@ describe("TrustHomeOverview, MarketingSections, Islands & ContactSection (Spec 0
       starRating: 5,
       distanceMeters: 0,
       distanceLabel: "0m Courtyard",
-      accessType: "walkable" as const,
+      accessType: "walking" as const,
       imageUrl: "https://images.unsplash.com/photo-1564769625905-50e93615e769",
       galleryUrls: [],
       amenities: ["Kaaba View"],
       allowsSharedRooms: false,
       allowsPrivateRooms: true,
-      availableRoomTypes: ["double", "triple", "quad"],
+      availableRoomTypes: ["double", "triple", "quad"] as Array<
+        "double" | "triple" | "quad"
+      >,
       offersDining: true,
-      availableMealPlans: ["breakfast", "half_board"],
+      availableMealPlans: ["breakfast", "half_board"] as Array<
+        "room_only" | "breakfast" | "half_board" | "full_board"
+      >,
+      mealsAvailable: true,
       validFrom: null,
       validUntil: null,
       locationNotes: "Direct Abraj Al Bait access",
       isFeatured: true,
       sortOrder: 1,
+      updatedAt: new Date("2026-11-24T00:00:00.000Z"),
       sharingPriceSar: 420,
       quadPriceSar: 680,
       doublePriceSar: 950,
@@ -483,6 +497,7 @@ describe("TrustHomeOverview, MarketingSections, Islands & ContactSection (Spec 0
   it("rejects non-HTTPS mapsEmbedUrl in ContactSection and renders labeled Askari 10 contact form inputs", () => {
     const unsafeSettings: AgencyContactInfo = {
       agencyName: "Al Ramlah Travels",
+      tagline: "Licensed Umrah & Hajj Concierge Desk",
       primaryWhatsapp: "+923274029701",
       secondaryPhone: "+923190462638",
       supportEmail: "alramlahtravels@gmail.com",

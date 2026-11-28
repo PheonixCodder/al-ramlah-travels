@@ -23,9 +23,6 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }
@@ -60,33 +57,16 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
         totalKsaDays: 11,
         entryAirport: "JED",
         exitAirport: "MED",
+        agreedTotalPkr: 1000000,
+        depositRequiredPkr: 350000,
+        amountPaidPkr: 0,
+        paymentStatus: "unpaid",
+        quoteSentAt: new Date(),
       })
       .returning()
 
     assert.ok(app)
     createdAppIds.push(app.id)
-
-    const [quote] = await db
-      .insert(schema.applicationQuotes)
-      .values({
-        applicationId: app.id,
-        version: 1,
-        visaTotalPkr: 150000,
-        flightsTotalPkr: 380000,
-        makkahHotelTotalPkr: 220000,
-        madinahHotelTotalPkr: 180000,
-        transportTotalPkr: 50000,
-        ziyaratTotalPkr: 20000,
-        discountPkr: 0,
-        grandTotalPkr: 1000000,
-        depositRequiredPkr: 350000,
-        amountPaidPkr: 0,
-        paymentStatus: "unpaid",
-        validUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        quotedAt: new Date(),
-      })
-      .returning()
-    assert.ok(quote)
 
     // 1. Wrong phone is rejected uniformly
     const badPhoneRes = await respondToApplicationQuoteAction({
@@ -163,12 +143,12 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
 
     // 6. Admin verifies deposit (paymentStatus = 'deposit_paid', amountPaidPkr = 350000) -> unlocks voucher with balance banner!
     await db
-      .update(schema.applicationQuotes)
+      .update(schema.applications)
       .set({
         paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
         amountPaidPkr: 350000,
       })
-      .where(eq(schema.applicationQuotes.id, quote.id))
+      .where(eq(schema.applications.id, app.id))
 
     const depositVoucher = await resolvePublicVoucherByToken(mintedToken)
     assert.equal(depositVoucher.allowed, true)
@@ -199,12 +179,12 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
 
     // 7. Full settlement ('paid_in_full', amountPaidPkr = 1000000) -> 'PAID IN FULL' with 0 balance due
     await db
-      .update(schema.applicationQuotes)
+      .update(schema.applications)
       .set({
         paymentStatus: "paid_in_full",
         amountPaidPkr: 1000000,
       })
-      .where(eq(schema.applicationQuotes.id, quote.id))
+      .where(eq(schema.applications.id, app.id))
 
     const paidFullVoucher = await resolvePublicVoucherByToken(mintedToken)
     assert.equal(paidFullVoucher.allowed, true)
@@ -218,7 +198,7 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
     assert.ok(qr.pathData.includes("h1v1h-1z"))
   })
 
-  it("blocks accepting an expired quotation whose validUntil timestamp is in the past", async () => {
+  it("blocks accepting a booking when agreedTotalPkr <= 0", async () => {
     const ref = `ART-20261114-${crypto.randomBytes(5).toString("hex").toUpperCase()}`
     const [app] = await db
       .insert(schema.applications)
@@ -227,7 +207,7 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
         source: "custom_builder",
         presetMode: "visa_only",
         status: "quoted",
-        customerName: "Expired Quote Pilgrim",
+        customerName: "Zero Total Pilgrim",
         customerPhone: "+923331234567",
         customerWhatsapp: "+923331234567",
         customerCity: "Lahore",
@@ -236,20 +216,12 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
         infants: 0,
         totalPassportCount: 1,
         bedAndSeatCount: 1,
+        agreedTotalPkr: 0,
+        paymentStatus: "unpaid",
       })
       .returning()
     assert.ok(app)
     createdAppIds.push(app.id)
-
-    await db.insert(schema.applicationQuotes).values({
-      applicationId: app.id,
-      version: 1,
-      visaTotalPkr: 55000,
-      grandTotalPkr: 55000,
-      paymentStatus: "unpaid",
-      validUntil: new Date(Date.now() - 60_000),
-      quotedAt: new Date(Date.now() - 86_400_000),
-    })
 
     const res = await respondToApplicationQuoteAction({
       referenceNumber: ref,
@@ -258,6 +230,6 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
       _testIp: "198.51.100.49",
     })
     assert.equal(res.success, false)
-    assert.match(res.error ?? "", /expired/i)
+    assert.match(res.error ?? "", /confirmed PKR total/i)
   })
 })

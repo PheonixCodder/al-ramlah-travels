@@ -4,7 +4,7 @@ import crypto from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { after, describe, it } from "node:test"
-import { asc, eq, inArray } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { NextRequest } from "next/server"
 import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external"
 import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external"
@@ -26,8 +26,7 @@ import {
 } from "../../../lib/security/mailer"
 import { POST as authPostHandler } from "../../../app/api/auth/[...all]/route"
 import {
-  dispatchApplicationQuotationWhatsappAction,
-  saveApplicationQuote,
+  saveDirectBookingPricingAction,
   sendApplicationQuotationEmailAction,
 } from "../../../app/actions/quotes"
 import {
@@ -84,7 +83,9 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     page: "/admin/(dashboard)/applications/[id]/page",
     route: "/admin/applications/[id]",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -95,6 +96,12 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -116,29 +123,14 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
   )
 }
 
-describe("F-DESK T-059 (OD-02): Append-Only Quote Revisions, Concurrency & Net-Cost Floor, Email/WA Dispatch & Kanban Unification", () => {
+describe("F-DESK T-059 (OD-02 & OD-12): Direct Booking Pricing, Net-Cost Floor, Email Dispatch & Kanban Unification", () => {
   const tag = crypto.randomBytes(4).toString("hex")
   const createdUserIds: string[] = []
   const createdAppIds: string[] = []
-  const createdConvIds: string[] = []
-  const createdWaAccountIds: string[] = []
 
   after(async () => {
     clearSentMailOutboxForTests()
-    if (createdConvIds.length > 0) {
-      await db
-        .delete(schema.whatsappConversations)
-        .where(inArray(schema.whatsappConversations.id, createdConvIds))
-    }
-    if (createdWaAccountIds.length > 0) {
-      await db
-        .delete(schema.whatsappAccounts)
-        .where(inArray(schema.whatsappAccounts.id, createdWaAccountIds))
-    }
     if (createdAppIds.length > 0) {
-      await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
       await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
@@ -157,7 +149,7 @@ describe("F-DESK T-059 (OD-02): Append-Only Quote Revisions, Concurrency & Net-C
     await closeDatabasePool()
   })
 
-  it("appends v1->v2->v3 revisions with expectedVersion + net-cost floor, dispatches email + 24h-gated WA, and unifies Kanban columns cleanly", async () => {
+  it("saves direct booking pricing on applications, enforces super_admin-only net-cost overrides, dispatches email & unifies Kanban columns", async () => {
     const staffEmail = `fdesk.t059.staff.${tag}@audit.local`
     const staffPass = `StaffRev!${tag}44`
     const staffUser = await provisionStaffAccountInternal({
@@ -207,64 +199,29 @@ describe("F-DESK T-059 (OD-02): Append-Only Quote Revisions, Concurrency & Net-C
       .returning()
     createdAppIds.push(app.id)
 
-    // 1. Save v1 with supplierId omitted (must remain null — zero first-supplier hijack)
-    const v1Res = await runAs(staffCookie, () =>
-      saveApplicationQuote({
+    // 1. super_admin sets initial agreedTotalPkr (920k) + supplierNetCostPkr (850k) with unassigned supplier
+    const v1Res = await runAs(superCookie, () =>
+      saveDirectBookingPricingAction({
         applicationId: app.id,
-        expectedVersion: 0,
-        visaTotalPkr: 150000,
-        flightsTotalPkr: 350000,
-        makkahHotelTotalPkr: 200000,
-        madinahHotelTotalPkr: 150000,
-        transportTotalPkr: 50000,
-        ziyaratTotalPkr: 20000,
-        discountPkr: 0,
+        agreedTotalPkr: 920000,
+        depositRequiredPkr: 250000,
         supplierNetCostPkr: 850000,
-        validUntilDays: 7,
         targetStatus: "quoted",
       })
     )
     assert.equal(v1Res.success, true)
     if (v1Res.success) {
-      assert.equal(v1Res.version, 1)
-      assert.equal(v1Res.grandTotalPkr, 920000)
+      assert.equal(v1Res.agreedTotalPkr, 920000)
+      assert.equal(v1Res.commissionPkr, 70000)
     }
 
-    // 2. Stale expectedVersion = 0 must fail with VERSION_CONFLICT
-    const staleConflict = await runAs(staffCookie, () =>
-      saveApplicationQuote({
-        applicationId: app.id,
-        expectedVersion: 0,
-        visaTotalPkr: 150000,
-        flightsTotalPkr: 360000,
-        makkahHotelTotalPkr: 200000,
-        madinahHotelTotalPkr: 150000,
-        transportTotalPkr: 50000,
-        ziyaratTotalPkr: 20000,
-        discountPkr: 0,
-        validUntilDays: 7,
-      })
-    )
-    assert.equal(staleConflict.success, false)
-    if (!staleConflict.success) {
-      assert.equal(staleConflict.code, "VERSION_CONFLICT")
-    }
-
-    // 3. Selling below supplierNetCostPkr (grandTotal 800k < netCost 850k) must block `staff` even if allowBelowNetCost=true
+    // 2. staff attempting to quote below existing supplierNetCostPkr (800k < 850k) must fail even with allowBelowNetCost=true
     const staffBelowNet = await runAs(staffCookie, () =>
-      saveApplicationQuote({
+      saveDirectBookingPricingAction({
         applicationId: app.id,
-        expectedVersion: 1,
-        visaTotalPkr: 150000,
-        flightsTotalPkr: 300000,
-        makkahHotelTotalPkr: 180000,
-        madinahHotelTotalPkr: 120000,
-        transportTotalPkr: 50000,
-        ziyaratTotalPkr: 0,
-        discountPkr: 0,
-        supplierNetCostPkr: 850000,
+        agreedTotalPkr: 800000,
+        depositRequiredPkr: 200000,
         allowBelowNetCost: true,
-        validUntilDays: 7,
       })
     )
     assert.equal(staffBelowNet.success, false)
@@ -272,40 +229,27 @@ describe("F-DESK T-059 (OD-02): Append-Only Quote Revisions, Concurrency & Net-C
       assert.equal(staffBelowNet.code, "BELOW_NET_COST_FORBIDDEN")
     }
 
-    // 4. `super_admin` WITH `allowBelowNetCost: true` succeeds and appends v2 without overwriting v1!
+    // 3. `super_admin` WITH `allowBelowNetCost: true` succeeds cleanly
     const superBelowNetV2 = await runAs(superCookie, () =>
-      saveApplicationQuote({
+      saveDirectBookingPricingAction({
         applicationId: app.id,
-        expectedVersion: 1,
-        visaTotalPkr: 150000,
-        flightsTotalPkr: 300000,
-        makkahHotelTotalPkr: 180000,
-        madinahHotelTotalPkr: 120000,
-        transportTotalPkr: 50000,
-        ziyaratTotalPkr: 0,
-        discountPkr: 0,
+        agreedTotalPkr: 800000,
+        depositRequiredPkr: 200000,
         supplierNetCostPkr: 850000,
         allowBelowNetCost: true,
-        validUntilDays: 7,
       })
     )
     assert.equal(superBelowNetV2.success, true)
-    if (superBelowNetV2.success) {
-      assert.equal(superBelowNetV2.version, 2)
-    }
 
-    const allRevisions = await db
+    const [persistedApp] = await db
       .select()
-      .from(schema.applicationQuotes)
-      .where(eq(schema.applicationQuotes.applicationId, app.id))
-      .orderBy(asc(schema.applicationQuotes.version))
-    assert.equal(allRevisions.length, 2, "Both v1 and v2 rows must remain in append-only history")
-    assert.equal(allRevisions[0]!.version, 1)
-    assert.equal(allRevisions[0]!.supplierId, null)
-    assert.equal(allRevisions[1]!.version, 2)
-    assert.equal(allRevisions[1]!.grandTotalPkr, 800000)
+      .from(schema.applications)
+      .where(eq(schema.applications.id, app.id))
+    assert.equal(persistedApp.agreedTotalPkr, 800000)
+    assert.equal(persistedApp.supplierId, null)
+    assert.equal(persistedApp.commissionPkr, 0)
 
-    // 5. Quotation Email Dispatch (`OD-02`) delivers via `lib/security/mailer.ts`
+    // 4. Booking Summary Email Dispatch (`OD-02`) delivers via `lib/security/mailer.ts`
     clearSentMailOutboxForTests()
     const emailRes = await runAs(staffCookie, () =>
       sendApplicationQuotationEmailAction({ applicationId: app.id })
@@ -316,53 +260,7 @@ describe("F-DESK T-059 (OD-02): Append-Only Quote Revisions, Concurrency & Net-C
     assert.equal(outbox[0]!.to, `zainab.${tag}@example.com`)
     assert.ok(outbox[0]!.subject.includes(app.referenceNumber))
 
-    // 6. Meta 24h Customer Service Window Guard (`dispatchApplicationQuotationWhatsappAction`)
-    const closedWindowRes = await runAs(staffCookie, () =>
-      dispatchApplicationQuotationWhatsappAction({ applicationId: app.id })
-    )
-    assert.equal(closedWindowRes.success, false)
-    if (!closedWindowRes.success) {
-      assert.equal(closedWindowRes.code, "META_24H_WINDOW_CLOSED")
-    }
-
-    const [waAcc] = await db
-      .insert(schema.whatsappAccounts)
-      .values({
-        name: `T059 WABA ${tag}`,
-        phoneNumberId: `pn_${tag}_${Date.now()}`,
-        wabaId: `waba_${tag}`,
-        displayPhoneNumber: "+923000000000",
-        encryptedAccessToken: "enc_test_token",
-        webhookVerifyToken: "verify_test",
-        isActive: true,
-        isDefault: false,
-      })
-      .returning()
-    createdWaAccountIds.push(waAcc.id)
-
-    const [openConv] = await db
-      .insert(schema.whatsappConversations)
-      .values({
-        accountId: waAcc.id,
-        contactPhone: uniquePhoneDigits,
-        contactName: "Zainab Bibi",
-        applicationId: app.id,
-        lastCustomerMessageAt: new Date(Date.now() - 2 * 60 * 60 * 1000), // 2h ago (<24h)
-        lastMessageAt: new Date(),
-      })
-      .returning()
-    createdConvIds.push(openConv.id)
-
-    const openWindowRes = await runAs(staffCookie, () =>
-      dispatchApplicationQuotationWhatsappAction({ applicationId: app.id })
-    )
-    assert.equal(openWindowRes.success, true)
-    if (openWindowRes.success) {
-      assert.equal(openWindowRes.windowOpen, true)
-      assert.equal(openWindowRes.conversationId, openConv.id)
-    }
-
-    // 7. Kanban column model: unifies `pending_quote`, includes `revision_requested`, and separates `cancelled` from `rejected`
+    // 5. Kanban column model: unifies `pending_quote`, includes `revision_requested`, and separates `cancelled` from `rejected`
     assert.deepEqual(KANBAN_COLUMN_IDS, [
       "pending_quote",
       "quoted",
@@ -434,18 +332,18 @@ describe("F-DESK T-059 (OD-02): Append-Only Quote Revisions, Concurrency & Net-C
     assert.equal(grouped.rejected.length, 1)
     assert.equal(grouped.cancelled.length, 1)
 
-    // Verify QuoteWorksheetForm defaults supplierId to "" (Unassigned) rather than suppliers[0]?.id
+    // Verify BookingPricingAndPaymentCard defaults supplierId to "" rather than suppliers[0]?.id
     const formSource = await fs.readFile(
       path.join(
         process.cwd(),
-        "components/admin/applications/quote-worksheet-form.tsx"
+        "components/admin/applications/booking-pricing-and-payment-card.tsx"
       ),
       "utf8"
     )
     assert.equal(
       formSource.includes("suppliers[0]?.id"),
       false,
-      "QuoteWorksheetForm must never hijack unassigned dossiers onto suppliers[0]"
+      "BookingPricingAndPaymentCard must never hijack unassigned dossiers onto suppliers[0]"
     )
   })
 })

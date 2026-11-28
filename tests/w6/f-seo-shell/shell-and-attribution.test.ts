@@ -397,7 +397,7 @@ describe("W6B F-SEO-SHELL: Crawlable Shell, Planner URL Prefill Invariants & 7-C
         attribution: rawAttribution,
       })
       assert.equal(saved.success, true)
-      if (saved.success) {
+      if (saved.success && saved.id) {
         insertedId = saved.id
         const [row] = await db
           .select()

@@ -34,6 +34,7 @@ const VALID_SOURCE_SET = new Set<string>([
   "custom_builder",
   "group_booking",
   "hajj_inquiry",
+  "group_ticket",
 ])
 
 interface ApplicationsQueuePageProps {
@@ -72,9 +73,8 @@ function buildQueuePageHref(params: {
 }
 
 /**
- * SQL-paginated Applications Queue (`/admin/applications`) (`T-060`):
- * Preserves `status`, `filter=overdue`, `source`, `q`, and `page` URL filters
- * without loading the entire `applications` table into Node.js memory.
+ * SQL-paginated Applications Queue (`/admin/applications`) (`T-060`, `OD-12`):
+ * Queries direct booking financial fields directly on `applications`.
  */
 export default async function ApplicationsQueuePage({
   searchParams,
@@ -89,7 +89,11 @@ export default async function ApplicationsQueuePage({
       : "all"
   const activeSource =
     rawParams.source && VALID_SOURCE_SET.has(rawParams.source)
-      ? (rawParams.source as "custom_builder" | "group_booking" | "hajj_inquiry")
+      ? (rawParams.source as
+          | "custom_builder"
+          | "group_booking"
+          | "hajj_inquiry"
+          | "group_ticket")
       : "all"
   const activeFilter = rawParams.filter === "overdue" ? "overdue" : undefined
   const requestedPage = Math.max(
@@ -104,7 +108,6 @@ export default async function ApplicationsQueuePage({
   )
   const overdueCutoff = computeSlaOverdueCutoff(slaOverdueHours)
 
-  // Build SQL WHERE conditions preserving URL filters
   const conditions = []
   if (activeStatus !== "all") {
     conditions.push(sql`${schema.applications.status}::text = ${activeStatus}`)
@@ -134,7 +137,7 @@ export default async function ApplicationsQueuePage({
     filteredCountRows,
     statusCountsRows,
     overdueRows,
-    latestPipelineTotalsRows,
+    pipelineTotalsRows,
   ] = await Promise.all([
     db
       .select({ count: sql<number>`COUNT(*)::int` })
@@ -157,18 +160,10 @@ export default async function ApplicationsQueuePage({
         )
       ),
     db.execute(sql`
-      WITH latest_quotes AS (
-        SELECT DISTINCT ON (application_id)
-          application_id,
-          grand_total_pkr
-        FROM application_quotes
-        ORDER BY application_id, version DESC
-      )
       SELECT
-        COALESCE(SUM(CASE WHEN a.status = 'quoted' THEN COALESCE(lq.grand_total_pkr, 0) ELSE 0 END), 0)::bigint AS quoted_pipeline_pkr,
-        COALESCE(SUM(CASE WHEN a.status = 'approved' THEN COALESCE(lq.grand_total_pkr, 0) ELSE 0 END), 0)::bigint AS approved_revenue_pkr
+        COALESCE(SUM(CASE WHEN a.status::text = 'quoted' THEN COALESCE(a.agreed_total_pkr, 0) ELSE 0 END), 0)::bigint AS quoted_pipeline_pkr,
+        COALESCE(SUM(CASE WHEN a.status::text = 'approved' THEN COALESCE(a.agreed_total_pkr, 0) ELSE 0 END), 0)::bigint AS approved_revenue_pkr
       FROM applications a
-      LEFT JOIN latest_quotes lq ON lq.application_id = a.id
     `),
   ])
 
@@ -183,14 +178,69 @@ export default async function ApplicationsQueuePage({
     limit: PAGE_SIZE,
     offset,
     with: {
-      quotes: {
-        orderBy: [desc(schema.applicationQuotes.version)],
-        limit: 1,
-      },
       departureCity: true,
       groupPackage: true,
+      groupTicket: true,
     },
   })
+
+  const tableRows: ApplicationRowItem[] = pageApplications.map((app) => ({
+    id: app.id,
+    referenceNumber: app.referenceNumber,
+    source: app.source,
+    status: app.status,
+    presetMode: app.presetMode,
+    customerName: app.customerName,
+    customerPhone: app.customerPhone,
+    customerWhatsapp: app.customerWhatsapp,
+    customerCity: app.customerCity,
+    adults: app.adults,
+    children: app.children,
+    infants: app.infants,
+    totalPassportCount: app.totalPassportCount,
+    bedAndSeatCount: app.bedAndSeatCount,
+    includeVisa: app.includeVisa,
+    includeFlights: app.includeFlights,
+    includeHotels: app.includeHotels,
+    includeTransport: app.includeTransport,
+    includeZiyarat: app.includeZiyarat,
+    ksaArrivalDate: app.ksaArrivalDate,
+    ksaDepartureDate: app.ksaDepartureDate,
+    totalKsaDays: app.totalKsaDays,
+    calculatedVisaTotalPkr: app.calculatedVisaTotalPkr,
+    agreedTotalPkr: app.agreedTotalPkr,
+    amountPaidPkr: app.amountPaidPkr,
+    paymentStatus: app.paymentStatus,
+    createdAt: app.createdAt,
+    quotes:
+      app.agreedTotalPkr > 0
+        ? [
+            {
+              id: app.id,
+              grandTotalPkr: app.agreedTotalPkr,
+              paymentStatus: app.paymentStatus,
+              quotedAt: app.quoteSentAt,
+            },
+          ]
+        : [],
+    departureCity: app.departureCity
+      ? {
+          cityName: app.departureCity.cityName,
+          airportCode: app.departureCity.airportCode,
+        }
+      : null,
+    groupPackage: app.groupPackage
+      ? {
+          title: app.groupPackage.title,
+        }
+      : null,
+    groupTicket: app.groupTicket
+      ? {
+          ticketCode: app.groupTicket.ticketCode,
+          sector: app.groupTicket.sector,
+        }
+      : null,
+  }))
 
   const countsByStatus: Record<string, number> = {
     all: 0,
@@ -208,7 +258,7 @@ export default async function ApplicationsQueuePage({
   }
 
   const pipelineRow = (
-    latestPipelineTotalsRows as unknown as {
+    pipelineTotalsRows as unknown as {
       rows?: Array<{
         quoted_pipeline_pkr: string | number
         approved_revenue_pkr: string | number
@@ -252,7 +302,7 @@ export default async function ApplicationsQueuePage({
           nativeButton={false}
         >
           <Kanban className="size-3.5 text-primary" aria-hidden="true" />
-          <span>Open Kanban &amp; WhatsApp Desk</span>
+          <span>Open Bookings &amp; Inquiries Desk</span>
         </Button>
       </div>
 
@@ -267,9 +317,7 @@ export default async function ApplicationsQueuePage({
         countsByStatus={countsByStatus}
       />
 
-      <ApplicationsTable
-        applications={pageApplications as unknown as ApplicationRowItem[]}
-      />
+      <ApplicationsTable applications={tableRows} />
 
       {/* Pagination Footer */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
@@ -283,7 +331,9 @@ export default async function ApplicationsQueuePage({
             {Math.min(offset + PAGE_SIZE, totalFiltered)}
           </strong>{" "}
           of{" "}
-          <strong className="font-mono text-foreground tabular-nums">{totalFiltered}</strong>{" "}
+          <strong className="font-mono text-foreground tabular-nums">
+            {totalFiltered}
+          </strong>{" "}
           matching applications (Page {currentPage} of {totalPages})
         </span>
 

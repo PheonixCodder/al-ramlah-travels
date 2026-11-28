@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -15,14 +14,13 @@ import {
   Copy,
   Edit2,
   ExternalLink,
-  Eye,
   Footprints,
   Loader2,
   Luggage,
   Plane,
   Plus,
   Search,
-  Sparkles,
+  Server,
   Trash2,
   XCircle,
 } from "lucide-react"
@@ -41,8 +39,6 @@ import {
   PackageBuilderSheet,
   type StudioHotelOption,
 } from "@/components/admin/studio/package-builder-sheet"
-import { ArabicText } from "@/components/public/arabic-text"
-import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -64,8 +60,8 @@ export interface PackageWorkbenchClientProps {
   hotels: StudioHotelOption[]
   departureCities: { id: string; cityName: string; airportCode: string }[]
   todayPktIso: string
-  onSwitchToVault?: () => void
-  onSwitchToStudio?: () => void
+  isSuperAdmin?: boolean
+  onSwitchToSync?: () => void
   builderOpen?: boolean
   onBuilderOpenChange?: (open: boolean) => void
   editingPackage?: PackageWithRelations | null
@@ -75,6 +71,7 @@ export interface PackageWorkbenchClientProps {
 type VisibilityFilter = "all" | "live" | "needs_batch" | "hidden"
 type GatewayFilter = "all" | "LHE" | "KHI" | "ISB"
 type TierFilter = "all" | "vip_5star" | "gold" | "silver" | "bronze" | "economy"
+type ModeFilter = "all" | "with_flight" | "land_only"
 
 const TIER_BADGE_META: Record<
   PackageWithRelations["tier"],
@@ -122,77 +119,6 @@ const TIER_FILTER_OPTIONS: readonly { key: TierFilter; label: string }[] = [
   { key: "bronze", label: "Bronze" },
   { key: "economy", label: "Economy" },
 ]
-
-function isInternalPosterUrlPath(url: string | null | undefined): boolean {
-  if (typeof url !== "string") return false
-  const lower = url.trim().toLowerCase()
-  return (
-    lower.includes("/flyers/") ||
-    lower.includes("/posters/spotlights/") ||
-    lower.includes("/posters/multi-sheets/") ||
-    lower.includes("/posters/wrapped") ||
-    lower.includes("alramlah-wrapped-")
-  )
-}
-
-function cleanPublicVisualCandidate(
-  raw: string | null | undefined
-): string | null {
-  if (typeof raw !== "string") return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const lowerPath = trimmed.toLowerCase().split("?")[0]?.split("#")[0] ?? ""
-  if (lowerPath.endsWith(".pdf")) return null
-  return trimmed
-}
-
-function resolvePackageCoverPhoto(
-  pkg: PackageWithRelations,
-  hotelsById: Map<string, StudioHotelOption>
-): string | null {
-  const explicitCover = cleanPublicVisualCandidate(pkg.coverImageUrl)
-  if (explicitCover) return explicitCover
-
-  const makkahHotel =
-    pkg.makkahHotel ??
-    (pkg.makkahHotelId ? hotelsById.get(pkg.makkahHotelId) : undefined)
-  const madinahHotel =
-    pkg.madinahHotel ??
-    (pkg.madinahHotelId ? hotelsById.get(pkg.madinahHotelId) : undefined)
-
-  const makkahImg = cleanPublicVisualCandidate(makkahHotel?.imageUrl)
-  if (makkahImg) return makkahImg
-
-  const madinahImg = cleanPublicVisualCandidate(madinahHotel?.imageUrl)
-  if (madinahImg) return madinahImg
-
-  const makkahGallery = (makkahHotel?.galleryUrls ?? [])
-    .map(cleanPublicVisualCandidate)
-    .find((u): u is string => Boolean(u))
-  if (makkahGallery) return makkahGallery
-
-  const madinahGallery = (madinahHotel?.galleryUrls ?? [])
-    .map(cleanPublicVisualCandidate)
-    .find((u): u is string => Boolean(u))
-  if (madinahGallery) return madinahGallery
-
-  const legacyBanner = cleanPublicVisualCandidate(pkg.bannerUrl)
-  if (legacyBanner && !isInternalPosterUrlPath(legacyBanner)) {
-    return legacyBanner
-  }
-
-  return null
-}
-
-function resolveInternalPosterPhoto(pkg: PackageWithRelations): string | null {
-  const direct = cleanPublicVisualCandidate(pkg.internalPosterUrl)
-  if (direct) return direct
-  const legacyBanner = cleanPublicVisualCandidate(pkg.bannerUrl)
-  if (legacyBanner && isInternalPosterUrlPath(legacyBanner)) {
-    return legacyBanner
-  }
-  return null
-}
 
 function getOpenFutureBatches(pkg: PackageWithRelations, todayPktIso: string) {
   return pkg.departures.filter(
@@ -483,8 +409,8 @@ export function PackageWorkbenchClient({
   hotels,
   departureCities,
   todayPktIso,
-  onSwitchToVault,
-  onSwitchToStudio,
+  isSuperAdmin = false,
+  onSwitchToSync,
   builderOpen: controlledBuilderOpen,
   onBuilderOpenChange,
   editingPackage: controlledEditingPackage,
@@ -554,6 +480,7 @@ export function PackageWorkbenchClient({
     React.useState<VisibilityFilter>("all")
   const [gatewayFilter, setGatewayFilter] = React.useState<GatewayFilter>("all")
   const [tierFilter, setTierFilter] = React.useState<TierFilter>("all")
+  const [modeFilter, setModeFilter] = React.useState<ModeFilter>("all")
 
   const [expandedPackageIds, setExpandedPackageIds] = React.useState<
     Record<string, boolean>
@@ -571,11 +498,6 @@ export function PackageWorkbenchClient({
   } | null>(null)
   const [busyId, setBusyId] = React.useState<string | null>(null)
 
-  const [internalPosterPreview, setInternalPosterPreview] = React.useState<{
-    title: string
-    url: string
-  } | null>(null)
-
   const [cloneTarget, setCloneTarget] = React.useState<{
     pkg: PackageWithRelations
     batch: PackageWithRelations["departures"][number]
@@ -587,11 +509,6 @@ export function PackageWorkbenchClient({
     | null
   >(null)
 
-  const hotelsById = React.useMemo(
-    () => new Map(hotels.map((h) => [h.id, h])),
-    [hotels]
-  )
-
   const metrics = React.useMemo(() => {
     let liveCount = 0
     let needsBatchCount = 0
@@ -599,10 +516,11 @@ export function PackageWorkbenchClient({
     const majorGateways = new Set(["LHE", "KHI", "ISB"])
 
     for (const pkg of packages) {
+      const isLandOnly = pkg.packageMode === "land_only"
       const openBatches = getOpenFutureBatches(pkg, todayPktIso)
-      if (pkg.isActive && openBatches.length > 0) {
+      if (pkg.isActive && (isLandOnly || openBatches.length > 0)) {
         liveCount += 1
-      } else if (pkg.isActive && openBatches.length === 0) {
+      } else if (pkg.isActive && !isLandOnly && openBatches.length === 0) {
         needsBatchCount += 1
       }
 
@@ -627,13 +545,22 @@ export function PackageWorkbenchClient({
   const filteredPackages = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return packages.filter((pkg) => {
+      const isLandOnly = pkg.packageMode === "land_only"
       const openBatches = getOpenFutureBatches(pkg, todayPktIso)
       if (visibilityFilter === "live") {
-        if (!pkg.isActive || openBatches.length === 0) return false
+        if (!pkg.isActive || (!isLandOnly && openBatches.length === 0))
+          return false
       } else if (visibilityFilter === "needs_batch") {
-        if (!pkg.isActive || openBatches.length > 0) return false
+        if (!pkg.isActive || isLandOnly || openBatches.length > 0) return false
       } else if (visibilityFilter === "hidden") {
         if (pkg.isActive) return false
+      }
+
+      if (
+        modeFilter !== "all" &&
+        (pkg.packageMode ?? "with_flight") !== modeFilter
+      ) {
+        return false
       }
 
       if (tierFilter !== "all" && pkg.tier !== tierFilter) {
@@ -650,11 +577,17 @@ export function PackageWorkbenchClient({
 
       if (!q) return true
 
+      const makkahName =
+        pkg.makkahHotel?.name ?? pkg.makkahHotelNameSnapshot ?? ""
+      const madinahName =
+        pkg.madinahHotel?.name ?? pkg.madinahHotelNameSnapshot ?? ""
+
       return (
         pkg.title.toLowerCase().includes(q) ||
         pkg.slug.toLowerCase().includes(q) ||
-        (pkg.makkahHotel?.name ?? "").toLowerCase().includes(q) ||
-        (pkg.madinahHotel?.name ?? "").toLowerCase().includes(q) ||
+        makkahName.toLowerCase().includes(q) ||
+        madinahName.toLowerCase().includes(q) ||
+        (pkg.supplier?.name ?? "").toLowerCase().includes(q) ||
         pkg.departures.some((d) => d.batchCode.toLowerCase().includes(q))
       )
     })
@@ -662,6 +595,7 @@ export function PackageWorkbenchClient({
     packages,
     searchQuery,
     visibilityFilter,
+    modeFilter,
     gatewayFilter,
     tierFilter,
     todayPktIso,
@@ -708,7 +642,7 @@ export function PackageWorkbenchClient({
       setNotice({
         type: "info",
         text: nextActive
-          ? `Package "${pkg.title}" activated. Ensure it has an open future batch to appear live.`
+          ? `Package "${pkg.title}" activated.`
           : `Package "${pkg.title}" hidden and open batches closed.`,
       })
       router.refresh()
@@ -894,8 +828,8 @@ export function PackageWorkbenchClient({
             />
             <Input
               id="workbench-package-search"
-              aria-label="Search title, /slug, hotel, or batch code"
-              placeholder="Search title, /slug, hotel, or batch code"
+              aria-label="Search title, /slug, hotel, supplier, or batch code"
+              placeholder="Search title, /slug, hotel, supplier, or batch code"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-9 pl-9 text-xs"
@@ -915,19 +849,19 @@ export function PackageWorkbenchClient({
               </Button>
             )}
 
-            {onSwitchToVault && (
+            {onSwitchToSync && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={onSwitchToVault}
+                onClick={onSwitchToSync}
                 className="cursor-pointer gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
               >
-                <Sparkles
+                <Server
                   className="size-3.5 text-gold-text"
                   aria-hidden="true"
                 />
-                <span>Open 4K Poster Vault</span>
+                <span>Vendor Sync Inbox</span>
               </Button>
             )}
           </div>
@@ -935,37 +869,69 @@ export function PackageWorkbenchClient({
 
         {/* Filter Pills Rows */}
         <div className="flex flex-col gap-2.5 border-t border-border pt-3">
-          {/* Visibility Filter */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-semibold text-muted-foreground">
-              Visibility:
-            </span>
-            {(
-              [
-                { key: "all", label: "All" },
-                { key: "live", label: "Live on Website" },
-                { key: "needs_batch", label: "Needs Open Batch" },
-                { key: "hidden", label: "Hidden" },
-              ] as const
-            ).map((opt) => {
-              const active = visibilityFilter === opt.key
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setVisibilityFilter(opt.key)}
-                  className={cn(
-                    "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                    active
-                      ? "bg-primary font-semibold text-primary-foreground"
-                      : "bg-secondary text-foreground hover:bg-accent"
-                  )}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-semibold text-muted-foreground">
+                Visibility:
+              </span>
+              {(
+                [
+                  { key: "all", label: "All" },
+                  { key: "live", label: "Live on Website" },
+                  { key: "needs_batch", label: "Needs Open Batch" },
+                  { key: "hidden", label: "Hidden" },
+                ] as const
+              ).map((opt) => {
+                const active = visibilityFilter === opt.key
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setVisibilityFilter(opt.key)}
+                    className={cn(
+                      "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
+                      active
+                        ? "bg-primary font-semibold text-primary-foreground"
+                        : "bg-secondary text-foreground hover:bg-accent"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-semibold text-muted-foreground">
+                Mode:
+              </span>
+              {(
+                [
+                  { key: "all", label: "All Modes" },
+                  { key: "with_flight", label: "With Flight" },
+                  { key: "land_only", label: "Land Only" },
+                ] as const
+              ).map((opt) => {
+                const active = modeFilter === opt.key
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setModeFilter(opt.key)}
+                    className={cn(
+                      "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
+                      active
+                        ? "bg-primary font-semibold text-primary-foreground"
+                        : "bg-secondary text-foreground hover:bg-accent"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -1033,9 +999,9 @@ export function PackageWorkbenchClient({
               No Umrah Packages Configured Yet
             </h2>
             <p className="max-w-md text-xs text-muted-foreground">
-              Launch the 3-step Package Builder to create a group package with
-              Makkah and Madinah hotels and multi-city departure batches, or
-              import a supplier flyer.
+              Launch the 3-step Package Builder to create a group or land-only
+              package with 5-tier PKR pricing, or curate packages from Vendor
+              Sync Inbox.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -1048,19 +1014,19 @@ export function PackageWorkbenchClient({
               <Plus className="size-3.5 text-gold" aria-hidden="true" />
               <span>Create Package &amp; Batches</span>
             </Button>
-            {onSwitchToStudio && (
+            {onSwitchToSync && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={onSwitchToStudio}
+                onClick={onSwitchToSync}
                 className="cursor-pointer gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
               >
-                <Sparkles
+                <Server
                   className="size-3.5 text-gold-text"
                   aria-hidden="true"
                 />
-                <span>Open AI Flyer Importer</span>
+                <span>Open Vendor Sync Inbox</span>
               </Button>
             )}
           </div>
@@ -1077,6 +1043,7 @@ export function PackageWorkbenchClient({
             onClick={() => {
               setSearchQuery("")
               setVisibilityFilter("all")
+              setModeFilter("all")
               setGatewayFilter("all")
               setTierFilter("all")
             }}
@@ -1086,15 +1053,42 @@ export function PackageWorkbenchClient({
           </Button>
         </div>
       ) : (
-        /* Scannable Expandable Package Inventory */
+        /* Scannable Image-Free Package Inventory */
         <div className="flex flex-col gap-4">
           {filteredPackages.map((pkg) => {
             const pkgId = pkg.id ?? pkg.slug
             const isExpanded = Boolean(expandedPackageIds[pkgId])
             const openBatches = getOpenFutureBatches(pkg, todayPktIso)
-            const coverUrl = resolvePackageCoverPhoto(pkg, hotelsById)
-            const internalPosterUrl = resolveInternalPosterPhoto(pkg)
             const tierMeta = TIER_BADGE_META[pkg.tier] ?? TIER_BADGE_META.gold
+            const isLandOnly = pkg.packageMode === "land_only"
+
+            const makkahName =
+              pkg.makkahHotel?.name ??
+              pkg.makkahHotelNameSnapshot ??
+              "Hotel TBA"
+            const makkahMeters =
+              pkg.makkahHotel?.distanceMeters ?? pkg.makkahDistanceMeters
+            const makkahShuttle =
+              pkg.makkahHotel?.accessType === "shuttle" ||
+              Boolean(pkg.makkahIsShuttle)
+
+            const madinahName =
+              pkg.madinahHotel?.name ??
+              pkg.madinahHotelNameSnapshot ??
+              "Hotel TBA"
+            const madinahMeters =
+              pkg.madinahHotel?.distanceMeters ?? pkg.madinahDistanceMeters
+            const madinahShuttle =
+              pkg.madinahHotel?.accessType === "shuttle" ||
+              Boolean(pkg.madinahIsShuttle)
+
+            const tierCells = [
+              { label: "Sharing", val: pkg.sharingPricePkr ?? 0 },
+              { label: "Quint", val: pkg.quintPricePkr ?? 0 },
+              { label: "Quad", val: pkg.quadPricePkr },
+              { label: "Triple", val: pkg.triplePricePkr },
+              { label: "Double", val: pkg.doublePricePkr },
+            ]
 
             return (
               <section
@@ -1109,250 +1103,247 @@ export function PackageWorkbenchClient({
               >
                 {/* Main Scannable Horizontal Row */}
                 <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between">
-                  {/* Left: Cover Thumbnail + Identity + Hotels */}
-                  <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start">
-                    <div className="flex shrink-0 flex-col gap-1.5">
-                      <div className="relative h-[70px] w-28 overflow-hidden rounded-lg bg-primary">
-                        {coverUrl ? (
-                          <Image
-                            src={coverUrl}
-                            alt={pkg.title}
-                            fill
-                            unoptimized={shouldBypassNextImageOptimization(
-                              coverUrl
-                            )}
-                            className="object-cover"
-                          />
-                        ) : (
-                          <div
-                            aria-hidden="true"
-                            className="bg-haramain-dark-pattern flex h-full w-full items-center justify-center bg-primary"
-                          >
-                            <ArabicText className="text-xs font-bold text-gold">
-                              لَبَّيْكَ اللَّهُمَّ
-                            </ArabicText>
-                          </div>
+                  {/* Left: Identity & Hotels (Image-Free Operate Surface) */}
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    {/* Status & Tier Badges */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[11px] font-semibold",
+                          tierMeta.className
                         )}
-                      </div>
+                      >
+                        {tierMeta.label}
+                      </Badge>
 
-                      {internalPosterUrl && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setInternalPosterPreview({
-                              title: pkg.title,
-                              url: internalPosterUrl,
-                            })
-                          }
-                          className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-secondary px-1.5 py-1 text-[11px] font-semibold text-foreground transition-colors hover:border-gold-border hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
+                      <Badge
+                        variant="outline"
+                        className="border-border bg-secondary/60 text-[11px] font-semibold text-foreground"
+                      >
+                        {isLandOnly ? "Land Only" : "With Flight"}
+                      </Badge>
+
+                      {!pkg.isActive ? (
+                        <Badge
+                          variant="secondary"
+                          className="border border-border bg-secondary text-[11px] font-semibold text-muted-foreground"
                         >
-                          <Eye
-                            className="size-3 text-gold-text"
-                            aria-hidden="true"
-                          />
-                          <span>Internal Poster</span>
-                        </button>
+                          Hidden Draft
+                        </Badge>
+                      ) : !isLandOnly && openBatches.length === 0 ? (
+                        <>
+                          <Badge
+                            variant="outline"
+                            className="border-status-warning-border bg-status-warning-bg text-[11px] font-semibold text-status-warning"
+                          >
+                            Hidden on Site (0 Open Batches)
+                          </Badge>
+                          {pkg.id && (
+                            <DepartureBatchDialog
+                              packageId={pkg.id}
+                              cities={departureCities}
+                              todayPktIso={todayPktIso}
+                              defaultDurationDays={pkg.durationDays}
+                              onSaved={() => router.refresh()}
+                              trigger={
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  className="cursor-pointer gap-1 border-status-warning-border bg-card text-[11px] font-semibold text-status-warning hover:bg-status-warning-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                >
+                                  <Plus className="size-3" aria-hidden="true" />
+                                  <span>Add Batch</span>
+                                </Button>
+                              }
+                            />
+                          )}
+                        </>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="border-status-success-border bg-status-success-bg text-[11px] font-semibold text-status-success"
+                        >
+                          {isLandOnly
+                            ? "Live (Land Only)"
+                            : `Live (${openBatches.length} Open ${openBatches.length === 1 ? "Batch" : "Batches"})`}
+                        </Badge>
+                      )}
+
+                      {pkg.isFeatured && (
+                        <Badge
+                          variant="outline"
+                          className="border-gold-border bg-accent text-[11px] font-semibold text-primary"
+                        >
+                          Featured
+                        </Badge>
+                      )}
+
+                      {(pkg.multiHotelOptions?.length ?? 0) > 0 && (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] text-muted-foreground"
+                        >
+                          +
+                          <span className="font-mono font-semibold tabular-nums">
+                            {pkg.multiHotelOptions?.length ?? 0}
+                          </span>{" "}
+                          Hotel Opts
+                        </Badge>
+                      )}
+
+                      {isSuperAdmin && pkg.supplier && (
+                        <Badge
+                          variant="outline"
+                          className="border-gold-border/70 bg-accent/40 font-mono text-[10px] font-semibold text-gold-text"
+                        >
+                          {pkg.supplier.codePrefix} · {pkg.supplier.name}
+                        </Badge>
                       )}
                     </div>
 
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      {/* Status & Tier Badges */}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[11px] font-semibold",
-                            tierMeta.className
-                          )}
-                        >
-                          {tierMeta.label}
-                        </Badge>
-
-                        {!pkg.isActive ? (
-                          <Badge
-                            variant="secondary"
-                            className="border border-border bg-secondary text-[11px] font-semibold text-muted-foreground"
-                          >
-                            Hidden Draft
-                          </Badge>
-                        ) : openBatches.length === 0 ? (
-                          <>
-                            <Badge
-                              variant="outline"
-                              className="border-status-warning-border bg-status-warning-bg text-[11px] font-semibold text-status-warning"
-                            >
-                              Hidden on Site (0 Open Batches)
-                            </Badge>
-                            {pkg.id && (
-                              <DepartureBatchDialog
-                                packageId={pkg.id}
-                                cities={departureCities}
-                                todayPktIso={todayPktIso}
-                                defaultDurationDays={pkg.durationDays}
-                                onSaved={() => router.refresh()}
-                                trigger={
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="outline"
-                                    className="cursor-pointer gap-1 border-status-warning-border bg-card text-[11px] font-semibold text-status-warning hover:bg-status-warning-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                  >
-                                    <Plus
-                                      className="size-3"
-                                      aria-hidden="true"
-                                    />
-                                    <span>Add Batch</span>
-                                  </Button>
-                                }
-                              />
-                            )}
-                          </>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className="border-status-success-border bg-status-success-bg text-[11px] font-semibold text-status-success"
-                          >
-                            Live ({openBatches.length} Open{" "}
-                            {openBatches.length === 1 ? "Batch" : "Batches"})
-                          </Badge>
-                        )}
-
-                        {pkg.isFeatured && (
-                          <Badge
-                            variant="outline"
-                            className="border-gold-border bg-accent text-[11px] font-semibold text-primary"
-                          >
-                            Featured
-                          </Badge>
-                        )}
-                      </div>
-
-                      {/* Title & Slug */}
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <h3 className="text-base leading-snug font-bold text-foreground">
-                          {pkg.title}
-                        </h3>
-                        <Link
-                          href={`/umrah-packages/${pkg.slug}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        >
-                          <span className="font-mono">/{pkg.slug}</span>
-                          <span className="sr-only">
-                            {" "}
-                            View {pkg.title} on public website
-                          </span>
-                          <ExternalLink className="size-3" aria-hidden="true" />
-                        </Link>
-                      </div>
-
-                      {/* Itinerary, Airline & Hotels */}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground">
-                          <span className="font-mono font-semibold tabular-nums">
-                            {pkg.durationDays}
-                          </span>
-                          <span>d (</span>
-                          <span className="font-mono tabular-nums">
-                            {pkg.makkahNights}
-                          </span>
-                          <span>N Makkah, </span>
-                          <span className="font-mono tabular-nums">
-                            {pkg.madinahNights}
-                          </span>
-                          <span>N Madinah)</span>
+                    {/* Title & Slug */}
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h3 className="text-base leading-snug font-bold text-foreground">
+                        {pkg.title}
+                      </h3>
+                      <Link
+                        href={`/umrah-packages/${pkg.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span className="font-mono">/{pkg.slug}</span>
+                        <span className="sr-only">
+                          {" "}
+                          View {pkg.title} on public website
                         </span>
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                      </Link>
+                    </div>
 
-                        <span className="inline-flex items-center gap-1">
-                          <Plane
-                            className="size-3.5 text-gold-text"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {pkg.airline
+                    {/* Itinerary, Airline & Hotels */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">
+                        <span className="font-mono font-semibold tabular-nums">
+                          {pkg.durationDays}
+                        </span>
+                        <span>d (</span>
+                        <span className="font-mono tabular-nums">
+                          {pkg.makkahNights}
+                        </span>
+                        <span>N Makkah, </span>
+                        <span className="font-mono tabular-nums">
+                          {pkg.madinahNights}
+                        </span>
+                        <span>N Madinah)</span>
+                      </span>
+
+                      <span className="inline-flex items-center gap-1">
+                        <Plane
+                          className="size-3.5 text-gold-text"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isLandOnly
+                            ? "No Flights (Land Only)"
+                            : pkg.airline
                               ? `${pkg.airline.name} (${pkg.airline.iataCode})`
                               : "Airline TBA"}
-                          </span>
                         </span>
-                      </div>
+                      </span>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                        <span className="inline-flex items-center gap-1 text-foreground">
-                          <Footprints
-                            className="size-3.5 text-primary"
-                            aria-hidden="true"
-                          />
-                          <span className="font-semibold text-primary">
-                            Makkah:
-                          </span>{" "}
-                          <span>{pkg.makkahHotel?.name || "Hotel TBA"}</span>
-                          {pkg.makkahHotel && (
+                      <span className="text-[11px]">
+                        Child No Bed:{" "}
+                        {(pkg.childWithoutBedPricePkr ?? 0) > 0 ? (
+                          <>
+                            PKR{" "}
+                            <span className="font-mono font-semibold tabular-nums">
+                              {(
+                                pkg.childWithoutBedPricePkr ?? 0
+                              ).toLocaleString("en-PK")}
+                            </span>
+                          </>
+                        ) : (
+                          "On Request"
+                        )}{" "}
+                        · Infant: PKR{" "}
+                        <span className="font-mono font-semibold tabular-nums">
+                          {(pkg.infantPricePkr ?? 0).toLocaleString("en-PK")}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                      <span className="inline-flex items-center gap-1 text-foreground">
+                        <Footprints
+                          className="size-3.5 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-primary">
+                          Makkah:
+                        </span>{" "}
+                        <span>{makkahName}</span>
+                        {makkahMeters !== null &&
+                          makkahMeters !== undefined && (
                             <span className="font-mono text-muted-foreground tabular-nums">
-                              ({pkg.makkahHotel.distanceMeters}m)
+                              ({makkahMeters}m)
                             </span>
                           )}
-                        </span>
+                        {makkahShuttle && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Shuttle
+                          </Badge>
+                        )}
+                      </span>
 
-                        <span className="inline-flex items-center gap-1 text-foreground">
-                          <Footprints
-                            className="size-3.5 text-gold-text"
-                            aria-hidden="true"
-                          />
-                          <span className="font-semibold text-gold-text">
-                            Madinah:
-                          </span>{" "}
-                          <span>{pkg.madinahHotel?.name || "Hotel TBA"}</span>
-                          {pkg.madinahHotel && (
+                      <span className="inline-flex items-center gap-1 text-foreground">
+                        <Footprints
+                          className="size-3.5 text-gold-text"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-gold-text">
+                          Madinah:
+                        </span>{" "}
+                        <span>{madinahName}</span>
+                        {madinahMeters !== null &&
+                          madinahMeters !== undefined && (
                             <span className="font-mono text-muted-foreground tabular-nums">
-                              ({pkg.madinahHotel.distanceMeters}m)
+                              ({madinahMeters}m)
                             </span>
                           )}
-                        </span>
-                      </div>
+                        {madinahShuttle && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Shuttle
+                          </Badge>
+                        )}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Right: Tabular PKR Readout & Controls */}
+                  {/* Right: 5-Tier Tabular PKR Readout & Controls */}
                   <div className="flex flex-col items-start gap-3 border-t border-border pt-3 lg:items-end lg:border-t-0 lg:pt-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="rounded-lg bg-secondary/60 px-3 py-1.5 text-right">
-                        <span className="block text-[11px] font-medium text-muted-foreground">
-                          Quad
-                        </span>
-                        {pkg.quadPricePkr > 0 ? (
-                          <span className="text-sm font-bold text-primary">
-                            <span>PKR </span>
-                            <span className="font-mono tabular-nums">
-                              {pkg.quadPricePkr.toLocaleString("en-PK")}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {tierCells.map((cell) => (
+                        <div
+                          key={cell.label}
+                          className="rounded-lg bg-secondary/60 px-2.5 py-1.5 text-right"
+                        >
+                          <span className="block text-[10px] font-medium text-muted-foreground">
+                            {cell.label}
+                          </span>
+                          {cell.val > 0 ? (
+                            <span className="font-mono text-xs font-bold text-primary tabular-nums">
+                              {cell.val.toLocaleString("en-PK")}
                             </span>
-                          </span>
-                        ) : (
-                          <span className="text-xs font-semibold text-muted-foreground">
-                            On Request
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="rounded-lg bg-secondary/60 px-3 py-1.5 text-right">
-                        <span className="block text-[11px] font-medium text-muted-foreground">
-                          Sharing
-                        </span>
-                        {(pkg.sharingPricePkr ?? 0) > 0 ? (
-                          <span className="text-sm font-bold text-foreground">
-                            <span>PKR </span>
-                            <span className="font-mono tabular-nums">
-                              {(pkg.sharingPricePkr ?? 0).toLocaleString(
-                                "en-PK"
-                              )}
+                          ) : (
+                            <span className="text-[11px] font-semibold text-muted-foreground">
+                              On Request
                             </span>
-                          </span>
-                        ) : (
-                          <span className="text-xs font-semibold text-muted-foreground">
-                            On Request
-                          </span>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1475,9 +1466,9 @@ export function PackageWorkbenchClient({
 
                     {pkg.departures.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-border bg-background p-6 text-center text-xs text-muted-foreground">
-                        No departure batches scheduled yet. Use Add Batch above
-                        or Edit Package &amp; Batches to publish seats across
-                        Lahore, Karachi, and Islamabad.
+                        {isLandOnly
+                          ? "Land-only packages do not require flight departure batches."
+                          : "No departure batches scheduled yet. Use Add Batch above or Edit Package & Batches to publish seats across Lahore, Karachi, and Islamabad."}
                       </div>
                     ) : (
                       <div
@@ -1752,67 +1743,6 @@ export function PackageWorkbenchClient({
           router.refresh()
         }}
       />
-
-      {/* Internal Campaign Poster Preview Dialog */}
-      <Dialog
-        open={Boolean(internalPosterPreview)}
-        onOpenChange={(open) => {
-          if (!open) setInternalPosterPreview(null)
-        }}
-      >
-        <DialogContent className="sm:max-w-lg">
-          {internalPosterPreview && (
-            <div className="flex flex-col gap-4">
-              <DialogHeader>
-                <DialogTitle className="font-sans text-base font-bold text-foreground">
-                  Internal Campaign Poster (Not Shown on Public Website)
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  4K social artwork for {internalPosterPreview.title}. Public
-                  website cards display the Website Cover Photo instead.
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="relative h-96 w-full overflow-hidden rounded-xl border border-border bg-secondary/40">
-                <Image
-                  src={internalPosterPreview.url}
-                  alt={`Internal poster for ${internalPosterPreview.title}`}
-                  fill
-                  unoptimized
-                  className="object-contain"
-                />
-              </div>
-
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setInternalPosterPreview(null)}
-                  className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  Close
-                </Button>
-                <Button
-                  size="sm"
-                  render={
-                    <a
-                      href={internalPosterPreview.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    />
-                  }
-                  nativeButton={false}
-                  className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <span>Open Full Poster</span>
-                  <ExternalLink className="size-3.5" aria-hidden="true" />
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
 
       {/* Clone Batch to Gateways Dialog */}
       <Dialog

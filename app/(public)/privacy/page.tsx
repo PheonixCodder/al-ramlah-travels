@@ -176,8 +176,8 @@ export default async function PrivacyPolicyPage() {
                         Cloudflare R2 Object Storage
                       </td>
                       <td className="px-4 py-3">
-                        Storage for pilgrim travel documents, inbound WhatsApp
-                        media, and quotation PDFs
+                        Storage for pilgrim travel documents, social studio
+                        media assets, and booking attachments
                       </td>
                       <td className="px-4 py-3">
                         Private bucket isolation; sensitive keys served
@@ -187,16 +187,15 @@ export default async function PrivacyPolicyPage() {
                     </tr>
                     <tr>
                       <td className="px-4 py-3 font-semibold text-foreground">
-                        Meta Platforms (WhatsApp Cloud API v21.0)
+                        Direct WhatsApp Concierge (wa.me Links)
                       </td>
                       <td className="px-4 py-3">
-                        Concierge customer messaging, status notifications, and
-                        opt-in template broadcasts
+                        Customer-initiated itinerary consultations and manual
+                        booking follow-ups
                       </td>
                       <td className="px-4 py-3">
-                        AES-256-GCM token vault, HMAC-SHA256 webhook
-                        verification, instant{" "}
-                        <code className="font-mono">STOP</code> opt-out
+                        No automated bulk bots or third-party inbox scraping;
+                        strictly pilgrim-initiated HTTPS links
                       </td>
                     </tr>
                     <tr>
@@ -204,8 +203,8 @@ export default async function PrivacyPolicyPage() {
                         Google Gemini / OpenRouter AI
                       </td>
                       <td className="px-4 py-3">
-                        Supplier tariff extraction and internal staff quoting
-                        copilot assistance
+                        Internal staff itinerary copywriting and customer
+                        service assistance
                       </td>
                       <td className="px-4 py-3">
                         Zero-Data-Retention (
@@ -217,15 +216,15 @@ export default async function PrivacyPolicyPage() {
                     </tr>
                     <tr>
                       <td className="px-4 py-3 font-semibold text-foreground">
-                        Trigger.dev Cloud v4 &amp; Gotenberg
+                        Trigger.dev Cloud v4
                       </td>
                       <td className="px-4 py-3">
-                        Durable background job execution and isolated PDF
-                        rendering
+                        Durable background job execution, scheduled social
+                        publishing, and automated PII retention sweeps
                       </td>
                       <td className="px-4 py-3">
-                        Authenticated worker queues; Chromium JavaScript
-                        disabled and private-IP SSRF blocked
+                        Authenticated worker queues, HKDF token vault, and
+                        private-IP SSRF protection
                       </td>
                     </tr>
                     <tr>
@@ -409,9 +408,9 @@ export default async function PrivacyPolicyPage() {
                     24 Months
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Web inquiries and WhatsApp intake threads that do not
-                    convert to confirmed bookings are purged or anonymized 24
-                    months after last activity.
+                    Web inquiries and direct concierge consultation threads
+                    that do not convert to confirmed bookings are purged or
+                    anonymized 24 months after last activity.
                   </p>
                 </div>
 
@@ -431,25 +430,25 @@ export default async function PrivacyPolicyPage() {
               </div>
             </section>
 
-            {/* 5. WhatsApp Communications & STOP Opt-Out */}
+            {/* 5. Direct Concierge Messaging & Communication Opt-Out */}
             <section className="flex flex-col gap-2.5">
               <h2 className="font-display text-xl font-bold text-primary">
-                5. WhatsApp Messaging &amp; Instant Opt-Out
+                5. Direct Concierge Messaging &amp; Communication Opt-Out
               </h2>
               <p className="text-muted-foreground">
-                When you initiate a WhatsApp conversation or submit your
-                WhatsApp number on an inquiry form, our concierge desk may send
-                quotation updates, visa status alerts, and approved Meta
-                template notices. You may reply{" "}
+                When you initiate a WhatsApp conversation via a direct{" "}
+                <code className="font-mono font-semibold text-primary">
+                  wa.me
+                </code>{" "}
+                link or submit your phone number on an inquiry form, our
+                concierge desk communicates directly with you regarding pricing
+                updates, visa status alerts, and itinerary confirmations. You
+                may reply{" "}
                 <code className="font-mono font-semibold text-primary">
                   STOP
                 </code>{" "}
-                or{" "}
-                <code className="font-mono font-semibold text-primary">
-                  UNSUBSCRIBE
-                </code>{" "}
-                at any time on WhatsApp to immediately suppress all promotional
-                and broadcast messages to your number.
+                or request opt-out via email at any time to cease all follow-up
+                communications to your number.
               </p>
             </section>
 

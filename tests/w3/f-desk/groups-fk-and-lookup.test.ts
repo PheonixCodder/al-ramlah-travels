@@ -72,7 +72,9 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     page: "/admin/(dashboard)/catalog/page",
     route: "/admin/catalog",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -83,6 +85,12 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -104,11 +112,10 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
   )
 }
 
-describe("F-DESK T-061: SQL-Pushed Cmd+K Search (>200 Rows + Wildcard Escape), Drizzle 23503 FK Soft-Deactivation & Seat Cap Guard", () => {
+describe("F-DESK T-061 (Spec 0032): SQL-Pushed Cmd+K Search (>15 Rows + Wildcard Escape), Drizzle 23503 FK Soft-Deactivation & Seat Cap Guard", () => {
   const tag = crypto.randomBytes(4).toString("hex")
   const createdUserIds: string[] = []
   const createdAppIds: string[] = []
-  const createdFlyerIds: string[] = []
   const createdSupplierIds: string[] = []
   const createdDepartureIds: string[] = []
   const createdPackageIds: string[] = []
@@ -120,16 +127,6 @@ describe("F-DESK T-061: SQL-Pushed Cmd+K Search (>200 Rows + Wildcard Escape), D
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }
-    if (createdFlyerIds.length > 0) {
-      await db
-        .delete(schema.supplierFlyers)
-        .where(inArray(schema.supplierFlyers.id, createdFlyerIds))
-    }
-    if (createdSupplierIds.length > 0) {
-      await db
-        .delete(schema.suppliers)
-        .where(inArray(schema.suppliers.id, createdSupplierIds))
-    }
     if (createdDepartureIds.length > 0) {
       await db
         .delete(schema.groupDepartures)
@@ -139,6 +136,11 @@ describe("F-DESK T-061: SQL-Pushed Cmd+K Search (>200 Rows + Wildcard Escape), D
       await db
         .delete(schema.groupPackages)
         .where(inArray(schema.groupPackages.id, createdPackageIds))
+    }
+    if (createdSupplierIds.length > 0) {
+      await db
+        .delete(schema.suppliers)
+        .where(inArray(schema.suppliers.id, createdSupplierIds))
     }
     if (createdCityIds.length > 0) {
       await db
@@ -159,7 +161,7 @@ describe("F-DESK T-061: SQL-Pushed Cmd+K Search (>200 Rows + Wildcard Escape), D
     await closeDatabasePool()
   })
 
-  it("finds older packages beyond row 200 via SQL ILIKE, unwraps DrizzleQueryError.cause 23503 for soft-deactivation, and blocks totalSeats < bookedSeats", async () => {
+  it("finds older packages beyond limit(15) via SQL ILIKE, unwraps DrizzleQueryError.cause 23503 for soft-deactivation, and blocks totalSeats < bookedSeats", async () => {
     const email = `fdesk.t061.${tag}@audit.local`
     const pass = `GroupsFk!${tag}22`
     const admin = await provisionStaffAccountInternal({
@@ -171,7 +173,7 @@ describe("F-DESK T-061: SQL-Pushed Cmd+K Search (>200 Rows + Wildcard Escape), D
     createdUserIds.push(admin.id)
     const cookie = await signInAndExtractCookie(email, pass)
 
-    // 1. Insert 1 oldest target package + 205 newer packages so an in-memory `.limit(200)` scan would miss the oldest row!
+    // 1. Insert 1 oldest target package/departure + 20 newer departures so an unindexed `.limit(15)` JS scan would miss row #0!
     const [supplier] = await db
       .insert(schema.suppliers)
       .values({
@@ -183,86 +185,6 @@ describe("F-DESK T-061: SQL-Pushed Cmd+K Search (>200 Rows + Wildcard Escape), D
       .returning()
     createdSupplierIds.push(supplier.id)
 
-    const [flyer] = await db
-      .insert(schema.supplierFlyers)
-      .values({
-        supplierId: supplier.id,
-        title: `T061 Deep Catalog Flyer ${tag}`,
-        rawFlyerImageUrl: "https://cdn.example.com/t061.jpg",
-        airlineName: "Saudia",
-        durationDays: 14,
-        status: "verified",
-        receivedDate: "2026-11-12",
-      })
-      .returning()
-    createdFlyerIds.push(flyer.id)
-
-    const deepNeedlePostCode = `ART-DEEP-${tag.toUpperCase()}-000`
-    const baseOldTime = new Date("2025-01-01T00:00:00Z")
-
-    const batchCards = Array.from({ length: 206 }, (_, idx) => {
-      const isDeepTarget = idx === 0
-      return {
-        flyerId: flyer.id,
-        supplierId: supplier.id,
-        cardNumber: String((idx % 99) + 1).padStart(2, "0"),
-        postCode: isDeepTarget
-          ? deepNeedlePostCode
-          : `ART-FILL-${tag.toUpperCase()}-${String(idx).padStart(3, "0")}`,
-        outboundFlightNo: "SV-735",
-        outboundDateLabel: "18 DEC 2027",
-        outboundRoute: "LHE - JED",
-        outboundDepTime: "08:00",
-        outboundArrTime: "12:00",
-        returnFlightNo: "SV-736",
-        returnDateLabel: "01 JAN 2028",
-        returnRoute: "JED - LHE",
-        returnDepTime: "16:00",
-        returnArrTime: "23:00",
-        makkahNights: "7",
-        makkahHotelName: isDeepTarget
-          ? `DeepNeedle_100%_Special_${tag}`
-          : "Filler Makkah Hotel",
-        makkahDistanceLabel: "100m",
-        madinahNights: "7",
-        madinahHotelName: "Filler Madinah Hotel",
-        madinahDistanceLabel: "100m",
-        rawSharingPkr: 260000,
-        rawQuadPkr: 275000,
-        rawTriplePkr: 290000,
-        rawDoublePkr: 310000,
-        netSharingPkr: 260000,
-        netQuadPkr: 275000,
-        netTriplePkr: 290000,
-        netDoublePkr: 310000,
-        retailSharingPkr: 280000,
-        retailQuadPkr: 295000,
-        retailTriplePkr: 310000,
-        retailDoublePkr: 330000,
-        createdAt: new Date(baseOldTime.getTime() + idx * 1000),
-      }
-    })
-
-    await db.insert(schema.supplierFlyerPackages).values(batchCards)
-
-    // Search for the oldest card (#0 behind 205 newer rows!) by exact postCode
-    const foundByCode = await runAs(cookie, () =>
-      searchPostPackagesCommandAction(deepNeedlePostCode)
-    )
-    assert.ok(
-      foundByCode.some((r) => r.postCode === deepNeedlePostCode),
-      "SQL-pushed search must locate postCode even when >200 newer rows exist"
-    )
-    assert.equal(foundByCode[0]!.postCode, deepNeedlePostCode)
-
-    // Verify `%` and `_` in user query are escaped (must NOT match Filler rows that lack literal `100%_Special`)
-    const wildcardSearch = await runAs(cookie, () =>
-      searchPostPackagesCommandAction(`100%_Special_${tag}`)
-    )
-    assert.equal(wildcardSearch.length, 1)
-    assert.equal(wildcardSearch[0]!.postCode, deepNeedlePostCode)
-
-    // 2. DrizzleQueryError.cause (`23503`) FK violation on `deleteGroupPackage` -> clean soft-deactivation + close departures
     const [city] = await db
       .insert(schema.departureCities)
       .values({
@@ -274,6 +196,81 @@ describe("F-DESK T-061: SQL-Pushed Cmd+K Search (>200 Rows + Wildcard Escape), D
       .returning()
     createdCityIds.push(city.id)
 
+    const deepNeedlePostCode = `ART-DEEP-${tag.toUpperCase()}-000`
+    const baseOldTime = new Date("2025-01-01T00:00:00Z")
+
+    const batchPackages = await db
+      .insert(schema.groupPackages)
+      .values(
+        Array.from({ length: 21 }, (_, idx) => {
+          const isDeepTarget = idx === 0
+          return {
+            title: `T061 Lookup ${tag} #${idx}`,
+            slug: `t061-lookup-${tag}-${idx}`,
+            supplierId: supplier.id,
+            tier: "silver" as const,
+            durationDays: 14,
+            makkahNights: 7,
+            madinahNights: 7,
+            makkahHotelNameSnapshot: isDeepTarget
+              ? `DeepNeedle_100%_Special_${tag}`
+              : "Filler Makkah Hotel",
+            makkahDistanceLabelSnapshot: "100m",
+            madinahHotelNameSnapshot: "Filler Madinah Hotel",
+            madinahDistanceLabelSnapshot: "100m",
+            sharingPricePkr: 280000,
+            quintPricePkr: 288000,
+            quadPricePkr: 295000,
+            triplePricePkr: 310000,
+            doublePricePkr: 330000,
+            netSharingPkr: 260000,
+            infantPricePkr: 65000,
+            isActive: true,
+          }
+        })
+      )
+      .returning()
+    createdPackageIds.push(...batchPackages.map((p) => p.id))
+
+    const insertedDeps = await db
+      .insert(schema.groupDepartures)
+      .values(
+        batchPackages.map((pkg, idx) => ({
+          packageId: pkg.id,
+          batchCode:
+            idx === 0
+              ? deepNeedlePostCode
+              : `ART-FILL-${tag.toUpperCase()}-${String(idx).padStart(3, "0")}`,
+          departureCityId: city.id,
+          departureDate: idx === 0 ? "2027-05-01" : "2027-06-01",
+          returnDate: idx === 0 ? "2027-05-15" : "2027-06-15",
+          totalSeats: 30,
+          bookedSeats: 0,
+          status: "open" as const,
+          createdAt: new Date(baseOldTime.getTime() + idx * 1000),
+        }))
+      )
+      .returning()
+    createdDepartureIds.push(...insertedDeps.map((d) => d.id))
+
+    // Search for the oldest batch (#0 behind 20 newer rows!) by exact batchCode
+    const foundByCode = await runAs(cookie, () =>
+      searchPostPackagesCommandAction(deepNeedlePostCode)
+    )
+    assert.ok(
+      foundByCode.some((r) => r.postCode === deepNeedlePostCode),
+      "SQL-pushed search must locate batchCode even when >15 newer rows exist"
+    )
+    assert.equal(foundByCode[0]!.postCode, deepNeedlePostCode)
+
+    // Verify `%` and `_` in user query are escaped (must NOT match Filler rows that lack literal `100%_Special`)
+    const wildcardSearch = await runAs(cookie, () =>
+      searchPostPackagesCommandAction(`100%_Special_${tag}`)
+    )
+    assert.equal(wildcardSearch.length, 1)
+    assert.equal(wildcardSearch[0]!.postCode, deepNeedlePostCode)
+
+    // 2. DrizzleQueryError.cause (`23503`) FK violation on `deleteGroupPackage` -> clean soft-deactivation + close departures
     const [groupPkg] = await db
       .insert(schema.groupPackages)
       .values({

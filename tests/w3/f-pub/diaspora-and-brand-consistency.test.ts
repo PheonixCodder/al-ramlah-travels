@@ -10,9 +10,15 @@ import { closeDatabasePool, db } from "../../../db"
 import * as schema from "../../../db/schema"
 import { submitHajjInquiryApplication } from "../../../app/actions/applications"
 import { DEFAULT_COMPANY_INFO } from "../../../lib/company-info"
-import { HajjInquirySection } from "../../../components/public/hajj-inquiry-section"
+import {
+  HajjInquirySection,
+  type HajjInquirySectionProps,
+} from "../../../components/public/hajj-inquiry-section"
 import { ContactSection } from "../../../components/public/contact-section"
-import { PublicFooter } from "../../../components/layout/public-footer"
+import {
+  PublicFooter,
+  type PublicFooterProps,
+} from "../../../components/layout/public-footer"
 
 async function collectFilesRecursively(dir: string): Promise<string[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true })
@@ -35,8 +41,8 @@ describe("F-PUB T-084 (OD-10): DB Hajj 2027 Catalog Hydration, International Dia
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
+        .delete(schema.applicationPayments)
+        .where(inArray(schema.applicationPayments.applicationId, createdAppIds))
       await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
@@ -75,10 +81,13 @@ describe("F-PUB T-084 (OD-10): DB Hajj 2027 Catalog Hydration, International Dia
 
     // Render HajjInquirySection with DB catalog row -> must display DB title + Indicative 2027 label
     const hajjHtml = renderToStaticMarkup(
-      React.createElement(HajjInquirySection, {
-        agencyWhatsapp: "03274029701",
-        hajjPackages: [dbHajj],
-      })
+      React.createElement(
+        HajjInquirySection as React.ComponentType<HajjInquirySectionProps>,
+        {
+          agencyWhatsapp: "03274029701",
+          hajjPackages: [dbHajj],
+        }
+      )
     )
     assert.ok(hajjHtml.includes(dbHajj.title))
     assert.match(hajjHtml, /INDICATIVE HAJJ 2027/i)
@@ -121,12 +130,15 @@ describe("F-PUB T-084 (OD-10): DB Hajj 2027 Catalog Hydration, International Dia
 
   it("renders configured social URLs in PublicFooter, mapsEmbedUrl in ContactSection, and eliminates all Rawalpindi/DHA Phase 5 drift across F-PUB", async () => {
     const footerHtml = renderToStaticMarkup(
-      React.createElement(PublicFooter, {
-        facebookUrl: "https://facebook.com/alramlahtravels",
-        instagramUrl: "https://instagram.com/alramlahtravels",
-        youtubeUrl: "https://youtube.com/@alramlahtravels",
-        tiktokUrl: "https://tiktok.com/@alramlahtravels",
-      })
+      React.createElement(
+        PublicFooter as React.ComponentType<PublicFooterProps>,
+        {
+          facebookUrl: "https://facebook.com/alramlahtravels",
+          instagramUrl: "https://instagram.com/alramlahtravels",
+          youtubeUrl: "https://youtube.com/@alramlahtravels",
+          tiktokUrl: "https://tiktok.com/@alramlahtravels",
+        }
+      )
     )
     assert.ok(footerHtml.includes("https://facebook.com/alramlahtravels"))
     assert.ok(footerHtml.includes("https://instagram.com/alramlahtravels"))

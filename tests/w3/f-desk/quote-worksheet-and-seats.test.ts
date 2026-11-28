@@ -21,7 +21,7 @@ import { provisionStaffAccountInternal } from "../../../lib/auth"
 import { POST as authPostHandler } from "../../../app/api/auth/[...all]/route"
 import {
   recordApplicationPaymentAction,
-  saveApplicationQuote,
+  saveDirectBookingPricingAction,
   updateApplicationStatus,
 } from "../../../app/actions/quotes"
 import { deriveInitialWorksheetPillars } from "../../../components/admin/applications/voucher-gate"
@@ -73,7 +73,9 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     page: "/admin/(dashboard)/applications/[id]/page",
     route: "/admin/applications/[id]",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -84,6 +86,12 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -118,9 +126,6 @@ describe("F-DESK T-022 (OD-09d, OD-03): Group Quote Preservation, Atomic Seat Re
       await db
         .delete(schema.applicationPayments)
         .where(inArray(schema.applicationPayments.applicationId, createdAppIds))
-      await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
       await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
@@ -265,28 +270,18 @@ describe("F-DESK T-022 (OD-09d, OD-03): Group Quote Preservation, Atomic Seat Re
       .returning()
     createdAppIds.push(appA.id)
 
-    // Save initial quote v1 with all pillar inputs = 0 -> must hydrate to 1,090,000 (NOT 0!)
+    // Save direct booking pricing on appA -> 1,090,000 PKR
     const saveResA = await runAs(cookie, () =>
-      saveApplicationQuote({
+      saveDirectBookingPricingAction({
         applicationId: appA.id,
-        visaTotalPkr: 0,
-        flightsTotalPkr: 0,
-        makkahHotelTotalPkr: 0,
-        madinahHotelTotalPkr: 0,
-        transportTotalPkr: 0,
-        ziyaratTotalPkr: 0,
-        discountPkr: 0,
+        agreedTotalPkr: 1090000,
         depositRequiredPkr: 300000,
-        amountPaidPkr: 0,
-        paymentStatus: "unpaid",
-        validUntilDays: 7,
         targetStatus: "quoted",
       })
     )
     assert.equal(saveResA.success, true)
     if (saveResA.success) {
-      assert.equal(saveResA.grandTotalPkr, 1090000)
-      assert.equal(saveResA.version, 1)
+      assert.equal(saveResA.agreedTotalPkr, 1090000)
     }
 
     // Application B: 3 adults + 0 children + 0 infants => 3 seats (only 5 total seats in batch!)
@@ -314,25 +309,13 @@ describe("F-DESK T-022 (OD-09d, OD-03): Group Quote Preservation, Atomic Seat Re
         groupPackageId: pkg.id,
         groupDepartureId: dep.id,
         selectedRoomType: "quad",
+        agreedTotalPkr: 960000,
+        depositRequiredPkr: 200000,
+        amountPaidPkr: 0,
+        paymentStatus: "unpaid",
       })
       .returning()
     createdAppIds.push(appB.id)
-
-    await db.insert(schema.applicationQuotes).values({
-      applicationId: appB.id,
-      version: 1,
-      visaTotalPkr: 0,
-      flightsTotalPkr: 960000,
-      makkahHotelTotalPkr: 0,
-      madinahHotelTotalPkr: 0,
-      transportTotalPkr: 0,
-      ziyaratTotalPkr: 0,
-      discountPkr: 0,
-      grandTotalPkr: 960000,
-      depositRequiredPkr: 200000,
-      amountPaidPkr: 0,
-      paymentStatus: "unpaid",
-    })
 
     // Concurrent approval race: 3 seats + 3 seats > 5 totalSeats!
     // Exactly one must succeed and reserve 3 seats; the other must fail with INSUFFICIENT_SEATS.
@@ -373,20 +356,11 @@ describe("F-DESK T-022 (OD-09d, OD-03): Group Quote Preservation, Atomic Seat Re
 
     // Re-saving draft notes on an already-approved booking must NOT double-book or release seats
     const resaveApproved = await runAs(cookie, () =>
-      saveApplicationQuote({
+      saveDirectBookingPricingAction({
         applicationId: winnerAppId,
-        visaTotalPkr: 0,
-        flightsTotalPkr: 0,
-        makkahHotelTotalPkr: 0,
-        madinahHotelTotalPkr: 0,
-        transportTotalPkr: 0,
-        ziyaratTotalPkr: 0,
-        discountPkr: 0,
+        agreedTotalPkr: 1090000,
         depositRequiredPkr: 300000,
-        amountPaidPkr: 0,
-        paymentStatus: "unpaid",
-        internalNotesAdmin: "Confirmed PNR hold",
-        validUntilDays: 7,
+        internalAdminNotes: "Confirmed PNR hold",
       })
     )
     assert.equal(resaveApproved.success, true)

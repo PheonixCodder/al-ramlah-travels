@@ -39,9 +39,12 @@ export interface BookingModalHotelOption {
   label: string
   makkahHotelName: string
   makkahDistance: string
+  makkahShuttle?: boolean
   madinahHotelName: string
   madinahDistance: string
+  madinahShuttle?: boolean
   sharingPricePkr: number
+  quintPricePkr?: number
   quadPricePkr: number
   triplePricePkr: number
   doublePricePkr: number
@@ -50,11 +53,14 @@ export interface BookingModalHotelOption {
 export interface BookingModalPackage {
   id: string
   title: string
+  packageMode?: "with_flight" | "land_only"
   durationDays: number
   sharingPricePkr?: number
+  quintPricePkr?: number
   quadPricePkr: number
   triplePricePkr: number
   doublePricePkr: number
+  childWithoutBedPricePkr?: number
   infantPricePkr?: number
   giftedInclusions?: string[]
   multiHotelOptions?: BookingModalHotelOption[]
@@ -68,6 +74,7 @@ export interface BookingModalPackage {
     status: string
     departureCity?: { cityName: string; airportCode: string } | null
     sharingPriceOverridePkr?: number | null
+    quintPriceOverridePkr?: number | null
     quadPriceOverridePkr?: number | null
     triplePriceOverridePkr?: number | null
     doublePriceOverridePkr?: number | null
@@ -79,10 +86,16 @@ export interface BookingModalPackage {
   }[]
 }
 
-export type GroupRoomOccupancyTier = "sharing" | "quad" | "triple" | "double"
+export type GroupRoomOccupancyTier =
+  | "sharing"
+  | "quint"
+  | "quad"
+  | "triple"
+  | "double"
 
 export interface GroupRoomTierPrices {
   sharing: number
+  quint?: number
   quad: number
   triple: number
   double: number
@@ -90,6 +103,7 @@ export interface GroupRoomTierPrices {
 
 const GROUP_ROOM_FALLBACK_ORDER: readonly GroupRoomOccupancyTier[] = [
   "quad",
+  "quint",
   "triple",
   "double",
   "sharing",
@@ -97,28 +111,27 @@ const GROUP_ROOM_FALLBACK_ORDER: readonly GroupRoomOccupancyTier[] = [
 
 /**
  * Selects the preferred group occupancy tier if its PKR tariff is positive (`> 0`);
- * otherwise falls back to the first available tier in `["quad", "triple", "double", "sharing"]`
+ * otherwise falls back to the first available tier in `["quad", "quint", "triple", "double", "sharing"]`
  * (or `"quad"` if all tiers are `"On Request"`).
  */
 export function resolveAvailableGroupRoomType(
   prices: GroupRoomTierPrices,
   preferred?: GroupRoomOccupancyTier
 ): GroupRoomOccupancyTier {
+  const preferredPrice = preferred ? prices[preferred] : undefined
   if (
     preferred &&
-    typeof prices[preferred] === "number" &&
-    Number.isFinite(prices[preferred]) &&
-    prices[preferred] > 0
+    typeof preferredPrice === "number" &&
+    Number.isFinite(preferredPrice) &&
+    preferredPrice > 0
   ) {
     return preferred
   }
 
-  const firstPositive = GROUP_ROOM_FALLBACK_ORDER.find(
-    (tier) =>
-      typeof prices[tier] === "number" &&
-      Number.isFinite(prices[tier]) &&
-      prices[tier] > 0
-  )
+  const firstPositive = GROUP_ROOM_FALLBACK_ORDER.find((tier) => {
+    const val = prices[tier]
+    return typeof val === "number" && Number.isFinite(val) && val > 0
+  })
   return firstPositive ?? "quad"
 }
 
@@ -150,6 +163,7 @@ function formatTierOrOnRequest(price: number): string {
 function getLowestPositiveOptionPrice(opt: BookingModalHotelOption): number {
   const positives = [
     opt.sharingPricePkr,
+    opt.quintPricePkr ?? 0,
     opt.quadPricePkr,
     opt.triplePricePkr,
     opt.doublePricePkr,
@@ -225,6 +239,7 @@ export function GroupBookingModal({
   const [customerEmail, setCustomerEmail] = useState("")
   const [specialRequests, setSpecialRequests] = useState("")
 
+  const isLandOnly = pkg.packageMode === "land_only"
   const activeBatchId =
     userBatchId && availableBatches.some((b) => b.id === userBatchId)
       ? userBatchId
@@ -240,7 +255,7 @@ export function GroupBookingModal({
     : 0
   const partySeatCount = adults + children
   const totalPassports = adults + children + infants
-  const isOverCapacity = partySeatCount > remainingSeats
+  const isOverCapacity = activeBatch ? partySeatCount > remainingSeats : false
 
   const matchedHotelOption = useMemo(
     () =>
@@ -262,6 +277,10 @@ export function GroupBookingModal({
         ? pkg.sharingPricePkr
         : pkg.quadPricePkr
 
+  const quintTierRate = matchedHotelOption
+    ? (matchedHotelOption.quintPricePkr ?? 0)
+    : (activeBatch?.quintPriceOverridePkr ?? pkg.quintPricePkr ?? 0)
+
   const quadTierRate = matchedHotelOption
     ? matchedHotelOption.quadPricePkr
     : (activeBatch?.quadPriceOverridePkr ?? pkg.quadPricePkr)
@@ -277,6 +296,7 @@ export function GroupBookingModal({
   const roomType = resolveAvailableGroupRoomType(
     {
       sharing: sharingTierRate,
+      quint: quintTierRate,
       quad: quadTierRate,
       triple: tripleTierRate,
       double: doubleTierRate,
@@ -286,6 +306,7 @@ export function GroupBookingModal({
 
   let pricePerPerson = quadTierRate
   if (roomType === "sharing") pricePerPerson = sharingTierRate
+  else if (roomType === "quint") pricePerPerson = quintTierRate
   else if (roomType === "quad") pricePerPerson = quadTierRate
   else if (roomType === "triple") pricePerPerson = tripleTierRate
   else pricePerPerson = doubleTierRate
@@ -303,7 +324,14 @@ export function GroupBookingModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (loading || isOverCapacity || !activeBatch || pricePerPerson <= 0) return
+    if (
+      loading ||
+      isOverCapacity ||
+      (!isLandOnly && !activeBatch) ||
+      pricePerPerson <= 0
+    ) {
+      return
+    }
     setLoading(true)
     setError(null)
     setFieldErrors({})
@@ -314,7 +342,7 @@ export function GroupBookingModal({
         honeypot,
         attribution: readStoredAttribution(),
         groupPackageId: pkg.id,
-        groupDepartureId: activeBatch.id,
+        groupDepartureId: activeBatch?.id || undefined,
         roomOccupancyTier: roomType,
         selectedHotelOptionCode: selectedHotelOptionCode || undefined,
         passengers: { adults, children, infants },
@@ -401,6 +429,7 @@ export function GroupBookingModal({
   const standardQuadRate = activeBatch?.quadPriceOverridePkr ?? pkg.quadPricePkr
   const standardFallbackPositive = [
     standardSharingRate,
+    activeBatch?.quintPriceOverridePkr ?? pkg.quintPricePkr ?? 0,
     standardQuadRate,
     activeBatch?.triplePriceOverridePkr ?? pkg.triplePricePkr,
     activeBatch?.doublePriceOverridePkr ?? pkg.doublePricePkr,
@@ -550,51 +579,63 @@ export function GroupBookingModal({
                 />
               </div>
 
-              {/* Batch Selector */}
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="gb-batch">Select Departure Batch</Label>
-                <select
-                  id="gb-batch"
-                  value={activeBatch?.id ?? ""}
-                  onChange={(e) => {
-                    setUserBatchId(e.target.value)
-                    setSubmissionKey(createSubmissionKey("grp"))
-                  }}
-                  className="min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                  required
-                >
-                  {availableBatches.map((d) => {
-                    const seatsLeft = d.totalSeats - d.bookedSeats
-                    return (
-                      <option key={d.id} value={d.id}>
-                        {d.batchCode}: {d.departureCity?.cityName || "Pakistan"}{" "}
-                        ({d.departureDate} to {d.returnDate}), {seatsLeft} seats
-                        left
-                      </option>
-                    )
-                  })}
-                </select>
-                {activeBatch && (
-                  <div className="flex items-center justify-between pt-0.5 text-xs text-muted-foreground">
-                    <span>
-                      Gateway:{" "}
-                      {activeBatch.departureCity?.cityName || "Pakistan"}
-                      {activeBatch.departureCity?.airportCode
-                        ? ` (${activeBatch.departureCity.airportCode})`
-                        : ""}
-                    </span>
-                    <span
-                      className={`font-semibold tabular-nums ${
-                        remainingSeats <= 5
-                          ? "text-destructive"
-                          : "text-primary"
-                      }`}
-                    >
-                      {remainingSeats} seats available on this flight
-                    </span>
-                  </div>
-                )}
-              </div>
+              {/* Batch Selector (or Land-Only Flexible Ground Package Banner) */}
+              {isLandOnly && availableBatches.length === 0 ? (
+                <div className="rounded-xl border border-border bg-secondary/65 p-3 text-xs text-foreground">
+                  <span className="block font-semibold text-primary">
+                    Land-Only Umrah Package (Flights Excluded)
+                  </span>
+                  <span className="mt-0.5 block text-muted-foreground">
+                    Covers Saudi Umrah e-visa, Makkah &amp; Madinah hotels, and
+                    ground transfers for your chosen arrival dates.
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="gb-batch">Select Departure Batch</Label>
+                  <select
+                    id="gb-batch"
+                    value={activeBatch?.id ?? ""}
+                    onChange={(e) => {
+                      setUserBatchId(e.target.value)
+                      setSubmissionKey(createSubmissionKey("grp"))
+                    }}
+                    className="min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                    required
+                  >
+                    {availableBatches.map((d) => {
+                      const seatsLeft = d.totalSeats - d.bookedSeats
+                      return (
+                        <option key={d.id} value={d.id}>
+                          {d.batchCode}: {d.departureCity?.cityName || "Pakistan"}{" "}
+                          ({d.departureDate} to {d.returnDate}), {seatsLeft}{" "}
+                          seats left
+                        </option>
+                      )
+                    })}
+                  </select>
+                  {activeBatch && (
+                    <div className="flex items-center justify-between pt-0.5 text-xs text-muted-foreground">
+                      <span>
+                        Gateway:{" "}
+                        {activeBatch.departureCity?.cityName || "Pakistan"}
+                        {activeBatch.departureCity?.airportCode
+                          ? ` (${activeBatch.departureCity.airportCode})`
+                          : ""}
+                      </span>
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          remainingSeats <= 5
+                            ? "text-destructive"
+                            : "text-primary"
+                        }`}
+                      >
+                        {remainingSeats} seats available on this flight
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Selectable Multi-Hotel Tier Options (`T-054` & `OD-09b`) */}
               {pkg.multiHotelOptions && pkg.multiHotelOptions.length > 0 && (
@@ -698,13 +739,18 @@ export function GroupBookingModal({
                 <Label className="text-xs font-semibold">
                   Select Room Sharing Tier
                 </Label>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {(
                     [
                       {
                         key: "sharing" as const,
                         label: "Sharing Bed",
                         rate: sharingTierRate,
+                      },
+                      {
+                        key: "quint" as const,
+                        label: "Quint (5-Bed)",
+                        rate: quintTierRate,
                       },
                       {
                         key: "quad" as const,
@@ -991,7 +1037,7 @@ export function GroupBookingModal({
                   disabled={
                     loading ||
                     isOverCapacity ||
-                    !activeBatch ||
+                    (!isLandOnly && !activeBatch) ||
                     pricePerPerson <= 0
                   }
                   className="gap-2 bg-primary whitespace-nowrap text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"

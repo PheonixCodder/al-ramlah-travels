@@ -21,22 +21,18 @@ describe("F-PUB T-053: Planner Invariant #2 (Zero Raw Hotel Rates), Date Sync & 
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }
     await closeDatabasePool()
   })
 
-  it("never renders raw baseRatePerNightPkr or sharingPriceSar on public HotelCard & RoomAllocator (Invariant #2)", async () => {
+  it("never renders raw sharingPriceSar or quadPriceSar on public HotelCard & RoomAllocator (Invariant #2)", async () => {
     const [sampleHotel] = await db.select().from(schema.hotels).limit(1)
     assert.ok(sampleHotel)
 
     const hotelWithDistinctivePrices: typeof schema.hotels.$inferSelect = {
       ...sampleHotel,
-      baseRatePerNightPkr: 98765,
       sharingPriceSar: 4321,
       quadPriceSar: 5432,
       triplePriceSar: 6543,

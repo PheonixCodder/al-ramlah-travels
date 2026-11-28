@@ -12,12 +12,11 @@ export interface ConfigSubsystemHealth {
     | "database"
     | "vault_and_auth"
     | "r2"
-    | "gotenberg"
     | "resend"
-    | "waba"
     | "social_oauth"
     | "trigger"
     | "ai"
+    | "vendor_sync"
   title: string
   description: string
   status: ConfigSubsystemStatus
@@ -70,12 +69,6 @@ function isValidHexVaultKey(val: string | undefined): boolean {
   )
 }
 
-function isTruthy(val: string | undefined): boolean {
-  if (!val) return false
-  const normalized = val.trim().toLowerCase()
-  return normalized === "1" || normalized === "true" || normalized === "yes"
-}
-
 function computeStatus(checks: ConfigCheckItem[]): {
   status: ConfigSubsystemStatus
   ready: boolean
@@ -94,14 +87,14 @@ function computeStatus(checks: ConfigCheckItem[]): {
 }
 
 export interface ConfigHealthDbSummary {
-  activeWabaCount?: number
   activeSocialCount?: number
   ibanVerified?: boolean
+  activeVendorAdaptersCount?: number
 }
 
 /**
  * Computes a strictly boolean, secret-free readiness snapshot across all
- * Al Ramlah Travels cloud subsystems (`T-077`).
+ * Al Ramlah Travels cloud subsystems (`T-077`, updated per `OD-12`).
  * Never returns raw environment variable values, lengths, or prefixes.
  */
 export function evaluateSystemConfigHealth(
@@ -191,21 +184,6 @@ export function evaluateSystemConfigHealth(
     },
   ]
 
-  const gotenbergChecks: ConfigCheckItem[] = [
-    {
-      key: "GOTENBERG_API_URL",
-      label: "Oracle Gotenberg HTTPS Endpoint",
-      configured: hasRealValue(sourceEnv.GOTENBERG_API_URL),
-      requiredInProd: true,
-    },
-    {
-      key: "GOTENBERG_API_KEY",
-      label: "Gotenberg Reverse-Proxy API Key",
-      configured: hasRealValue(sourceEnv.GOTENBERG_API_KEY),
-      requiredInProd: true,
-    },
-  ]
-
   const resendChecks: ConfigCheckItem[] = [
     {
       key: "RESEND_API_KEY",
@@ -217,33 +195,6 @@ export function evaluateSystemConfigHealth(
       key: "EMAIL_FROM",
       label: "Verified Sender Address (EMAIL_FROM)",
       configured: hasRealValue(sourceEnv.EMAIL_FROM),
-      requiredInProd: false,
-    },
-  ]
-
-  const wabaChecks: ConfigCheckItem[] = [
-    {
-      key: "META_APP_ID",
-      label: "Meta App ID",
-      configured: hasRealValue(sourceEnv.META_APP_ID),
-      requiredInProd: false,
-    },
-    {
-      key: "META_APP_SECRET",
-      label: "Meta Webhook HMAC App Secret",
-      configured: hasRealValue(sourceEnv.META_APP_SECRET),
-      requiredInProd: true,
-    },
-    {
-      key: "WHATSAPP_LIVE_MODE",
-      label: "Live Cloud API Mode (Mock Mode Off)",
-      configured: !isTruthy(sourceEnv.WHATSAPP_MOCK_MODE),
-      requiredInProd: true,
-    },
-    {
-      key: "DB_ACTIVE_WABA",
-      label: "Connected WABA Line in Database",
-      configured: (dbSummary.activeWabaCount ?? 0) > 0,
       requiredInProd: false,
     },
   ]
@@ -333,6 +284,25 @@ export function evaluateSystemConfigHealth(
     },
   ]
 
+  const vendorSyncTokenConfigured =
+    hasRealValue(sourceEnv.VENDOR_SYNC_TOKEN) &&
+    (sourceEnv.VENDOR_SYNC_TOKEN?.trim().length ?? 0) >= 24
+
+  const vendorSyncChecks: ConfigCheckItem[] = [
+    {
+      key: "VENDOR_SYNC_TOKEN",
+      label: "Vendor MCP Sync Bearer Token (>=24 chars)",
+      configured: vendorSyncTokenConfigured,
+      requiredInProd: false,
+    },
+    {
+      key: "DB_VENDOR_ADAPTERS",
+      label: "Active MCP Vendor Suppliers Seeded",
+      configured: (dbSummary.activeVendorAdaptersCount ?? 0) > 0,
+      requiredInProd: false,
+    },
+  ]
+
   const socialReady =
     (metaOauthReady || tiktokOauthReady || googleOauthReady || composioReady) &&
     (dbSummary.activeSocialCount ?? 0) >= 0
@@ -363,7 +333,7 @@ export function evaluateSystemConfigHealth(
       id: "r2",
       title: "Cloudflare R2 Storage",
       description:
-        "S3-compatible object storage for flyers, posters & private quote PDFs",
+        "S3-compatible object storage for CMS assets, payment receipts & private documents",
       ...computeStatus(r2Checks),
       checks: r2Checks,
       summaryNote: r2Checks
@@ -371,17 +341,6 @@ export function evaluateSystemConfigHealth(
         .every((c) => c.configured)
         ? "All required Cloudflare R2 bucket credentials configured."
         : "Missing one or more R2_* credentials (local dev fallback active).",
-    },
-    {
-      id: "gotenberg",
-      title: "Oracle Gotenberg PDF Engine",
-      description:
-        "Headless Chromium 4K poster & 3-page luxury quotation PDF renderer",
-      ...computeStatus(gotenbergChecks),
-      checks: gotenbergChecks,
-      summaryNote: gotenbergChecks.every((c) => c.configured)
-        ? "Gotenberg endpoint and reverse-proxy API key configured."
-        : "Both GOTENBERG_API_URL and GOTENBERG_API_KEY are required in production.",
     },
     {
       id: "resend",
@@ -393,18 +352,6 @@ export function evaluateSystemConfigHealth(
       summaryNote: resendChecks[0]!.configured
         ? "Resend API key active for transactional email delivery."
         : "RESEND_API_KEY not set (dev outbox fallback active).",
-    },
-    {
-      id: "waba",
-      title: "Meta WhatsApp Cloud API",
-      description:
-        "Official Meta Graph v21.0 webhook HMAC verification & WABA dispatch",
-      ...computeStatus(wabaChecks),
-      checks: wabaChecks,
-      summaryNote:
-        (dbSummary.activeWabaCount ?? 0) > 0
-          ? `${dbSummary.activeWabaCount} active WABA phone line(s) registered.`
-          : "No active WABA line connected in Settings > WhatsApp yet.",
     },
     {
       id: "social_oauth",
@@ -429,7 +376,7 @@ export function evaluateSystemConfigHealth(
       id: "trigger",
       title: "Trigger.dev Cloud Jobs",
       description:
-        "Durable background workers for webhooks, PDFs, broadcasts & schedules",
+        "Durable background workers for scheduled social publishing & maintenance crons",
       ...computeStatus(triggerChecks),
       checks: triggerChecks,
       summaryNote: triggerChecks[0]!.configured
@@ -438,14 +385,30 @@ export function evaluateSystemConfigHealth(
     },
     {
       id: "ai",
-      title: "Multimodal AI Gateway",
+      title: "AI Gateway (ZDR)",
       description:
-        "Supplier flyer extraction, quoting copilot & social caption copilot",
+        "Zero-Data-Retention OpenRouter / Gemini social caption copilot",
       ...computeStatus(aiChecks),
       checks: aiChecks,
       summaryNote: aiChecks[0]!.configured
-        ? "Multimodal AI provider key configured."
+        ? "AI provider key configured."
         : "Set GOOGLE_GENERATIVE_AI_API_KEY or OPENROUTER_API_KEY.",
+    },
+    {
+      id: "vendor_sync",
+      title: "Multi-Vendor MCP Sync",
+      description:
+        "External UpSky, SAER.PK & TFC ingestion token & supplier adapter status",
+      status: vendorSyncTokenConfigured
+        ? "ready"
+        : vendorSyncChecks.some((c) => c.configured)
+          ? "partial"
+          : "missing",
+      ready: vendorSyncTokenConfigured,
+      checks: vendorSyncChecks,
+      summaryNote: vendorSyncTokenConfigured
+        ? "VENDOR_SYNC_TOKEN active for automated /api/vendor-sync ingestion."
+        : "Set VENDOR_SYNC_TOKEN (>=24 chars) to enable headless MCP sync pushes.",
     },
   ]
 

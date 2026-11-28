@@ -248,6 +248,7 @@ export default async function HomePage() {
               }
             : null,
           sharingPriceOverridePkr: d.sharingPriceOverridePkr,
+          quintPriceOverridePkr: d.quintPriceOverridePkr,
           quadPriceOverridePkr: d.quadPriceOverridePkr,
           triplePriceOverridePkr: d.triplePriceOverridePkr,
           doublePriceOverridePkr: d.doublePriceOverridePkr,
@@ -263,22 +264,21 @@ export default async function HomePage() {
         title: pkg.title,
         slug: pkg.slug,
         tier: pkg.tier,
+        packageMode: pkg.packageMode,
         isFeatured: pkg.isFeatured,
         durationDays: pkg.durationDays,
         makkahNights: pkg.makkahNights,
         madinahNights: pkg.madinahNights,
         sharingPricePkr: pkg.sharingPricePkr,
+        quintPricePkr: pkg.quintPricePkr,
         quadPricePkr: pkg.quadPricePkr,
         triplePricePkr: pkg.triplePricePkr,
         doublePricePkr: pkg.doublePricePkr,
+        childWithoutBedPricePkr: pkg.childWithoutBedPricePkr,
         infantPricePkr: pkg.infantPricePkr,
         giftedInclusions: pkg.giftedInclusions ?? [],
         multiHotelOptions: pkg.multiHotelOptions ?? [],
         highlights: pkg.highlights ?? [],
-        bannerUrl: pkg.bannerUrl,
-        coverImageUrl: pkg.coverImageUrl,
-        resolvedCoverImageUrl: pkg.resolvedCoverImageUrl,
-        secondaryHotelImageUrl: pkg.secondaryHotelImageUrl,
         includesVisa: pkg.includesVisa,
         includesTransport: pkg.includesTransport,
         includesZiyarat: pkg.includesZiyarat,
@@ -292,8 +292,6 @@ export default async function HomePage() {
               distanceLabel: pkg.makkahHotel.distanceLabel,
               distanceMeters: pkg.makkahHotel.distanceMeters,
               accessType: pkg.makkahHotel.accessType,
-              imageUrl: pkg.makkahHotel.imageUrl,
-              galleryUrls: pkg.makkahHotel.galleryUrls,
             }
           : null,
         madinahHotel: pkg.madinahHotel
@@ -303,14 +301,22 @@ export default async function HomePage() {
               distanceLabel: pkg.madinahHotel.distanceLabel,
               distanceMeters: pkg.madinahHotel.distanceMeters,
               accessType: pkg.madinahHotel.accessType,
-              imageUrl: pkg.madinahHotel.imageUrl,
-              galleryUrls: pkg.madinahHotel.galleryUrls,
             }
           : null,
+        makkahHotelNameSnapshot: pkg.makkahHotelNameSnapshot,
+        makkahDistanceMeters: pkg.makkahDistanceMeters,
+        makkahStars: pkg.makkahStars,
+        makkahIsShuttle: pkg.makkahIsShuttle,
+        madinahHotelNameSnapshot: pkg.madinahHotelNameSnapshot,
+        madinahDistanceMeters: pkg.madinahDistanceMeters,
+        madinahStars: pkg.madinahStars,
+        madinahIsShuttle: pkg.madinahIsShuttle,
         departures: openUpcomingDepartures,
       }
     })
-    .filter((pkg) => pkg.departures.length > 0)
+    .filter(
+      (pkg) => pkg.packageMode === "land_only" || pkg.departures.length > 0
+    )
 
   const hajjPackagesData: PublicHajjPackageItem[] = publicHajjPackages.map(
     (hp) => ({

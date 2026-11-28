@@ -359,7 +359,6 @@ describe("F-SOCIAL T-070 & OD-11: TikTok Audit UX/Scopes, FB Partial Cleanup, YT
       campaignStage: "standalone",
       pairedFollowUpPostId: null,
       twoStepDelayMinutes: 0,
-      postAssetId: null,
       scheduledFor: new Date(),
       status: "scheduled",
       triggerRunId: null,

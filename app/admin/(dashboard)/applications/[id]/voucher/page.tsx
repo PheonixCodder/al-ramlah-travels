@@ -3,27 +3,27 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
   ArrowLeft,
+  Building2,
+  Car,
   CheckCircle2,
+  Compass,
   Lock,
   MapPin,
   Phone,
   Plane,
-  Building2,
-  Car,
-  Compass,
   ShieldCheck,
 } from "lucide-react"
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 
+import { evaluateAdminVoucherGate } from "@/components/admin/applications/voucher-gate"
+import { VoucherPrintButton } from "@/components/admin/applications/voucher-print-button"
+import { TabularPrice } from "@/components/layout/status-badge"
+import { buildQrSvgPath } from "@/components/public/voucher-loader"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { requireAdmin } from "@/lib/auth-guard"
 import { getCompanyInfo } from "@/lib/company-info"
-import { TabularPrice } from "@/components/layout/status-badge"
-import { VoucherPrintButton } from "@/components/admin/applications/voucher-print-button"
-import { evaluateAdminVoucherGate } from "@/components/admin/applications/voucher-gate"
-import { buildQrSvgPath } from "@/components/public/voucher-loader"
 
 export const metadata = {
   title: "Official Pilgrim Confirmation Voucher | Al Ramlah Travels",
@@ -52,10 +52,6 @@ export default async function ApplicationVoucherPage({
     db.query.applications.findFirst({
       where: eq(schema.applications.id, parsedId.data),
       with: {
-        quotes: {
-          orderBy: [desc(schema.applicationQuotes.version)],
-          limit: 1,
-        },
         hotelStays: {
           orderBy: [asc(schema.applicationHotelStays.stayOrder)],
           with: { hotel: true },
@@ -74,6 +70,7 @@ export default async function ApplicationVoucherPage({
           },
         },
         groupDeparture: true,
+        groupTicket: true,
       },
     }),
     db.select().from(schema.agencySettings).limit(1),
@@ -107,53 +104,52 @@ export default async function ApplicationVoucherPage({
       : []
 
   const company = getCompanyInfo(settingsRows[0] ?? null)
-  const latestQuote = app.quotes[0]
   const verifiedLedgerSum = Number(verifiedSumRows[0]?.verifiedTotal ?? 0)
 
   const gate = evaluateAdminVoucherGate({
     applicationStatus: app.status,
-    quoteGrandTotalPkr: latestQuote?.grandTotalPkr ?? null,
-    quoteDepositRequiredPkr: latestQuote?.depositRequiredPkr ?? null,
-    quoteAmountPaidPkr: latestQuote?.amountPaidPkr ?? null,
-    quotePaymentStatus: latestQuote?.paymentStatus ?? null,
+    agreedTotalPkr: app.agreedTotalPkr,
+    depositRequiredPkr: app.depositRequiredPkr,
+    amountPaidPkr: app.amountPaidPkr,
+    paymentStatus: app.paymentStatus,
     verifiedPaymentsSumPkr: verifiedLedgerSum > 0 ? verifiedLedgerSum : null,
   })
 
-  // Strict Voucher Gating (`T-023`, `OD-04`): NEVER render confirmation/verified badges on unpaid or unapproved dossiers
   if (!gate.allowed) {
     return (
-      <div className="mx-auto max-w-2xl py-10 px-4">
+      <div className="mx-auto max-w-2xl px-4 py-10">
         <div className="mb-5">
           <Link
             href={`/admin/applications/${app.id}`}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="size-3.5" />
-            <span>Back to Dossier &amp; Quote Worksheet</span>
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            <span>Back to Booking Dossier &amp; Payments</span>
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-6 shadow-sm space-y-4">
+        <div className="flex flex-col gap-4 rounded-2xl border border-status-warning-border bg-status-warning-bg p-6 shadow-sm">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl border border-amber-400 bg-amber-100 text-amber-900">
-              <Lock className="size-5" />
+            <div className="flex size-10 items-center justify-center rounded-xl border border-status-warning-border bg-card text-status-warning">
+              <Lock className="size-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="font-display text-lg font-bold text-amber-950">
+              <h1 className="font-display text-lg font-bold text-foreground">
                 Voucher Issuance Locked
               </h1>
-              <p className="text-xs text-amber-900/90 font-mono">
-                Reference: {app.referenceNumber} • Current Status:{" "}
-                {app.status.replace(/_/g, " ")}
+              <p className="text-xs text-status-warning tabular-nums">
+                Reference:{" "}
+                <span className="font-mono">{app.referenceNumber}</span> • Current
+                Status: {app.status.replace(/_/g, " ")}
               </p>
             </div>
           </div>
 
-          <p className="text-xs text-amber-950 leading-relaxed">
+          <p className="text-xs leading-relaxed text-foreground">
             {gate.message}
           </p>
 
-          <p className="text-[11px] text-amber-900/80">
+          <p className="text-xs text-muted-foreground">
             Per Al Ramlah Travels governance (`OD-04`), official travel vouchers
             are unlocked strictly when the application status is{" "}
             <strong>Approved</strong> and verified deposit or full payment is
@@ -163,10 +159,10 @@ export default async function ApplicationVoucherPage({
           <div>
             <Link
               href={`/admin/applications/${app.id}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A3622] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0A3622]/90"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
             >
-              <ArrowLeft className="size-3.5" />
-              <span>Return to Quote Worksheet</span>
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              <span>Return to Booking Dossier</span>
             </Link>
           </div>
         </div>
@@ -198,46 +194,48 @@ export default async function ApplicationVoucherPage({
           href={`/admin/applications/${app.id}`}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="size-3.5" />
-          <span>Back to Dossier &amp; Worksheet</span>
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          <span>Back to Dossier &amp; Payments</span>
         </Link>
 
         <VoucherPrintButton />
       </div>
 
       {/* Printable A4 Luxury Voucher Card */}
-      <div className="overflow-hidden rounded-2xl border-2 border-[#C5A059]/60 bg-white text-[#1A1D1A] shadow-xl print:rounded-none print:border print:shadow-none">
+      <div className="overflow-hidden rounded-2xl border-2 border-gold-border/60 bg-card text-foreground shadow-xl print:rounded-none print:border print:shadow-none">
         {/* Header Ribbon */}
-        <div className="border-b-4 border-[#C5A059] bg-[#0A3622] px-8 py-6 text-white">
+        <div className="border-b-4 border-gold bg-primary px-8 py-6 text-primary-foreground">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-arabic text-2xl text-[#C5A059]">
+                <span className="font-arabic text-2xl text-gold">
                   سفريات الرملة
                 </span>
-                <span className="text-[#C5A059]">•</span>
-                <span className="font-display text-2xl font-bold tracking-wide text-white uppercase">
+                <span className="text-gold">•</span>
+                <span className="font-display text-2xl font-bold text-primary-foreground">
                   {company.agencyName}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-white/80">{company.tagline}</p>
+              <p className="mt-1 text-xs text-primary-foreground/80">
+                {company.tagline}
+              </p>
             </div>
 
             <div className="flex flex-col sm:items-end">
-              <span className="text-[11px] font-semibold tracking-widest text-[#C5A059] uppercase">
-                OFFICIAL PILGRIMAGE VOUCHER
+              <span className="text-xs font-semibold text-gold">
+                Official Pilgrimage Voucher
               </span>
-              <span className="mt-0.5 font-mono text-xl font-bold text-white">
+              <span className="mt-0.5 font-mono text-xl font-bold text-primary-foreground tabular-nums">
                 {app.referenceNumber}
               </span>
               <div
-                className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
                   gate.paymentBanner === "PAID IN FULL"
-                    ? "bg-emerald-500/25 text-emerald-200 border border-emerald-300/40"
-                    : "bg-[#C5A059]/25 text-[#F6E3B4] border border-[#C5A059]/60"
+                    ? "border border-status-success-border bg-status-success-bg text-status-success"
+                    : "border border-gold-border/60 bg-gold/25 text-primary-foreground"
                 }`}
               >
-                <CheckCircle2 className="size-3" />
+                <CheckCircle2 className="size-3" aria-hidden="true" />
                 <span>{gate.paymentBanner}</span>
               </div>
             </div>
@@ -245,51 +243,61 @@ export default async function ApplicationVoucherPage({
         </div>
 
         {/* Body Content */}
-        <div className="space-y-6 p-8">
+        <div className="flex flex-col gap-6 p-8">
           {/* 1. Pilgrim & Journey Summary */}
-          <div className="grid grid-cols-1 gap-6 rounded-xl border border-[#E6DEC8] bg-[#FAF7F0] p-5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 rounded-xl border border-border bg-background p-5 sm:grid-cols-3">
             <div>
-              <span className="text-[11px] font-semibold tracking-wider text-[#686E65] uppercase block">
+              <span className="block text-xs font-semibold text-muted-foreground">
                 Lead Pilgrim
               </span>
               <p
-                className="mt-1 font-display text-base font-bold text-[#0A3622]"
+                className="mt-1 font-display text-base font-bold text-primary"
                 dir="auto"
               >
                 {app.customerName}
               </p>
-              <p className="text-xs text-[#686E65]" dir="auto">
+              <p className="text-xs text-muted-foreground" dir="auto">
                 {app.customerCity} • {app.customerPhone}
               </p>
             </div>
 
             <div>
-              <span className="text-[11px] font-semibold tracking-wider text-[#686E65] uppercase block">
-                KSA Stay Dates
+              <span className="block text-xs font-semibold text-muted-foreground">
+                Travel Dates
               </span>
-              <p className="mt-1 text-sm font-bold text-[#1A1D1A]">
+              <p className="mt-1 text-sm font-bold text-foreground tabular-nums">
                 {app.ksaArrivalDate && app.ksaDepartureDate
                   ? `${app.ksaArrivalDate} → ${app.ksaDepartureDate}`
                   : app.groupDeparture
                     ? `${app.groupDeparture.departureDate} → ${app.groupDeparture.returnDate}`
-                    : "Confirmed per Flight Ticket"}
+                    : app.groupTicket
+                      ? `${app.groupTicket.outboundDate}${
+                          app.groupTicket.returnDate
+                            ? ` → ${app.groupTicket.returnDate}`
+                            : ""
+                        }`
+                      : "Confirmed per Flight Ticket"}
               </p>
-              <p className="text-xs text-[#686E65]">
+              <p className="text-xs text-muted-foreground">
                 {app.totalKsaDays ? `${app.totalKsaDays} Days` : "Confirmed"} •{" "}
-                {app.calculatedVisaTier === "long_term"
-                  ? "Long-Term Visa"
-                  : "Short-Term Visa"}
+                {app.includeVisa
+                  ? app.calculatedVisaTier === "long_term"
+                    ? "Long-Term Visa"
+                    : "Short-Term Visa"
+                  : app.groupTicket
+                    ? app.groupTicket.sector
+                    : "Confirmed Itinerary"}
               </p>
             </div>
 
             <div>
-              <span className="text-[11px] font-semibold tracking-wider text-[#686E65] uppercase block">
+              <span className="block text-xs font-semibold text-muted-foreground">
                 Passenger Manifest
               </span>
-              <p className="mt-1 text-sm font-bold text-[#1A1D1A]">
+              <p className="mt-1 text-sm font-bold text-foreground tabular-nums">
                 {app.totalPassportCount} Total Passports
               </p>
-              <p className="text-xs text-[#686E65]">
+              <p className="text-xs text-muted-foreground tabular-nums">
                 {app.adults} Adults, {app.children} Children, {app.infants}{" "}
                 Infants ({app.bedAndSeatCount} Beds/Seats)
               </p>
@@ -298,79 +306,108 @@ export default async function ApplicationVoucherPage({
 
           {/* 2. Flight Details */}
           {app.includeFlights && (
-            <div className="space-y-2">
-              <h3 className="flex items-center gap-2 font-display text-sm font-bold tracking-wider text-[#0A3622] uppercase border-b border-[#E6DEC8] pb-1.5">
-                <Plane className="size-4 text-[#C5A059]" />
+            <div className="flex flex-col gap-2">
+              <h3 className="flex items-center gap-2 border-b border-border pb-1.5 font-display text-sm font-bold text-primary">
+                <Plane className="size-4 text-gold" aria-hidden="true" />
                 <span>Flight &amp; Airport Routing</span>
               </h3>
-              <div className="grid grid-cols-2 gap-4 pt-1 text-xs sm:grid-cols-4">
-                <div>
-                  <span className="text-[#686E65] block">Departure Origin</span>
-                  <span className="font-semibold">
-                    {app.departureCity
-                      ? `${app.departureCity.cityName} (${app.departureCity.airportCode})`
-                      : "Confirmed"}
-                  </span>
+              {app.groupTicket ? (
+                <div className="grid grid-cols-1 gap-4 pt-1 text-xs sm:grid-cols-3">
+                  <div>
+                    <span className="block text-muted-foreground">Carrier &amp; Sector</span>
+                    <span className="font-semibold">
+                      {app.groupTicket.airlineNameSnapshot} ·{" "}
+                      {app.groupTicket.sector}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Outbound Flight</span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {app.groupTicket.outboundFlightNumber} ·{" "}
+                      {app.groupTicket.outboundDate}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">
+                      {app.groupTicket.returnDate ? "Return Flight" : "Baggage"}
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {app.groupTicket.returnDate
+                        ? `${app.groupTicket.returnFlightNumber ?? ""} · ${app.groupTicket.returnDate}`
+                        : app.groupTicket.baggageAllowance ?? "Airline Standard"}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[#686E65] block">Entry / Exit KSA</span>
-                  <span className="font-semibold">
-                    In: {app.entryAirport || "JED"} / Out:{" "}
-                    {app.exitAirport || "JED"}
-                  </span>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 pt-1 text-xs sm:grid-cols-4">
+                  <div>
+                    <span className="block text-muted-foreground">Departure Origin</span>
+                    <span className="font-semibold">
+                      {app.departureCity
+                        ? `${app.departureCity.cityName} (${app.departureCity.airportCode})`
+                        : "Confirmed"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Entry / Exit KSA</span>
+                    <span className="font-semibold">
+                      In: {app.entryAirport || "JED"} / Out:{" "}
+                      {app.exitAirport || "JED"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Route &amp; Cabin</span>
+                    <span className="font-semibold capitalize">
+                      {app.flightRouteType || "Direct"} •{" "}
+                      {app.cabinClass || "Economy"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Airline</span>
+                    <span className="font-semibold">
+                      {app.preferredAirline?.name ||
+                        app.groupPackage?.airline?.name ||
+                        "Confirmed Carrier"}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[#686E65] block">Route &amp; Cabin</span>
-                  <span className="font-semibold capitalize">
-                    {app.flightRouteType || "Direct"} •{" "}
-                    {app.cabinClass || "Economy"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[#686E65] block">Airline</span>
-                  <span className="font-semibold">
-                    {app.preferredAirline?.name ||
-                      app.groupPackage?.airline?.name ||
-                      "Confirmed Carrier"}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
           )}
 
           {/* 3. Hotel Stays */}
           {app.includeHotels && app.hotelStays.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="flex items-center gap-2 font-display text-sm font-bold tracking-wider text-[#0A3622] uppercase border-b border-[#E6DEC8] pb-1.5">
-                <Building2 className="size-4 text-[#C5A059]" />
+            <div className="flex flex-col gap-2">
+              <h3 className="flex items-center gap-2 border-b border-border pb-1.5 font-display text-sm font-bold text-primary">
+                <Building2 className="size-4 text-gold" aria-hidden="true" />
                 <span>Confirmed Hotel Accommodations</span>
               </h3>
-              <div className="space-y-2.5 pt-1">
+              <div className="flex flex-col gap-2.5 pt-1">
                 {app.hotelStays.map((stay, idx) => (
                   <div
                     key={stay.id}
-                    className="flex flex-col justify-between gap-2 rounded-lg border border-[#E6DEC8] p-3 text-xs sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-2 rounded-lg border border-border p-3 text-xs sm:flex-row sm:items-center"
                   >
                     <div>
-                      <span className="text-[10px] font-bold tracking-wider text-[#0A3622] uppercase">
+                      <span className="text-xs font-bold text-primary capitalize">
                         Stay {idx + 1} • {stay.city}
                       </span>
                       <p
-                        className="font-display text-sm font-bold text-[#1A1D1A]"
+                        className="font-display text-sm font-bold text-foreground"
                         dir="auto"
                       >
                         {stay.hotel.name} ({stay.hotel.starRating}★)
                       </p>
-                      <span className="text-[11px] text-[#686E65]">
+                      <span className="text-xs text-muted-foreground">
                         {stay.hotel.distanceLabel}
                       </span>
                     </div>
                     <div className="sm:text-right">
-                      <span className="font-mono font-semibold block">
+                      <span className="block font-mono font-semibold tabular-nums">
                         {stay.checkInDate} → {stay.checkOutDate} ({stay.nights}{" "}
                         Nights)
                       </span>
-                      <span className="text-[11px] text-[#686E65] capitalize">
+                      <span className="text-xs text-muted-foreground capitalize">
                         {stay.roomCategory} Rooms •{" "}
                         {(stay.mealPlan || "room_only").replace(/_/g, " ")}
                       </span>
@@ -383,21 +420,21 @@ export default async function ApplicationVoucherPage({
 
           {/* 4. Ground Transport */}
           {app.includeTransport && app.transportSegments.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="flex items-center gap-2 font-display text-sm font-bold tracking-wider text-[#0A3622] uppercase border-b border-[#E6DEC8] pb-1.5">
-                <Car className="size-4 text-[#C5A059]" />
+            <div className="flex flex-col gap-2">
+              <h3 className="flex items-center gap-2 border-b border-border pb-1.5 font-display text-sm font-bold text-primary">
+                <Car className="size-4 text-gold" aria-hidden="true" />
                 <span>Ground Transfers</span>
               </h3>
               <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
                 {app.transportSegments.map((seg, i) => (
                   <div
                     key={seg.id}
-                    className="rounded-lg border border-[#E6DEC8] p-2.5 text-xs"
+                    className="rounded-lg border border-border p-2.5 text-xs"
                   >
-                    <span className="font-semibold text-[#1A1D1A] block">
+                    <span className="block font-semibold text-foreground">
                       {i + 1}. {seg.sector.label}
                     </span>
-                    <span className="text-[11px] text-[#686E65]">
+                    <span className="text-xs text-muted-foreground">
                       {seg.vehicleQuantity}x {seg.vehicle.name} (
                       {seg.serviceType})
                     </span>
@@ -409,16 +446,16 @@ export default async function ApplicationVoucherPage({
 
           {/* 5. Ziyarat */}
           {app.includeZiyarat && ziyaratPlaces.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="flex items-center gap-2 font-display text-sm font-bold tracking-wider text-[#0A3622] uppercase border-b border-[#E6DEC8] pb-1.5">
-                <Compass className="size-4 text-[#C5A059]" />
+            <div className="flex flex-col gap-2">
+              <h3 className="flex items-center gap-2 border-b border-border pb-1.5 font-display text-sm font-bold text-primary">
+                <Compass className="size-4 text-gold" aria-hidden="true" />
                 <span>Sacred Ziyarat Sites</span>
               </h3>
               <div className="flex flex-wrap gap-2 pt-1">
                 {ziyaratPlaces.map((place) => (
                   <span
                     key={place.id}
-                    className="rounded-md border border-[#E6DEC8] bg-[#FAF7F0] px-2.5 py-1 text-xs font-medium"
+                    className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium"
                   >
                     {place.name} ({place.arabicName})
                   </span>
@@ -428,57 +465,59 @@ export default async function ApplicationVoucherPage({
           )}
 
           {/* 6. Verified Financial Statement + QR Verification (`T-023`, `T-086`) */}
-          <div className="grid grid-cols-1 gap-5 rounded-xl border-2 border-[#0A3622]/20 bg-[#FAF7F0] p-5 sm:grid-cols-12">
-            <div className="space-y-2 sm:col-span-9">
-              <div className="flex items-center justify-between border-b border-[#E6DEC8] pb-2">
-                <span className="font-display text-sm font-bold tracking-wider text-[#0A3622] uppercase">
+          <div className="grid grid-cols-1 gap-5 rounded-xl border-2 border-primary/20 bg-background p-5 sm:grid-cols-12">
+            <div className="flex flex-col gap-2 sm:col-span-9">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <span className="font-display text-sm font-bold text-primary">
                   Verified Financial Summary (PKR)
                 </span>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                     gate.paymentBanner === "PAID IN FULL"
-                      ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
-                      : "bg-amber-100 text-amber-950 border border-amber-300"
+                      ? "border border-status-success-border bg-status-success-bg text-status-success"
+                      : "border border-status-warning-border bg-status-warning-bg text-status-warning"
                   }`}
                 >
                   {gate.paymentBanner}
                 </span>
               </div>
 
-              <div className="space-y-1.5 text-xs pt-1">
+              <div className="flex flex-col gap-1.5 pt-1 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-[#686E65]">Total Approved Package</span>
+                  <span className="text-muted-foreground">Total Approved Booking</span>
                   <TabularPrice
                     amount={gate.grandTotalPkr}
-                    className="font-bold text-[#1A1D1A]"
+                    className="font-bold text-foreground"
                   />
                 </div>
-                <div className="flex justify-between text-emerald-800 font-semibold">
+                <div className="flex justify-between font-semibold text-status-success">
                   <span>Verified Ledger Receipts</span>
                   <TabularPrice amount={gate.verifiedAmountPaidPkr} />
                 </div>
-                <div className="flex justify-between border-t border-[#E6DEC8] pt-2 text-sm font-bold text-[#0A3622]">
+                <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-primary">
                   <span>Remaining Balance Due</span>
                   <TabularPrice amount={gate.balanceDuePkr} />
                 </div>
               </div>
 
-              {latestQuote?.quoteNotesCustomer && (
+              {app.customerPriceNotes && (
                 <p
-                  className="mt-2 border-t border-[#E6DEC8] pt-2 text-xs text-[#686E65]"
+                  className="mt-2 border-t border-border pt-2 text-xs text-muted-foreground"
                   dir="auto"
                 >
-                  <strong className="text-[#1A1D1A]">Inclusions &amp; Remarks:</strong>{" "}
-                  {latestQuote.quoteNotesCustomer}
+                  <strong className="text-foreground">
+                    Inclusions &amp; Remarks:
+                  </strong>{" "}
+                  {app.customerPriceNotes}
                 </p>
               )}
             </div>
 
             {/* Scannable Verification QR */}
-            <div className="flex flex-col items-center justify-center rounded-xl border border-[#E6DEC8] bg-white p-3 sm:col-span-3">
+            <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-popover p-3 sm:col-span-3">
               <svg
                 viewBox={`0 0 ${qrSpec.viewBoxSize} ${qrSpec.viewBoxSize}`}
-                className="size-24 text-[#0A3622]"
+                className="size-24 text-primary"
                 role="img"
                 aria-label={`Verification QR code for ${app.referenceNumber}`}
               >
@@ -489,8 +528,8 @@ export default async function ApplicationVoucherPage({
                 />
                 <path d={qrSpec.pathData} fill="#0A3622" />
               </svg>
-              <span className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-[#0A3622]">
-                <ShieldCheck className="size-3 text-[#C5A059]" />
+              <span className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-primary">
+                <ShieldCheck className="size-3 text-gold" aria-hidden="true" />
                 <span>Scan to Verify</span>
               </span>
             </div>
@@ -498,15 +537,15 @@ export default async function ApplicationVoucherPage({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-[#E6DEC8] bg-[#FAF7F0] px-8 py-4 text-xs text-[#686E65]">
+        <div className="border-t border-border bg-background px-8 py-4 text-xs text-muted-foreground">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-1.5">
-              <MapPin className="size-3.5 text-[#0A3622] shrink-0" />
+              <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
               <span>{company.officeAddress}</span>
             </div>
-            <div className="flex items-center gap-3 font-mono text-[11px]">
+            <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
               <span className="inline-flex items-center gap-1">
-                <Phone className="size-3 text-[#0A3622]" />
+                <Phone className="size-3 text-primary" aria-hidden="true" />
                 {company.primaryWhatsapp}
                 {company.secondaryPhone ? ` / ${company.secondaryPhone}` : ""}
               </span>
@@ -515,8 +554,8 @@ export default async function ApplicationVoucherPage({
             </div>
           </div>
           {licenses.length > 0 && (
-            <div className="mt-1.5 border-t border-[#E6DEC8]/70 pt-1.5 text-[10px] font-mono text-[#686E65]">
-              {licenses.join(" • ")}
+            <div className="mt-1.5 border-t border-border/70 pt-1.5 text-xs text-muted-foreground">
+              {licenses.join(" · ")}
             </div>
           )}
         </div>

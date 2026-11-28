@@ -2,21 +2,20 @@ import * as React from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { eq, desc, asc, inArray } from "drizzle-orm"
+import { asc, desc, eq, inArray } from "drizzle-orm"
 import { ArrowLeft, ChevronRight } from "lucide-react"
 import { z } from "zod"
 
+import { getAdminApplicationDocumentPortalData } from "@/app/actions/pilgrim-documents"
+import { ApplicationDossier } from "@/components/admin/applications/application-dossier"
+import { BookingPricingAndPaymentCard } from "@/components/admin/applications/booking-pricing-and-payment-card"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
-import { getAdminApplicationDocumentPortalData } from "@/app/actions/pilgrim-documents"
 import { requireAdmin } from "@/lib/auth-guard"
-import { ApplicationDossier } from "@/components/admin/applications/application-dossier"
-import { QuoteWorksheetForm } from "@/components/admin/applications/quote-worksheet-form"
 import { calculateApplicationRateHints } from "@/lib/domain/quote-hints"
-import { resolveSignedQuotationPdfUrl } from "@/lib/posters/render-quotation-pdf"
 
 export const metadata: Metadata = {
-  title: "Pilgrim Application Dossier | Al Ramlah Travels Admin",
+  title: "Pilgrim Booking Dossier & Payments | Al Ramlah Travels Admin",
   robots: { index: false, follow: false },
 }
 
@@ -44,12 +43,8 @@ export default async function ApplicationDetailPage({
     columns: {
       documentPortalTokenHash: false,
       documentPortalTokenEncrypted: false,
-      voucherToken: false,
     },
     with: {
-      quotes: {
-        orderBy: [desc(schema.applicationQuotes.version)],
-      },
       hotelStays: {
         with: {
           hotel: true,
@@ -78,6 +73,7 @@ export default async function ApplicationDetailPage({
           departureCity: true,
         },
       },
+      groupTicket: true,
       supplier: true,
       assignedStaff: true,
     },
@@ -86,6 +82,8 @@ export default async function ApplicationDetailPage({
   if (!application) {
     notFound()
   }
+
+  const isSuperAdmin = session.user.role === "super_admin"
 
   const [
     ziyaratPlacesResult,
@@ -122,12 +120,14 @@ export default async function ApplicationDetailPage({
     db.query.transportRates.findMany(),
     db.query.visaRates.findMany(),
     db.query.agencySettings.findFirst(),
-    db.query.suppliers
-      .findMany({
-        where: eq(schema.suppliers.isActive, true),
-        orderBy: [asc(schema.suppliers.name)],
-      })
-      .catch(() => []),
+    isSuperAdmin
+      ? db.query.suppliers
+          .findMany({
+            where: eq(schema.suppliers.isActive, true),
+            orderBy: [asc(schema.suppliers.name)],
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
     db
       .select()
       .from(schema.applicationPayments)
@@ -156,7 +156,8 @@ export default async function ApplicationDetailPage({
         hotelId: s.hotelId,
         nights: s.nights,
         roomCategory: s.roomCategory,
-        sharedRoomType: s.sharedRoomType,
+        sharedRoomType:
+          s.sharedRoomType === "quint" ? "quad" : s.sharedRoomType,
         privateRoomAllocation: s.privateRoomAllocation,
         mealPlan: s.mealPlan,
         includeBreakfast: s.includeBreakfast,
@@ -180,24 +181,25 @@ export default async function ApplicationDetailPage({
     sarToPkrRate
   )
 
-  const isSuperAdmin = session.user.role === "super_admin"
+  // T-061: Redact wholesale net cost, commission, supplier attribution & internal notes for non-super_admin
+  const safeDossierApplication = {
+    ...application,
+    supplierId: isSuperAdmin ? application.supplierId : null,
+    supplier: isSuperAdmin ? application.supplier : null,
+    supplierNetCostPkr: isSuperAdmin ? application.supplierNetCostPkr : 0,
+    commissionPkr: isSuperAdmin ? application.commissionPkr : 0,
+    internalAdminNotes: isSuperAdmin ? application.internalAdminNotes : null,
+  }
 
-  const quotesWithSignedPdf = application.quotes.map((q) => ({
-    ...q,
-    quotationPdfUrl: resolveSignedQuotationPdfUrl(q.quotationPdfUrl),
-    supplierNetCostPkr: isSuperAdmin ? q.supplierNetCostPkr : 0,
-    commissionPkr: isSuperAdmin ? q.commissionPkr : 0,
-  }))
-  const latestQuote = quotesWithSignedPdf[0] || null
+  const safeSuppliers = isSuperAdmin
+    ? suppliers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        codePrefix: s.codePrefix,
+      }))
+    : []
 
-  const safeSuppliers = suppliers.map((s) => ({
-    id: s.id,
-    name: s.name,
-    codePrefix: s.codePrefix,
-    defaultCommissionPkr: isSuperAdmin ? s.defaultCommissionPkr : 0,
-  }))
-
-  const worksheetApplication = {
+  const ledgerApplication = {
     id: application.id,
     referenceNumber: application.referenceNumber,
     source: application.source,
@@ -210,14 +212,16 @@ export default async function ApplicationDetailPage({
     ksaDepartureDate: application.ksaDepartureDate,
     totalPassportCount: application.totalPassportCount,
     totalKsaDays: application.totalKsaDays,
-    includeVisa: application.includeVisa,
-    includeFlights: application.includeFlights,
-    includeHotels: application.includeHotels,
-    includeTransport: application.includeTransport,
-    includeZiyarat: application.includeZiyarat,
-    lockedVisaRatePerPersonPkr: application.lockedVisaRatePerPersonPkr,
-    calculatedVisaTotalPkr: application.calculatedVisaTotalPkr,
-    supplierId: application.supplierId,
+    agreedTotalPkr: application.agreedTotalPkr,
+    depositRequiredPkr: application.depositRequiredPkr,
+    amountPaidPkr: application.amountPaidPkr,
+    paymentStatus: application.paymentStatus,
+    supplierId: isSuperAdmin ? application.supplierId : null,
+    supplierNetCostPkr: isSuperAdmin ? application.supplierNetCostPkr : 0,
+    commissionPkr: isSuperAdmin ? application.commissionPkr : 0,
+    customerPriceNotes: application.customerPriceNotes,
+    internalAdminNotes: isSuperAdmin ? application.internalAdminNotes : null,
+    voucherToken: application.voucherToken,
   }
 
   return (
@@ -231,7 +235,10 @@ export default async function ApplicationDetailPage({
           >
             Overview
           </Link>
-          <ChevronRight className="size-3 text-muted-foreground/60" aria-hidden="true" />
+          <ChevronRight
+            className="size-3 text-muted-foreground/60"
+            aria-hidden="true"
+          />
           <Link
             href="/admin/applications"
             className="inline-flex items-center gap-1 rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -239,30 +246,36 @@ export default async function ApplicationDetailPage({
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             <span>Applications</span>
           </Link>
-          <ChevronRight className="size-3 text-muted-foreground/60" aria-hidden="true" />
+          <ChevronRight
+            className="size-3 text-muted-foreground/60"
+            aria-hidden="true"
+          />
           <span className="font-mono font-semibold text-foreground tabular-nums">
             {application.referenceNumber}
           </span>
-          <ChevronRight className="size-3 text-muted-foreground/60" aria-hidden="true" />
-          <span className="font-medium text-primary">Quote Worksheet</span>
+          <ChevronRight
+            className="size-3 text-muted-foreground/60"
+            aria-hidden="true"
+          />
+          <span className="font-medium text-primary">
+            Booking &amp; Payments
+          </span>
         </div>
       </div>
 
       {/* Main 2-Column Responsive Workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <ApplicationDossier
-            application={application}
+            application={safeDossierApplication}
             ziyaratPlaces={ziyaratPlacesResult}
             documentPortal={documentPortalData}
           />
         </div>
 
         <div className="lg:col-span-5">
-          <QuoteWorksheetForm
-            application={worksheetApplication}
-            initialQuote={latestQuote}
-            quoteHistory={quotesWithSignedPdf}
+          <BookingPricingAndPaymentCard
+            application={ledgerApplication}
             paymentsHistory={paymentsHistory}
             currentUserRole={session.user.role}
             rateHints={rateHints}
@@ -271,7 +284,6 @@ export default async function ApplicationDetailPage({
             portalPath={
               documentPortalData?.unlocked ? documentPortalData.portalPath : null
             }
-            whatsappOptedOut={documentPortalData?.whatsappOptedOut ?? false}
           />
         </div>
       </div>

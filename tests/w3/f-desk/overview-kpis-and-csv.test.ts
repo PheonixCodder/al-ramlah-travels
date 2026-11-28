@@ -75,7 +75,9 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     page: "/admin/(dashboard)/page",
     route: "/admin",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -86,6 +88,12 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -117,9 +125,6 @@ describe("F-DESK T-060 (OD-07): SQL Overview KPIs, Collected vs Quoted Revenue, 
       await db
         .delete(schema.applicationPayments)
         .where(inArray(schema.applicationPayments.applicationId, createdAppIds))
-      await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
       await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
@@ -205,37 +210,18 @@ describe("F-DESK T-060 (OD-07): SQL Overview KPIs, Collected vs Quoted Revenue, 
         includeHotels: true,
         includeTransport: true,
         includeZiyarat: false,
-        decisionAt: new Date(),
-      })
-      .returning()
-    createdAppIds.push(appApproved.id)
-
-    const [quoteApproved] = await db
-      .insert(schema.applicationQuotes)
-      .values({
-        applicationId: appApproved.id,
-        version: 1,
-        visaTotalPkr: 200000,
-        flightsTotalPkr: 400000,
-        makkahHotelTotalPkr: 200000,
-        madinahHotelTotalPkr: 150000,
-        transportTotalPkr: 50000,
-        ziyaratTotalPkr: 0,
-        discountPkr: 0,
-        grandTotalPkr: 1000000,
+        agreedTotalPkr: 1000000,
         depositRequiredPkr: 400000,
         amountPaidPkr: 400000,
         paymentStatus: "partially_paid",
       })
       .returning()
+    createdAppIds.push(appApproved.id)
 
     await db.insert(schema.applicationPayments).values({
       applicationId: appApproved.id,
-      quoteId: quoteApproved.id,
       amountPkr: 400000,
       paymentMethod: "bank_transfer",
-      recordedById: superUser.id,
-      verifiedById: superUser.id,
       verifiedAt: new Date(),
     })
 
@@ -260,25 +246,13 @@ describe("F-DESK T-060 (OD-07): SQL Overview KPIs, Collected vs Quoted Revenue, 
         includeHotels: true,
         includeTransport: false,
         includeZiyarat: false,
+        agreedTotalPkr: 750000,
+        depositRequiredPkr: 250000,
+        amountPaidPkr: 0,
+        paymentStatus: "unpaid",
       })
       .returning()
     createdAppIds.push(appQuoted.id)
-
-    await db.insert(schema.applicationQuotes).values({
-      applicationId: appQuoted.id,
-      version: 1,
-      visaTotalPkr: 0,
-      flightsTotalPkr: 750000,
-      makkahHotelTotalPkr: 0,
-      madinahHotelTotalPkr: 0,
-      transportTotalPkr: 0,
-      ziyaratTotalPkr: 0,
-      discountPkr: 0,
-      grandTotalPkr: 750000,
-      depositRequiredPkr: 250000,
-      amountPaidPkr: 0,
-      paymentStatus: "unpaid",
-    })
 
     const [appPending] = await db
       .insert(schema.applications)

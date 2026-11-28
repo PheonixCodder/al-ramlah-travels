@@ -113,7 +113,7 @@ const rawEnvSchema = z.object({
   R2_BUCKET_NAME: z.string().optional(),
   R2_PUBLIC_URL: z.string().optional(),
 
-  // Multimodal AI Extraction Gateway
+  // AI Gateway (Social Caption Copilot & Itinerary Helpers)
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   OPENROUTER_API_KEY: z.string().optional(),
@@ -125,10 +125,6 @@ const rawEnvSchema = z.object({
   TRIGGER_PROJECT_ID: z.string().optional(),
   NEXT_PUBLIC_TRIGGER_PUBLIC_API_KEY: z.string().optional(),
 
-  // Oracle Cloud Always Free Gotenberg Rendering Microservice
-  GOTENBERG_API_URL: z.string().optional(),
-  GOTENBERG_API_KEY: z.string().optional(),
-
   // AES-256-GCM Vault Keys (64-hex chars = 32 bytes; supports keyring rotation)
   ENCRYPTION_KEY: z.string().optional(),
   ENCRYPTION_KEY_PREVIOUS: z.string().optional(),
@@ -137,16 +133,14 @@ const rawEnvSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
 
-  // Bootstrap & Operational Health Secrets
+  // Bootstrap & Operational Health / Sync Secrets (`Spec 0032`)
   ADMIN_BOOTSTRAP_PASSWORD: z.string().optional(),
   STAFF_BOOTSTRAP_PASSWORD: z.string().optional(),
   HEALTHCHECK_BEARER_TOKEN: z.string().optional(),
-
-  // Official Meta WhatsApp Cloud API
-  META_APP_ID: z.string().optional(),
-  META_APP_SECRET: z.string().optional(),
-  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
-  WHATSAPP_MOCK_MODE: z.string().optional(),
+  VENDOR_SYNC_TOKEN: z
+    .string()
+    .min(24, "VENDOR_SYNC_TOKEN must be at least 24 characters long")
+    .optional(),
 
   // Native Social Publishing OAuth & App-Review Feature Flags (OD-11)
   FACEBOOK_CLIENT_ID: z.string().optional(),
@@ -162,11 +156,9 @@ const rawEnvSchema = z.object({
   // Composio Managed OAuth Bridge
   COMPOSIO_API_KEY: z.string().optional(),
 
-  // Legacy Optional Bridge Keys (kept optional for backward type compatibility)
+  // Legacy Optional Social Bridge Keys (kept optional for backward type compatibility)
   POSTIZ_API_URL: z.string().optional(),
   POSTIZ_API_KEY: z.string().optional(),
-  WACRM_API_URL: z.string().optional(),
-  WACRM_API_KEY: z.string().optional(),
 })
 
 export type ParsedEnv = Omit<
@@ -290,10 +282,6 @@ export function parseEnv(
       )
     }
 
-    if (isTruthyFlag(data.WHATSAPP_MOCK_MODE)) {
-      prodErrors.push("WHATSAPP_MOCK_MODE cannot be enabled in production")
-    }
-
     if (
       !data.R2_ACCOUNT_ID ||
       !data.R2_ACCESS_KEY_ID ||
@@ -307,19 +295,6 @@ export function parseEnv(
 
     if (!data.TRIGGER_SECRET_KEY) {
       prodErrors.push("TRIGGER_SECRET_KEY is required in production")
-    }
-
-    if (
-      (data.GOTENBERG_API_URL && !data.GOTENBERG_API_KEY) ||
-      (!data.GOTENBERG_API_URL && data.GOTENBERG_API_KEY)
-    ) {
-      prodErrors.push(
-        "GOTENBERG_API_URL and GOTENBERG_API_KEY must both be set together when Gotenberg is configured"
-      )
-    }
-
-    if (!data.META_APP_SECRET) {
-      prodErrors.push("META_APP_SECRET is required in production")
     }
 
     if (!unifiedGeminiKey && !data.OPENROUTER_API_KEY) {

@@ -12,6 +12,24 @@
     },
     "motion": {
       "url": "https://mcp.motion.dev"
+    },
+    "upsky": {
+      "command": "node",
+      "args": [
+        "../../upsky-mcp/dist/index.js"
+      ]
+    },
+    "saer": {
+      "command": "node",
+      "args": [
+        "../../saer-mcp/dist/index.js"
+      ]
+    },
+    "tfctours": {
+      "command": "node",
+      "args": [
+        "../../tfctours-mcp/dist/index.js"
+      ]
     }
   }
 }

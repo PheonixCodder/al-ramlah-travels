@@ -26,9 +26,15 @@ describe("F-UX T-092: Admin Shell Landmarks, Skip Link, Boundaries, Locked Light
   it("renders AdminShellFrame & SidebarInset with AT MOST ONE <main id='main-content' tabIndex={-1}> and an accessible skip-to-content link", () => {
     const shellHtml = renderToStaticMarkup(
       React.createElement(
-        AdminShellFrame,
+        AdminShellFrame as React.ComponentType<
+          Omit<React.ComponentProps<typeof AdminShellFrame>, "children">
+        >,
         {
-          sidebar: React.createElement("aside", { "aria-label": "Admin navigation" }, "Nav"),
+          sidebar: React.createElement(
+            "aside",
+            { "aria-label": "Admin navigation" },
+            "Nav"
+          ),
           topbar: React.createElement("header", null, "Topbar"),
         },
         React.createElement("section", null, "Operational Content")
@@ -135,7 +141,9 @@ describe("F-UX T-092: Admin Shell Landmarks, Skip Link, Boundaries, Locked Light
 
     const html = renderToStaticMarkup(
       React.createElement(
-        ThemeProvider,
+        ThemeProvider as React.ComponentType<
+          Omit<React.ComponentProps<typeof ThemeProvider>, "children">
+        >,
         {
           forcedTheme: "light",
           enableSystem: false,
@@ -217,9 +225,12 @@ describe("F-UX T-092: Admin Shell Landmarks, Skip Link, Boundaries, Locked Light
     assert.ok(!withinDefaultSlaHtml.includes("SLA Overdue"))
 
     // Live agencySettings.slaOverdueHours via AdminSlaProvider context (e.g. 12h)
+    const SlaProvider = AdminSlaProvider as React.ComponentType<
+      Omit<React.ComponentProps<typeof AdminSlaProvider>, "children">
+    >
     const contextTwelveHoursHtml = renderToStaticMarkup(
       React.createElement(
-        AdminSlaProvider,
+        SlaProvider,
         { slaOverdueHours: 12 },
         React.createElement(StatusBadge, {
           status: "pending_quote",
@@ -235,7 +246,7 @@ describe("F-UX T-092: Admin Shell Landmarks, Skip Link, Boundaries, Locked Light
     // Explicit prop overrides context (slaOverdueHours = 1 inside 12h provider)
     const explicitPropOverrideHtml = renderToStaticMarkup(
       React.createElement(
-        AdminSlaProvider,
+        SlaProvider,
         { slaOverdueHours: 12 },
         React.createElement(StatusBadge, {
           status: "pending_quote",

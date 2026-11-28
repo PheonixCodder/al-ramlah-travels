@@ -28,8 +28,8 @@ import {
   vehicles,
   visaTierEnum,
 } from "./catalog"
-import { groupDepartures, groupPackages } from "./packages"
-import { marketingChannels, suppliers } from "./suppliers-and-marketing"
+import { groupDepartures, groupPackages, groupTickets } from "./packages"
+import { suppliers } from "./suppliers"
 
 // ==========================================
 // APPLICATION ENUMS
@@ -39,6 +39,7 @@ export const applicationSourceEnum = pgEnum("application_source", [
   "custom_builder",
   "group_booking",
   "hajj_inquiry",
+  "group_ticket",
 ])
 
 export const applicationStatusEnum = pgEnum("application_status", [
@@ -51,7 +52,7 @@ export const applicationStatusEnum = pgEnum("application_status", [
 
 /**
  * Extended status value already provisioned in PostgreSQL `application_status` enum
- * (`0002_production_hardening_foundation.sql`) for W3B pilgrim quote-revision flows (`T-017`).
+ * (`0002_production_hardening_foundation.sql`) for pilgrim quote-revision flows (`T-017`).
  */
 export type ExtendedApplicationStatus =
   (typeof applicationStatusEnum.enumValues)[number] | "revision_requested"
@@ -68,6 +69,7 @@ export const builderPresetModeEnum = pgEnum("builder_preset_mode", [
   "custom_mix",
   "group_package",
   "hajj_consultation",
+  "group_ticket",
 ])
 
 export const citySequenceEnum = pgEnum("city_sequence", [
@@ -145,7 +147,7 @@ export type PilgrimDocumentStatus =
   (typeof pilgrimDocumentStatusEnum.enumValues)[number]
 
 // ==========================================
-// APPLICATIONS TABLE
+// APPLICATIONS & DIRECT BOOKING LEDGER TABLE (`OD-12`)
 // ==========================================
 
 export const applications = pgTable(
@@ -219,27 +221,51 @@ export const applications = pgTable(
       () => airlines.id
     ),
 
-    // Group Package or Hajj Links
+    // Group Package, Group Ticket or Hajj Links
     groupPackageId: uuid("group_package_id").references(() => groupPackages.id),
     groupDepartureId: uuid("group_departure_id").references(
       () => groupDepartures.id
     ),
+    groupTicketId: uuid("group_ticket_id").references(() => groupTickets.id, {
+      onDelete: "restrict",
+    }),
     selectedRoomType: roomTypeEnum("selected_room_type"),
+    selectedHotelOptionCode: varchar("selected_hotel_option_code", {
+      length: 64,
+    }),
     hajjConsultationType: text("hajj_consultation_type"),
     hajjInquiryJson: jsonb("hajj_inquiry_json").$type<Record<
       string,
       unknown
     > | null>(),
 
-    // Marketing Post & B2B Supplier Attribution
-    sourcePostCode: varchar("source_post_code", { length: 64 }),
-    sourceChannelId: uuid("source_channel_id").references(
-      () => marketingChannels.id,
-      { onDelete: "set null" }
-    ),
+    // B2B Supplier Attribution
     supplierId: uuid("supplier_id").references(() => suppliers.id, {
       onDelete: "set null",
     }),
+
+    // Direct Booking Financials & Payment Rollups (`OD-12`)
+    agreedTotalPkr: bigint("agreed_total_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    depositRequiredPkr: bigint("deposit_required_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    amountPaidPkr: bigint("amount_paid_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    paymentStatus: paymentStatusEnum("payment_status")
+      .notNull()
+      .default("unpaid"),
+    supplierNetCostPkr: bigint("supplier_net_cost_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    commissionPkr: bigint("commission_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    customerPriceNotes: text("customer_price_notes"),
+    internalAdminNotes: text("internal_admin_notes"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
 
     // Web SEO, GEO & Paid Campaign First-Touch Attribution (Nullable / Additive)
     utmSource: varchar("utm_source", { length: 120 }),
@@ -280,6 +306,8 @@ export const applications = pgTable(
     index("idx_app_status_created").on(table.status, table.createdAt),
     index("idx_app_created").on(table.createdAt),
     index("idx_app_assigned_staff").on(table.assignedStaffUserId),
+    index("idx_app_payment_status").on(table.paymentStatus),
+    index("idx_app_group_ticket").on(table.groupTicketId),
     index("idx_applications_utm_source_campaign").on(
       table.utmSource,
       table.utmCampaign
@@ -287,6 +315,10 @@ export const applications = pgTable(
     check(
       "chk_applications_traveller_invariants",
       sql`${table.adults} >= 1 AND ${table.children} >= 0 AND ${table.infants} >= 0 AND ${table.totalPassportCount} = (${table.adults} + ${table.children} + ${table.infants}) AND ${table.bedAndSeatCount} = (${table.adults} + ${table.children}) AND (${table.ksaArrivalDate} IS NULL OR ${table.ksaDepartureDate} IS NULL OR ${table.ksaDepartureDate} >= ${table.ksaArrivalDate})`
+    ),
+    check(
+      "chk_applications_financials_non_negative",
+      sql`${table.agreedTotalPkr} >= 0 AND ${table.depositRequiredPkr} >= 0 AND ${table.amountPaidPkr} >= 0 AND ${table.supplierNetCostPkr} >= 0 AND ${table.commissionPkr} >= 0`
     ),
   ]
 )
@@ -380,92 +412,7 @@ export const applicationTransportSegments = pgTable(
 )
 
 // ==========================================
-// APPLICATION QUOTES
-// ==========================================
-
-export const applicationQuotes = pgTable(
-  "application_quotes",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    applicationId: uuid("application_id")
-      .notNull()
-      .references(() => applications.id, { onDelete: "cascade" }),
-    version: integer("version").notNull().default(1),
-    visaTotalPkr: bigint("visa_total_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    flightsTotalPkr: bigint("flights_total_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    makkahHotelTotalPkr: bigint("makkah_hotel_total_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    madinahHotelTotalPkr: bigint("madinah_hotel_total_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    transportTotalPkr: bigint("transport_total_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    ziyaratTotalPkr: bigint("ziyarat_total_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    discountPkr: bigint("discount_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    grandTotalPkr: bigint("grand_total_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    supplierId: uuid("supplier_id").references(() => suppliers.id, {
-      onDelete: "set null",
-    }),
-    supplierNetCostPkr: bigint("supplier_net_cost_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    commissionPkr: bigint("commission_pkr", { mode: "number" })
-      .notNull()
-      .default(25000),
-    depositRequiredPkr: bigint("deposit_required_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    quotationPdfUrl: text("quotation_pdf_url"),
-    quotationPdfGeneratedAt: timestamp("quotation_pdf_generated_at", {
-      withTimezone: true,
-    }),
-    currency: varchar("currency", { length: 3 }).notNull().default("PKR"),
-    quoteNotesCustomer: text("quote_notes_customer"),
-    internalNotesAdmin: text("internal_notes_admin"),
-    paymentStatus: paymentStatusEnum("payment_status")
-      .notNull()
-      .default("unpaid"),
-    amountPaidPkr: bigint("amount_paid_pkr", { mode: "number" })
-      .notNull()
-      .default(0),
-    quotedByUserId: text("quoted_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    quotedAt: timestamp("quoted_at", { withTimezone: true }),
-    approvedAt: timestamp("approved_at", { withTimezone: true }),
-    validUntil: timestamp("valid_until", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    uniqueIndex("idx_quote_app_version").on(table.applicationId, table.version),
-    index("idx_quote_payment_status").on(table.paymentStatus),
-    check(
-      "chk_application_quotes_non_negative",
-      sql`${table.version} >= 1 AND ${table.visaTotalPkr} >= 0 AND ${table.flightsTotalPkr} >= 0 AND ${table.makkahHotelTotalPkr} >= 0 AND ${table.madinahHotelTotalPkr} >= 0 AND ${table.transportTotalPkr} >= 0 AND ${table.ziyaratTotalPkr} >= 0 AND ${table.discountPkr} >= 0 AND ${table.grandTotalPkr} >= 0 AND ${table.depositRequiredPkr} >= 0 AND ${table.amountPaidPkr} >= 0`
-    ),
-  ]
-)
-
-// ==========================================
-// APPLICATION PAYMENTS LEDGER (`OD-03`, `T-042`)
+// APPLICATION PAYMENTS LEDGER (`OD-03`, `OD-12`, `T-042`)
 // ==========================================
 
 export const applicationPayments = pgTable(
@@ -475,9 +422,6 @@ export const applicationPayments = pgTable(
     applicationId: uuid("application_id")
       .notNull()
       .references(() => applications.id, { onDelete: "restrict" }),
-    quoteId: uuid("quote_id")
-      .notNull()
-      .references(() => applicationQuotes.id, { onDelete: "restrict" }),
     amountPkr: bigint("amount_pkr", { mode: "number" }).notNull(),
     paymentMethod: paymentMethodEnum("payment_method")
       .notNull()
@@ -498,7 +442,6 @@ export const applicationPayments = pgTable(
   },
   (table) => [
     index("idx_payment_app_created").on(table.applicationId, table.createdAt),
-    index("idx_payment_quote_id").on(table.quoteId),
     check(
       "chk_application_payments_positive_amount",
       sql`${table.amountPkr} > 0`
@@ -639,6 +582,10 @@ export const applicationsRelations = relations(
       fields: [applications.groupDepartureId],
       references: [groupDepartures.id],
     }),
+    groupTicket: one(groupTickets, {
+      fields: [applications.groupTicketId],
+      references: [groupTickets.id],
+    }),
     ziyaratVehicle: one(vehicles, {
       fields: [applications.ziyaratVehicleId],
       references: [vehicles.id],
@@ -651,13 +598,8 @@ export const applicationsRelations = relations(
       fields: [applications.supplierId],
       references: [suppliers.id],
     }),
-    sourceChannel: one(marketingChannels, {
-      fields: [applications.sourceChannelId],
-      references: [marketingChannels.id],
-    }),
     hotelStays: many(applicationHotelStays),
     transportSegments: many(applicationTransportSegments),
-    quotes: many(applicationQuotes),
     payments: many(applicationPayments),
     travellers: many(applicationTravellers),
     documents: many(applicationDocuments),
@@ -725,35 +667,12 @@ export const applicationTransportSegmentsRelations = relations(
   })
 )
 
-export const applicationQuotesRelations = relations(
-  applicationQuotes,
-  ({ one, many }) => ({
-    application: one(applications, {
-      fields: [applicationQuotes.applicationId],
-      references: [applications.id],
-    }),
-    supplier: one(suppliers, {
-      fields: [applicationQuotes.supplierId],
-      references: [suppliers.id],
-    }),
-    quotedByUser: one(user, {
-      fields: [applicationQuotes.quotedByUserId],
-      references: [user.id],
-    }),
-    payments: many(applicationPayments),
-  })
-)
-
 export const applicationPaymentsRelations = relations(
   applicationPayments,
   ({ one }) => ({
     application: one(applications, {
       fields: [applicationPayments.applicationId],
       references: [applications.id],
-    }),
-    quote: one(applicationQuotes, {
-      fields: [applicationPayments.quoteId],
-      references: [applicationQuotes.id],
     }),
     recordedBy: one(user, {
       fields: [applicationPayments.recordedById],
@@ -772,5 +691,4 @@ export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
   assignedApplications: many(applications),
-  quotesCreated: many(applicationQuotes),
 }))

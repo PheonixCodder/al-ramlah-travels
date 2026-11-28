@@ -5,7 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { closeDatabasePool } from "../../../db"
 import RefundPolicyPage from "../../../app/(public)/refund-policy/page"
 import TermsOfServicePage from "../../../app/(public)/terms/page"
-import { PublicFooter } from "../../../components/layout/public-footer"
+import {
+  PublicFooter,
+  type PublicFooterProps,
+} from "../../../components/layout/public-footer"
 import { MarketingSections } from "../../../components/public/marketing-sections"
 
 describe("F-PUB T-056 (OD-10): /refund-policy, Hardened /terms, Verified Agency Licenses & Zero Fabricated Testimonials", () => {
@@ -34,12 +37,15 @@ describe("F-PUB T-056 (OD-10): /refund-policy, Hardened /terms, Verified Agency 
 
   it("displays regulatory license numbers in PublicFooter ONLY when populated in agency_settings (OD-10)", () => {
     const unpopulatedHtml = renderToStaticMarkup(
-      React.createElement(PublicFooter, {
-        dtsLicense: null,
-        moraLicense: "",
-        iataCode: "   ",
-        ntnNumber: null,
-      })
+      React.createElement(
+        PublicFooter as React.ComponentType<PublicFooterProps>,
+        {
+          dtsLicense: null,
+          moraLicense: "",
+          iataCode: "   ",
+          ntnNumber: null,
+        }
+      )
     )
     assert.ok(!unpopulatedHtml.includes("DTS License:"))
     assert.ok(!unpopulatedHtml.includes("MoRA HGO:"))
@@ -47,12 +53,15 @@ describe("F-PUB T-056 (OD-10): /refund-policy, Hardened /terms, Verified Agency 
     assert.ok(!unpopulatedHtml.includes("NTN:"))
 
     const populatedHtml = renderToStaticMarkup(
-      React.createElement(PublicFooter, {
-        dtsLicense: "DTS-LHR-9988",
-        moraLicense: "MORA-4411",
-        iataCode: "27-3-1234",
-        ntnNumber: "8765432-1",
-      })
+      React.createElement(
+        PublicFooter as React.ComponentType<PublicFooterProps>,
+        {
+          dtsLicense: "DTS-LHR-9988",
+          moraLicense: "MORA-4411",
+          iataCode: "27-3-1234",
+          ntnNumber: "8765432-1",
+        }
+      )
     )
     assert.ok(populatedHtml.includes("DTS-LHR-9988"))
     assert.ok(populatedHtml.includes("MORA-4411"))

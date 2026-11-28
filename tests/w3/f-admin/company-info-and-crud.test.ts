@@ -86,7 +86,9 @@ async function runActionWithCookie<T>(cookieHeader: string, fn: () => Promise<T>
     page: "/admin/(dashboard)/settings/page",
     route: "/admin/settings",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -97,6 +99,12 @@ async function runActionWithCookie<T>(cookieHeader: string, fn: () => Promise<T>
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -385,7 +393,7 @@ describe("F-ADMIN T-077, OD-09e & OD-10: CompanyInfo Lahore HQ SSoT, Hajj 2027/G
     assert.equal(resolvedInfo.whatsappUrl.startsWith("https://wa.me/923274029701"), true)
   })
 
-  it("T-077c: Config Health evaluates 9 subsystems strictly as booleans with zero secret values exposed", async () => {
+  it("T-077c: Config Health evaluates 8 subsystems strictly as booleans with zero secret values exposed", async () => {
     const secretCanary = "a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00"
     const syntheticHealth = evaluateSystemConfigHealth(
       {
@@ -396,27 +404,23 @@ describe("F-ADMIN T-077, OD-09e & OD-10: CompanyInfo Lahore HQ SSoT, Hajj 2027/G
         BETTER_AUTH_URL: "https://alramlahtravels.com",
         NEXT_PUBLIC_APP_URL: "https://alramlahtravels.com",
         ENCRYPTION_KEY: secretCanary,
-        TOKEN_ENCRYPTION_KEY: secretCanary,
         R2_ACCOUNT_ID: secretCanary,
         R2_ACCESS_KEY_ID: secretCanary,
         R2_SECRET_ACCESS_KEY: secretCanary,
         R2_BUCKET_NAME: "al-ramlah-private",
-        GOTENBERG_API_URL: "https://pdf.alramlahtravels.com",
-        GOTENBERG_API_KEY: secretCanary,
         RESEND_API_KEY: secretCanary,
         EMAIL_FROM: "noreply@alramlahtravels.com",
-        META_APP_ID: "123456",
-        META_APP_SECRET: secretCanary,
         FACEBOOK_CLIENT_ID: "fb-id",
         FACEBOOK_CLIENT_SECRET: secretCanary,
         TRIGGER_SECRET_KEY: secretCanary,
         OPENROUTER_API_KEY: secretCanary,
+        VENDOR_SYNC_TOKEN: `vendor_${secretCanary}`,
       },
-      { activeWabaCount: 1, activeSocialCount: 2, ibanVerified: true }
+      { activeSocialCount: 2, ibanVerified: true, activeVendorAdaptersCount: 3 }
     )
 
-    assert.equal(syntheticHealth.subsystems.length, 9)
-    assert.equal(syntheticHealth.readyCount, 9)
+    assert.equal(syntheticHealth.subsystems.length, 8)
+    assert.equal(syntheticHealth.readyCount, 8)
     const serialized = JSON.stringify(syntheticHealth)
     assert.ok(
       !serialized.includes(secretCanary),
@@ -427,6 +431,6 @@ describe("F-ADMIN T-077, OD-09e & OD-10: CompanyInfo Lahore HQ SSoT, Hajj 2027/G
       getSystemConfigHealthAction()
     )
     assert.equal(liveActionHealth.success, true)
-    assert.equal(liveActionHealth.data.subsystems.length, 9)
+    assert.equal(liveActionHealth.data.subsystems.length, 8)
   })
 })

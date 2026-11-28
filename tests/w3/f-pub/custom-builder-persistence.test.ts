@@ -23,9 +23,6 @@ describe("F-PUB T-018: Atomic Custom Umrah Persistence, Fail-Closed Visa Rates, 
         .delete(schema.applicationTransportSegments)
         .where(inArray(schema.applicationTransportSegments.applicationId, createdAppIds))
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }
@@ -86,7 +83,7 @@ describe("F-PUB T-018: Atomic Custom Umrah Persistence, Fail-Closed Visa Rates, 
 
     await assert.rejects(async () => {
       await withTransaction(async (tx) => {
-        await tx.update(schema.agencySettings).set({ sarToPkrRate: "80.00" })
+        await tx.update(schema.agencySettings).set({ sarToPkrRate: 80.0 })
         await tx.update(schema.visaRates).set({
           withMasar10DaysSar: 600,
           pricePkr: 55000,

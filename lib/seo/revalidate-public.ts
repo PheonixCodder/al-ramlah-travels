@@ -6,6 +6,7 @@ export const PUBLIC_SEO_PATHS = [
   "/umrah-packages/from-lahore",
   "/umrah-packages/from-karachi",
   "/umrah-packages/from-islamabad",
+  "/group-tickets",
   "/hajj-2027",
   "/umrah-visa",
   "/hotels/makkah",

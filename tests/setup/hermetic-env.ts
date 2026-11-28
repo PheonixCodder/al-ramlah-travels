@@ -20,7 +20,7 @@ const HERMETIC_SENSITIVE_ENV_KEYS = [
   "R2_ACCESS_KEY_ID",
   "R2_SECRET_ACCESS_KEY",
   "CLOUDFLARE_API_TOKEN",
-  "META_APP_SECRET",
+  "VENDOR_SYNC_TOKEN",
   "GOOGLE_GENERATIVE_AI_API_KEY",
   "GEMINI_API_KEY",
   "OPENROUTER_API_KEY",
@@ -44,16 +44,11 @@ const SAFE_AUDIT_DEFAULTS: Record<string, string> = {
   BETTER_AUTH_URL: "http://127.0.0.1:3000",
   NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000",
   NODE_ENV: "test",
-  WHATSAPP_MOCK_MODE: "true",
-  META_APP_ID: "audit_mock_meta_app_id",
-  META_APP_SECRET: "audit_mock_meta_app_secret",
-  WHATSAPP_VERIFY_TOKEN: "audit_mock_verify_token",
+  VENDOR_SYNC_TOKEN: "audit_mock_vendor_sync_token_0123456789",
   ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   R2_BUCKET_NAME: "audit-local-bucket",
   R2_PUBLIC_URL: "http://127.0.0.1:3000/uploads/r2-local",
   TRIGGER_PROJECT_ID: "proj_audit_mock",
-  GOTENBERG_API_URL: "http://127.0.0.1:3999",
-  GOTENBERG_API_KEY: "audit_mock_gotenberg_key",
   TIKTOK_REDIRECT_BASE_URL: "http://127.0.0.1:3000",
 }
 
@@ -177,7 +172,7 @@ export function applyHermeticAuditEnv(
     }
   }
 
-  targetEnv.NODE_ENV = "test"
+  Reflect.set(targetEnv, "NODE_ENV", "test")
   targetEnv.ALRAMLAH_AUDIT_ENV = "1"
 
   assertAuditSafeEnvironment(targetEnv)

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { cookies, headers } from "next/headers"
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { db, withTransaction, type DbOrTx } from "@/db"
@@ -61,14 +61,6 @@ import {
   validatePilgrimDocumentMimeAndSize,
   verifyPortalPhoneSchema,
 } from "@/lib/validations/pilgrim-documents"
-import { decrypt as decryptWhatsappToken } from "@/lib/whatsapp/encryption"
-import { sendTextMessage, sanitizePhoneForMeta } from "@/lib/whatsapp/meta-api"
-import {
-  buildExactPhoneVariants,
-  dispatchTrackedOutboundMessage,
-  isWhatsappContactOptedOut,
-  isWithin24HourServiceWindow,
-} from "@/lib/whatsapp/outbox"
 
 // ==========================================
 // EXPORTED TYPES & DISCRIMINATED CONTRACTS
@@ -251,7 +243,7 @@ function safeRevalidatePaths(paths: string[]): void {
     try {
       revalidatePath(p)
     } catch {
-      // Safe no-op outside Next.js static generation store (e.g. Vitest runs)
+      // Safe no-op outside Next.js static generation store
     }
   }
 }
@@ -332,26 +324,25 @@ async function queryVerifiedPaidSumPkr(
   return Number(paidSumRow?.verifiedTotal ?? 0)
 }
 
-async function queryLatestQuotePaymentStatus(
+async function queryApplicationPaymentStatus(
   executor: DbOrTx,
   applicationId: string
 ): Promise<string | null> {
-  const [latestQuote] = await executor
+  const [appRow] = await executor
     .select({
-      paymentStatus: sql<string>`${schema.applicationQuotes.paymentStatus}::text`,
+      paymentStatus: sql<string>`${schema.applications.paymentStatus}::text`,
     })
-    .from(schema.applicationQuotes)
-    .where(eq(schema.applicationQuotes.applicationId, applicationId))
-    .orderBy(desc(schema.applicationQuotes.version))
+    .from(schema.applications)
+    .where(eq(schema.applications.id, applicationId))
     .limit(1)
 
-  return latestQuote?.paymentStatus ?? null
+  return appRow?.paymentStatus ?? null
 }
 
 interface ResolvedPortalTokenApplication {
   id: string
   referenceNumber: string
-  source: "custom_builder" | "group_booking" | "hajj_inquiry"
+  source: "custom_builder" | "group_booking" | "hajj_inquiry" | "group_ticket"
   status: string
   customerName: string
   customerCity: string
@@ -403,6 +394,7 @@ async function loadPortalApplicationByRawToken(rawToken: string): Promise<{
       ksaArrivalDate: true,
       ksaDepartureDate: true,
       totalKsaDays: true,
+      paymentStatus: true,
       documentPortalTokenHash: true,
       documentPortalTokenEncrypted: true,
     },
@@ -410,6 +402,12 @@ async function loadPortalApplicationByRawToken(rawToken: string): Promise<{
       groupDeparture: {
         columns: {
           returnDate: true,
+        },
+      },
+      groupTicket: {
+        columns: {
+          returnDate: true,
+          outboundDate: true,
         },
       },
     },
@@ -426,7 +424,7 @@ async function loadPortalApplicationByRawToken(rawToken: string): Promise<{
   }
 
   const [latestQuotePaymentStatus, verifiedPaidSumPkr] = await Promise.all([
-    queryLatestQuotePaymentStatus(db, appRow.id),
+    queryApplicationPaymentStatus(db, appRow.id),
     queryVerifiedPaidSumPkr(db, appRow.id),
   ])
 
@@ -450,7 +448,11 @@ async function loadPortalApplicationByRawToken(rawToken: string): Promise<{
       ksaArrivalDate: appRow.ksaArrivalDate,
       ksaDepartureDate: appRow.ksaDepartureDate,
       totalKsaDays: appRow.totalKsaDays,
-      groupReturnDate: appRow.groupDeparture?.returnDate ?? null,
+      groupReturnDate:
+        appRow.groupDeparture?.returnDate ??
+        appRow.groupTicket?.returnDate ??
+        appRow.groupTicket?.outboundDate ??
+        null,
       documentPortalTokenHash: appRow.documentPortalTokenHash!,
       documentPortalTokenEncrypted: appRow.documentPortalTokenEncrypted,
       latestQuotePaymentStatus,
@@ -526,7 +528,6 @@ async function applyTravellerReconciliationTx(
   plan: TravellerSlotReconciliationPlan,
   now: Date
 ): Promise<void> {
-  // 1. Delete excess traveller rows first to release slot indices & category ordinals
   if (plan.slotsToDelete.length > 0) {
     await tx.delete(schema.applicationTravellers).where(
       inArray(
@@ -536,7 +537,6 @@ async function applyTravellerReconciliationTx(
     )
   }
 
-  // 2. Shift moved rows safely past `1..N` (`>= 1` CHECK constraint) before inserting
   for (const update of plan.slotsToUpdate) {
     await tx
       .update(schema.applicationTravellers)
@@ -547,7 +547,6 @@ async function applyTravellerReconciliationTx(
       .where(eq(schema.applicationTravellers.id, update.travellerId))
   }
 
-  // 3. Insert newly added traveller slots & their 3 required document slots
   if (plan.slotsToInsert.length > 0) {
     const insertedTravellers = await tx
       .insert(schema.applicationTravellers)
@@ -588,7 +587,6 @@ async function applyTravellerReconciliationTx(
     }
   }
 
-  // 4. Settle moved rows into their final `1..N` slot indices
   for (const update of plan.slotsToUpdate) {
     await tx
       .update(schema.applicationTravellers)
@@ -599,7 +597,6 @@ async function applyTravellerReconciliationTx(
       .where(eq(schema.applicationTravellers.id, update.travellerId))
   }
 
-  // 5. Backfill any missing child document slots on retained travellers
   if (plan.missingDocSlotsToInsert.length > 0) {
     await tx
       .insert(schema.applicationDocuments)
@@ -817,7 +814,7 @@ async function loadHydratedTravellersAndProgress(
   }
 }
 
-function computeDepartureBatchStatus(
+function computeInventoryBatchStatus(
   bookedSeats: number,
   totalSeats: number,
   currentStatus: "open" | "filling_fast" | "sold_out" | "closed",
@@ -826,10 +823,11 @@ function computeDepartureBatchStatus(
   if (preserveClosed && currentStatus === "closed") {
     return "closed"
   }
-  if (totalSeats <= 0 || bookedSeats >= totalSeats) {
+  const remaining = totalSeats - bookedSeats
+  if (totalSeats <= 0 || remaining <= 0) {
     return "sold_out"
   }
-  if (bookedSeats / totalSeats >= 0.75) {
+  if (remaining <= 5) {
     return "filling_fast"
   }
   return "open"
@@ -839,11 +837,6 @@ function computeDepartureBatchStatus(
 // 1. UNLOCK TOKEN PROVISIONING & SLOT SYNC
 // ==========================================
 
-/**
- * Idempotently evaluates unlock eligibility inside an existing Drizzle transaction
- * (`SELECT ... FOR UPDATE` on `applications`) and mints a `256`-bit portal capability token
- * on first unlock without overwriting existing tokens on subsequent edits or cancellations.
- */
 export async function ensureApplicationDocumentPortalUnlockedTx(
   tx: DbOrTx,
   applicationId: string
@@ -866,7 +859,7 @@ export async function ensureApplicationDocumentPortalUnlockedTx(
   }
 
   const lockedRes = await tx.execute(
-    sql`SELECT id, reference_number, source::text AS source, status::text AS status, customer_name, customer_email, document_portal_token_hash, document_portal_token_encrypted FROM applications WHERE id = ${idCheck.data} FOR UPDATE`
+    sql`SELECT id, reference_number, source::text AS source, status::text AS status, payment_status::text AS payment_status, customer_name, customer_email, document_portal_token_hash, document_portal_token_encrypted FROM applications WHERE id = ${idCheck.data} FOR UPDATE`
   )
   const appRow = (
     lockedRes as unknown as {
@@ -875,6 +868,7 @@ export async function ensureApplicationDocumentPortalUnlockedTx(
         reference_number: string
         source: string
         status: string
+        payment_status: string
         customer_name: string
         customer_email: string | null
         document_portal_token_hash: string | null
@@ -895,15 +889,12 @@ export async function ensureApplicationDocumentPortalUnlockedTx(
     }
   }
 
-  const [latestQuotePaymentStatus, verifiedPaidSumPkr] = await Promise.all([
-    queryLatestQuotePaymentStatus(tx, appRow.id),
-    queryVerifiedPaidSumPkr(tx, appRow.id),
-  ])
+  const verifiedPaidSumPkr = await queryVerifiedPaidSumPkr(tx, appRow.id)
 
   const decision = evaluateDocumentPortalUnlockGate({
     status: appRow.status,
     source: appRow.source,
-    latestQuotePaymentStatus,
+    latestQuotePaymentStatus: appRow.payment_status,
     verifiedPaidSumPkr,
   })
 
@@ -1102,6 +1093,7 @@ export async function getAdminApplicationDocumentPortalData(
       ksaArrivalDate: true,
       ksaDepartureDate: true,
       totalKsaDays: true,
+      paymentStatus: true,
       documentPortalTokenHash: true,
       documentPortalTokenEncrypted: true,
       documentPortalTokenRotatedAt: true,
@@ -1112,6 +1104,12 @@ export async function getAdminApplicationDocumentPortalData(
           returnDate: true,
         },
       },
+      groupTicket: {
+        columns: {
+          returnDate: true,
+          outboundDate: true,
+        },
+      },
     },
   })
 
@@ -1120,7 +1118,7 @@ export async function getAdminApplicationDocumentPortalData(
   }
 
   const [latestQuotePaymentStatus, verifiedPaidSumPkr] = await Promise.all([
-    queryLatestQuotePaymentStatus(db, app.id),
+    queryApplicationPaymentStatus(db, app.id),
     queryVerifiedPaidSumPkr(db, app.id),
   ])
 
@@ -1163,35 +1161,13 @@ export async function getAdminApplicationDocumentPortalData(
     }
   }
 
-  const contactPhone = app.customerWhatsapp || app.customerPhone
-  const { variants } = buildExactPhoneVariants(contactPhone)
-  const matchingConvs =
-    variants.length > 0
-      ? await db
-          .select({
-            id: schema.whatsappConversations.id,
-            intentCategory: schema.whatsappConversations.intentCategory,
-            outreachContactId: schema.whatsappConversations.outreachContactId,
-            lastCustomerMessageAt:
-              schema.whatsappConversations.lastCustomerMessageAt,
-          })
-          .from(schema.whatsappConversations)
-          .where(inArray(schema.whatsappConversations.contactPhone, variants))
-          .orderBy(desc(schema.whatsappConversations.lastCustomerMessageAt))
-          .limit(5)
-      : []
-
-  const openConv = matchingConvs.find((conv) =>
-    isWithin24HourServiceWindow(conv.lastCustomerMessageAt)
-  )
-  const whatsappOptedOut = await isWhatsappContactOptedOut({
-    conversation: matchingConvs[0] ?? null,
-    contactPhone,
-  })
-
   const anchorReturnDateIso = resolveAnchorReturnDateIso({
     ksaDepartureDate: app.ksaDepartureDate,
-    groupReturnDate: app.groupDeparture?.returnDate ?? null,
+    groupReturnDate:
+      app.groupDeparture?.returnDate ??
+      app.groupTicket?.returnDate ??
+      app.groupTicket?.outboundDate ??
+      null,
     ksaArrivalDate: app.ksaArrivalDate,
     totalKsaDays: app.totalKsaDays,
   })
@@ -1210,8 +1186,8 @@ export async function getAdminApplicationDocumentPortalData(
     portalTokenRotatedAt: rotatedAt ? rotatedAt.toISOString() : null,
     anchorReturnDateIso,
     minimumPassportExpiryDateIso,
-    whatsappOptedOut,
-    whatsappWindowOpen: Boolean(openConv) && !whatsappOptedOut,
+    whatsappOptedOut: false,
+    whatsappWindowOpen: false,
     userRole: session.user.role === "super_admin" ? "super_admin" : "staff",
     adults: app.adults,
     children: app.children,
@@ -2373,7 +2349,7 @@ export async function updateApplicationTravellerCountsAction(
     | { ok: false; err: PilgrimDocumentActionError }
   >(async (tx) => {
     const lockedRes = await tx.execute(
-      sql`SELECT id, status::text AS status, adults, children, infants, group_departure_id, document_portal_token_encrypted FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      sql`SELECT id, status::text AS status, adults, children, infants, group_departure_id, group_ticket_id, document_portal_token_encrypted FROM applications WHERE id = ${applicationId} FOR UPDATE`
     )
     const appRow = (
       lockedRes as unknown as {
@@ -2384,6 +2360,7 @@ export async function updateApplicationTravellerCountsAction(
           children: number
           infants: number
           group_departure_id: string | null
+          group_ticket_id: string | null
           document_portal_token_encrypted: string | null
         }>
       }
@@ -2453,7 +2430,7 @@ export async function updateApplicationTravellerCountsAction(
       seatDelta !== 0
     ) {
       const depRes = await tx.execute(
-        sql`SELECT id, total_seats, booked_seats, status FROM group_departures WHERE id = ${appRow.group_departure_id} FOR UPDATE`
+        sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${appRow.group_departure_id} FOR UPDATE`
       )
       const depRow = (
         depRes as unknown as {
@@ -2484,7 +2461,7 @@ export async function updateApplicationTravellerCountsAction(
         }
 
         const newBooked = Math.max(0, depRow.booked_seats + seatDelta)
-        const newBatchStatus = computeDepartureBatchStatus(
+        const newBatchStatus = computeInventoryBatchStatus(
           newBooked,
           depRow.total_seats,
           depRow.status,
@@ -2498,6 +2475,63 @@ export async function updateApplicationTravellerCountsAction(
             updatedAt: now,
           })
           .where(eq(schema.groupDepartures.id, depRow.id))
+      }
+    }
+
+    if (
+      appRow.status === "approved" &&
+      appRow.group_ticket_id &&
+      seatDelta !== 0
+    ) {
+      const ticketRes = await tx.execute(
+        sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${appRow.group_ticket_id} FOR UPDATE`
+      )
+      const ticketRow = (
+        ticketRes as unknown as {
+          rows?: Array<{
+            id: string
+            total_seats: number
+            booked_seats: number
+            status: "open" | "filling_fast" | "sold_out" | "closed"
+          }>
+        }
+      ).rows?.[0]
+
+      if (ticketRow) {
+        if (
+          seatDelta > 0 &&
+          ticketRow.booked_seats + seatDelta > ticketRow.total_seats
+        ) {
+          const remaining = Math.max(
+            0,
+            ticketRow.total_seats - ticketRow.booked_seats
+          )
+          return {
+            ok: false,
+            err: {
+              success: false,
+              statusCode: 409,
+              code: "INSUFFICIENT_SEATS",
+              error: `Insufficient seats on group ticket batch: ${remaining} available, ${seatDelta} additional seated pilgrim(s) required.`,
+            },
+          }
+        }
+
+        const newBooked = Math.max(0, ticketRow.booked_seats + seatDelta)
+        const newTicketStatus = computeInventoryBatchStatus(
+          newBooked,
+          ticketRow.total_seats,
+          ticketRow.status,
+          seatDelta < 0
+        )
+        await tx
+          .update(schema.groupTickets)
+          .set({
+            bookedSeats: newBooked,
+            status: newTicketStatus,
+            updatedAt: now,
+          })
+          .where(eq(schema.groupTickets.id, ticketRow.id))
       }
     }
 
@@ -2851,6 +2885,16 @@ export async function sendDocumentPortalNudgeAction(rawInput: unknown): Promise<
 
   const { applicationId, channel } = parsed.data
 
+  if (channel === "whatsapp_24h") {
+    return {
+      success: false,
+      statusCode: 422,
+      code: "META_24H_WINDOW_CLOSED",
+      error:
+        "Meta WhatsApp Cloud API nudges have been retired (OD-12). Use Email Reminder or open 1-Click WhatsApp from the booking dossier.",
+    }
+  }
+
   const [app] = await db
     .select({
       id: schema.applications.id,
@@ -2859,8 +2903,7 @@ export async function sendDocumentPortalNudgeAction(rawInput: unknown): Promise<
       status: schema.applications.status,
       customerName: schema.applications.customerName,
       customerEmail: schema.applications.customerEmail,
-      customerPhone: schema.applications.customerPhone,
-      customerWhatsapp: schema.applications.customerWhatsapp,
+      paymentStatus: schema.applications.paymentStatus,
       documentPortalTokenEncrypted:
         schema.applications.documentPortalTokenEncrypted,
     })
@@ -2877,17 +2920,15 @@ export async function sendDocumentPortalNudgeAction(rawInput: unknown): Promise<
     }
   }
 
-  const [latestQuotePaymentStatus, verifiedPaidSumPkr, [settingsRow]] =
-    await Promise.all([
-      queryLatestQuotePaymentStatus(db, app.id),
-      queryVerifiedPaidSumPkr(db, app.id),
-      db.select().from(schema.agencySettings).limit(1),
-    ])
+  const [verifiedPaidSumPkr, [settingsRow]] = await Promise.all([
+    queryVerifiedPaidSumPkr(db, app.id),
+    db.select().from(schema.agencySettings).limit(1),
+  ])
 
   const unlock = evaluateDocumentPortalUnlockGate({
     status: app.status,
     source: app.source,
-    latestQuotePaymentStatus,
+    latestQuotePaymentStatus: app.paymentStatus,
     verifiedPaidSumPkr,
   })
 
@@ -2929,202 +2970,42 @@ export async function sendDocumentPortalNudgeAction(rawInput: unknown): Promise<
 
   const portalUrl = `${getCanonicalSiteUrl().origin}${portalPath}`
   const companyInfo = getCompanyInfo(settingsRow ?? null)
-
-  if (channel === "email") {
-    const targetEmail = app.customerEmail?.trim()
-    if (!targetEmail) {
-      return {
-        success: false,
-        statusCode: 422,
-        code: "NO_CUSTOMER_EMAIL",
-        error: "No pilgrim email address is recorded on this booking.",
-      }
-    }
-
-    const mailRes = await sendPilgrimDocumentPortalEmail({
-      to: targetEmail,
-      customerName: app.customerName,
-      referenceNumber: app.referenceNumber,
-      portalUrl,
-      event: "portal_unlocked",
-      companyInfo,
-    })
-
-    await recordAuditLog({
-      actorId: session.user.id,
-      actorRole: session.user.role,
-      action: "admin.document_portal.nudge_email",
-      entityType: "application",
-      entityId: app.id,
-      after: {
-        dryRun: mailRes.dryRun,
-        providerMessageId: mailRes.providerMessageId,
-      },
-    })
-
-    return {
-      success: true,
-      channel: "email",
-      message: `Document checklist email sent for ${app.referenceNumber}.`,
-    }
-  }
-
-  const rawPhone = app.customerWhatsapp || app.customerPhone
-  let recipientDigits = ""
-  try {
-    recipientDigits = sanitizePhoneForMeta(rawPhone)
-  } catch {
-    recipientDigits = ""
-  }
-
-  if (!recipientDigits) {
+  const targetEmail = app.customerEmail?.trim()
+  if (!targetEmail) {
     return {
       success: false,
       statusCode: 422,
-      code: "VALIDATION_ERROR",
-      error: "No valid individual WhatsApp phone number is recorded.",
+      code: "NO_CUSTOMER_EMAIL",
+      error: "No pilgrim email address is recorded on this booking.",
     }
   }
 
-  const { variants } = buildExactPhoneVariants(recipientDigits)
-  const phoneLookupList = variants.length > 0 ? variants : [recipientDigits]
-
-  const matchingConvs = await db
-    .select()
-    .from(schema.whatsappConversations)
-    .where(inArray(schema.whatsappConversations.contactPhone, phoneLookupList))
-    .orderBy(
-      desc(schema.whatsappConversations.lastCustomerMessageAt),
-      desc(schema.whatsappConversations.lastMessageAt)
-    )
-    .limit(5)
-
-  const openConv =
-    matchingConvs.find((c) =>
-      isWithin24HourServiceWindow(c.lastCustomerMessageAt)
-    ) ?? null
-  const primaryConv = openConv ?? matchingConvs[0] ?? null
-
-  const optedOut = await isWhatsappContactOptedOut({
-    conversation: primaryConv,
-    contactPhone: rawPhone,
+  const mailRes = await sendPilgrimDocumentPortalEmail({
+    to: targetEmail,
+    customerName: app.customerName,
+    referenceNumber: app.referenceNumber,
+    portalUrl,
+    event: "portal_unlocked",
+    companyInfo,
   })
-  if (optedOut) {
-    return {
-      success: false,
-      statusCode: 422,
-      code: "CONTACT_OPTED_OUT",
-      error:
-        "Contact has opted out (do_not_contact). Outbound WhatsApp nudges are blocked.",
-    }
-  }
-
-  if (!openConv) {
-    return {
-      success: false,
-      statusCode: 422,
-      code: "META_24H_WINDOW_CLOSED",
-      error:
-        "Meta 24-hour customer service window is closed (no inbound pilgrim message within 24 hours). Use email or an approved Meta Utility template.",
-    }
-  }
-
-  const [account] = await db
-    .select()
-    .from(schema.whatsappAccounts)
-    .where(
-      and(
-        eq(schema.whatsappAccounts.id, openConv.accountId),
-        eq(schema.whatsappAccounts.isActive, true),
-        eq(schema.whatsappAccounts.platformType, "CLOUD_API")
-      )
-    )
-    .limit(1)
-
-  if (!account) {
-    return {
-      success: false,
-      statusCode: 422,
-      code: "NO_WHATSAPP_ACCOUNT",
-      error: "No active Meta WhatsApp Cloud API account is configured.",
-    }
-  }
-
-  let accessToken: string
-  try {
-    accessToken = decryptWhatsappToken(account.encryptedAccessToken)
-  } catch {
-    await db
-      .update(schema.whatsappAccounts)
-      .set({ qualityRating: "NEEDS_REAUTH", updatedAt: new Date() })
-      .where(eq(schema.whatsappAccounts.id, account.id))
-    return {
-      success: false,
-      statusCode: 422,
-      code: "NO_WHATSAPP_ACCOUNT",
-      error:
-        "WhatsApp account token decryption failed. Please reconnect the Meta WABA token in Settings.",
-    }
-  }
-
-  const reminderText = `Assalam-o-Alaikum ${app.customerName}, your travel document checklist for Al Ramlah Travels booking ${app.referenceNumber} is ready. Please complete passport details and upload your documents securely here: ${portalUrl}`
-
-  const dispatchRes = await dispatchTrackedOutboundMessage({
-    accountId: account.id,
-    conversationId: openConv.id,
-    messageType: "text",
-    body: reminderText,
-    sentByUserId: session.user.id,
-    sendFn: () =>
-      sendTextMessage({
-        phoneNumberId: account.phoneNumberId,
-        accessToken,
-        to: openConv.contactPhone,
-        text: reminderText,
-      }),
-  })
-
-  if (!dispatchRes.ok) {
-    return {
-      success: false,
-      statusCode: 422,
-      code: "INTERNAL_ERROR",
-      error: dispatchRes.error,
-    }
-  }
-
-  await db
-    .update(schema.whatsappConversations)
-    .set({
-      applicationId: app.id,
-      lastMessageAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.whatsappConversations.id, openConv.id))
 
   await recordAuditLog({
     actorId: session.user.id,
     actorRole: session.user.role,
-    action: "admin.document_portal.nudge_whatsapp_24h",
+    action: "admin.document_portal.nudge_email",
     entityType: "application",
     entityId: app.id,
     after: {
-      conversationId: openConv.id,
-      messageId: dispatchRes.message.id,
-      wamid: dispatchRes.wamid,
+      dryRun: mailRes.dryRun,
+      providerMessageId: mailRes.providerMessageId,
     },
   })
 
-  safeRevalidatePaths([
-    `/admin/applications/${app.id}`,
-    `/admin/whatsapp/${openConv.id}`,
-  ])
+  safeRevalidatePaths([`/admin/applications/${app.id}`, "/admin/desk"])
 
   return {
     success: true,
-    channel: "whatsapp_24h",
-    message: `WhatsApp document portal reminder sent for ${app.referenceNumber}.`,
-    messageId: dispatchRes.message.id,
-    wamid: dispatchRes.wamid,
+    channel: "email",
+    message: `Document checklist email sent for ${app.referenceNumber}.`,
   }
 }

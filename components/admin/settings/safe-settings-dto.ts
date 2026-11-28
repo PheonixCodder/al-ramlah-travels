@@ -3,17 +3,11 @@ import type {
   SocialProviderId,
 } from "@/lib/social/types"
 
-export type SettingsTabKey =
-  "connections" | "whatsapp" | "infrastructure" | "agency" | "staff" | "health"
+export type SettingsTabKey = "connections" | "agency" | "staff" | "health"
 
 const SETTINGS_TAB_ALIAS_MAP: Record<string, SettingsTabKey> = {
   connections: "connections",
   social: "connections",
-  whatsapp: "whatsapp",
-  waba: "whatsapp",
-  devices: "whatsapp",
-  infrastructure: "infrastructure",
-  gotenberg: "infrastructure",
   agency: "agency",
   staff: "staff",
   users: "staff",
@@ -221,141 +215,5 @@ export function projectSafeSocialIntegrationDto(
     metadata: sanitizeSocialIntegrationMetadataForClient(row.metadata),
     lastSyncedAt: row.lastSyncedAt,
     createdAt: row.createdAt,
-  }
-}
-
-export interface RawWhatsappAccountLike {
-  id: string
-  name: string
-  phoneNumberId: string
-  wabaId: string
-  displayPhoneNumber: string
-  verifiedName: string | null
-  qualityRating: string | null
-  messagingLimit: string | null
-  encryptedAccessToken?: string | null
-  accessTokenEncrypted?: string | null
-  webhookVerifyToken?: string | null
-  hasAccessToken?: boolean
-  isActive: boolean
-  isDefault: boolean
-  accountRole?: string | null
-  isOnBizApp?: boolean | null
-  platformType?: string | null
-  intentFilterEnabled?: boolean | null
-  embeddedSignupConfigId?: string | null
-  createdAt: Date | string
-  updatedAt: Date | string
-}
-
-export interface SafeWhatsappAccountDto {
-  id: string
-  name: string
-  phoneNumberId: string
-  wabaId: string
-  displayPhoneNumber: string
-  verifiedName: string | null
-  qualityRating: string | null
-  messagingLimit: string | null
-  hasAccessToken: boolean
-  hasVerifyToken: boolean
-  verifyTokenPreview: string | null
-  isActive: boolean
-  isDefault: boolean
-  accountRole?: string | null
-  isOnBizApp?: boolean | null
-  platformType?: string | null
-  intentFilterEnabled?: boolean | null
-  embeddedSignupConfigId?: string | null
-  createdAt: Date | string
-  updatedAt: Date | string
-}
-
-export function projectSafeWhatsappAccountDto(
-  row: RawWhatsappAccountLike
-): SafeWhatsappAccountDto {
-  const accessToken = row.encryptedAccessToken ?? row.accessTokenEncrypted
-  const verifyToken = row.webhookVerifyToken
-
-  return {
-    id: row.id,
-    name: row.name,
-    phoneNumberId: row.phoneNumberId,
-    wabaId: row.wabaId,
-    displayPhoneNumber: row.displayPhoneNumber,
-    verifiedName: row.verifiedName,
-    qualityRating: row.qualityRating,
-    messagingLimit: row.messagingLimit,
-    hasAccessToken:
-      typeof row.hasAccessToken === "boolean"
-        ? row.hasAccessToken
-        : typeof accessToken === "string"
-          ? accessToken.trim().length > 0
-          : false,
-    hasVerifyToken:
-      typeof verifyToken === "string" && verifyToken.trim().length > 0,
-    verifyTokenPreview: maskSecretLast4(verifyToken),
-    isActive: row.isActive,
-    isDefault: row.isDefault,
-    accountRole: row.accountRole ?? null,
-    isOnBizApp: row.isOnBizApp ?? null,
-    platformType: row.platformType ?? null,
-    intentFilterEnabled: row.intentFilterEnabled ?? null,
-    embeddedSignupConfigId: row.embeddedSignupConfigId ?? null,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  }
-}
-
-export interface RawLinkedDeviceLike {
-  id: string
-  sessionKey: string
-  label: string
-  phoneNumber: string | null
-  pushName: string | null
-  status: string
-  groupsSyncedCount: number
-  lastError: string | null
-  lastConnectedAt: Date | string | null
-  lastSyncedAt: Date | string | null
-  encryptedAuthCreds?: string | null
-  encryptedAuthKeys?: string | null
-}
-
-export interface SafeLinkedDeviceDto {
-  id: string
-  sessionKey: string
-  label: string
-  phoneNumber: string | null
-  pushName: string | null
-  status: string
-  groupsSyncedCount: number
-  lastError: string | null
-  lastConnectedAt: Date | string | null
-  lastSyncedAt: Date | string | null
-  hasAuthCreds: boolean
-  hasAuthKeys: boolean
-}
-
-export function projectSafeLinkedDeviceDto(
-  row: RawLinkedDeviceLike
-): SafeLinkedDeviceDto {
-  return {
-    id: row.id,
-    sessionKey: row.sessionKey,
-    label: row.label,
-    phoneNumber: row.phoneNumber,
-    pushName: row.pushName,
-    status: row.status,
-    groupsSyncedCount: row.groupsSyncedCount,
-    lastError: row.lastError,
-    lastConnectedAt: row.lastConnectedAt,
-    lastSyncedAt: row.lastSyncedAt,
-    hasAuthCreds:
-      typeof row.encryptedAuthCreds === "string" &&
-      row.encryptedAuthCreds.trim().length > 0,
-    hasAuthKeys:
-      typeof row.encryptedAuthKeys === "string" &&
-      row.encryptedAuthKeys.trim().length > 0,
   }
 }

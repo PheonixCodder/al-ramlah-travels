@@ -112,7 +112,7 @@ export async function queryAdminOverviewMetrics(
   const oldestMonthKey = trailingMonthKeys[0] ?? todayPktDate.slice(0, 7)
   const trajectoryStartUtc = new Date(`${oldestMonthKey}-01T00:00:00+05:00`)
 
-  // 2. Execute bounded SQL aggregations in parallel (zero full-table RAM scan)
+  // 2. Execute bounded SQL aggregations directly on the `applications` & `application_payments` ledger (`OD-12`)
   const [
     pipelineAggResult,
     approvedAggResult,
@@ -128,9 +128,9 @@ export async function queryAdminOverviewMetrics(
     db.execute(sql`
       SELECT
         COUNT(*)::int AS total_count,
-        COUNT(*) FILTER (WHERE a.source = 'custom_builder' AND a.reference_number NOT ILIKE 'ART-WA-%')::int AS custom_count,
-        COUNT(*) FILTER (WHERE a.reference_number ILIKE 'ART-WA-%')::int AS wa_intake_count,
+        COUNT(*) FILTER (WHERE a.source = 'custom_builder')::int AS custom_count,
         COUNT(*) FILTER (WHERE a.source = 'group_booking')::int AS group_count,
+        COUNT(*) FILTER (WHERE a.source = 'group_ticket')::int AS group_ticket_count,
         COUNT(*) FILTER (WHERE a.source = 'hajj_inquiry')::int AS hajj_count,
         COUNT(*) FILTER (WHERE a.status::text IN ('pending_quote', 'revision_requested'))::int AS pending_action_count,
         COUNT(*) FILTER (WHERE a.status::text = 'pending_quote' AND a.created_at < ${slaCutoffUtc.toISOString()}::timestamptz)::int AS overdue_sla_count,
@@ -138,25 +138,18 @@ export async function queryAdminOverviewMetrics(
         COUNT(*) FILTER (WHERE a.status::text = 'revision_requested')::int AS revision_count,
         COUNT(*) FILTER (WHERE a.status::text = 'rejected')::int AS rejected_count,
         COUNT(*) FILTER (WHERE a.status::text = 'cancelled')::int AS cancelled_count,
-        COUNT(*) FILTER (WHERE a.source = 'custom_builder' AND a.reference_number NOT ILIKE 'ART-WA-%' AND a.status::text = 'approved')::int AS custom_approved_count,
-        COUNT(*) FILTER (WHERE a.reference_number ILIKE 'ART-WA-%' AND a.status::text = 'approved')::int AS wa_approved_count,
+        COUNT(*) FILTER (WHERE a.source = 'custom_builder' AND a.status::text = 'approved')::int AS custom_approved_count,
         COUNT(*) FILTER (WHERE a.source = 'group_booking' AND a.status::text = 'approved')::int AS group_approved_count,
+        COUNT(*) FILTER (WHERE a.source = 'group_ticket' AND a.status::text = 'approved')::int AS group_ticket_approved_count,
         COUNT(*) FILTER (WHERE a.source = 'hajj_inquiry' AND a.status::text = 'approved')::int AS hajj_approved_count,
-        COALESCE(SUM(COALESCE(lq.grand_total_pkr, a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text IN ('pending_quote', 'revision_requested')), 0)::bigint AS pending_pipeline_pkr,
-        COALESCE(SUM(COALESCE(lq.grand_total_pkr, a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text = 'quoted'), 0)::bigint AS quoted_only_pkr,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text IN ('pending_quote', 'revision_requested')), 0)::bigint AS pending_pipeline_pkr,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text = 'quoted'), 0)::bigint AS quoted_only_pkr,
         COUNT(*) FILTER (WHERE a.include_visa = true)::int AS visa_pillar_count,
         COUNT(*) FILTER (WHERE a.include_flights = true)::int AS flight_pillar_count,
         COUNT(*) FILTER (WHERE a.include_hotels = true)::int AS hotel_pillar_count,
         COUNT(*) FILTER (WHERE a.include_transport = true)::int AS transport_pillar_count,
         COUNT(*) FILTER (WHERE a.include_ziyarat = true)::int AS ziyarat_pillar_count
       FROM applications a
-      LEFT JOIN LATERAL (
-        SELECT grand_total_pkr, amount_paid_pkr
-        FROM application_quotes aq
-        WHERE aq.application_id = a.id
-        ORDER BY aq.version DESC
-        LIMIT 1
-      ) lq ON true
       WHERE 1 = 1
       ${createdRangeClause}
       ${idScopeClause}
@@ -165,16 +158,9 @@ export async function queryAdminOverviewMetrics(
       SELECT
         COUNT(*)::int AS approved_count,
         COALESCE(SUM(a.total_passport_count), 0)::bigint AS approved_pilgrims_count,
-        COALESCE(SUM(COALESCE(lq.grand_total_pkr, a.calculated_visa_total_pkr, 0)), 0)::bigint AS approved_revenue_pkr,
-        COALESCE(SUM(GREATEST(0, COALESCE(lq.grand_total_pkr, a.calculated_visa_total_pkr, 0) - COALESCE(lq.amount_paid_pkr, 0))), 0)::bigint AS unpaid_approved_pkr
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)), 0)::bigint AS approved_revenue_pkr,
+        COALESCE(SUM(GREATEST(0, COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0) - COALESCE(a.amount_paid_pkr, 0))), 0)::bigint AS unpaid_approved_pkr
       FROM applications a
-      LEFT JOIN LATERAL (
-        SELECT grand_total_pkr, amount_paid_pkr
-        FROM application_quotes aq
-        WHERE aq.application_id = a.id
-        ORDER BY aq.version DESC
-        LIMIT 1
-      ) lq ON true
       WHERE a.status::text = 'approved'
       ${decisionRangeClause}
       ${idScopeClause}
@@ -204,16 +190,9 @@ export async function queryAdminOverviewMetrics(
     db.execute(sql`
       SELECT
         TO_CHAR(COALESCE(a.decision_at, a.updated_at, a.created_at) AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS month_key,
-        COALESCE(SUM(COALESCE(lq.grand_total_pkr, a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text = 'approved'), 0)::bigint AS approved_pkr,
-        COALESCE(SUM(COALESCE(lq.grand_total_pkr, a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text IN ('quoted', 'revision_requested')), 0)::bigint AS quoted_pkr
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text = 'approved'), 0)::bigint AS approved_pkr,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text IN ('quoted', 'revision_requested')), 0)::bigint AS quoted_pkr
       FROM applications a
-      LEFT JOIN LATERAL (
-        SELECT grand_total_pkr
-        FROM application_quotes aq
-        WHERE aq.application_id = a.id
-        ORDER BY aq.version DESC
-        LIMIT 1
-      ) lq ON true
       WHERE COALESCE(a.decision_at, a.updated_at, a.created_at) >= ${trajectoryStartUtc.toISOString()}::timestamptz
         ${idScopeClause}
       GROUP BY 1
@@ -247,12 +226,9 @@ export async function queryAdminOverviewMetrics(
         scopedIds ? inArray(schema.applications.id, scopedIds) : undefined
       ),
       with: {
-        quotes: {
-          orderBy: [desc(schema.applicationQuotes.version)],
-          limit: 1,
-        },
         departureCity: true,
         groupPackage: true,
+        groupTicket: true,
       },
       orderBy: [desc(schema.applications.createdAt)],
       limit: 6,
@@ -315,8 +291,8 @@ export async function queryAdminOverviewMetrics(
 
   const totalApplicationsCount = parseSqlBigInt(pRow.total_count)
   const customCount = parseSqlBigInt(pRow.custom_count)
-  const whatsappIntakeCount = parseSqlBigInt(pRow.wa_intake_count)
   const groupCount = parseSqlBigInt(pRow.group_count)
+  const groupTicketCount = parseSqlBigInt(pRow.group_ticket_count)
   const hajjCount = parseSqlBigInt(pRow.hajj_count)
   const pendingActionCount = parseSqlBigInt(pRow.pending_action_count)
   const overdueSlaCount = parseSqlBigInt(pRow.overdue_sla_count)
@@ -346,9 +322,9 @@ export async function queryAdminOverviewMetrics(
     quotedPipelinePkr,
     totalApplicationsCount,
     customCount,
-    groupCount,
+    groupCount: groupCount + groupTicketCount,
     hajjCount,
-    whatsappIntakeCount,
+    whatsappIntakeCount: 0,
     pendingActionCount,
     overdueSlaCount,
     slaOverdueHours,
@@ -416,9 +392,9 @@ export async function queryAdminOverviewMetrics(
       fillColor: "var(--chart-2)",
     },
     {
-      source: "WhatsApp Intake",
-      inquiries: whatsappIntakeCount,
-      approvedCount: parseSqlBigInt(pRow.wa_approved_count),
+      source: "Group Tickets",
+      inquiries: groupTicketCount,
+      approvedCount: parseSqlBigInt(pRow.group_ticket_approved_count),
       fillColor: "var(--status-success)",
     },
     {
@@ -556,6 +532,64 @@ export async function queryAdminOverviewMetrics(
       }).format(startUtc)
     : undefined
 
+  const recentApplications: ApplicationRowItem[] = recentAppsRaw.map((app) => ({
+    id: app.id,
+    referenceNumber: app.referenceNumber,
+    source: app.source,
+    status: app.status,
+    presetMode: app.presetMode,
+    customerName: app.customerName,
+    customerPhone: app.customerPhone,
+    customerWhatsapp: app.customerWhatsapp,
+    customerCity: app.customerCity,
+    adults: app.adults,
+    children: app.children,
+    infants: app.infants,
+    totalPassportCount: app.totalPassportCount,
+    bedAndSeatCount: app.bedAndSeatCount,
+    includeVisa: app.includeVisa,
+    includeFlights: app.includeFlights,
+    includeHotels: app.includeHotels,
+    includeTransport: app.includeTransport,
+    includeZiyarat: app.includeZiyarat,
+    ksaArrivalDate: app.ksaArrivalDate,
+    ksaDepartureDate: app.ksaDepartureDate,
+    totalKsaDays: app.totalKsaDays,
+    calculatedVisaTotalPkr: app.calculatedVisaTotalPkr,
+    agreedTotalPkr: app.agreedTotalPkr,
+    amountPaidPkr: app.amountPaidPkr,
+    paymentStatus: app.paymentStatus,
+    createdAt: app.createdAt,
+    quotes:
+      app.agreedTotalPkr > 0
+        ? [
+            {
+              id: app.id,
+              grandTotalPkr: app.agreedTotalPkr,
+              paymentStatus: app.paymentStatus,
+              quotedAt: app.quoteSentAt,
+            },
+          ]
+        : [],
+    departureCity: app.departureCity
+      ? {
+          cityName: app.departureCity.cityName,
+          airportCode: app.departureCity.airportCode,
+        }
+      : null,
+    groupPackage: app.groupPackage
+      ? {
+          title: app.groupPackage.title,
+        }
+      : null,
+    groupTicket: app.groupTicket
+      ? {
+          ticketCode: app.groupTicket.ticketCode,
+          sector: app.groupTicket.sector,
+        }
+      : null,
+  }))
+
   return {
     rangeKey,
     fromDatePkt,
@@ -568,7 +602,7 @@ export async function queryAdminOverviewMetrics(
     pillarChartData,
     monthlyTrajectoryData,
     leadSourceData,
-    recentApplications: recentAppsRaw,
+    recentApplications,
     groupDepartures,
   }
 }

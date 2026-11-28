@@ -10,11 +10,6 @@ import {
 } from "@trigger.dev/sdk"
 import { isAuditLocalE2eMode } from "@/lib/env"
 import {
-  processInboundWhatsappPayloadSchema,
-  type ProcessInboundWhatsappPayload,
-  type ProcessInboundWhatsappResult,
-} from "@/lib/trigger/inbound-whatsapp-schema"
-import {
   recordLocalRunTags,
   setLocalRunProgressSnapshot,
   withLocalRunProgressScope,
@@ -1062,38 +1057,5 @@ export async function triggerOrRunInline<
     payload: params.payload,
     inlineRunner: params.inlineRunner,
     options: params.options,
-  })
-}
-
-/**
- * Dispatches the decoupled `process-inbound-whatsapp` durable task via Trigger.dev Cloud
- * with global idempotency and per-conversation `concurrencyKey: payload.conversationId` (`T-072`),
- * failing closed in `NODE_ENV === "production"` (`T-037`).
- */
-export async function dispatchInboundWhatsAppProcessing(
-  rawPayload: ProcessInboundWhatsappPayload,
-  options?: { retryAttempt?: number }
-): Promise<DispatchResult<ProcessInboundWhatsappResult>> {
-  const payload = processInboundWhatsappPayloadSchema.parse(rawPayload)
-
-  return triggerByIdBackgroundOrInline({
-    taskId: "process-inbound-whatsapp",
-    payload,
-    options: {
-      idempotencyKey: `wa-inbound-process-${payload.messageId}`,
-      retryAttempt: options?.retryAttempt,
-      concurrencyKey: payload.conversationId,
-      tags: [
-        `wa-inbound:${payload.accountId}`,
-        `wa-conv:${payload.conversationId}`,
-        `wa-msg:${payload.messageId}`,
-      ],
-    },
-    inlineRunner: async (p) => {
-      const { runProcessInboundWhatsappInline } = await import(
-        "./process-inbound-whatsapp.task"
-      )
-      return runProcessInboundWhatsappInline(p)
-    },
   })
 }

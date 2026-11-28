@@ -3,23 +3,13 @@ import { describe, it } from "node:test"
 import {
   constantTimeEqualStrings,
   formatWhatsAppPhone,
+  normalizePakistaniPhone,
   normalizePhoneE164,
   parsePhoneE164,
   phonesMatchStrict,
   toWaMeUrl,
   toWhatsappJid,
 } from "../../../lib/phone"
-import {
-  dispatchAutomatedWhatsappGroupsCampaignSchema,
-  formatPairingCode,
-  normalizeStatusJid,
-  sanitizePhoneNumberForPairing,
-  startLinkedDeviceConnectionSchema,
-} from "../../../lib/validations/whatsapp-linked-device"
-import {
-  extractPostRefCodes,
-  normalizePakistaniPhone,
-} from "../../../lib/whatsapp/phone-utils"
 
 describe("T-049: E.164 & WhatsApp JID Single Source of Truth", () => {
   it("normalizes all Pakistani mobile & landline variants into canonical +92 E.164", () => {
@@ -47,7 +37,6 @@ describe("T-049: E.164 & WhatsApp JID Single Source of Truth", () => {
 
       assert.equal(normalizePhoneE164(raw), "+923274029701")
       assert.equal(formatWhatsAppPhone(raw), "923274029701")
-      assert.equal(sanitizePhoneNumberForPairing(raw), "923274029701")
       assert.equal(toWhatsappJid(raw), "923274029701@s.whatsapp.net")
 
       const waUtil = normalizePakistaniPhone(raw)
@@ -122,7 +111,6 @@ describe("T-049: E.164 & WhatsApp JID Single Source of Truth", () => {
       assert.equal(parsed.e164Digits, c.expectedDigits)
       assert.equal(parsed.countryCode, c.expectedCc)
       assert.equal(formatWhatsAppPhone(c.raw), c.expectedDigits)
-      assert.equal(sanitizePhoneNumberForPairing(c.raw), c.expectedDigits)
       assert.equal(toWhatsappJid(c.raw), `${c.expectedDigits}@s.whatsapp.net`)
     }
   })
@@ -145,7 +133,6 @@ describe("T-049: E.164 & WhatsApp JID Single Source of Truth", () => {
       assert.equal(normalizePhoneE164(bad), "")
       assert.equal(formatWhatsAppPhone(bad), "")
       assert.equal(toWaMeUrl(bad), "")
-      assert.equal(sanitizePhoneNumberForPairing(bad), "")
       assert.equal(normalizePakistaniPhone(bad).normalizedE164, "")
       assert.deepEqual(normalizePakistaniPhone(bad).variants, [])
     }
@@ -181,60 +168,5 @@ describe("T-049: E.164 & WhatsApp JID Single Source of Truth", () => {
 
     // 8-digit national numbers (e.g. Belgian 2 123 4567) have <9 national digits -> rejected by phonesMatchStrict
     assert.equal(phonesMatchStrict("+32 2 123 4567", "+3221234567"), false)
-  })
-
-  it("normalizes WhatsApp broadcast, group, newsletter, and pairing schemas cleanly", () => {
-    assert.equal(normalizeStatusJid("status@broadcast"), "status@broadcast")
-    assert.equal(normalizeStatusJid("status@broadcast:12"), "status@broadcast")
-    assert.equal(
-      normalizeStatusJid("120363041234567890@g.us"),
-      "120363041234567890@g.us"
-    )
-    assert.equal(
-      normalizeStatusJid("0319-0462638"),
-      "923190462638@s.whatsapp.net"
-    )
-    assert.equal(formatPairingCode("abcd1234"), "ABCD-1234")
-
-    assert.deepEqual(
-      extractPostRefCodes(
-        "Assalamu Alaikum, quote for art-am-21d-01 and ART-WA-20261114-ABCD1234 please!"
-      ),
-      ["ART-AM-21D-01", "ART-WA-20261114-ABCD1234"]
-    )
-
-    // Pairing mode requires a valid phone number; QR mode does not
-    assert.equal(
-      startLinkedDeviceConnectionSchema.safeParse({
-        mode: "qr",
-      }).success,
-      true
-    )
-    assert.equal(
-      startLinkedDeviceConnectionSchema.safeParse({
-        mode: "pairing_code",
-        phoneNumber: "-------",
-      }).success,
-      false
-    )
-    assert.equal(
-      startLinkedDeviceConnectionSchema.safeParse({
-        mode: "pairing_code",
-        phoneNumber: "+44 (0) 7911 123456",
-      }).success,
-      true
-    )
-
-    // Campaign dispatch delay bounds: maxDelaySec >= minDelaySec
-    assert.equal(
-      dispatchAutomatedWhatsappGroupsCampaignSchema.safeParse({
-        postAssetId: "550e8400-e29b-41d4-a716-446655440000",
-        caption: "Ramadan Umrah 2027",
-        channelIds: ["550e8400-e29b-41d4-a716-446655440001"],
-        minDelaySec: 60,
-        maxDelaySec: 20,
-      }).success,
-      false
-    )
   })
 })

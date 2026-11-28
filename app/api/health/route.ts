@@ -4,7 +4,6 @@ import { NextResponse } from "next/server"
 import { db } from "@/db"
 import { getAuthenticatedAdminOrNull } from "@/lib/auth-guard"
 import { logger } from "@/lib/logger"
-import { fetchWithTimeout } from "@/lib/security/fetch-with-timeout"
 
 export const dynamic = "force-dynamic"
 
@@ -97,51 +96,18 @@ export async function GET(request: Request): Promise<NextResponse> {
   )
   checks.r2Storage = { status: r2Ready ? "ok" : "unconfigured" }
 
-  // 3. Gotenberg rendering engine readiness
-  const gotenbergUrl =
-    process.env.GOTENBERG_API_URL?.trim() || process.env.GOTENBERG_URL?.trim()
-  if (!gotenbergUrl) {
-    checks.gotenberg = { status: "unconfigured" }
-  } else {
-    const gotenbergStart = Date.now()
-    try {
-      const base = gotenbergUrl.replace(/\/+$/, "")
-      const headers: Record<string, string> = {}
-      const gotenbergApiKey = process.env.GOTENBERG_API_KEY?.trim()
-      if (gotenbergApiKey) {
-        headers.Authorization = `Bearer ${gotenbergApiKey}`
-        headers["X-Gotenberg-Api-Key"] = gotenbergApiKey
-      } else if (
-        process.env.GOTENBERG_USERNAME &&
-        process.env.GOTENBERG_PASSWORD
-      ) {
-        const credentials = Buffer.from(
-          `${process.env.GOTENBERG_USERNAME}:${process.env.GOTENBERG_PASSWORD}`,
-          "utf8"
-        ).toString("base64")
-        headers.Authorization = `Basic ${credentials}`
-      }
-      const res = await fetchWithTimeout(`${base}/health`, {
-        method: "GET",
-        headers,
-        timeoutMs: 3_000,
-      })
-      checks.gotenberg = {
-        status: res.ok ? "ok" : "degraded",
-        latencyMs: Date.now() - gotenbergStart,
-      }
-    } catch {
-      checks.gotenberg = {
-        status: "degraded",
-        latencyMs: Date.now() - gotenbergStart,
-      }
-    }
+  // 3. Multi-Vendor MCP Sync bearer token readiness (secret-free boolean)
+  const vendorSyncTokenConfigured =
+    (process.env.VENDOR_SYNC_TOKEN?.trim().length ?? 0) >= 24
+  checks.vendorSync = {
+    status: vendorSyncTokenConfigured ? "ok" : "unconfigured",
   }
 
   return NextResponse.json(
     {
       status: overallHealthy ? "ok" : "degraded",
       mode: "readiness",
+      vendorSyncTokenConfigured,
       checks,
       timestamp: new Date().toISOString(),
     },

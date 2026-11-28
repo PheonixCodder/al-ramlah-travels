@@ -153,7 +153,8 @@ export const hotelSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["allowsPrivateRooms"],
-        message: "At least one room booking mode (shared or private) must be enabled",
+        message:
+          "At least one room booking mode (shared or private) must be enabled",
       })
     }
     if (data.allowsPrivateRooms && data.availableRoomTypes.length === 0) {
@@ -212,7 +213,13 @@ export const transportRateSchema = z.object({
   sectorId: z.string().uuid(),
   vehicleId: z.string().uuid(),
   rateSar: z.number().int().min(0).max(100_000),
-  ratePkrOverride: z.number().int().min(0).max(100_000_000).optional().nullable(),
+  ratePkrOverride: z
+    .number()
+    .int()
+    .min(0)
+    .max(100_000_000)
+    .optional()
+    .nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
 })
 
@@ -258,31 +265,20 @@ export const agencySettingsSchema = z.object({
     .optional()
     .nullable()
     .default(BRAND_SECONDARY_PHONE),
-  supportEmail: z
-    .string()
-    .trim()
-    .max(254)
-    .email()
-    .default(BRAND_SUPPORT_EMAIL),
+  supportEmail: z.string().trim().max(254).email().default(BRAND_SUPPORT_EMAIL),
   officeAddress: z
     .string()
     .trim()
     .min(5)
     .max(300)
     .default(BRAND_OFFICE_ADDRESS),
-  mapsEmbedUrl: safeNullableAssetUrlSchema("Maps embed URL").default(
-    BRAND_MAPS_EMBED_URL
-  ),
+  mapsEmbedUrl:
+    safeNullableAssetUrlSchema("Maps embed URL").default(BRAND_MAPS_EMBED_URL),
   facebookUrl: safeNullableAssetUrlSchema("Facebook URL"),
   instagramUrl: safeNullableAssetUrlSchema("Instagram URL"),
   youtubeUrl: safeNullableAssetUrlSchema("YouTube URL"),
   tiktokUrl: safeNullableAssetUrlSchema("TikTok URL"),
-  workingHours: z
-    .string()
-    .trim()
-    .min(3)
-    .max(160)
-    .default(BRAND_WORKING_HOURS),
+  workingHours: z.string().trim().min(3).max(160).default(BRAND_WORKING_HOURS),
   slaOverdueHours: z
     .number()
     .int()
@@ -338,12 +334,33 @@ export const groupPackageSchema = z.object({
       "Slug must contain lowercase letters, numbers, and hyphens"
     ),
   tier: z.enum(["economy", "bronze", "silver", "gold", "vip_5star"]),
+  packageMode: z.enum(["with_flight", "land_only"]).default("with_flight"),
   durationDays: z.number().int().min(1).max(90),
   makkahNights: z.number().int().min(0).max(90),
   madinahNights: z.number().int().min(0).max(90),
-  airlineId: z.string().uuid().optional(),
-  makkahHotelId: z.string().uuid().optional(),
-  madinahHotelId: z.string().uuid().optional(),
+  airlineId: z.string().uuid().optional().nullable(),
+  makkahHotelId: z.string().uuid().optional().nullable(),
+  madinahHotelId: z.string().uuid().optional().nullable(),
+  makkahHotelNameSnapshot: z.string().trim().max(160).optional().nullable(),
+  makkahDistanceMeters: z
+    .number()
+    .int()
+    .min(0)
+    .max(50_000)
+    .optional()
+    .nullable(),
+  makkahStars: z.number().int().min(0).max(7).optional().nullable(),
+  makkahIsShuttle: z.boolean().default(false).optional(),
+  madinahHotelNameSnapshot: z.string().trim().max(160).optional().nullable(),
+  madinahDistanceMeters: z
+    .number()
+    .int()
+    .min(0)
+    .max(50_000)
+    .optional()
+    .nullable(),
+  madinahStars: z.number().int().min(0).max(7).optional().nullable(),
+  madinahIsShuttle: z.boolean().default(false).optional(),
   includesVisa: z.boolean().default(true),
   includesTransport: z.boolean().default(true),
   includesZiyarat: z.boolean().default(true),
@@ -351,7 +368,26 @@ export const groupPackageSchema = z.object({
   triplePricePkr: z.number().int().min(0).max(500_000_000),
   doublePricePkr: z.number().int().min(0).max(500_000_000),
   sharingPricePkr: z.number().int().min(0).max(500_000_000).default(258299),
+  quintPricePkr: z.number().int().min(0).max(500_000_000).default(0),
+  childWithoutBedPricePkr: z.number().int().min(0).max(500_000_000).default(0),
   infantPricePkr: z.number().int().min(0).max(500_000_000).default(65000),
+  supplierId: z.string().uuid().optional().nullable(),
+  vendorExternalRef: z.string().trim().max(160).optional().nullable(),
+  netSharingPkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+  netQuintPkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+  netQuadPkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+  netTriplePkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+  netDoublePkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+  netChildWithoutBedPkr: z
+    .number()
+    .int()
+    .min(0)
+    .max(500_000_000)
+    .optional()
+    .nullable(),
+  netInfantPkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+  markupMode: z.enum(["fixed_pkr", "percent"]).optional().nullable(),
+  markupValue: z.number().int().min(0).max(50_000_000).optional().nullable(),
   giftedInclusions: z
     .array(z.string().trim().min(1).max(160))
     .max(30)
@@ -363,20 +399,56 @@ export const groupPackageSchema = z.object({
         label: z.string().trim().min(1).max(160),
         makkahHotelName: z.string().trim().min(1).max(160),
         makkahDistance: z.string().trim().min(1).max(120),
+        makkahShuttle: z.boolean().optional(),
         madinahHotelName: z.string().trim().min(1).max(160),
         madinahDistance: z.string().trim().min(1).max(120),
+        madinahShuttle: z.boolean().optional(),
         sharingPricePkr: z.number().int().min(0).max(500_000_000),
+        quintPricePkr: z.number().int().min(0).max(500_000_000).optional(),
         quadPricePkr: z.number().int().min(0).max(500_000_000),
         triplePricePkr: z.number().int().min(0).max(500_000_000),
         doublePricePkr: z.number().int().min(0).max(500_000_000),
+        vendorExternalRef: z.string().trim().max(160).optional(),
+        netSharingPkr: z
+          .number()
+          .int()
+          .min(0)
+          .max(500_000_000)
+          .optional()
+          .nullable(),
+        netQuintPkr: z
+          .number()
+          .int()
+          .min(0)
+          .max(500_000_000)
+          .optional()
+          .nullable(),
+        netQuadPkr: z
+          .number()
+          .int()
+          .min(0)
+          .max(500_000_000)
+          .optional()
+          .nullable(),
+        netTriplePkr: z
+          .number()
+          .int()
+          .min(0)
+          .max(500_000_000)
+          .optional()
+          .nullable(),
+        netDoublePkr: z
+          .number()
+          .int()
+          .min(0)
+          .max(500_000_000)
+          .optional()
+          .nullable(),
       })
     )
     .max(20)
     .default([]),
   highlights: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
-  bannerUrl: safeNullableAssetUrlSchema("Package banner URL"),
-  coverImageUrl: safeNullableAssetUrlSchema("Package cover image URL"),
-  internalPosterUrl: safeNullableAssetUrlSchema("Internal poster URL"),
   ctaUrl: safeOptionalCtaUrlSchema(),
   ctaHref: safeOptionalCtaUrlSchema(),
   isFeatured: z.boolean().default(false),
@@ -417,6 +489,13 @@ const groupDepartureBaseFields = {
     .optional()
     .nullable(),
   sharingPriceOverridePkr: z
+    .number()
+    .int()
+    .min(0)
+    .max(500_000_000)
+    .optional()
+    .nullable(),
+  quintPriceOverridePkr: z
     .number()
     .int()
     .min(0)
@@ -489,6 +568,141 @@ export const cloneGroupDepartureBatchSchema = z.object({
   departureDateOffsetDays: z.number().int().min(-365).max(365).default(0),
 })
 
+export const supplierSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1, "Supplier name is required").max(160),
+  slug: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+      "Slug must contain lowercase letters, numbers, and hyphens"
+    ),
+  codePrefix: z.string().trim().min(1).max(12).toUpperCase(),
+  vendorAdapter: z
+    .enum(["manual", "upsky_mcp", "saer_mcp", "tfc_mcp"])
+    .default("manual"),
+  umrahMarkupMode: z.enum(["fixed_pkr", "percent"]).default("fixed_pkr"),
+  umrahMarkupValue: z.number().int().min(0).max(50_000_000).default(20_000),
+  ticketMarkupMode: z.enum(["fixed_pkr", "percent"]).default("fixed_pkr"),
+  ticketMarkupValue: z.number().int().min(0).max(50_000_000).default(4_000),
+  upskyCommissionDeductionPkr: z
+    .number()
+    .int()
+    .min(0)
+    .max(50_000_000)
+    .default(22_000),
+  autoUpdatePublishedOnSync: z.boolean().default(true),
+  contactPerson: z.string().trim().max(120).optional().nullable(),
+  whatsappNumber: z
+    .string()
+    .trim()
+    .max(32)
+    .refine(
+      (v) => !v || parsePhoneE164(v).valid,
+      "WhatsApp number must be a valid Pakistani or international phone number"
+    )
+    .optional()
+    .nullable(),
+  phone: z
+    .string()
+    .trim()
+    .max(32)
+    .refine(
+      (v) => !v || parsePhoneE164(v).valid,
+      "Phone number must be a valid phone number"
+    )
+    .optional()
+    .nullable(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+  isActive: z.boolean().default(true),
+})
+
+export const groupTicketSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    slug: z
+      .string()
+      .trim()
+      .min(1)
+      .max(140)
+      .regex(
+        /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+        "Slug must contain lowercase letters, numbers, and hyphens"
+      )
+      .optional(),
+    ticketCode: z.string().trim().min(2).max(48).toUpperCase(),
+    category: z
+      .enum(["umrah", "ksa_one_way", "uae_one_way", "gulf_other", "uk_other"])
+      .default("umrah"),
+    isRoundTrip: z.boolean().default(true),
+    departureCityId: z.string().uuid().optional().nullable(),
+    originCode: z.string().trim().min(3).max(8).toUpperCase(),
+    destinationCode: z.string().trim().min(3).max(8).toUpperCase(),
+    sector: z.string().trim().min(3).max(64),
+    airlineId: z.string().uuid().optional().nullable(),
+    airlineNameSnapshot: z.string().trim().min(1).max(120),
+    outboundFlightNumber: z.string().trim().min(1).max(32).toUpperCase(),
+    outboundDate: isoCalendarDateSchema,
+    outboundTime: z.string().trim().max(16).optional().nullable(),
+    returnFlightNumber: z
+      .string()
+      .trim()
+      .max(32)
+      .toUpperCase()
+      .optional()
+      .nullable(),
+    returnDate: isoCalendarDateSchema.optional().nullable(),
+    returnTime: z.string().trim().max(16).optional().nullable(),
+    baggageAllowance: z.string().trim().max(160).optional().nullable(),
+    mealIncluded: z.boolean().default(false),
+    totalSeats: z.number().int().min(1).max(500),
+    bookedSeats: z.number().int().min(0).max(500).default(0),
+    status: z
+      .enum(["open", "filling_fast", "sold_out", "closed"])
+      .default("open"),
+    adultPricePkr: z
+      .number()
+      .int()
+      .min(1, "Adult price must be greater than 0 PKR")
+      .max(500_000_000),
+    childPricePkr: z.number().int().min(0).max(500_000_000).default(0),
+    infantPricePkr: z.number().int().min(0).max(500_000_000).default(0),
+    supplierId: z.string().uuid().optional().nullable(),
+    netAdultPkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+    netChildPkr: z.number().int().min(0).max(500_000_000).optional().nullable(),
+    netInfantPkr: z
+      .number()
+      .int()
+      .min(0)
+      .max(500_000_000)
+      .optional()
+      .nullable(),
+    markupMode: z.enum(["fixed_pkr", "percent"]).optional().nullable(),
+    markupValue: z.number().int().min(0).max(50_000_000).optional().nullable(),
+    isFeatured: z.boolean().default(false),
+    isActive: z.boolean().default(true),
+    sortOrder: z.number().int().min(-1000).max(10_000).default(0),
+  })
+  .superRefine((data, ctx) => {
+    if (data.bookedSeats > data.totalSeats) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["bookedSeats"],
+        message: `bookedSeats (${data.bookedSeats}) cannot exceed totalSeats (${data.totalSeats})`,
+      })
+    }
+    if (data.returnDate && data.returnDate < data.outboundDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["returnDate"],
+        message: `returnDate (${data.returnDate}) must be on or after outboundDate (${data.outboundDate})`,
+      })
+    }
+  })
+
 export const hajjPackageSchema = z.object({
   id: z.string().uuid().optional(),
   slug: z
@@ -558,11 +772,15 @@ export type AgencySettingsInput = z.infer<typeof agencySettingsSchema>
 export type CreateStaffUserInput = z.infer<typeof createStaffUserSchema>
 export type GroupPackageInput = z.infer<typeof groupPackageSchema>
 export type GroupDepartureInput = z.infer<typeof groupDepartureSchema>
-export type GroupPackageBatchInput = z.infer<typeof groupPackageBatchInputSchema>
+export type GroupPackageBatchInput = z.infer<
+  typeof groupPackageBatchInputSchema
+>
 export type UpsertGroupPackageWithBatchesInput = z.infer<
   typeof upsertGroupPackageWithBatchesSchema
 >
 export type CloneGroupDepartureBatchInput = z.infer<
   typeof cloneGroupDepartureBatchSchema
 >
+export type SupplierInput = z.infer<typeof supplierSchema>
+export type GroupTicketInput = z.infer<typeof groupTicketSchema>
 export type HajjPackageInput = z.infer<typeof hajjPackageSchema>

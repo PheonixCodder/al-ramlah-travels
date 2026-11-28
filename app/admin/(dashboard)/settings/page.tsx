@@ -1,28 +1,19 @@
 import * as React from "react"
-import { desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, ne, sql } from "drizzle-orm"
+
 import { db } from "@/db"
 import {
   agencySettings,
   socialIntegrations,
-  whatsappAccounts,
-  whatsappTemplates,
+  suppliers,
   user,
 } from "@/db/schema"
 import { requireAdmin } from "@/lib/auth-guard"
-import { env } from "@/lib/env"
-import {
-  ConnectionsSettingsClient,
-  type SafeInfrastructureStatus,
-  type SafeWhatsappAccount,
-  type SafeWhatsappTemplate,
-} from "@/components/admin/hubs/connections-settings-client"
+import { ConnectionsSettingsClient } from "@/components/admin/hubs/connections-settings-client"
 import type { SafeSocialIntegration } from "@/app/actions/social-scheduler"
 import type { AgencySettingsData } from "@/components/admin/catalog/settings-client"
 import type { UserAccountData } from "@/components/admin/catalog/users-client"
-import {
-  projectSafeSocialIntegrationDto,
-  projectSafeWhatsappAccountDto,
-} from "@/components/admin/settings/safe-settings-dto"
+import { projectSafeSocialIntegrationDto } from "@/components/admin/settings/safe-settings-dto"
 import { evaluateSystemConfigHealth } from "@/components/admin/settings/config-health"
 import type {
   SocialIntegrationStatus,
@@ -30,9 +21,9 @@ import type {
 } from "@/lib/social/types"
 
 export const metadata = {
-  title: "Settings & Connections Center | Al Ramlah Travels Admin",
+  title: "Settings & Access | Al Ramlah Travels Admin",
   description:
-    "Manage social publishing OAuth integrations, Meta WhatsApp Cloud API credentials, Oracle Gotenberg PDF microservice, agency branding and staff RBAC.",
+    "Manage Core 5 Social OAuth integrations, agency branding and banking parameters, 8-subsystem config readiness, and staff RBAC.",
 }
 
 interface AdminSettingsPageProps {
@@ -53,7 +44,6 @@ function getServerNowMs(): number {
 export default async function AdminSettingsPage({
   searchParams,
 }: AdminSettingsPageProps) {
-  // 1. Assert administrative privilege
   const session = await requireAdmin()
   const currentUser = session.user as {
     id: string
@@ -64,17 +54,16 @@ export default async function AdminSettingsPage({
   const currentUserRole = currentUser.role ?? "staff"
   const isSuperAdmin = currentUserRole === "super_admin"
 
-  // 2. Next.js 16: dynamic searchParams are asynchronous Promises
   const resolvedSearchParams = await searchParams
 
-  // 3. Fetch Agency Settings
+  // 1. Fetch Agency Settings
   const [settings] = await db
     .select()
     .from(agencySettings)
     .where(eq(agencySettings.id, "default"))
     .limit(1)
 
-  // 4. Fetch Connected Social Publishing Integrations & project strict secret-free DTOs (`T-038`)
+  // 2. Fetch Connected Social Publishing Integrations & project strict secret-free DTOs (`T-038`)
   const socialRows = await db
     .select({
       id: socialIntegrations.id,
@@ -105,60 +94,22 @@ export default async function AdminSettingsPage({
       })
   )
 
-  // 5. Fetch WhatsApp WABA Accounts & project strict secret-free DTOs (`T-038`)
-  const waAccountRows = await db
+  // 3. Count Active Non-Manual Vendor MCP Sync Suppliers
+  const [vendorCountRow] = await db
     .select({
-      id: whatsappAccounts.id,
-      name: whatsappAccounts.name,
-      phoneNumberId: whatsappAccounts.phoneNumberId,
-      wabaId: whatsappAccounts.wabaId,
-      displayPhoneNumber: whatsappAccounts.displayPhoneNumber,
-      verifiedName: whatsappAccounts.verifiedName,
-      qualityRating: whatsappAccounts.qualityRating,
-      messagingLimit: whatsappAccounts.messagingLimit,
-      accountRole: whatsappAccounts.accountRole,
-      isOnBizApp: whatsappAccounts.isOnBizApp,
-      platformType: whatsappAccounts.platformType,
-      intentFilterEnabled: whatsappAccounts.intentFilterEnabled,
-      embeddedSignupConfigId: whatsappAccounts.embeddedSignupConfigId,
-      hasAccessToken: sql<boolean>`length(trim(${whatsappAccounts.encryptedAccessToken})) > 0`,
-      webhookVerifyToken: whatsappAccounts.webhookVerifyToken,
-      isActive: whatsappAccounts.isActive,
-      isDefault: whatsappAccounts.isDefault,
-      createdAt: whatsappAccounts.createdAt,
-      updatedAt: whatsappAccounts.updatedAt,
+      count: sql<number>`COUNT(*)::int`,
     })
-    .from(whatsappAccounts)
-    .orderBy(desc(whatsappAccounts.isDefault), desc(whatsappAccounts.createdAt))
-
-  const officialWabaAccounts: SafeWhatsappAccount[] = waAccountRows
-    .filter(
-      (acc) =>
-        acc.platformType !== "LINKED_DEVICE" &&
-        !acc.phoneNumberId.startsWith("linked-")
+    .from(suppliers)
+    .where(
+      and(
+        eq(suppliers.isActive, true),
+        ne(suppliers.vendorAdapter, "manual")
+      )
     )
-    .map((acc) => projectSafeWhatsappAccountDto(acc))
 
-  // 6. Fetch Synced WhatsApp Message Templates
-  const waTemplateRows = await db
-    .select({
-      id: whatsappTemplates.id,
-      accountId: whatsappTemplates.accountId,
-      metaTemplateId: whatsappTemplates.metaTemplateId,
-      name: whatsappTemplates.name,
-      language: whatsappTemplates.language,
-      category: whatsappTemplates.category,
-      status: whatsappTemplates.status,
-      headerType: whatsappTemplates.headerType,
-      headerContent: whatsappTemplates.headerContent,
-      bodyText: whatsappTemplates.bodyText,
-      footerText: whatsappTemplates.footerText,
-      syncedAt: whatsappTemplates.syncedAt,
-    })
-    .from(whatsappTemplates)
-    .orderBy(desc(whatsappTemplates.syncedAt))
+  const activeVendorAdaptersCount = Number(vendorCountRow?.count ?? 0)
 
-  // 7. Fetch Staff Accounts if Super Admin
+  // 4. Fetch Staff Accounts strictly for Super Admin (`T-061`)
   let staffUsers: UserAccountData[] = []
   if (isSuperAdmin) {
     const allUsers = await db
@@ -183,30 +134,11 @@ export default async function AdminSettingsPage({
     }))
   }
 
-  // 8. Safe Boolean Infrastructure Status & 9-Subsystem Config Health (`T-077`)
-  const infrastructureStatus: SafeInfrastructureStatus = {
-    openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
-    geminiConfigured: Boolean(
-      env.GOOGLE_GENERATIVE_AI_API_KEY || env.GEMINI_API_KEY
-    ),
-    r2Configured: Boolean(
-      env.R2_BUCKET_NAME &&
-      env.R2_ACCOUNT_ID &&
-      env.R2_ACCESS_KEY_ID &&
-      env.R2_SECRET_ACCESS_KEY
-    ),
-    triggerConfigured: Boolean(env.TRIGGER_SECRET_KEY),
-    gotenbergConfigured: Boolean(
-      env.GOTENBERG_API_URL && env.GOTENBERG_API_KEY
-    ),
-    appUrl:
-      env.NEXT_PUBLIC_APP_URL || env.BETTER_AUTH_URL || "http://localhost:3000",
-  }
-
+  // 5. Evaluate 8-Subsystem Config Health (`OD-12`, zero secrets transmitted)
   const configHealth = evaluateSystemConfigHealth(process.env, {
-    activeWabaCount: officialWabaAccounts.filter((a) => a.isActive).length,
     activeSocialCount: safeSocialIntegrations.filter((s) => s.isActive).length,
     ibanVerified: settings?.ibanVerified ?? false,
+    activeVendorAdaptersCount,
   })
 
   const safeAgencySettings: AgencySettingsData | null = settings
@@ -248,9 +180,6 @@ export default async function AdminSettingsPage({
       pendingIntegrationId={resolvedSearchParams.integrationId}
       agencySettings={safeAgencySettings}
       socialIntegrations={safeSocialIntegrations}
-      whatsappAccounts={officialWabaAccounts}
-      whatsappTemplates={waTemplateRows as SafeWhatsappTemplate[]}
-      infrastructureStatus={infrastructureStatus}
       configHealth={configHealth}
       staffUsers={staffUsers}
       currentUserId={currentUser.id}

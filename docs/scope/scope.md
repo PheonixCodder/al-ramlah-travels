@@ -69,6 +69,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 53 | Spec 0029 · Pilgrim Document Upload Portal and Staff Verification | Slice 49 | done |
 | 54 | Spec 0030 · Hybrid Hero Video and Admin Media Uploader | Slice 50 | done |
 | 55 | Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign | Slice 51 | done |
+| 56 | Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync | Slice 52 | done |
 
 ## Foundations
 
@@ -834,6 +835,23 @@ spec [0031](docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/inde
   - [x] Milestone 4 (`M4` `/umrah-packages/[slug]` Sanctuary Showcase, Timeline & Live Sticky Family Calculator): Upgrade `[slug]/page.tsx`, `umrah-departures-schedule.tsx`, and `umrah-package-booking-cta.tsx` (`AC-7`, `AC-8`, `AC-9`, `AC-10`)
 - [x] Verify it: `/check verify End-to-End Umrah Package Lifecycle & Storefront Redesign` ([verify.md](docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/verify.md) · [2026-11-27-slice-51.md](docs/reviews/2026-11-27-slice-51.md))
 - [x] Test it: `/test End-to-End Umrah Package Lifecycle & Storefront Redesign` ([umrah-lifecycle-and-explorer.test.tsx](tests/unit/umrah-lifecycle-and-explorer.test.tsx) · [group-package-lifecycle.integration.test.ts](tests/integration/group-package-lifecycle.integration.test.ts) · [j26-umrah-lifecycle-and-storefront.spec.ts](tests/e2e/j26-umrah-lifecycle-and-storefront.spec.ts))
+
+## Slice 52: Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync
+
+### 56. Slice 52 · Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync · done · Beta
+
+Purge Gotenberg, poster studio, in-app WhatsApp CRM/Outreach, and `application_quotes`; move pricing and payment tracking directly onto `applications`; add standalone `group_tickets` (`/group-tickets`), image-free `quint`/`child_without_bed`/`land_only` Umrah packages, and unified `al-ramlah-vendor-sync/v2` multi-vendor MCP sync (`upsky`, `saer`, `tfctours`).
+**Done when:** migration `0007`, simplified Drizzle schema, direct ledger actions, vendor sync API/UI, standalone Group Tickets storefront/admin flows, 3x upgraded MCP repositories, and reconciled `.env.audit` tests + `next build` pass cleanly (`OD-12`).
+spec [0032](docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md) · code in `db/schema/`, `drizzle/0007_platform_simplification_and_vendor_sync.sql`, `lib/domain/vendor-sync.ts`, `app/actions/vendor-sync.ts`, `app/api/admin/vendor-sync/`, `scripts/sync-vendors.ts`, `app/(public)/group-tickets/`, `components/admin/studio/`
+
+- [x] Design it (spec): `/architect Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync` ([0032](docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md))
+- [x] Build it: `/develop Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync`
+  - [x] Milestone 1 (`W1` + `W2` — Governance `OD-12`, 3x MCP `al-ramlah-vendor-sync/v2` Upgrades, Drizzle Schema & `0007` Migration, Full Bloat Deletion)
+  - [x] Milestone 2 (`W3` — Vendor Sync Engine, `/api/admin/vendor-sync`, `scripts/sync-vendors.ts`, 3-Tab Studio Workbench & B2B Suppliers)
+  - [x] Milestone 3 (`W4` + `W5` — Image-Free 5-Tier Umrah Storefront, `/group-tickets` Hub, Direct Booking Financial Ledger & Pure Core 5 Social Hub)
+  - [x] Milestone 4 (`W6` — Hermetic Unit/Contract/SEO Test Suites, E2E Typecheck, `ui:lint` & Standalone Production Build)
+- [x] Verify it: `/check verify Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync` ([verify.md](docs/specs/0032-platform-simplification-and-vendor-mcp-sync/verify.md))
+- [x] Test it: `/test Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync` ([vendor-sync-engine.test.ts](tests/unit/vendor-sync-engine.test.ts) · [image-free-packages-and-tickets.test.tsx](tests/unit/image-free-packages-and-tickets.test.tsx) · [dead-code-and-bloat-purge.test.ts](tests/unit/dead-code-and-bloat-purge.test.ts))
 
 ## Deferred
 

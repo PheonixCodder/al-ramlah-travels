@@ -62,15 +62,27 @@ export default async function UmrahPackageOpenGraphImage({
   const lowestPkr = computeLowestPositivePackagePrice(pkg)
   const priceBadge =
     lowestPkr !== null ? `From ${formatPkr(lowestPkr)}` : "Rates On Request"
+  const makkahHotelLabel =
+    pkg.makkahHotel?.name ??
+    pkg.makkahHotelNameSnapshot ??
+    "Haramain Hotel"
+  const madinahHotelLabel =
+    pkg.madinahHotel?.name ??
+    pkg.madinahHotelNameSnapshot ??
+    "Markaziyah Hotel"
 
   return renderLuxuryOgCard({
     eyebrow: `${TIER_DISPLAY_LABELS[pkg.tier]} · ${pkg.durationDays} Days`,
     title: pkg.title,
-    subtitle: `${pkg.makkahNights}N Makkah (${pkg.makkahHotel?.name ?? "Haramain Hotel"}) · ${pkg.madinahNights}N Madinah (${pkg.madinahHotel?.name ?? "Markaziyah Hotel"})`,
+    subtitle: `${pkg.makkahNights}N Makkah (${makkahHotelLabel}) · ${pkg.madinahNights}N Madinah (${madinahHotelLabel})`,
     badges: [
       priceBadge,
       `${pkg.durationDays}D Itinerary`,
-      pkg.airline ? `${pkg.airline.name} (${pkg.airline.iataCode})` : "Group Flights",
+      pkg.packageMode === "land_only"
+        ? "Land-Only Package"
+        : pkg.airline
+          ? `${pkg.airline.name} (${pkg.airline.iataCode})`
+          : "Group Flights",
       pkg.includesVisa ? "Saudi E-Visa Included" : "Haramain Concierge",
     ],
   })

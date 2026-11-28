@@ -18,17 +18,13 @@ import {
 import { RequestCookies } from "next/dist/server/web/spec-extension/cookies"
 import { assertAuditSafeEnvironment } from "../../helpers/audit-guard"
 import { closeDatabasePool, db } from "../../../db"
-import { applications } from "../../../db/schema/applications"
 import {
   account as accountTable,
   session as sessionTable,
   user as userTable,
 } from "../../../db/schema/auth"
-import {
-  whatsappAccounts,
-  whatsappBroadcasts,
-  whatsappTemplates,
-} from "../../../db/schema/whatsapp-crm"
+import { scheduledPosts } from "../../../db/schema/social-scheduler"
+import { suppliers } from "../../../db/schema/suppliers"
 import { POST as authPostHandler } from "../../../app/api/auth/[...all]/route"
 import {
   getTaskRunProgressAction,
@@ -39,7 +35,6 @@ import {
 } from "../../../app/actions/trigger-realtime"
 import { provisionStaffAccountInternal } from "../../../lib/auth"
 import { isValidRealtimeTagFormat } from "../../../lib/trigger/realtime-scoping"
-import { encrypt } from "../../../lib/whatsapp/encryption"
 import {
   clearLocalRunProgressForTests,
   getLocalRunProgressSnapshot,
@@ -87,10 +82,12 @@ async function runServerActionWithCookie<T>(
   const mutableCookies = MutableRequestCookiesAdapter.wrap(reqCookies, () => {})
 
   const workStore: WorkStore = {
-    page: "/admin/(dashboard)/desk/page",
-    route: "/admin/desk",
+    page: "/admin/(dashboard)/campaigns/page",
+    route: "/admin/campaigns",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -101,6 +98,12 @@ async function runServerActionWithCookie<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -122,34 +125,22 @@ async function runServerActionWithCookie<T>(
   )
 }
 
-describe("F-JOBS T-090: Realtime Tag/Entity Authorization, Scoped localProgressStore & Zero Worker next/cache Imports", () => {
+describe("F-JOBS T-090 & OD-12: Realtime Tag/Entity Authorization, Scoped localProgressStore & Zero Worker next/cache Imports", () => {
   const createdUserIds: string[] = []
-  const createdAppIds: string[] = []
-  const createdWaAccIds: string[] = []
-  const createdTemplateIds: string[] = []
-  const createdBroadcastIds: string[] = []
+  const createdPostIds: string[] = []
+  const createdSupplierIds: string[] = []
 
   after(async () => {
     clearLocalRunProgressForTests()
-    if (createdBroadcastIds.length > 0) {
+    if (createdPostIds.length > 0) {
       await db
-        .delete(whatsappBroadcasts)
-        .where(inArray(whatsappBroadcasts.id, createdBroadcastIds))
+        .delete(scheduledPosts)
+        .where(inArray(scheduledPosts.id, createdPostIds))
     }
-    if (createdTemplateIds.length > 0) {
+    if (createdSupplierIds.length > 0) {
       await db
-        .delete(whatsappTemplates)
-        .where(inArray(whatsappTemplates.id, createdTemplateIds))
-    }
-    if (createdWaAccIds.length > 0) {
-      await db
-        .delete(whatsappAccounts)
-        .where(inArray(whatsappAccounts.id, createdWaAccIds))
-    }
-    if (createdAppIds.length > 0) {
-      await db
-        .delete(applications)
-        .where(inArray(applications.id, createdAppIds))
+        .delete(suppliers)
+        .where(inArray(suppliers.id, createdSupplierIds))
     }
     if (createdUserIds.length > 0) {
       await db
@@ -163,28 +154,28 @@ describe("F-JOBS T-090: Realtime Tag/Entity Authorization, Scoped localProgressS
     await closeDatabasePool()
   })
 
-  it("validates tag format (^[a-z0-9:_-]{3,120}$ + allowlisted prefixes) and enforces requireAdmin + DB entity existence + super_admin broadcast RBAC", async () => {
+  it("validates tag format (^[a-z0-9:_-]{3,120}$ + allowlisted prefixes) and enforces requireAdmin + DB entity existence + super_admin vendor-sync RBAC", async () => {
     assert.equal(
-      isValidRealtimeTagFormat(`copilot:app:${crypto.randomUUID()}`),
+      isValidRealtimeTagFormat(`social-post:${crypto.randomUUID()}`),
       true
     )
     assert.equal(
-      isValidRealtimeTagFormat("quotation-pdf:art-2026-0099"),
+      isValidRealtimeTagFormat("vendor-sync:all"),
       true
     )
     assert.equal(isValidRealtimeTagFormat("*"), false)
     assert.equal(isValidRealtimeTagFormat("ADMIN:ALL"), false)
     assert.equal(
-      isValidRealtimeTagFormat(`COPILOT:app:${crypto.randomUUID()}`),
+      isValidRealtimeTagFormat(`SOCIAL-POST:${crypto.randomUUID()}`),
       false
     )
     assert.equal(isValidRealtimeTagFormat("unallowlisted:12345"), false)
-    assert.equal(isValidRealtimeTagFormat("copilot:app:bad space"), false)
+    assert.equal(isValidRealtimeTagFormat("social-post:bad space"), false)
     assert.equal(isValidRealtimeTagFormat("a".repeat(125)), false)
 
     // Unauthenticated call must fail closed
     const unauthRes = await runServerActionWithCookie("", () =>
-      listActiveRunsByTagsAction([`copilot:app:${crypto.randomUUID()}`])
+      listActiveRunsByTagsAction([`social-post:${crypto.randomUUID()}`])
     )
     assert.equal(unauthRes.success, false)
     assert.match(unauthRes.error ?? "", /Unauthorized/i)
@@ -221,138 +212,82 @@ describe("F-JOBS T-090: Realtime Tag/Entity Authorization, Scoped localProgressS
     assert.equal(badPrefixRes.success, false)
     assert.match(badPrefixRes.error ?? "", /Forbidden/i)
 
-    const nonExistentAppRes = await runServerActionWithCookie(staffCookie, () =>
-      listActiveRunsByTagsAction([`copilot:app:${crypto.randomUUID()}`])
+    const nonExistentPostRes = await runServerActionWithCookie(staffCookie, () =>
+      listActiveRunsByTagsAction([`social-post:${crypto.randomUUID()}`])
     )
-    assert.equal(nonExistentAppRes.success, false)
-    assert.match(nonExistentAppRes.error ?? "", /does not exist/i)
+    assert.equal(nonExistentPostRes.success, false)
+    assert.match(nonExistentPostRes.error ?? "", /does not exist/i)
 
-    // Insert real application & verify authorized rehydration succeeds
-    const [realApp] = await db
-      .insert(applications)
+    // Insert real scheduled post & verify authorized rehydration succeeds
+    const [realPost] = await db
+      .insert(scheduledPosts)
       .values({
-        referenceNumber: `ART-RT-${suffix.toUpperCase()}`,
-        source: "custom_builder",
-        status: "pending_quote",
-        presetMode: "complete_umrah",
-        customerName: "Realtime Scoped Pilgrim",
-        customerPhone: "+923001239876",
-        customerWhatsapp: "+923001239876",
-        customerCity: "Lahore",
-        adults: 2,
-        children: 0,
-        infants: 0,
-        totalPassportCount: 2,
-        bedAndSeatCount: 2,
+        caption: `Realtime Scoped Post ${suffix}`,
+        postType: "single_image",
+        postFormat: "FEED",
+        mediaUrls: ["https://cdn.example.com/posters/rt-test.jpg"],
+        socialJpegUrls: ["https://cdn.example.com/posters/rt-test.jpg"],
+        status: "scheduled",
+        scheduledFor: new Date(Date.now() + 3600_000),
       })
-      .returning({
-        id: applications.id,
-        referenceNumber: applications.referenceNumber,
-      })
-    createdAppIds.push(realApp.id)
+      .returning({ id: scheduledPosts.id })
+    createdPostIds.push(realPost.id)
 
-    const scopedRunId = `inline_quoting-copilot_${suffix}`
+    const scopedRunId = `inline_publish-social-post_${suffix}`
     setLocalRunProgressSnapshot(
       scopedRunId,
       {
-        stage: "extracting_ai",
+        stage: "publishing_targets",
         progress: 50,
-        label: "Drafting quote...",
-        detail: "Drafting quote...",
+        label: "Publishing post...",
+        detail: "Publishing post...",
         updatedAt: new Date().toISOString(),
       },
-      { taskType: "quoting-copilot", entityId: realApp.id }
+      { taskType: "publish-social-post", entityId: realPost.id }
     )
-    recordLocalRunTags(scopedRunId, [`copilot:app:${realApp.id}`])
+    recordLocalRunTags(scopedRunId, [`social-post:${realPost.id}`])
 
-    const validAppTagRes = await runServerActionWithCookie(staffCookie, () =>
-      listActiveRunsByTagsAction([
-        `copilot:app:${realApp.id}`,
-        `quotation-pdf:${realApp.referenceNumber.toLowerCase()}`,
-      ])
+    const validPostTagRes = await runServerActionWithCookie(staffCookie, () =>
+      listActiveRunsByTagsAction([`social-post:${realPost.id}`])
     )
     assert.equal(
-      validAppTagRes.success,
+      validPostTagRes.success,
       true,
-      validAppTagRes.error ?? "Expected authorized app tag rehydration to pass"
+      validPostTagRes.error ?? "Expected authorized social-post tag rehydration to pass"
     )
-    assert.equal(validAppTagRes.activeRuns.length, 1)
-    assert.equal(validAppTagRes.activeRuns[0]?.runId, scopedRunId)
+    assert.equal(validPostTagRes.activeRuns.length, 1)
+    assert.equal(validPostTagRes.activeRuns[0]?.runId, scopedRunId)
 
-    // Broadcast tags & runs must reject 'staff' and allow 'super_admin'
-    const [waAcc] = await db
-      .insert(whatsappAccounts)
+    // Vendor-sync tags must reject 'staff' and allow 'super_admin'
+    const [supplier] = await db
+      .insert(suppliers)
       .values({
-        wabaId: `waba_rt_${suffix}`,
-        phoneNumberId: `pn_rt_${suffix}`,
-        displayPhoneNumber: "+923274029701",
-        name: `RT WABA ${suffix}`,
-        encryptedAccessToken: encrypt("rt_token"),
-        webhookVerifyToken: `rt_verify_${suffix}`,
+        name: `RT Supplier ${suffix}`,
+        slug: `rt-sup-${suffix}`,
+        codePrefix: `RT${suffix.slice(0, 4).toUpperCase()}`,
+        vendorAdapter: "upsky_mcp",
       })
-      .returning({ id: whatsappAccounts.id })
-    createdWaAccIds.push(waAcc.id)
+      .returning({ id: suppliers.id })
+    createdSupplierIds.push(supplier.id)
 
-    const [tmpl] = await db
-      .insert(whatsappTemplates)
-      .values({
-        accountId: waAcc.id,
-        metaTemplateId: `meta_tmpl_${suffix}`,
-        name: `ramadan_vip_${suffix}`,
-        language: "en_US",
-        category: "MARKETING",
-        status: "APPROVED",
-        bodyText: "Salam {{1}}, blessed Umrah 2027 packages are open.",
-      })
-      .returning({ id: whatsappTemplates.id, name: whatsappTemplates.name })
-    createdTemplateIds.push(tmpl.id)
-
-    const [bcast] = await db
-      .insert(whatsappBroadcasts)
-      .values({
-        accountId: waAcc.id,
-        name: `VIP Ramadan Broadcast ${suffix}`,
-        templateId: tmpl.id,
-        templateName: tmpl.name,
-        status: "processing",
-        totalRecipients: 25,
-      })
-      .returning({ id: whatsappBroadcasts.id })
-    createdBroadcastIds.push(bcast.id)
-
-    const staffBroadcastTagRes = await runServerActionWithCookie(
+    const staffVendorTagRes = await runServerActionWithCookie(
       staffCookie,
-      () => mintRealtimeTagPublicTokenAction([`whatsapp-broadcast:${bcast.id}`])
+      () => mintRealtimeTagPublicTokenAction([`vendor-sync:${supplier.id}`])
     )
-    assert.equal(staffBroadcastTagRes.success, false)
-    assert.match(staffBroadcastTagRes.error ?? "", /Super Administrator/i)
+    assert.equal(staffVendorTagRes.success, false)
+    assert.match(staffVendorTagRes.error ?? "", /Super Administrator/i)
 
-    const adminBroadcastTagRes = await runServerActionWithCookie(
+    const adminVendorTagRes = await runServerActionWithCookie(
       adminCookie,
-      () => mintRealtimeTagPublicTokenAction([`whatsapp-broadcast:${bcast.id}`])
+      () => mintRealtimeTagPublicTokenAction([`vendor-sync:${supplier.id}`])
     )
-    assert.equal(adminBroadcastTagRes.success, true)
+    assert.equal(adminVendorTagRes.success, true)
 
-    // Broadcast local run progress must also reject 'staff'
-    const bcastRunId = `inline_bcast_${suffix}`
-    setLocalRunProgressSnapshot(
-      bcastRunId,
-      {
-        stage: "sending_broadcast",
-        progress: 40,
-        label: "Sending...",
-        detail: "Sending...",
-        updatedAt: new Date().toISOString(),
-      },
-      { taskType: "send-whatsapp-broadcast", entityId: bcast.id }
-    )
-
-    const staffBcastProgress = await runServerActionWithCookie(
+    const syncProgress = await runServerActionWithCookie(
       staffCookie,
-      () => getTaskRunProgressAction(bcastRunId)
+      () => getTaskRunProgressAction(scopedRunId)
     )
-    assert.equal(staffBcastProgress.success, false)
-    assert.match(staffBcastProgress.error ?? "", /Super Administrator/i)
+    assert.equal(syncProgress.success, true)
 
     // Reject "latest" and >25 batch runIds
     const latestRes = await runServerActionWithCookie(staffCookie, () =>
@@ -376,52 +311,52 @@ describe("F-JOBS T-090: Realtime Tag/Entity Authorization, Scoped localProgressS
 
     const entityA = crypto.randomUUID()
     const entityB = crypto.randomUUID()
-    const runA = "inline_copilot_run_a"
-    const runB = "inline_copilot_run_b"
+    const runA = "inline_pub_run_a"
+    const runB = "inline_pub_run_b"
 
     setLocalRunProgressSnapshot(
       runA,
       {
-        stage: "extracting_ai",
+        stage: "publishing_targets",
         progress: 30,
-        label: "Drafting A",
-        detail: "Entity A confidential proposal",
+        label: "Publishing A",
+        detail: "Entity A confidential post",
         updatedAt: new Date().toISOString(),
       },
-      { taskType: "quoting-copilot", entityId: entityA }
+      { taskType: "publish-social-post", entityId: entityA }
     )
 
     setLocalRunProgressSnapshot(
       runB,
       {
-        stage: "extracting_ai",
+        stage: "publishing_targets",
         progress: 80,
-        label: "Drafting B",
-        detail: "Entity B confidential proposal",
+        label: "Publishing B",
+        detail: "Entity B confidential post",
         updatedAt: new Date().toISOString(),
       },
-      { taskType: "quoting-copilot", entityId: entityB }
+      { taskType: "publish-social-post", entityId: entityB }
     )
 
     // Unscoped / 'latest' lookups must return null
-    assert.equal(getLocalRunProgressSnapshot(), null)
+    assert.equal(getLocalRunProgressSnapshot(""), null)
     assert.equal(getLocalRunProgressSnapshot("latest"), null)
 
     // Scoped lookups isolate Entity A vs Entity B strictly
     const snapA = getLocalRunProgressSnapshot(runA, {
-      taskType: "quoting-copilot",
+      taskType: "publish-social-post",
       entityId: entityA,
     })
     const snapB = getLocalRunProgressSnapshot(runB, {
-      taskType: "quoting-copilot",
+      taskType: "publish-social-post",
       entityId: entityB,
     })
-    assert.equal(snapA?.detail, "Entity A confidential proposal")
-    assert.equal(snapB?.detail, "Entity B confidential proposal")
+    assert.equal(snapA?.detail, "Entity A confidential post")
+    assert.equal(snapB?.detail, "Entity B confidential post")
 
     // Cross-entity mismatch (requesting runA under entityB) MUST return null
     const crossLeakAttempt = getLocalRunProgressSnapshot(runA, {
-      taskType: "quoting-copilot",
+      taskType: "publish-social-post",
       entityId: entityB,
     })
     assert.equal(
@@ -436,8 +371,8 @@ describe("F-JOBS T-090: Realtime Tag/Entity Authorization, Scoped localProgressS
     const entries = await readdir(triggerDir)
     const taskFiles = entries.filter((f) => f.endsWith(".task.ts"))
     assert.ok(
-      taskFiles.length >= 8,
-      "Expected all Trigger task files to be scanned"
+      taskFiles.length >= 2,
+      "Expected surviving OD-12 Trigger task files to be scanned"
     )
 
     for (const file of taskFiles) {

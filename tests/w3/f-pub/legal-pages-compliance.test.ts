@@ -18,10 +18,10 @@ describe("F-PUB T-020 (OD-06): /privacy Sub-Processors, ZDR AI, Private R2, Rete
     assert.match(html, /data_collection:\s*&quot;deny&quot;|data_collection:\s*"deny"/i)
     assert.match(html, /OpenRouter/i)
 
-    // 2. Private Cloudflare R2 storage & Neon PostgreSQL & Gotenberg sub-processors
+    // 2. Private Cloudflare R2 storage, Neon PostgreSQL & Trigger.dev sub-processors
     assert.match(html, /Cloudflare R2/i)
     assert.match(html, /Neon Serverless PostgreSQL/i)
-    assert.match(html, /Gotenberg/i)
+    assert.match(html, /Trigger\.dev Cloud v4/i)
 
     // 3. Better Auth & OAuth CSRF state cookies
     assert.match(html, /better-auth/i)
@@ -32,10 +32,10 @@ describe("F-PUB T-020 (OD-06): /privacy Sub-Processors, ZDR AI, Private R2, Rete
     assert.match(html, /24 months/i)
     assert.match(html, /6 years/i)
 
-    // 5. Meta WhatsApp Cloud API & STOP / UNSUBSCRIBE opt-out
-    assert.match(html, /WhatsApp Cloud API/i)
+    // 5. Direct WhatsApp Concierge (`wa.me` Links) & STOP / email opt-out
+    assert.match(html, /Direct WhatsApp Concierge \(wa\.me Links\)/i)
     assert.match(html, /STOP/)
-    assert.match(html, /UNSUBSCRIBE/)
+    assert.match(html, /opt-out via email/i)
 
     // 6. DSAR contact workflow & valid E.164 wa.me link
     assert.match(html, /Data Subject Access/i)

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Protected 4-Hub staff and super-admin workspace (`/admin`, `/admin/studio`, `/admin/campaigns`, `/admin/desk`, `/admin/catalog`, `/admin/settings`), booking dossiers (`/admin/applications/[id]`), and credential sign-in (`(auth)/login`). Follows `Operate` density rules from [DESIGN.md](../../DESIGN.md) with single-theme forced light styling.
+Protected staff and super-admin workspace (`/admin`, `/admin/studio`, `/admin/campaigns`, `/admin/desk`, `/admin/catalog`, `/admin/settings`), booking dossiers (`/admin/applications/[id]`), and credential sign-in (`(auth)/login`). Follows `Operate` density rules from [DESIGN.md](../../DESIGN.md) with single-theme forced light styling and `OD-12` (`Spec 0032`) direct ledger & vendor sync governance.
 
 ## Key files
 
@@ -12,29 +12,29 @@ Protected 4-Hub staff and super-admin workspace (`/admin`, `/admin/studio`, `/ad
 | [dashboard layout](./%28dashboard%29/layout.tsx) | Enforces `requireAdmin()`, `ThemeProvider`, `AdminSlaProvider`, password gate |
 | [staff login](./%28auth%29/login/page.tsx) | Staff email/password sign-in (public signup disabled `403`) |
 | [overview hub](./%28dashboard%29/page.tsx) | Executive Overview KPIs, PKT time ranges, SLA alerts |
-| [studio hub](./%28dashboard%29/studio/page.tsx) | Package-First Workbench ([package-workbench-client.tsx](../../components/admin/studio/package-workbench-client.tsx), [package-builder-sheet.tsx](../../components/admin/studio/package-builder-sheet.tsx)), Multimodal BYO-Poster & 4K Gotenberg renders |
-| [campaigns hub](./%28dashboard%29/campaigns/page.tsx) | Core 5 Social Scheduler, `OD-01` Assisted WA Queue, Broadcasts, Outreach |
-| [desk hub](./%28dashboard%29/desk/page.tsx) | Live WhatsApp Cloud Inbox + `@dnd-kit` Kanban + Contact Messages |
-| [catalog hub](./%28dashboard%29/catalog/page.tsx) | Visa, Flights, Hotels, Vehicles, Ziyarat, Hajj 2027, CMS tabs |
-| [settings hub](./%28dashboard%29/settings/page.tsx) | WABA, Social OAuth, Gotenberg/R2, Staff RBAC, `?tab=health` |
-| [application dossier](./%28dashboard%29/applications/%5Bid%5D/page.tsx) | Pilgrim dossier, Quote Worksheet, AI Copilot, Payment Ledger, [Pilgrim Documents Review](../../components/admin/applications/pilgrim-documents-review-panel.tsx) |
+| [studio hub](./%28dashboard%29/studio/page.tsx) | Package-First Workbench ([package-workbench-client.tsx](../../components/admin/studio/package-workbench-client.tsx), [package-builder-sheet.tsx](../../components/admin/studio/package-builder-sheet.tsx)) & Vendor MCP Sync staging |
+| [campaigns hub](./%28dashboard%29/campaigns/page.tsx) | Core 5 Social Scheduler & PKT Peak Slot Planner |
+| [desk hub](./%28dashboard%29/desk/page.tsx) | `@dnd-kit` Applications Kanban + Contact Messages |
+| [catalog hub](./%28dashboard%29/catalog/page.tsx) | Visa, Flights, Hotels, Vehicles, Ziyarat, Group Tickets, Hajj 2027, CMS tabs |
+| [settings hub](./%28dashboard%29/settings/page.tsx) | Social OAuth, Agency Parameters, Staff RBAC, `?tab=health` (`8` subsystems incl. `vendor_sync`) |
+| [application dossier](./%28dashboard%29/applications/%5Bid%5D/page.tsx) | Pilgrim dossier, Direct Financial Ledger (`agreedTotalPkr`, `paymentStatus`, `application_payments`), [Pilgrim Documents Review](../../components/admin/applications/pilgrim-documents-review-panel.tsx) |
 | [auth-guard.ts](../../lib/auth-guard.ts) | `requireAdmin()`, `requireSuperAdmin()`, live DB `isActive` revocation |
-| [quotes.ts](../actions/quotes.ts) & [command-lookup.ts](../actions/command-lookup.ts) | Quoting workflow + `Cmd+K` lookup with `staff` wholesale redaction |
-| [admin-labels.ts](../../lib/constants/admin-labels.ts) | Test-locked Studio Mode A/B labels and `Cmd+K` passenger summary formatter |
+| [quotes.ts](../actions/quotes.ts) & [command-lookup.ts](../actions/command-lookup.ts) | Booking financial transitions + `Cmd+K` lookup with `staff` wholesale redaction |
+| [admin-labels.ts](../../lib/constants/admin-labels.ts) | Test-locked admin labels and `Cmd+K` passenger summary formatter |
 
 ## Conventions
 
-- **4-Hub Admin IA (`Spec 0011`)**: Place all new admin workflows under `/admin`, `/admin/studio`, `/admin/campaigns`, `/admin/desk`, `/admin/catalog`, or `/admin/settings`. Keep legacy subdirectories (`content`, `distribution`, `flights`, `groups`, `hotels`, `messages`, `outreach`, `post-lookup`, `social`, `supplier-flyers`, `transport`, `users`, `visa`, `ziyarat`) strictly as server `redirect()` stubs.
+- **4-Hub Admin IA (`Spec 0011`, updated by `Spec 0032`)**: Keep active admin workflows under `/admin`, `/admin/studio`, `/admin/campaigns`, `/admin/desk`, `/admin/catalog`, or `/admin/settings` (retired Gotenberg/WhatsApp flyer subroutes `supplier-flyers`, `distribution`, `outreach`, `post-lookup` are removed; remaining legacy catalog subdirs stay redirect stubs).
 - **`Operate` Tokens, Hook Purity & Dialog Resets (`Spec 0028`)**: Style admin badges and alerts with semantic `--status-{success,warning,danger,info}{,-bg,-border}` utilities (`app/globals.css`), pass `initialNowMs` from Server Components (`desk`, `campaigns`, `settings`) to seed PKT clocks without hydration drift, reset entity dialogs via keyed inner `*FormBody` children inside unkeyed `<Dialog>` wrappers, and keep `/admin` free of Lenis and `HaramainSectionReveal`.
 - **Auth & Validation Everywhere**: Every Server Component page, Server Action (`app/actions/*.ts`), and admin Route Handler must call `requireAdmin()` or `requireSuperAdmin()` (checks session + live PostgreSQL `user.isActive`) and validate payloads with `zod`.
 - **Next.js 16 Async Props & Pagination**: Await `params` and `searchParams` as `Promise`s; paginate high-volume tables (`applications`, `campaigns`, `catalog`) with SQL `count()` queries.
-- **SEO Cache Revalidation**: Mutating public catalog, departure, CMS, flyer, or agency settings records in [catalog.ts](../actions/catalog.ts), [cms.ts](../actions/cms.ts), [groups.ts](../actions/groups.ts), or [marketing-ops.ts](../actions/marketing-ops.ts) must invoke `revalidatePublicSeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)).
+- **SEO Cache Revalidation**: Mutating public catalog, package, group ticket, vendor publish, or CMS records in [catalog.ts](../actions/catalog.ts), [cms.ts](../actions/cms.ts), or [groups.ts](../actions/groups.ts) must invoke `revalidatePublicSeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)).
 
 ## Gotchas
 
-- **`T-061` Staff Wholesale Redaction**: For non-`super_admin` (`staff`) sessions, zero out `netSharingPkr`, `commissionPkr`, `supplierNetCostPkr`, and SAR supplier costs in [command-lookup.ts](../actions/command-lookup.ts), Quote Worksheet DTOs ([quote-worksheet-form.tsx](../../components/admin/applications/quote-worksheet-form.tsx)), and catalog views. Selling below supplier net payable (`allowBelowNetCost`) requires `super_admin` (`actions/quotes.ts`).
-- **Safe Client Projections**: Never pass decrypted tokens, encrypted Page tokens, or `pendingCandidates` JSONB blobs to Client Components; project via safe settings DTOs (`projectSafeSocialIntegrationDto`, `projectSafeWhatsappAccountDto`).
-- **Super-Admin-Only Boundaries**: Restrict staff user lifecycle (`users`/`settings`), CMS content & `cms/hero-slides/*` media uploads (`/admin/catalog?tab=cms`), bulk CSV exports, and WABA/Social OAuth credential edits strictly to `super_admin`.
+- **`T-061` Staff Wholesale Redaction (`OD-12`)**: For non-`super_admin` (`staff`) sessions, zero out `netSharingPkr`, `netQuintPkr`, `netQuadPkr`, `netTriplePkr`, `netDoublePkr`, `netChildWithoutBedPkr`, `netInfantPkr`, `netAdultPkr`, `netChildPkr`, `commissionPkr`, `supplierNetCostPkr`, `markupValue`, `internalAdminNotes`, and SAR supplier costs across [command-lookup.ts](../actions/command-lookup.ts), application dossiers, and catalog views. Selling below supplier net payable (`allowBelowNetCost`) requires `super_admin`.
+- **Safe Client Projections**: Never pass decrypted tokens, encrypted Page tokens, or `pendingCandidates` JSONB blobs to Client Components; project via safe settings DTOs (`projectSafeSocialIntegrationDto` in [safe-settings-dto.ts](../../components/admin/settings/safe-settings-dto.ts)).
+- **Super-Admin-Only Boundaries**: Restrict staff user lifecycle (`users`/`settings`), CMS content & `cms/hero-slides/*` media uploads (`/admin/catalog?tab=cms`), vendor sync markup/commission rules & publish/sync triggers, bulk CSV exports, and Social OAuth credential edits strictly to `super_admin`.
 
 ## Agent skills
 
@@ -52,5 +52,4 @@ Protected 4-Hub staff and super-admin workspace (`/admin`, `/admin/studio`, `/ad
 - [Spec 0029 — Pilgrim Document Upload Portal and Staff Verification](../../docs/specs/0029-pilgrim-document-upload-portal/index.md)
 - [Spec 0030 · Hybrid Hero Video and Admin Media Uploader](../../docs/specs/0030-hybrid-hero-video-and-uploader/index.md)
 - [Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign](../../docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/index.md)
-
-_Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
+- [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)

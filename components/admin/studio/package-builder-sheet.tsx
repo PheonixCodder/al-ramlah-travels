@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import { useRouter } from "next/navigation"
 import {
   AlertTriangle,
@@ -15,20 +14,16 @@ import {
   CopyPlus,
   Footprints,
   Gift,
-  ImageIcon,
   Loader2,
   Plane,
   Plus,
   Sparkles,
   Star,
   Trash2,
-  Upload,
   X,
 } from "lucide-react"
 import { upsertGroupPackageWithBatches } from "@/app/actions/groups"
 import type { PackageWithRelations } from "@/components/admin/catalog/groups-client"
-import { ArabicText } from "@/components/public/arabic-text"
-import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -52,8 +47,6 @@ export interface StudioHotelOption {
   distanceMeters?: number
   distanceLabel?: string
   accessType?: "walking" | "shuttle"
-  imageUrl?: string | null
-  galleryUrls?: string[]
 }
 
 export interface PackageBuilderSheetProps {
@@ -68,7 +61,7 @@ export interface PackageBuilderSheetProps {
 }
 
 type BuilderStep = 1 | 2 | 3
-type CoverMode = "auto" | "preset" | "custom"
+type PackageMode = "with_flight" | "land_only"
 type PackageTier = "vip_5star" | "gold" | "silver" | "bronze" | "economy"
 type BatchStatus = "open" | "filling_fast" | "sold_out" | "closed"
 
@@ -78,12 +71,16 @@ interface MultiHotelOptionDraft {
   label: string
   makkahHotelName: string
   makkahDistance: string
+  makkahShuttle: boolean
   madinahHotelName: string
   madinahDistance: string
+  madinahShuttle: boolean
   sharingPricePkr: number
+  quintPricePkr: number
   quadPricePkr: number
   triplePricePkr: number
   doublePricePkr: number
+  vendorExternalRef?: string
 }
 
 interface BatchDraftRow {
@@ -102,6 +99,7 @@ interface BatchDraftRow {
   routingNote: string
   flightScheduleSummary: string
   sharingPriceOverridePkr: string
+  quintPriceOverridePkr: string
   quadPriceOverridePkr: string
   triplePriceOverridePkr: string
   doublePriceOverridePkr: string
@@ -114,38 +112,6 @@ const TIER_OPTIONS: readonly { value: PackageTier; label: string }[] = [
   { value: "silver", label: "Silver" },
   { value: "bronze", label: "Bronze" },
   { value: "economy", label: "Economy" },
-]
-
-const CURATED_HARAMAIN_PRESETS: readonly {
-  id: string
-  label: string
-  caption: string
-  url: string
-}[] = [
-  {
-    id: "makkah-courtyard",
-    label: "Masjid al-Haram Sanctuary",
-    caption: "Grand Mosque courtyard view",
-    url: "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=1200",
-  },
-  {
-    id: "clock-tower",
-    label: "Clock Tower Courtyard",
-    caption: "Abraj Al Bait luxury facade",
-    url: "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=1200",
-  },
-  {
-    id: "madinah-piazza",
-    label: "Masjid an-Nabawi Piazza",
-    caption: "Serene Madinah hospitality",
-    url: "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?w=1200",
-  },
-  {
-    id: "haramain-suite",
-    label: "Haramain Executive Suite",
-    caption: "Family sanctuary interior",
-    url: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?w=1200",
-  },
 ]
 
 const GIFT_PRESETS = [
@@ -182,27 +148,6 @@ function addDaysToIso(isoDate: string, daysOffset: number): string {
     String(shifted.getUTCMonth() + 1).padStart(2, "0"),
     String(shifted.getUTCDate()).padStart(2, "0"),
   ].join("-")
-}
-
-function cleanPublicCoverCandidate(
-  raw: string | null | undefined
-): string | null {
-  if (typeof raw !== "string") return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const lower = trimmed.toLowerCase()
-  const pathPart = lower.split("?")[0]?.split("#")[0] ?? ""
-  if (pathPart.endsWith(".pdf")) return null
-  if (
-    lower.includes("/flyers/") ||
-    lower.includes("/posters/spotlights/") ||
-    lower.includes("/posters/multi-sheets/") ||
-    lower.includes("/posters/wrapped") ||
-    lower.includes("alramlah-wrapped-")
-  ) {
-    return null
-  }
-  return trimmed
 }
 
 function buildSuggestedBatchCode(
@@ -270,10 +215,13 @@ function PackageBuilderFormBody({
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  // Step 1: Itinerary, Hotels & Cover
+  // Step 1: Itinerary, Mode & Hotels
   const [title, setTitle] = React.useState(pkg?.title ?? "")
   const [slug, setSlug] = React.useState(pkg?.slug ?? "")
   const [slugManuallyEdited, setSlugManuallyEdited] = React.useState(isEditing)
+  const [packageMode, setPackageMode] = React.useState<PackageMode>(
+    pkg?.packageMode ?? "with_flight"
+  )
   const [tier, setTier] = React.useState<PackageTier>(pkg?.tier ?? "vip_5star")
   const [makkahNights, setMakkahNights] = React.useState(pkg?.makkahNights ?? 8)
   const [madinahNights, setMadinahNights] = React.useState(
@@ -297,35 +245,44 @@ function PackageBuilderFormBody({
   const [madinahHotelId, setMadinahHotelId] = React.useState(
     pkg?.madinahHotelId ?? ""
   )
+  const [makkahHotelNameSnapshot, setMakkahHotelNameSnapshot] = React.useState(
+    pkg?.makkahHotelNameSnapshot ?? ""
+  )
+  const [makkahDistanceMeters, setMakkahDistanceMeters] =
+    React.useState<string>(
+      pkg?.makkahDistanceMeters !== null &&
+        pkg?.makkahDistanceMeters !== undefined
+        ? String(pkg.makkahDistanceMeters)
+        : ""
+    )
+  const [makkahIsShuttle, setMakkahIsShuttle] = React.useState(
+    pkg?.makkahIsShuttle ?? false
+  )
+  const [madinahHotelNameSnapshot, setMadinahHotelNameSnapshot] =
+    React.useState(pkg?.madinahHotelNameSnapshot ?? "")
+  const [madinahDistanceMeters, setMadinahDistanceMeters] =
+    React.useState<string>(
+      pkg?.madinahDistanceMeters !== null &&
+        pkg?.madinahDistanceMeters !== undefined
+        ? String(pkg.madinahDistanceMeters)
+        : ""
+    )
+  const [madinahIsShuttle, setMadinahIsShuttle] = React.useState(
+    pkg?.madinahIsShuttle ?? false
+  )
+
   const [makkahSearch, setMakkahSearch] = React.useState("")
   const [madinahSearch, setMadinahSearch] = React.useState("")
   const [isFeatured, setIsFeatured] = React.useState(pkg?.isFeatured ?? true)
   const [isActive, setIsActive] = React.useState(pkg?.isActive ?? true)
   const [sortOrder, setSortOrder] = React.useState(pkg?.sortOrder ?? 0)
 
-  const initialCleanCover = cleanPublicCoverCandidate(
-    pkg?.coverImageUrl ?? pkg?.bannerUrl
-  )
-  const initialMatchingPreset = initialCleanCover
-    ? CURATED_HARAMAIN_PRESETS.find((p) => p.url === initialCleanCover)
-    : undefined
-
-  const [coverMode, setCoverMode] = React.useState<CoverMode>(() => {
-    if (!initialCleanCover) return "auto"
-    return initialMatchingPreset ? "preset" : "custom"
-  })
-  const [customCoverUrl, setCustomCoverUrl] = React.useState(
-    initialCleanCover ?? ""
-  )
-  const [uploadingCover, setUploadingCover] = React.useState(false)
-  const [coverUploadStatus, setCoverUploadStatus] = React.useState<
-    string | null
-  >(null)
-  const coverFileRef = React.useRef<HTMLInputElement | null>(null)
-
-  // Step 2: PKR Pricing, Inclusions & Optional Upgrades
+  // Step 2: 5-Tier PKR Pricing, Inclusions & Optional Hotel Upgrades
   const [sharingPricePkr, setSharingPricePkr] = React.useState(
     pkg?.sharingPricePkr ?? 258299
+  )
+  const [quintPricePkr, setQuintPricePkr] = React.useState(
+    pkg?.quintPricePkr ?? 0
   )
   const [quadPricePkr, setQuadPricePkr] = React.useState(
     pkg?.quadPricePkr ?? 279000
@@ -335,6 +292,9 @@ function PackageBuilderFormBody({
   )
   const [doublePricePkr, setDoublePricePkr] = React.useState(
     pkg?.doublePricePkr ?? 365000
+  )
+  const [childWithoutBedPricePkr, setChildWithoutBedPricePkr] = React.useState(
+    pkg?.childWithoutBedPricePkr ?? 0
   )
   const [infantPricePkr, setInfantPricePkr] = React.useState(
     pkg?.infantPricePkr ?? 65000
@@ -373,12 +333,16 @@ function PackageBuilderFormBody({
       label: opt.label,
       makkahHotelName: opt.makkahHotelName,
       makkahDistance: opt.makkahDistance,
+      makkahShuttle: Boolean(opt.makkahShuttle),
       madinahHotelName: opt.madinahHotelName,
       madinahDistance: opt.madinahDistance,
+      madinahShuttle: Boolean(opt.madinahShuttle),
       sharingPricePkr: opt.sharingPricePkr,
+      quintPricePkr: opt.quintPricePkr ?? 0,
       quadPricePkr: opt.quadPricePkr,
       triplePricePkr: opt.triplePricePkr,
       doublePricePkr: opt.doublePricePkr,
+      vendorExternalRef: opt.vendorExternalRef,
     }))
   )
   const [showUpgradeTiers, setShowUpgradeTiers] = React.useState(
@@ -426,6 +390,11 @@ function PackageBuilderFormBody({
           dep.sharingPriceOverridePkr !== undefined
             ? String(dep.sharingPriceOverridePkr)
             : "",
+        quintPriceOverridePkr:
+          dep.quintPriceOverridePkr !== null &&
+          dep.quintPriceOverridePkr !== undefined
+            ? String(dep.quintPriceOverridePkr)
+            : "",
         quadPriceOverridePkr:
           dep.quadPriceOverridePkr !== null &&
           dep.quadPriceOverridePkr !== undefined
@@ -443,17 +412,14 @@ function PackageBuilderFormBody({
             : "",
         showOverrides:
           dep.sharingPriceOverridePkr != null ||
+          dep.quintPriceOverridePkr != null ||
           dep.quadPriceOverridePkr != null ||
           dep.triplePriceOverridePkr != null ||
           dep.doublePriceOverridePkr != null,
       }))
     }
 
-    if (isEditing) {
-      return []
-    }
-
-    if (!defaultLheCity) {
+    if (isEditing || !defaultLheCity) {
       return []
     }
 
@@ -482,6 +448,7 @@ function PackageBuilderFormBody({
         routingNote: `Direct Flights (${defaultLheCity.airportCode} to JED)`,
         flightScheduleSummary: "",
         sharingPriceOverridePkr: "",
+        quintPriceOverridePkr: "",
         quadPriceOverridePkr: "",
         triplePriceOverridePkr: "",
         doublePriceOverridePkr: "",
@@ -527,18 +494,6 @@ function PackageBuilderFormBody({
     [hotels, madinahHotelId]
   )
 
-  const autoHotelCoverPreview =
-    cleanPublicCoverCandidate(selectedMakkahHotel?.imageUrl) ??
-    cleanPublicCoverCandidate(selectedMakkahHotel?.galleryUrls?.[0]) ??
-    cleanPublicCoverCandidate(selectedMadinahHotel?.imageUrl) ??
-    cleanPublicCoverCandidate(selectedMadinahHotel?.galleryUrls?.[0]) ??
-    null
-
-  const resolvedPreviewCoverUrl =
-    coverMode === "auto"
-      ? autoHotelCoverPreview
-      : cleanPublicCoverCandidate(customCoverUrl)
-
   const openFutureBatchCount = React.useMemo(
     () =>
       batches.filter(
@@ -568,57 +523,6 @@ function PackageBuilderFormBody({
         Math.min(90, safeMakkah + safeMadinah + 1)
       )
       setDurationDays(nextDuration)
-    }
-  }
-
-  async function handleCoverFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setUploadingCover(true)
-    setError(null)
-    setCoverUploadStatus("Preparing direct storage upload...")
-    try {
-      const presignRes = await fetch("/api/uploads/presign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type || "application/octet-stream",
-          folder: "posters/banners",
-          sizeBytes: file.size,
-        }),
-      })
-      if (!presignRes.ok) {
-        const errJson = (await presignRes.json().catch(() => ({}))) as {
-          error?: string
-        }
-        throw new Error(errJson.error || "Failed to authorize upload")
-      }
-      const { uploadUrl, publicUrl } = (await presignRes.json()) as {
-        uploadUrl: string
-        publicUrl: string
-      }
-
-      setCoverUploadStatus("Uploading landscape cover to Cloudflare R2...")
-      const putRes = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": file.type || "application/octet-stream" },
-        body: file,
-      })
-      if (!putRes.ok) {
-        throw new Error(`Upload failed (HTTP ${putRes.status})`)
-      }
-
-      setCoverMode("custom")
-      setCustomCoverUrl(publicUrl)
-      setCoverUploadStatus("Uploaded to Cloudflare R2")
-    } catch (err: unknown) {
-      setCoverUploadStatus(null)
-      setError(err instanceof Error ? err.message : "Failed to upload cover")
-    } finally {
-      setUploadingCover(false)
-      if (coverFileRef.current) coverFileRef.current.value = ""
     }
   }
 
@@ -695,6 +599,7 @@ function PackageBuilderFormBody({
       ),
       flightScheduleSummary: template?.flightScheduleSummary || "",
       sharingPriceOverridePkr: template?.sharingPriceOverridePkr || "",
+      quintPriceOverridePkr: template?.quintPriceOverridePkr || "",
       quadPriceOverridePkr: template?.quadPriceOverridePkr || "",
       triplePriceOverridePkr: template?.triplePriceOverridePkr || "",
       doublePriceOverridePkr: template?.doublePriceOverridePkr || "",
@@ -777,6 +682,7 @@ function PackageBuilderFormBody({
           targetCity.airportCode
         ),
         sharingPriceOverridePkr: template?.sharingPriceOverridePkr || "",
+        quintPriceOverridePkr: template?.quintPriceOverridePkr || "",
         quadPriceOverridePkr: template?.quadPriceOverridePkr || "",
         triplePriceOverridePkr: template?.triplePriceOverridePkr || "",
         doublePriceOverridePkr: template?.doublePriceOverridePkr || "",
@@ -800,6 +706,7 @@ function PackageBuilderFormBody({
   }
 
   const missingKhiOrIsb = React.useMemo(() => {
+    if (packageMode === "land_only") return false
     const primaryDate =
       batches[0]?.departureDate || addDaysToIso(todayPktIso, 30)
     return ["KHI", "ISB"].some((code) => {
@@ -809,7 +716,7 @@ function PackageBuilderFormBody({
         (b) => b.departureCityId === city.id && b.departureDate === primaryDate
       )
     })
-  }, [batches, departureCities, todayPktIso])
+  }, [batches, departureCities, packageMode, todayPktIso])
 
   async function handleSaveAll(e: React.FormEvent) {
     e.preventDefault()
@@ -830,13 +737,6 @@ function PackageBuilderFormBody({
       setStep(1)
       setError(
         "Slug must contain lowercase letters, numbers, and hyphens only."
-      )
-      return
-    }
-    if (coverMode !== "auto" && !customCoverUrl.trim()) {
-      setStep(1)
-      setError(
-        "Select a cover image URL or switch Website Cover Mode back to Auto: Linked Hotel Photo."
       )
       return
     }
@@ -861,9 +761,6 @@ function PackageBuilderFormBody({
       }
     }
 
-    const effectiveCoverUrl =
-      coverMode === "auto" ? null : customCoverUrl.trim() || null
-
     setSaving(true)
     try {
       const res = await upsertGroupPackageWithBatches({
@@ -872,19 +769,28 @@ function PackageBuilderFormBody({
           title: cleanTitle,
           slug: cleanSlug,
           tier,
+          packageMode,
           durationDays,
           makkahNights,
           madinahNights,
-          airlineId: airlineId || undefined,
-          makkahHotelId: makkahHotelId || undefined,
-          madinahHotelId: madinahHotelId || undefined,
+          airlineId: airlineId || null,
+          makkahHotelId: makkahHotelId || null,
+          madinahHotelId: madinahHotelId || null,
+          makkahHotelNameSnapshot: makkahHotelNameSnapshot.trim() || null,
+          makkahDistanceMeters: parseOptionalInt(makkahDistanceMeters),
+          makkahIsShuttle,
+          madinahHotelNameSnapshot: madinahHotelNameSnapshot.trim() || null,
+          madinahDistanceMeters: parseOptionalInt(madinahDistanceMeters),
+          madinahIsShuttle,
           includesVisa,
           includesTransport,
           includesZiyarat,
           sharingPricePkr,
+          quintPricePkr,
           quadPricePkr,
           triplePricePkr,
           doublePricePkr,
+          childWithoutBedPricePkr,
           infantPricePkr,
           giftedInclusions,
           highlights,
@@ -895,15 +801,19 @@ function PackageBuilderFormBody({
               label: opt.label.trim(),
               makkahHotelName: opt.makkahHotelName.trim() || "Makkah Hotel",
               makkahDistance: opt.makkahDistance.trim() || "Near Haram",
+              makkahShuttle: opt.makkahShuttle,
               madinahHotelName: opt.madinahHotelName.trim() || "Madinah Hotel",
               madinahDistance: opt.madinahDistance.trim() || "Near Masjid",
+              madinahShuttle: opt.madinahShuttle,
               sharingPricePkr: opt.sharingPricePkr,
+              quintPricePkr: opt.quintPricePkr,
               quadPricePkr: opt.quadPricePkr,
               triplePricePkr: opt.triplePricePkr,
               doublePricePkr: opt.doublePricePkr,
+              ...(opt.vendorExternalRef
+                ? { vendorExternalRef: opt.vendorExternalRef }
+                : {}),
             })),
-          coverImageUrl: effectiveCoverUrl,
-          bannerUrl: effectiveCoverUrl,
           isFeatured,
           isActive,
           sortOrder,
@@ -925,6 +835,7 @@ function PackageBuilderFormBody({
           sharingPriceOverridePkr: parseOptionalInt(
             row.sharingPriceOverridePkr
           ),
+          quintPriceOverridePkr: parseOptionalInt(row.quintPriceOverridePkr),
           quadPriceOverridePkr: parseOptionalInt(row.quadPriceOverridePkr),
           triplePriceOverridePkr: parseOptionalInt(row.triplePriceOverridePkr),
           doublePriceOverridePkr: parseOptionalInt(row.doublePriceOverridePkr),
@@ -943,29 +854,38 @@ function PackageBuilderFormBody({
         title: savedRow.title,
         slug: savedRow.slug,
         tier: savedRow.tier,
+        packageMode: savedRow.packageMode,
         durationDays: savedRow.durationDays,
         makkahNights: savedRow.makkahNights,
         madinahNights: savedRow.madinahNights,
         airlineId: savedRow.airlineId,
         makkahHotelId: savedRow.makkahHotelId,
         madinahHotelId: savedRow.madinahHotelId,
+        makkahHotelNameSnapshot: savedRow.makkahHotelNameSnapshot,
+        makkahDistanceMeters: savedRow.makkahDistanceMeters,
+        makkahStars: savedRow.makkahStars,
+        makkahIsShuttle: savedRow.makkahIsShuttle,
+        madinahHotelNameSnapshot: savedRow.madinahHotelNameSnapshot,
+        madinahDistanceMeters: savedRow.madinahDistanceMeters,
+        madinahStars: savedRow.madinahStars,
+        madinahIsShuttle: savedRow.madinahIsShuttle,
         includesVisa: savedRow.includesVisa,
         includesTransport: savedRow.includesTransport,
         includesZiyarat: savedRow.includesZiyarat,
         sharingPricePkr: savedRow.sharingPricePkr,
+        quintPricePkr: savedRow.quintPricePkr,
         quadPricePkr: savedRow.quadPricePkr,
         triplePricePkr: savedRow.triplePricePkr,
         doublePricePkr: savedRow.doublePricePkr,
+        childWithoutBedPricePkr: savedRow.childWithoutBedPricePkr,
         infantPricePkr: savedRow.infantPricePkr,
         giftedInclusions: savedRow.giftedInclusions ?? [],
         multiHotelOptions: savedRow.multiHotelOptions ?? [],
         highlights: savedRow.highlights ?? [],
-        bannerUrl: savedRow.bannerUrl,
-        coverImageUrl: savedRow.coverImageUrl,
-        internalPosterUrl: savedRow.internalPosterUrl,
         isFeatured: savedRow.isFeatured,
         isActive: savedRow.isActive,
         sortOrder: savedRow.sortOrder,
+        supplier: pkg?.supplier ?? null,
         airline: selectedAirline
           ? {
               id: selectedAirline.id,
@@ -982,8 +902,6 @@ function PackageBuilderFormBody({
               distanceMeters: selectedMakkahHotel.distanceMeters ?? 0,
               distanceLabel: selectedMakkahHotel.distanceLabel ?? "",
               accessType: selectedMakkahHotel.accessType,
-              imageUrl: selectedMakkahHotel.imageUrl,
-              galleryUrls: selectedMakkahHotel.galleryUrls,
             }
           : null,
         madinahHotel: selectedMadinahHotel
@@ -995,8 +913,6 @@ function PackageBuilderFormBody({
               distanceMeters: selectedMadinahHotel.distanceMeters ?? 0,
               distanceLabel: selectedMadinahHotel.distanceLabel ?? "",
               accessType: selectedMadinahHotel.accessType,
-              imageUrl: selectedMadinahHotel.imageUrl,
-              galleryUrls: selectedMadinahHotel.galleryUrls,
             }
           : null,
         departures: savedBatches.map((b) => {
@@ -1012,6 +928,7 @@ function PackageBuilderFormBody({
             bookedSeats: b.bookedSeats,
             status: b.status,
             sharingPriceOverridePkr: b.sharingPriceOverridePkr,
+            quintPriceOverridePkr: b.quintPriceOverridePkr,
             quadPriceOverridePkr: b.quadPriceOverridePkr,
             triplePriceOverridePkr: b.triplePriceOverridePkr,
             doublePriceOverridePkr: b.doublePriceOverridePkr,
@@ -1044,6 +961,12 @@ function PackageBuilderFormBody({
     }
   }
 
+  const displayMakkahName =
+    selectedMakkahHotel?.name ?? (makkahHotelNameSnapshot.trim() || "Hotel TBA")
+  const displayMadinahName =
+    selectedMadinahHotel?.name ??
+    (madinahHotelNameSnapshot.trim() || "Hotel TBA")
+
   return (
     <form
       onSubmit={handleSaveAll}
@@ -1058,17 +981,17 @@ function PackageBuilderFormBody({
               : "Create Umrah Package & Batches"}
           </SheetTitle>
           <SheetDescription className="text-xs text-muted-foreground">
-            Configure sanctuary hotels, website cover photography, PKR room
-            rates, and regional departures in one atomic save.
+            Configure package mode, sanctuary hotels, 5-tier PKR room rates, and
+            regional departures in one atomic save.
           </SheetDescription>
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {(
             [
-              { stepNum: 1, title: "1. Itinerary, Hotels & Cover" },
-              { stepNum: 2, title: "2. Pricing, Kit & Upgrades" },
-              { stepNum: 3, title: "3. Batches & Live Preview" },
+              { stepNum: 1, title: "1. Itinerary, Mode & Hotels" },
+              { stepNum: 2, title: "2. 5-Tier Pricing & Upgrades" },
+              { stepNum: 3, title: "3. Batches & Live Summary" },
             ] as const
           ).map((item) => {
             const active = step === item.stepNum
@@ -1107,12 +1030,9 @@ function PackageBuilderFormBody({
           </div>
         )}
 
-        {/* ================================================================ */}
-        {/* STEP 1: ITINERARY, HOTELS & WEBSITE COVER PHOTO                 */}
-        {/* ================================================================ */}
+        {/* STEP 1: ITINERARY, MODE & HOTELS */}
         {step === 1 && (
           <div className="flex flex-col gap-6">
-            {/* Title & Slug */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="pb-title" className="text-xs font-semibold">
@@ -1146,37 +1066,72 @@ function PackageBuilderFormBody({
               </div>
             </div>
 
-            {/* Tier Pills */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-semibold text-foreground">
-                Package Tier
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                {TIER_OPTIONS.map((opt) => {
-                  const selected = tier === opt.value
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setTier(opt.value)}
-                      className={cn(
-                        "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                        selected
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-card text-foreground hover:border-gold-border"
-                      )}
-                    >
-                      {selected && (
-                        <Check
-                          className="size-3.5 text-gold"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span>{opt.label}</span>
-                    </button>
-                  )
-                })}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {/* Package Mode */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-foreground">
+                  Package Mode
+                </span>
+                <div className="flex items-center gap-2">
+                  {(
+                    [
+                      { value: "with_flight", label: "With Return Flights" },
+                      { value: "land_only", label: "Land Only (No Flight)" },
+                    ] as const
+                  ).map((modeOpt) => {
+                    const selected = packageMode === modeOpt.value
+                    return (
+                      <button
+                        key={modeOpt.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setPackageMode(modeOpt.value)}
+                        className={cn(
+                          "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                          selected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground hover:border-gold-border"
+                        )}
+                      >
+                        {modeOpt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Tier Pills */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-foreground">
+                  Package Tier
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {TIER_OPTIONS.map((opt) => {
+                    const selected = tier === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setTier(opt.value)}
+                        className={cn(
+                          "inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
+                          selected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground hover:border-gold-border"
+                        )}
+                      >
+                        {selected && (
+                          <Check
+                            className="size-3 text-gold"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{opt.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
 
@@ -1286,9 +1241,14 @@ function PackageBuilderFormBody({
                     id="pb-airline"
                     value={airlineId}
                     onChange={(e) => setAirlineId(e.target.value)}
-                    className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    disabled={packageMode === "land_only"}
+                    className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
                   >
-                    <option value="">Airline TBA</option>
+                    <option value="">
+                      {packageMode === "land_only"
+                        ? "N/A (Land Only)"
+                        : "Airline TBA"}
+                    </option>
                     {airlines.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} ({a.iataCode})
@@ -1349,7 +1309,7 @@ function PackageBuilderFormBody({
               </div>
             </div>
 
-            {/* Visual Hotel Selector Cards */}
+            {/* Text-First Hotel Pickers + Vendor Snapshot Fallbacks */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* Makkah Hotel Picker */}
               <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4">
@@ -1370,7 +1330,7 @@ function PackageBuilderFormBody({
                       onClick={() => setMakkahHotelId("")}
                       className="cursor-pointer text-[11px] font-medium text-muted-foreground underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      Clear
+                      Clear Linked Hotel
                     </button>
                   )}
                 </div>
@@ -1379,90 +1339,86 @@ function PackageBuilderFormBody({
                   id="pb-makkah-search"
                   value={makkahSearch}
                   onChange={(e) => setMakkahSearch(e.target.value)}
-                  placeholder="Search Makkah hotels"
+                  placeholder="Search catalog Makkah hotels…"
                   className="h-8 text-xs"
                 />
 
-                <div className="flex max-h-56 flex-col gap-2 overflow-y-auto pr-1">
-                  {makkahHotels.length === 0 ? (
-                    <p className="py-4 text-center text-xs text-muted-foreground">
-                      No matching Makkah hotels.
-                    </p>
-                  ) : (
-                    makkahHotels.map((hotel) => {
-                      const selected = hotel.id === makkahHotelId
-                      const imgUrl = cleanPublicCoverCandidate(hotel.imageUrl)
-                      return (
-                        <button
-                          key={hotel.id}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setMakkahHotelId(hotel.id)}
-                          className={cn(
-                            "flex cursor-pointer items-center gap-3 rounded-lg border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                            selected
-                              ? "border-primary bg-primary/5 ring-1 ring-primary"
-                              : "border-border bg-secondary/40 hover:border-gold-border"
-                          )}
-                        >
-                          <div className="relative h-11 w-16 shrink-0 overflow-hidden rounded-md bg-secondary">
-                            {imgUrl ? (
-                              <Image
-                                src={imgUrl}
-                                alt={hotel.name}
-                                fill
-                                unoptimized={shouldBypassNextImageOptimization(
-                                  imgUrl
-                                )}
-                                className="object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center">
-                                <Building2
-                                  className="size-4 text-muted-foreground"
-                                  aria-hidden="true"
-                                />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-xs font-semibold text-foreground">
-                                {hotel.name}
-                              </span>
-                              <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-gold-text">
-                                <Star className="size-3" aria-hidden="true" />
-                                <span className="font-mono tabular-nums">
-                                  {hotel.starRating}
-                                </span>
-                              </span>
-                            </div>
-                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                              {hotel.distanceLabel ||
-                                `${hotel.distanceMeters ?? 0}m from Haram`}
-                            </p>
-                            <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-primary">
-                              <Footprints
-                                className="size-2.5"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {hotel.accessType === "shuttle"
-                                  ? "Dedicated Shuttle"
-                                  : "Walking Access"}
-                              </span>
+                <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-1">
+                  {makkahHotels.map((hotel) => {
+                    const selected = hotel.id === makkahHotelId
+                    return (
+                      <button
+                        key={hotel.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setMakkahHotelId(hotel.id)}
+                        className={cn(
+                          "flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                          selected
+                            ? "border-primary bg-primary/5 ring-1 ring-primary"
+                            : "border-border bg-secondary/40 hover:border-gold-border"
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-xs font-semibold text-foreground">
+                              {hotel.name}
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-semibold text-gold-text tabular-nums">
+                              <Star className="size-3" aria-hidden="true" />
+                              {hotel.starRating}
                             </span>
                           </div>
-                          {selected && (
-                            <Check
-                              className="size-4 shrink-0 text-primary"
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <Footprints
+                              className="size-2.5"
                               aria-hidden="true"
                             />
-                          )}
-                        </button>
-                      )
-                    })
-                  )}
+                            {hotel.distanceLabel ||
+                              `${hotel.distanceMeters ?? 0}m from Haram`}
+                          </span>
+                        </div>
+                        {selected && (
+                          <Check
+                            className="size-4 shrink-0 text-primary"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Snapshot Fallback (for Vendor Synced Hotels) */}
+                <div className="space-y-2 border-t border-border pt-2.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Vendor Snapshot Fallback (used if no catalog link)
+                  </span>
+                  <Input
+                    value={makkahHotelNameSnapshot}
+                    onChange={(e) => setMakkahHotelNameSnapshot(e.target.value)}
+                    placeholder="Makkah hotel snapshot name"
+                    className="h-8 text-xs"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <Input
+                      type="number"
+                      min={0}
+                      value={makkahDistanceMeters}
+                      onChange={(e) => setMakkahDistanceMeters(e.target.value)}
+                      placeholder="Distance (m)"
+                      className="h-8 w-32 font-mono text-xs tabular-nums"
+                    />
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={makkahIsShuttle}
+                        onChange={(e) => setMakkahIsShuttle(e.target.checked)}
+                        className="rounded text-primary"
+                      />
+                      <span>Shuttle Service</span>
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -1485,7 +1441,7 @@ function PackageBuilderFormBody({
                       onClick={() => setMadinahHotelId("")}
                       className="cursor-pointer text-[11px] font-medium text-muted-foreground underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      Clear
+                      Clear Linked Hotel
                     </button>
                   )}
                 </div>
@@ -1494,335 +1450,108 @@ function PackageBuilderFormBody({
                   id="pb-madinah-search"
                   value={madinahSearch}
                   onChange={(e) => setMadinahSearch(e.target.value)}
-                  placeholder="Search Madinah hotels"
+                  placeholder="Search catalog Madinah hotels…"
                   className="h-8 text-xs"
                 />
 
-                <div className="flex max-h-56 flex-col gap-2 overflow-y-auto pr-1">
-                  {madinahHotels.length === 0 ? (
-                    <p className="py-4 text-center text-xs text-muted-foreground">
-                      No matching Madinah hotels.
-                    </p>
-                  ) : (
-                    madinahHotels.map((hotel) => {
-                      const selected = hotel.id === madinahHotelId
-                      const imgUrl = cleanPublicCoverCandidate(hotel.imageUrl)
-                      return (
-                        <button
-                          key={hotel.id}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setMadinahHotelId(hotel.id)}
-                          className={cn(
-                            "flex cursor-pointer items-center gap-3 rounded-lg border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                            selected
-                              ? "border-primary bg-primary/5 ring-1 ring-primary"
-                              : "border-border bg-secondary/40 hover:border-gold-border"
-                          )}
-                        >
-                          <div className="relative h-11 w-16 shrink-0 overflow-hidden rounded-md bg-secondary">
-                            {imgUrl ? (
-                              <Image
-                                src={imgUrl}
-                                alt={hotel.name}
-                                fill
-                                unoptimized={shouldBypassNextImageOptimization(
-                                  imgUrl
-                                )}
-                                className="object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center">
-                                <Building2
-                                  className="size-4 text-muted-foreground"
-                                  aria-hidden="true"
-                                />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-xs font-semibold text-foreground">
-                                {hotel.name}
-                              </span>
-                              <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-gold-text">
-                                <Star className="size-3" aria-hidden="true" />
-                                <span className="font-mono tabular-nums">
-                                  {hotel.starRating}
-                                </span>
-                              </span>
-                            </div>
-                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                              {hotel.distanceLabel ||
-                                `${hotel.distanceMeters ?? 0}m from Masjid an-Nabawi`}
-                            </p>
-                            <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-primary">
-                              <Footprints
-                                className="size-2.5"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {hotel.accessType === "shuttle"
-                                  ? "Dedicated Shuttle"
-                                  : "Walking Access"}
-                              </span>
-                            </span>
-                          </div>
-                          {selected && (
-                            <Check
-                              className="size-4 shrink-0 text-primary"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </button>
-                      )
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Website Cover Photography Picker */}
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-              <div className="flex flex-col gap-0.5">
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                  <ImageIcon
-                    className="size-4 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>Website Cover Photography</span>
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Clean landscape photography for website cards and pages.
-                  Internal 4K social posters stay separate.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {(
-                  [
-                    {
-                      mode: "auto" as const,
-                      title: "Auto: Use Linked Hotel Photo",
-                      desc: "Resolves from Makkah or Madinah hotel photography",
-                    },
-                    {
-                      mode: "preset" as const,
-                      title: "Curated Haramain Presets",
-                      desc: "Choose from sanctuary architecture photos",
-                    },
-                    {
-                      mode: "custom" as const,
-                      title: "Custom Cover Photo",
-                      desc: "Paste an HTTPS URL or upload to R2",
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const selected = coverMode === opt.mode
-                  return (
-                    <button
-                      key={opt.mode}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => {
-                        setCoverMode(opt.mode)
-                        if (opt.mode === "preset" && !customCoverUrl.trim()) {
-                          setCustomCoverUrl(CURATED_HARAMAIN_PRESETS[0]!.url)
-                        }
-                      }}
-                      className={cn(
-                        "flex cursor-pointer flex-col items-start gap-0.5 rounded-lg border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                        selected
-                          ? "border-primary bg-primary/5 ring-1 ring-primary"
-                          : "border-border bg-secondary/40 hover:border-gold-border"
-                      )}
-                    >
-                      <span className="text-xs font-semibold text-foreground">
-                        {opt.title}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {opt.desc}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              {coverMode === "auto" && (
-                <div className="flex items-center gap-4 rounded-lg bg-secondary/50 p-3">
-                  <div className="relative aspect-[16/10] w-32 shrink-0 overflow-hidden rounded-md bg-primary">
-                    {autoHotelCoverPreview ? (
-                      <Image
-                        src={autoHotelCoverPreview}
-                        alt="Resolved hotel cover preview"
-                        fill
-                        unoptimized={shouldBypassNextImageOptimization(
-                          autoHotelCoverPreview
-                        )}
-                        className="object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <ArabicText className="text-sm font-bold text-gold">
-                          لَبَّيْكَ اللَّهُمَّ
-                        </ArabicText>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-1 text-xs">
-                    <span className="font-semibold text-foreground">
-                      {autoHotelCoverPreview
-                        ? "Using linked hotel photography"
-                        : "Using Haramain geometric fallback"}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {selectedMakkahHotel
-                        ? `Linked Makkah: ${selectedMakkahHotel.name}`
-                        : selectedMadinahHotel
-                          ? `Linked Madinah: ${selectedMadinahHotel.name}`
-                          : "Select a Makkah or Madinah hotel above to preview its photo."}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {coverMode === "preset" && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {CURATED_HARAMAIN_PRESETS.map((preset) => {
-                    const selected = customCoverUrl === preset.url
+                <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-1">
+                  {madinahHotels.map((hotel) => {
+                    const selected = hotel.id === madinahHotelId
                     return (
                       <button
-                        key={preset.id}
+                        key={hotel.id}
                         type="button"
                         aria-pressed={selected}
-                        onClick={() => setCustomCoverUrl(preset.url)}
+                        onClick={() => setMadinahHotelId(hotel.id)}
                         className={cn(
-                          "flex cursor-pointer flex-col overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
+                          "flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                           selected
-                            ? "border-primary ring-2 ring-primary"
-                            : "border-border hover:border-gold-border"
+                            ? "border-primary bg-primary/5 ring-1 ring-primary"
+                            : "border-border bg-secondary/40 hover:border-gold-border"
                         )}
                       >
-                        <div className="relative aspect-[16/10] w-full bg-secondary">
-                          <Image
-                            src={preset.url}
-                            alt={preset.label}
-                            fill
-                            unoptimized
-                            className="object-cover"
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-xs font-semibold text-foreground">
+                              {hotel.name}
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-semibold text-gold-text tabular-nums">
+                              <Star className="size-3" aria-hidden="true" />
+                              {hotel.starRating}
+                            </span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <Footprints
+                              className="size-2.5"
+                              aria-hidden="true"
+                            />
+                            {hotel.distanceLabel ||
+                              `${hotel.distanceMeters ?? 0}m from Masjid an-Nabawi`}
+                          </span>
+                        </div>
+                        {selected && (
+                          <Check
+                            className="size-4 shrink-0 text-primary"
+                            aria-hidden="true"
                           />
-                        </div>
-                        <div className="p-2">
-                          <span className="block truncate text-[11px] font-semibold text-foreground">
-                            {preset.label}
-                          </span>
-                          <span className="block truncate text-[10px] text-muted-foreground">
-                            {preset.caption}
-                          </span>
-                        </div>
+                        )}
                       </button>
                     )
                   })}
                 </div>
-              )}
 
-              {coverMode === "custom" && (
-                <div className="flex flex-col gap-3 rounded-lg bg-secondary/50 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Label
-                      htmlFor="pb-cover-url"
-                      className="text-xs font-semibold"
-                    >
-                      Cover Photo URL (HTTPS or /path)
-                    </Label>
-                    <div>
-                      <input
-                        id="pb-cover-file"
-                        ref={coverFileRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        aria-label="Upload website cover photo from disk"
-                        className="sr-only"
-                        onChange={handleCoverFileUpload}
-                        disabled={uploadingCover}
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={uploadingCover}
-                        onClick={() => coverFileRef.current?.click()}
-                        className="cursor-pointer gap-1.5 border-gold-border bg-card text-xs font-semibold hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        {uploadingCover ? (
-                          <Loader2
-                            className="size-3.5 animate-spin text-gold-text motion-reduce:animate-none"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Upload
-                            className="size-3.5 text-gold-text"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>
-                          {uploadingCover ? "Uploading..." : "Upload from Disk"}
-                        </span>
-                      </Button>
-                    </div>
-                  </div>
-
+                <div className="space-y-2 border-t border-border pt-2.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Vendor Snapshot Fallback (used if no catalog link)
+                  </span>
                   <Input
-                    id="pb-cover-url"
-                    value={customCoverUrl}
-                    onChange={(e) => setCustomCoverUrl(e.target.value)}
-                    placeholder="https://assets.alramlahtravels.com/posters/banners/..."
-                    className="bg-card font-mono text-xs"
+                    value={madinahHotelNameSnapshot}
+                    onChange={(e) =>
+                      setMadinahHotelNameSnapshot(e.target.value)
+                    }
+                    placeholder="Madinah hotel snapshot name"
+                    className="h-8 text-xs"
                   />
-
-                  {coverUploadStatus && (
-                    <p className="text-[11px] font-medium text-status-success">
-                      {coverUploadStatus}
-                    </p>
-                  )}
-
-                  {resolvedPreviewCoverUrl && (
-                    <div className="relative aspect-[16/10] w-48 overflow-hidden rounded-lg border border-border bg-secondary">
-                      <Image
-                        src={resolvedPreviewCoverUrl}
-                        alt="Custom website cover preview"
-                        fill
-                        unoptimized={shouldBypassNextImageOptimization(
-                          resolvedPreviewCoverUrl
-                        )}
-                        className="object-cover"
+                  <div className="flex items-center justify-between gap-2">
+                    <Input
+                      type="number"
+                      min={0}
+                      value={madinahDistanceMeters}
+                      onChange={(e) => setMadinahDistanceMeters(e.target.value)}
+                      placeholder="Distance (m)"
+                      className="h-8 w-32 font-mono text-xs tabular-nums"
+                    />
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={madinahIsShuttle}
+                        onChange={(e) => setMadinahIsShuttle(e.target.checked)}
+                        className="rounded text-primary"
                       />
-                    </div>
-                  )}
+                      <span>Shuttle Service</span>
+                    </label>
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           </div>
         )}
 
-        {/* ================================================================ */}
-        {/* STEP 2: PKR OCCUPANCY PRICING, INCLUSIONS & OPTIONAL UPGRADES   */}
-        {/* ================================================================ */}
+        {/* STEP 2: 5-TIER PKR PRICING, INCLUSIONS & OPTIONAL UPGRADES */}
         {step === 2 && (
           <div className="flex flex-col gap-6">
-            {/* PKR Room Pricing */}
             <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
               <div className="flex flex-col gap-0.5">
                 <h3 className="text-sm font-semibold text-foreground">
-                  PKR Per-Pilgrim Occupancy Rates
+                  5-Tier PKR Per-Pilgrim Occupancy Rates
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   Enter 0 to display &ldquo;On Request&rdquo; for unavailable
-                  room types
+                  room types.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {(
                   [
                     {
@@ -1830,6 +1559,12 @@ function PackageBuilderFormBody({
                       label: "Sharing",
                       value: sharingPricePkr,
                       setter: setSharingPricePkr,
+                    },
+                    {
+                      id: "pb-price-quint",
+                      label: "Quint (5 Beds)",
+                      value: quintPricePkr,
+                      setter: setQuintPricePkr,
                     },
                     {
                       id: "pb-price-quad",
@@ -1887,31 +1622,48 @@ function PackageBuilderFormBody({
                 ))}
               </div>
 
-              <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-col gap-0.5">
+              <div className="grid grid-cols-1 gap-4 border-t border-border pt-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <Label
+                    htmlFor="pb-price-child-nobed"
+                    className="text-xs font-semibold text-foreground"
+                  >
+                    Child Without Bed (PKR)
+                  </Label>
+                  <Input
+                    id="pb-price-child-nobed"
+                    type="number"
+                    min={0}
+                    value={childWithoutBedPricePkr}
+                    onChange={(e) =>
+                      setChildWithoutBedPricePkr(
+                        Math.max(0, Number.parseInt(e.target.value, 10) || 0)
+                      )
+                    }
+                    className="bg-card font-mono text-sm font-bold tabular-nums"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
                   <Label
                     htmlFor="pb-price-infant"
                     className="text-xs font-semibold text-foreground"
                   >
-                    Infant (&lt;2 yrs) PKR
+                    Infant (&lt;2 yrs) PKR (0 Beds / 0 Flight Seats)
                   </Label>
-                  <span className="text-[11px] text-muted-foreground">
-                    Infants occupy 0 hotel beds and 0 flight seats (lap visa
-                    rate)
-                  </span>
+                  <Input
+                    id="pb-price-infant"
+                    type="number"
+                    min={0}
+                    value={infantPricePkr}
+                    onChange={(e) =>
+                      setInfantPricePkr(
+                        Math.max(0, Number.parseInt(e.target.value, 10) || 0)
+                      )
+                    }
+                    className="bg-card font-mono text-sm font-bold tabular-nums"
+                  />
                 </div>
-                <Input
-                  id="pb-price-infant"
-                  type="number"
-                  min={0}
-                  value={infantPricePkr}
-                  onChange={(e) =>
-                    setInfantPricePkr(
-                      Math.max(0, Number.parseInt(e.target.value, 10) || 0)
-                    )
-                  }
-                  className="w-full bg-card font-mono text-sm font-bold tabular-nums sm:w-44"
-                />
               </div>
             </div>
 
@@ -1963,9 +1715,8 @@ function PackageBuilderFormBody({
               </div>
             </div>
 
-            {/* Tag-Chip Builders: Gifted Inclusions & Itinerary Highlights */}
+            {/* Gifted Inclusions & Highlights */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {/* Gifted Inclusions */}
               <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                 <Label
                   htmlFor="pb-gift-input"
@@ -2009,7 +1760,7 @@ function PackageBuilderFormBody({
                         () => setGiftInput("")
                       )
                     }
-                    className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="cursor-pointer text-xs"
                   >
                     Add
                   </Button>
@@ -2030,7 +1781,7 @@ function PackageBuilderFormBody({
                             prev.filter((g) => g !== item)
                           )
                         }
-                        className="cursor-pointer rounded-full p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="cursor-pointer rounded-full p-0.5 text-muted-foreground hover:text-foreground"
                       >
                         <X className="size-3" aria-hidden="true" />
                       </button>
@@ -2051,7 +1802,7 @@ function PackageBuilderFormBody({
                       onClick={() =>
                         setGiftedInclusions((prev) => [...prev, preset])
                       }
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-secondary/60 px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-gold-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-secondary/60 px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-gold-border"
                     >
                       <Plus className="size-2.5" aria-hidden="true" />
                       <span>{preset}</span>
@@ -2060,7 +1811,6 @@ function PackageBuilderFormBody({
                 </div>
               </div>
 
-              {/* Itinerary Highlights */}
               <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                 <Label
                   htmlFor="pb-highlight-input"
@@ -2098,7 +1848,7 @@ function PackageBuilderFormBody({
                         setHighlightInput("")
                       )
                     }
-                    className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="cursor-pointer text-xs"
                   >
                     Add
                   </Button>
@@ -2119,7 +1869,7 @@ function PackageBuilderFormBody({
                             prev.filter((h) => h !== item)
                           )
                         }
-                        className="cursor-pointer rounded-full p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="cursor-pointer rounded-full p-0.5 text-muted-foreground hover:text-foreground"
                       >
                         <X className="size-3" aria-hidden="true" />
                       </button>
@@ -2138,7 +1888,7 @@ function PackageBuilderFormBody({
                       key={preset}
                       type="button"
                       onClick={() => setHighlights((prev) => [...prev, preset])}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-secondary/60 px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-gold-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-secondary/60 px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-gold-border"
                     >
                       <Plus className="size-2.5" aria-hidden="true" />
                       <span>{preset}</span>
@@ -2148,7 +1898,7 @@ function PackageBuilderFormBody({
               </div>
             </div>
 
-            {/* Collapsible Alternative Hotel Upgrade Tiers */}
+            {/* Alternative Hotel Upgrade Tiers */}
             <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -2183,15 +1933,16 @@ function PackageBuilderFormBody({
                         clientKey: `tier-${prev.length + 1}-${nextBatchKeySeq}`,
                         pkgCode: `UPG-${prev.length + 1}`,
                         label: `Hotel Upgrade Option ${prev.length + 1}`,
-                        makkahHotelName:
-                          selectedMakkahHotel?.name || "Makkah Hotel",
+                        makkahHotelName: displayMakkahName,
                         makkahDistance:
                           selectedMakkahHotel?.distanceLabel || "150m Haram",
-                        madinahHotelName:
-                          selectedMadinahHotel?.name || "Madinah Hotel",
+                        makkahShuttle: makkahIsShuttle,
+                        madinahHotelName: displayMadinahName,
                         madinahDistance:
                           selectedMadinahHotel?.distanceLabel || "100m Nabawi",
+                        madinahShuttle: madinahIsShuttle,
                         sharingPricePkr,
+                        quintPricePkr,
                         quadPricePkr,
                         triplePricePkr,
                         doublePricePkr,
@@ -2199,7 +1950,7 @@ function PackageBuilderFormBody({
                     ])
                     setNextBatchKeySeq((prev) => prev + 1)
                   }}
-                  className="cursor-pointer gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="cursor-pointer gap-1 text-xs"
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                   <span>Add Upgrade Tier</span>
@@ -2235,7 +1986,7 @@ function PackageBuilderFormBody({
                                 )
                               )
                             }
-                            className="cursor-pointer gap-1 text-status-danger hover:bg-status-danger-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            className="cursor-pointer gap-1 text-status-danger hover:bg-status-danger-bg"
                           >
                             <Trash2 className="size-3" aria-hidden="true" />
                             <span>Remove</span>
@@ -2244,14 +1995,10 @@ function PackageBuilderFormBody({
 
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                           <div className="flex flex-col gap-1">
-                            <Label
-                              htmlFor={`upg-code-${opt.clientKey}`}
-                              className="text-[11px] font-medium"
-                            >
+                            <Label className="text-[11px] font-medium">
                               Option Code
                             </Label>
                             <Input
-                              id={`upg-code-${opt.clientKey}`}
                               value={opt.pkgCode}
                               onChange={(e) =>
                                 setMultiHotelOptions((prev) =>
@@ -2269,14 +2016,10 @@ function PackageBuilderFormBody({
                             />
                           </div>
                           <div className="flex flex-col gap-1 sm:col-span-2">
-                            <Label
-                              htmlFor={`upg-label-${opt.clientKey}`}
-                              className="text-[11px] font-medium"
-                            >
+                            <Label className="text-[11px] font-medium">
                               Tier Label
                             </Label>
                             <Input
-                              id={`upg-label-${opt.clientKey}`}
                               value={opt.label}
                               onChange={(e) =>
                                 setMultiHotelOptions((prev) =>
@@ -2294,14 +2037,10 @@ function PackageBuilderFormBody({
 
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <div className="flex flex-col gap-1">
-                            <Label
-                              htmlFor={`upg-makkah-${opt.clientKey}`}
-                              className="text-[11px] font-medium"
-                            >
+                            <Label className="text-[11px] font-medium">
                               Makkah Hotel Name
                             </Label>
                             <Input
-                              id={`upg-makkah-${opt.clientKey}`}
                               value={opt.makkahHotelName}
                               onChange={(e) =>
                                 setMultiHotelOptions((prev) =>
@@ -2319,14 +2058,10 @@ function PackageBuilderFormBody({
                             />
                           </div>
                           <div className="flex flex-col gap-1">
-                            <Label
-                              htmlFor={`upg-makkah-dist-${opt.clientKey}`}
-                              className="text-[11px] font-medium"
-                            >
+                            <Label className="text-[11px] font-medium">
                               Makkah Distance
                             </Label>
                             <Input
-                              id={`upg-makkah-dist-${opt.clientKey}`}
                               value={opt.makkahDistance}
                               onChange={(e) =>
                                 setMultiHotelOptions((prev) =>
@@ -2344,14 +2079,10 @@ function PackageBuilderFormBody({
                             />
                           </div>
                           <div className="flex flex-col gap-1">
-                            <Label
-                              htmlFor={`upg-madinah-${opt.clientKey}`}
-                              className="text-[11px] font-medium"
-                            >
+                            <Label className="text-[11px] font-medium">
                               Madinah Hotel Name
                             </Label>
                             <Input
-                              id={`upg-madinah-${opt.clientKey}`}
                               value={opt.madinahHotelName}
                               onChange={(e) =>
                                 setMultiHotelOptions((prev) =>
@@ -2369,14 +2100,10 @@ function PackageBuilderFormBody({
                             />
                           </div>
                           <div className="flex flex-col gap-1">
-                            <Label
-                              htmlFor={`upg-madinah-dist-${opt.clientKey}`}
-                              className="text-[11px] font-medium"
-                            >
+                            <Label className="text-[11px] font-medium">
                               Madinah Distance
                             </Label>
                             <Input
-                              id={`upg-madinah-dist-${opt.clientKey}`}
                               value={opt.madinahDistance}
                               onChange={(e) =>
                                 setMultiHotelOptions((prev) =>
@@ -2395,13 +2122,14 @@ function PackageBuilderFormBody({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                           {(
                             [
                               {
                                 key: "sharingPricePkr",
                                 label: "Sharing PKR",
                               },
+                              { key: "quintPricePkr", label: "Quint PKR" },
                               { key: "quadPricePkr", label: "Quad PKR" },
                               { key: "triplePricePkr", label: "Triple PKR" },
                               { key: "doublePricePkr", label: "Double PKR" },
@@ -2411,14 +2139,10 @@ function PackageBuilderFormBody({
                               key={tierPrice.key}
                               className="flex flex-col gap-1"
                             >
-                              <Label
-                                htmlFor={`upg-${tierPrice.key}-${opt.clientKey}`}
-                                className="text-[11px] font-medium"
-                              >
+                              <Label className="text-[11px] font-medium">
                                 {tierPrice.label}
                               </Label>
                               <Input
-                                id={`upg-${tierPrice.key}-${opt.clientKey}`}
                                 type="number"
                                 min={0}
                                 value={opt[tierPrice.key]}
@@ -2453,32 +2177,31 @@ function PackageBuilderFormBody({
           </div>
         )}
 
-        {/* ================================================================ */}
-        {/* STEP 3: MULTI-CITY DEPARTURE BATCHES & LIVE STOREFRONT PREVIEW   */}
-        {/* ================================================================ */}
+        {/* STEP 3: MULTI-CITY DEPARTURE BATCHES & IMAGE-FREE PREVIEW */}
         {step === 3 && (
           <div className="flex flex-col gap-6">
-            {isActive && openFutureBatchCount === 0 && (
-              <div
-                role="status"
-                className="flex items-start gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3.5 text-xs text-status-warning"
-              >
-                <AlertTriangle
-                  className="mt-0.5 size-4 shrink-0 text-status-warning"
-                  aria-hidden="true"
-                />
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-bold">
-                    Hidden on Website Until Open Future Batch Added
-                  </span>
-                  <span>
-                    Active is enabled, but 0 open future batches have seats
-                    available. Add or reopen a future batch below to publish
-                    live.
-                  </span>
+            {isActive &&
+              packageMode === "with_flight" &&
+              openFutureBatchCount === 0 && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3.5 text-xs text-status-warning"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 size-4 shrink-0 text-status-warning"
+                    aria-hidden="true"
+                  />
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-bold">
+                      Hidden on Website Until Open Future Batch Added
+                    </span>
+                    <span>
+                      With-Flight packages require at least 1 open future batch
+                      with available seats to display live on public routes.
+                    </span>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
             {/* Batch Controls Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2499,7 +2222,7 @@ function PackageBuilderFormBody({
                     size="sm"
                     variant="outline"
                     onClick={addKhiAndIsbBatches}
-                    className="cursor-pointer gap-1.5 border-gold-border bg-accent/40 text-xs font-semibold text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="cursor-pointer gap-1.5 border-gold-border bg-accent/40 text-xs font-semibold text-primary hover:bg-accent"
                   >
                     <CopyPlus className="size-3.5" aria-hidden="true" />
                     <span>
@@ -2512,7 +2235,7 @@ function PackageBuilderFormBody({
                   size="sm"
                   variant="outline"
                   onClick={() => addSingleBatch()}
-                  className="cursor-pointer gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="cursor-pointer gap-1.5 text-xs font-semibold"
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                   <span>Add Batch</span>
@@ -2529,13 +2252,15 @@ function PackageBuilderFormBody({
                     aria-hidden="true"
                   />
                   <p className="text-xs font-medium text-foreground">
-                    No departure batches scheduled yet.
+                    {packageMode === "land_only"
+                      ? "Land-Only package selected — flight departure batches are optional."
+                      : "No departure batches scheduled yet."}
                   </p>
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => addSingleBatch("LHE")}
-                    className="cursor-pointer gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="cursor-pointer gap-1.5 text-xs font-semibold"
                   >
                     <Plus className="size-3.5" aria-hidden="true" />
                     <span>Schedule Lahore (LHE) Batch</span>
@@ -2586,7 +2311,7 @@ function PackageBuilderFormBody({
                                 )
                               )
                             }
-                            className="cursor-pointer gap-1 text-status-danger hover:bg-status-danger-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            className="cursor-pointer gap-1 text-status-danger hover:bg-status-danger-bg"
                           >
                             <Trash2 className="size-3" aria-hidden="true" />
                             <span>Remove</span>
@@ -2600,14 +2325,10 @@ function PackageBuilderFormBody({
 
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-code-${row.clientKey}`}
-                            className="text-[11px] font-semibold"
-                          >
+                          <Label className="text-[11px] font-semibold">
                             Batch Code *
                           </Label>
                           <Input
-                            id={`batch-code-${row.clientKey}`}
                             value={row.batchCode}
                             onChange={(e) =>
                               updateBatchRow(row.clientKey, {
@@ -2620,14 +2341,10 @@ function PackageBuilderFormBody({
                         </div>
 
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-city-${row.clientKey}`}
-                            className="text-[11px] font-semibold"
-                          >
+                          <Label className="text-[11px] font-semibold">
                             Gateway *
                           </Label>
                           <select
-                            id={`batch-city-${row.clientKey}`}
                             value={row.departureCityId}
                             onChange={(e) => {
                               const nextCityId = e.target.value
@@ -2645,7 +2362,7 @@ function PackageBuilderFormBody({
                                 ),
                               })
                             }}
-                            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs text-foreground"
                           >
                             {departureCities.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -2656,14 +2373,10 @@ function PackageBuilderFormBody({
                         </div>
 
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-dep-${row.clientKey}`}
-                            className="text-[11px] font-semibold"
-                          >
+                          <Label className="text-[11px] font-semibold">
                             Departure Date *
                           </Label>
                           <Input
-                            id={`batch-dep-${row.clientKey}`}
                             type="date"
                             value={row.departureDate}
                             onChange={(e) => {
@@ -2685,14 +2398,10 @@ function PackageBuilderFormBody({
                         </div>
 
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-ret-${row.clientKey}`}
-                            className="text-[11px] font-semibold"
-                          >
+                          <Label className="text-[11px] font-semibold">
                             Return Date *
                           </Label>
                           <Input
-                            id={`batch-ret-${row.clientKey}`}
                             type="date"
                             value={row.returnDate}
                             onChange={(e) =>
@@ -2707,14 +2416,10 @@ function PackageBuilderFormBody({
 
                         <div className="grid grid-cols-2 gap-2">
                           <div className="flex flex-col gap-1">
-                            <Label
-                              htmlFor={`batch-seats-${row.clientKey}`}
-                              className="text-[11px] font-semibold"
-                            >
+                            <Label className="text-[11px] font-semibold">
                               Seats
                             </Label>
                             <Input
-                              id={`batch-seats-${row.clientKey}`}
                               type="number"
                               min={minSeats}
                               max={500}
@@ -2734,21 +2439,17 @@ function PackageBuilderFormBody({
                           </div>
 
                           <div className="flex flex-col gap-1">
-                            <Label
-                              htmlFor={`batch-status-${row.clientKey}`}
-                              className="text-[11px] font-semibold"
-                            >
+                            <Label className="text-[11px] font-semibold">
                               Status
                             </Label>
                             <select
-                              id={`batch-status-${row.clientKey}`}
                               value={row.status}
                               onChange={(e) =>
                                 updateBatchRow(row.clientKey, {
                                   status: e.target.value as BatchStatus,
                                 })
                               }
-                              className="h-8 w-full rounded-lg border border-input bg-background px-1.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                              className="h-8 w-full rounded-lg border border-input bg-background px-1.5 text-xs text-foreground"
                             >
                               <option value="open">Open</option>
                               <option value="filling_fast">Filling Fast</option>
@@ -2761,14 +2462,10 @@ function PackageBuilderFormBody({
 
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-out-flt-${row.clientKey}`}
-                            className="text-[11px] text-muted-foreground"
-                          >
+                          <Label className="text-[11px] text-muted-foreground">
                             Outbound Flight
                           </Label>
                           <Input
-                            id={`batch-out-flt-${row.clientKey}`}
                             value={row.outboundFlightNumber}
                             onChange={(e) =>
                               updateBatchRow(row.clientKey, {
@@ -2781,14 +2478,10 @@ function PackageBuilderFormBody({
                           />
                         </div>
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-ret-flt-${row.clientKey}`}
-                            className="text-[11px] text-muted-foreground"
-                          >
+                          <Label className="text-[11px] text-muted-foreground">
                             Return Flight
                           </Label>
                           <Input
-                            id={`batch-ret-flt-${row.clientKey}`}
                             value={row.returnFlightNumber}
                             onChange={(e) =>
                               updateBatchRow(row.clientKey, {
@@ -2801,14 +2494,10 @@ function PackageBuilderFormBody({
                           />
                         </div>
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-baggage-${row.clientKey}`}
-                            className="text-[11px] text-muted-foreground"
-                          >
+                          <Label className="text-[11px] text-muted-foreground">
                             Baggage Allowance
                           </Label>
                           <Input
-                            id={`batch-baggage-${row.clientKey}`}
                             value={row.baggageAllowance}
                             onChange={(e) =>
                               updateBatchRow(row.clientKey, {
@@ -2820,14 +2509,10 @@ function PackageBuilderFormBody({
                           />
                         </div>
                         <div className="flex flex-col gap-1">
-                          <Label
-                            htmlFor={`batch-routing-${row.clientKey}`}
-                            className="text-[11px] text-muted-foreground"
-                          >
+                          <Label className="text-[11px] text-muted-foreground">
                             Routing Note
                           </Label>
                           <Input
-                            id={`batch-routing-${row.clientKey}`}
                             value={row.routingNote}
                             onChange={(e) =>
                               updateBatchRow(row.clientKey, {
@@ -2849,9 +2534,9 @@ function PackageBuilderFormBody({
                               showOverrides: !row.showOverrides,
                             })
                           }
-                          className="flex cursor-pointer items-center justify-between text-[11px] font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="flex cursor-pointer items-center justify-between text-[11px] font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground"
                         >
-                          <span>Batch Price Overrides (PKR)</span>
+                          <span>Batch Overrides (PKR)</span>
                           {row.showOverrides ? (
                             <ChevronUp
                               className="size-3.5"
@@ -2866,24 +2551,28 @@ function PackageBuilderFormBody({
                         </button>
 
                         {row.showOverrides && (
-                          <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
+                          <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-5">
                             {(
                               [
                                 {
                                   field: "sharingPriceOverridePkr",
-                                  label: "Sharing Override",
+                                  label: "Sharing",
+                                },
+                                {
+                                  field: "quintPriceOverridePkr",
+                                  label: "Quint",
                                 },
                                 {
                                   field: "quadPriceOverridePkr",
-                                  label: "Quad Override",
+                                  label: "Quad",
                                 },
                                 {
                                   field: "triplePriceOverridePkr",
-                                  label: "Triple Override",
+                                  label: "Triple",
                                 },
                                 {
                                   field: "doublePriceOverridePkr",
-                                  label: "Double Override",
+                                  label: "Double",
                                 },
                               ] as const
                             ).map((ov) => (
@@ -2891,14 +2580,10 @@ function PackageBuilderFormBody({
                                 key={ov.field}
                                 className="flex flex-col gap-1"
                               >
-                                <Label
-                                  htmlFor={`ov-${ov.field}-${row.clientKey}`}
-                                  className="text-[10px] font-medium text-muted-foreground"
-                                >
+                                <Label className="text-[10px] font-medium text-muted-foreground">
                                   {ov.label}
                                 </Label>
                                 <Input
-                                  id={`ov-${ov.field}-${row.clientKey}`}
                                   type="number"
                                   min={0}
                                   placeholder="Inherit base"
@@ -2921,48 +2606,25 @@ function PackageBuilderFormBody({
               )}
             </div>
 
-            {/* Self-Contained Live Storefront Card Preview */}
+            {/* Clean Text-First Storefront Card Summary Preview */}
             <div className="flex flex-col gap-3 rounded-xl border border-border bg-secondary/40 p-4">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-xs font-bold text-foreground">
-                  Live Website Card Preview
+                  Storefront Card Preview (Image-Free Editorial Card)
                 </h4>
-                <span className="text-[11px] text-muted-foreground">
-                  {coverMode === "auto"
-                    ? "Cover Source: Linked Hotel Photo"
-                    : "Cover Source: Website Cover Image"}
-                </span>
+                <Badge variant="outline" className="text-[11px]">
+                  {packageMode === "land_only" ? "Land Only" : "With Flight"}
+                </Badge>
               </div>
 
-              <div className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-primary">
-                  {resolvedPreviewCoverUrl ? (
-                    <Image
-                      src={resolvedPreviewCoverUrl}
-                      alt={title || "Umrah Package Cover Preview"}
-                      fill
-                      unoptimized={shouldBypassNextImageOptimization(
-                        resolvedPreviewCoverUrl
-                      )}
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div
-                      aria-hidden="true"
-                      className="bg-haramain-dark-pattern flex h-full w-full items-center justify-center bg-primary"
-                    >
-                      <ArabicText className="text-2xl font-bold text-gold">
-                        لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
-                      </ArabicText>
-                    </div>
-                  )}
-
-                  <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
+              <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
                     <Badge className="border-gold-border bg-accent text-[11px] font-semibold text-primary">
                       {TIER_OPTIONS.find((t) => t.value === tier)?.label ??
                         "VIP 5-Star"}
                     </Badge>
-                    <Badge className="bg-sidebar/90 text-[11px] font-medium text-primary-foreground">
+                    <Badge className="bg-primary text-[11px] font-medium text-primary-foreground">
                       <span className="font-mono tabular-nums">
                         {durationDays}
                       </span>
@@ -2970,88 +2632,52 @@ function PackageBuilderFormBody({
                     </Badge>
                   </div>
 
-                  {selectedAirline && (
-                    <div className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-sidebar/90 px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
-                      <Plane className="size-3 text-gold" aria-hidden="true" />
+                  {selectedAirline && packageMode === "with_flight" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                      <Plane
+                        className="size-3 text-gold-text"
+                        aria-hidden="true"
+                      />
                       <span>{selectedAirline.iataCode}</span>
-                    </div>
+                    </span>
                   )}
                 </div>
 
-                <div className="flex flex-col gap-2.5 p-4">
-                  <h5 className="font-display text-base leading-snug font-bold text-foreground">
-                    {title.trim() || "Untitled Umrah Package"}
-                  </h5>
+                <h5 className="mt-2.5 font-display text-base leading-snug font-bold text-foreground">
+                  {title.trim() || "Untitled Umrah Package"}
+                </h5>
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {batches.slice(0, 3).map((b) => {
-                      const city = cityById.get(b.departureCityId)
-                      const left = Math.max(0, b.totalSeats - b.bookedSeats)
-                      return (
-                        <span
-                          key={b.clientKey}
-                          className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground"
-                        >
-                          <span>{city?.airportCode || "PK"}</span>
-                          <span className="font-mono tabular-nums">{left}</span>
-                          <span>seats</span>
-                        </span>
-                      )
-                    })}
-                  </div>
+                <div className="mt-2.5 flex flex-col gap-1 rounded-lg bg-secondary/60 px-2.5 py-2 text-[11px]">
+                  <span className="truncate font-medium text-foreground">
+                    Makkah ({makkahNights}N): {displayMakkahName}
+                  </span>
+                  <span className="truncate font-medium text-foreground">
+                    Madinah ({madinahNights}N): {displayMadinahName}
+                  </span>
+                </div>
 
-                  <div className="flex flex-col gap-1 rounded-lg bg-secondary/60 px-2.5 py-2 text-[11px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-foreground">
-                        Makkah: {selectedMakkahHotel?.name || "Hotel TBA"}
-                      </span>
-                      {selectedMakkahHotel && (
-                        <span className="shrink-0 text-muted-foreground">
-                          <span className="font-mono tabular-nums">
-                            {selectedMakkahHotel.distanceMeters ?? 0}
-                          </span>
-                          m
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-foreground">
-                        Madinah: {selectedMadinahHotel?.name || "Hotel TBA"}
-                      </span>
-                      {selectedMadinahHotel && (
-                        <span className="shrink-0 text-muted-foreground">
-                          <span className="font-mono tabular-nums">
-                            {selectedMadinahHotel.distanceMeters ?? 0}
-                          </span>
-                          m
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-border pt-2.5">
-                    <div className="flex flex-col">
-                      <span className="text-[11px] text-muted-foreground">
-                        Quad Sharing From
-                      </span>
-                      {quadPricePkr > 0 ? (
-                        <span className="text-sm font-bold text-primary">
-                          <span>PKR </span>
-                          <span className="font-mono tabular-nums">
-                            {formatPkrCompact(quadPricePkr)}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="text-sm font-bold text-muted-foreground">
-                          On Request
-                        </span>
-                      )}
-                    </div>
-
-                    <span className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">
-                      View Details
+                <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5">
+                  <div className="flex flex-col">
+                    <span className="text-[11px] text-muted-foreground">
+                      Quad Sharing From
                     </span>
+                    {quadPricePkr > 0 ? (
+                      <span className="text-sm font-bold text-primary">
+                        <span>PKR </span>
+                        <span className="font-mono tabular-nums">
+                          {formatPkrCompact(quadPricePkr)}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-sm font-bold text-muted-foreground">
+                        On Request
+                      </span>
+                    )}
                   </div>
+
+                  <span className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">
+                    View Details
+                  </span>
                 </div>
               </div>
             </div>
@@ -3068,7 +2694,7 @@ function PackageBuilderFormBody({
             size="sm"
             disabled={saving}
             onClick={onCancel}
-            className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="cursor-pointer text-xs"
           >
             Cancel
           </Button>
@@ -3079,7 +2705,7 @@ function PackageBuilderFormBody({
               size="sm"
               disabled={saving}
               onClick={() => setStep((prev) => (prev === 3 ? 2 : 1))}
-              className="cursor-pointer gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="cursor-pointer gap-1 text-xs"
             >
               <ChevronLeft className="size-3.5" aria-hidden="true" />
               <span>Back</span>
@@ -3097,7 +2723,7 @@ function PackageBuilderFormBody({
                 e.preventDefault()
                 setStep((prev) => (prev === 1 ? 2 : 3))
               }}
-              className="cursor-pointer gap-1 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="cursor-pointer gap-1 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90"
             >
               <span>Next Step</span>
               <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -3108,7 +2734,7 @@ function PackageBuilderFormBody({
               type="submit"
               size="sm"
               disabled={saving}
-              className="cursor-pointer gap-1.5 bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50"
+              className="cursor-pointer gap-1.5 bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
             >
               {saving ? (
                 <Loader2

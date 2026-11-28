@@ -21,14 +21,12 @@ import * as catalogActions from "../../app/actions/catalog"
 import * as cmsActions from "../../app/actions/cms"
 import * as commandLookupActions from "../../app/actions/command-lookup"
 import * as groupsActions from "../../app/actions/groups"
-import * as marketingOpsActions from "../../app/actions/marketing-ops"
 import * as pilgrimDocumentsActions from "../../app/actions/pilgrim-documents"
 import * as quotesActions from "../../app/actions/quotes"
-import * as quotingCopilotActions from "../../app/actions/quoting-copilot"
 import * as socialSchedulerActions from "../../app/actions/social-scheduler"
 import * as triggerRealtimeActions from "../../app/actions/trigger-realtime"
-import * as whatsappCrmActions from "../../app/actions/whatsapp-crm"
-import * as whatsappLinkedDeviceActions from "../../app/actions/whatsapp-linked-device"
+import * as vendorSyncActions from "../../app/actions/vendor-sync"
+import { POST as vendorSyncPostHandler } from "../../app/api/admin/vendor-sync/route"
 import {
   GET as authGetHandler,
   POST as authPostHandler,
@@ -39,10 +37,6 @@ import { GET as healthGetHandler } from "../../app/api/health/route"
 import { GET as mediaGetHandler } from "../../app/api/media/[...key]/route"
 import { PUT as localUploadPutHandler } from "../../app/api/uploads/local/route"
 import { POST as presignPostHandler } from "../../app/api/uploads/presign/route"
-import {
-  GET as whatsappWebhookGetHandler,
-  POST as whatsappWebhookPostHandler,
-} from "../../app/api/webhooks/whatsapp/route"
 import { db } from "../../db"
 import * as schema from "../../db/schema"
 import { DEPOSIT_PAID_PAYMENT_STATUS } from "../../db/schema/applications"
@@ -50,7 +44,6 @@ import { provisionStaffAccountInternal } from "../../lib/auth"
 import { mintDocumentPortalTokenMaterial } from "../../lib/domain/pilgrim-documents"
 import { hashIp } from "../../lib/rate-limit"
 import { createSignedMediaProxyUrl } from "../../lib/storage/r2"
-import { signMetaWebhookPayload } from "../fakes/meta-whatsapp.fake"
 import { assertAuditSafeEnvironment } from "../helpers/audit-guard"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -64,14 +57,11 @@ const ACTION_MODULES: Record<string, Record<string, unknown>> = {
   "cms.ts": cmsActions,
   "command-lookup.ts": commandLookupActions,
   "groups.ts": groupsActions,
-  "marketing-ops.ts": marketingOpsActions,
   "pilgrim-documents.ts": pilgrimDocumentsActions,
   "quotes.ts": quotesActions,
-  "quoting-copilot.ts": quotingCopilotActions,
   "social-scheduler.ts": socialSchedulerActions,
   "trigger-realtime.ts": triggerRealtimeActions,
-  "whatsapp-crm.ts": whatsappCrmActions,
-  "whatsapp-linked-device.ts": whatsappLinkedDeviceActions,
+  "vendor-sync.ts": vendorSyncActions,
 }
 
 /**
@@ -82,6 +72,7 @@ const PUBLIC_PILGRIM_ACTIONS = new Set<string>([
   "applications.ts:submitCustomApplication",
   "applications.ts:submitCustomUmrahApplication",
   "applications.ts:submitGroupBookingApplication",
+  "applications.ts:submitGroupTicketApplication",
   "applications.ts:submitHajjInquiryApplication",
   "applications.ts:lookupApplicationStatus",
   "applications.ts:respondToApplicationQuoteAction",
@@ -141,7 +132,7 @@ async function runServerActionAs<T>(
     page: "/admin/(dashboard)/settings/page",
     route: "/admin/settings",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: { default: { stale: 300, revalidate: 900, expire: 31536000 } },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -152,6 +143,12 @@ async function runServerActionAs<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -317,7 +314,7 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
         }
       }
 
-      expect(adminEntries.length).toBeGreaterThanOrEqual(120)
+      expect(adminEntries.length).toBeGreaterThanOrEqual(80)
 
       for (const entry of adminEntries) {
         await assertActionRejectedByAuth("", `unauth:${entry.id}`, entry.fn)
@@ -347,11 +344,10 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
       { id: "quotes.ts:exportApplicationsCsvAction", fn: quotesActions.exportApplicationsCsvAction as GenericActionFn },
       { id: "social-scheduler.ts:saveManualSocialIntegrationAction", fn: socialSchedulerActions.saveManualSocialIntegrationAction as GenericActionFn },
       { id: "social-scheduler.ts:deleteSocialIntegrationAction", fn: socialSchedulerActions.deleteSocialIntegrationAction as GenericActionFn },
-      { id: "whatsapp-crm.ts:upsertWhatsappAccountAction", fn: whatsappCrmActions.upsertWhatsappAccountAction as GenericActionFn },
-      { id: "whatsapp-crm.ts:createAndQueueWhatsappBroadcastAction", fn: whatsappCrmActions.createAndQueueWhatsappBroadcastAction as GenericActionFn },
-      { id: "whatsapp-crm.ts:createWhatsAppTemplateAction", fn: whatsappCrmActions.createWhatsAppTemplateAction as GenericActionFn },
-      { id: "whatsapp-linked-device.ts:createLinkedDeviceSessionSlotAction", fn: whatsappLinkedDeviceActions.createLinkedDeviceSessionSlotAction as GenericActionFn },
-      { id: "whatsapp-linked-device.ts:purgeFakeMarketingChannelsAction", fn: whatsappLinkedDeviceActions.purgeFakeMarketingChannelsAction as GenericActionFn },
+      { id: "vendor-sync.ts:importVendorSyncPayloadAction", fn: vendorSyncActions.importVendorSyncPayloadAction as GenericActionFn },
+      { id: "vendor-sync.ts:curateAndPublishStagedFlightGroupAction", fn: vendorSyncActions.curateAndPublishStagedFlightGroupAction as GenericActionFn },
+      { id: "vendor-sync.ts:publishStagedGroupTicketsAction", fn: vendorSyncActions.publishStagedGroupTicketsAction as GenericActionFn },
+      { id: "vendor-sync.ts:dismissVendorSyncItemsAction", fn: vendorSyncActions.dismissVendorSyncItemsAction as GenericActionFn },
       { id: "pilgrim-documents.ts:setTravellerExpiryOverrideAction", fn: pilgrimDocumentsActions.setTravellerExpiryOverrideAction as GenericActionFn },
       { id: "pilgrim-documents.ts:rotateDocumentPortalTokenAction", fn: pilgrimDocumentsActions.rotateDocumentPortalTokenAction as GenericActionFn },
     ]
@@ -366,7 +362,7 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
     }
   })
 
-  it("enforces auth, HMAC, and MIME/extension security gates on /api/auth, /api/health, /api/uploads/*, /api/media/*, and /api/webhooks/whatsapp", async () => {
+  it("enforces auth, bearer token, and MIME/extension security gates on /api/auth, /api/health, /api/uploads/*, /api/media/*, and /api/admin/vendor-sync", async () => {
     // 1. /api/auth/[...all] blocks public sign-up on both POST and GET
     const signUpPostRes = await authPostHandler(
       new NextRequest("http://localhost:3000/api/auth/sign-up/email", {
@@ -555,71 +551,68 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
     expect([401, 403]).toContain(unauthPrivateMediaRes.status)
 
     const signedRelUrl = createSignedMediaProxyUrl(
-      "whatsapp-media/nonexistent-qa-check.pdf",
-      300
+      "passports/nonexistent-qa-check.pdf",
+      { ttlSeconds: 300 }
     )
     const signedMediaRes = await mediaGetHandler(
       new NextRequest(`http://localhost:3000${signedRelUrl}`),
       {
         params: Promise.resolve({
-          key: ["whatsapp-media", "nonexistent-qa-check.pdf"],
+          key: ["passports", "nonexistent-qa-check.pdf"],
         }),
       }
     )
     // Passes auth gate via valid HMAC token, then returns 404 because test key does not exist on disk
     expect(signedMediaRes.status).toBe(404)
 
-    // 5. /api/webhooks/whatsapp GET verify & POST HMAC signature verification
-    const verifyToken =
-      process.env.WHATSAPP_VERIFY_TOKEN || "audit_whatsapp_verify_token_2026"
-    const appSecret =
-      process.env.META_APP_SECRET ||
-      "audit_meta_app_secret_constant_time_hmac_2026"
-
-    const badVerifyRes = await whatsappWebhookGetHandler(
-      new NextRequest(
-        "http://localhost:3000/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong_token_value_123&hub.challenge=chal_99"
-      )
+    // 5. /api/admin/vendor-sync POST auth + Bearer VENDOR_SYNC_TOKEN gates
+    const unauthSyncRes = await vendorSyncPostHandler(
+      new Request("http://localhost:3000/api/admin/vendor-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
     )
-    expect(badVerifyRes.status).toBe(403)
+    expect(unauthSyncRes.status).toBe(401)
 
-    const okVerifyRes = await whatsappWebhookGetHandler(
-      new NextRequest(
-        `http://localhost:3000/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(verifyToken)}&hub.challenge=chal_ok_77`
-      )
-    )
-    expect(okVerifyRes.status).toBe(200)
-    expect(await okVerifyRes.text()).toBe("chal_ok_77")
-
-    const webhookBody = JSON.stringify({
-      object: "whatsapp_business_account",
-      entry: [],
-    })
-    const invalidHmacRes = await whatsappWebhookPostHandler(
-      new NextRequest("http://localhost:3000/api/webhooks/whatsapp", {
+    const staffSyncRes = await vendorSyncPostHandler(
+      new Request("http://localhost:3000/api/admin/vendor-sync", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-hub-signature-256":
-            "sha256=0000000000000000000000000000000000000000000000000000000000000000",
+          cookie: activeStaffCookie,
         },
-        body: webhookBody,
+        body: JSON.stringify({}),
       })
     )
-    expect(invalidHmacRes.status).toBe(401)
+    expect(staffSyncRes.status).toBe(403)
 
-    const validSig = signMetaWebhookPayload(webhookBody, appSecret)
-    const validHmacRes = await whatsappWebhookPostHandler(
-      new NextRequest("http://localhost:3000/api/webhooks/whatsapp", {
+    const superSyncBadPayloadRes = await vendorSyncPostHandler(
+      new Request("http://localhost:3000/api/admin/vendor-sync", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-hub-signature-256": validSig,
+          cookie: superAdminCookie,
         },
-        body: webhookBody,
+        body: JSON.stringify({}),
       })
     )
-    expect(validHmacRes.status).toBe(200)
+    expect(superSyncBadPayloadRes.status).toBe(400)
+
+    const syncToken =
+      process.env.VENDOR_SYNC_TOKEN ||
+      "audit_mock_vendor_sync_token_0123456789"
+    const bearerSyncBadPayloadRes = await vendorSyncPostHandler(
+      new Request("http://localhost:3000/api/admin/vendor-sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${syncToken}`,
+        },
+        body: JSON.stringify({}),
+      })
+    )
+    expect(bearerSyncBadPayloadRes.status).toBe(400)
 
     // 6. /api/documents/[token]/presign & /api/documents/[token]/local-upload capability + session gates
     const unknownPortalToken = "unknown_portal_token_abcdefghijklmnopqrstuvwxyz_01"
@@ -687,28 +680,18 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
         customerPhone: "+923001122334",
         customerWhatsapp: "+923001122334",
         customerCity: "Lahore",
+        agreedTotalPkr: 45000,
+        depositRequiredPkr: 20000,
+        amountPaidPkr: 20000,
+        paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
         documentPortalTokenHash: tokenMaterial.tokenHash,
         documentPortalTokenEncrypted: tokenMaterial.tokenEncrypted,
       })
       .returning()
 
     try {
-      const [probeQuote] = await db
-        .insert(schema.applicationQuotes)
-        .values({
-          applicationId: probeApp!.id,
-          version: 1,
-          visaTotalPkr: 45000,
-          grandTotalPkr: 45000,
-          depositRequiredPkr: 20000,
-          amountPaidPkr: 20000,
-          paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
-        })
-        .returning()
-
       await db.insert(schema.applicationPayments).values({
         applicationId: probeApp!.id,
-        quoteId: probeQuote!.id,
         amountPkr: 20000,
         paymentMethod: "bank_transfer",
         verifiedAt: new Date(),
@@ -754,9 +737,6 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
       await db
         .delete(schema.applicationPayments)
         .where(eq(schema.applicationPayments.applicationId, probeApp!.id))
-      await db
-        .delete(schema.applicationQuotes)
-        .where(eq(schema.applicationQuotes.applicationId, probeApp!.id))
       await db
         .delete(schema.applications)
         .where(eq(schema.applications.id, probeApp!.id))

@@ -8,7 +8,6 @@ import { inArray } from "drizzle-orm"
 import { assertAuditSafeEnvironment } from "../../helpers/audit-guard"
 import { closeDatabasePool, db } from "../../../db"
 import * as schema from "../../../db/schema"
-import { buildLuxuryQuotationHtml } from "../../../lib/posters/render-quotation-pdf"
 import {
   buildExecutiveSmartInsights,
   computeSafeOccupancyPercent,
@@ -30,7 +29,7 @@ if (process.env.NODE_ENV === "test") {
 }
 assertAuditSafeEnvironment()
 
-describe("F-DESK T-086 (OD-08): Asia/Karachi PKT Analytics, Zero-Seat Occupancy Guard, Smart Insights, Kanban WCAG & Bidi PDF", () => {
+describe("F-DESK T-086 (OD-08): Asia/Karachi PKT Analytics, Zero-Seat Occupancy Guard, Smart Insights & Kanban WCAG", () => {
   const tag = crypto.randomBytes(4).toString("hex")
   const createdAppIds: string[] = []
   const createdSocialIds: string[] = []
@@ -40,9 +39,6 @@ describe("F-DESK T-086 (OD-08): Asia/Karachi PKT Analytics, Zero-Seat Occupancy 
       await db
         .delete(schema.applicationPayments)
         .where(inArray(schema.applicationPayments.applicationId, createdAppIds))
-      await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
       await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
@@ -55,7 +51,7 @@ describe("F-DESK T-086 (OD-08): Asia/Karachi PKT Analytics, Zero-Seat Occupancy 
     await closeDatabasePool()
   })
 
-  it("buckets 21:30 UTC into next-day PKT month, guards 0-seat occupancy, surfaces SLA/SAR/OAuth insights, and enforces WCAG/QR/Bidi invariants", async () => {
+  it("buckets 21:30 UTC into next-day PKT month, guards 0-seat occupancy, surfaces SLA/SAR/OAuth insights, and enforces WCAG/QR invariants", async () => {
     // 1. PKT boundary test: 2026-11-30T21:30:00Z is 2026-12-01 02:30:00 PKT (+05:00) -> December (`2026-12`), NOT November!
     const utcNovLateNight = new Date("2026-11-30T21:30:00.000Z")
     assert.equal(formatPktDateIso(utcNovLateNight), "2026-12-01")
@@ -83,35 +79,18 @@ describe("F-DESK T-086 (OD-08): Asia/Karachi PKT Analytics, Zero-Seat Occupancy 
         includeHotels: true,
         includeTransport: true,
         includeZiyarat: false,
+        agreedTotalPkr: 500000,
+        depositRequiredPkr: 200000,
+        amountPaidPkr: 500000,
+        paymentStatus: "paid_in_full",
         createdAt: utcNovLateNight,
         decisionAt: utcNovLateNight,
       })
       .returning()
     createdAppIds.push(pktApp.id)
 
-    const [pktQuote] = await db
-      .insert(schema.applicationQuotes)
-      .values({
-        applicationId: pktApp.id,
-        version: 1,
-        visaTotalPkr: 150000,
-        flightsTotalPkr: 350000,
-        makkahHotelTotalPkr: 0,
-        madinahHotelTotalPkr: 0,
-        transportTotalPkr: 0,
-        ziyaratTotalPkr: 0,
-        discountPkr: 0,
-        grandTotalPkr: 500000,
-        depositRequiredPkr: 200000,
-        amountPaidPkr: 500000,
-        paymentStatus: "paid_in_full",
-        createdAt: utcNovLateNight,
-      })
-      .returning()
-
     await db.insert(schema.applicationPayments).values({
       applicationId: pktApp.id,
-      quoteId: pktQuote.id,
       amountPkr: 500000,
       paymentMethod: "bank_transfer",
       verifiedAt: utcNovLateNight,
@@ -181,28 +160,7 @@ describe("F-DESK T-086 (OD-08): Asia/Karachi PKT Analytics, Zero-Seat Occupancy 
       "Sample count < 3 must not trigger High Demand Accommodation banner"
     )
 
-    // 4. Bidi RTL `dir="auto"` + Arabic/Urdu Noto font stack in Gotenberg Quotation PDF HTML
-    const rtlHtml = buildLuxuryQuotationHtml({
-      referenceNumber: "ART-RTL-2026",
-      customerName: "محمد عبداللہ خان",
-      adults: 2,
-      children: 0,
-      infants: 0,
-      airlineName: "الخطوط السعودية",
-      makkahHotelName: "فندق ساعة مكة فيرمونت",
-      makkahNights: 5,
-      madinahHotelName: "فندق أنوار المدينة موفنبيك",
-      madinahNights: 5,
-      transportVehicleName: "جی ایم سی یوکون",
-      notesCustomer: "خصوصی ہدایات برائے عمرہ زائرین",
-      grandTotalPkr: 950000,
-    })
-    assert.ok(rtlHtml.includes("Noto Naskh Arabic"))
-    assert.ok(rtlHtml.includes("Noto Nastaliq Urdu"))
-    assert.ok(rtlHtml.includes('dir="auto"'))
-    assert.ok(rtlHtml.includes("محمد عبداللہ خان"))
-
-    // 5. Source invariants: Kanban WCAG dedicated drag handle (`setActivatorNodeRef`) + keyboard `<select>` mover,
+    // 4. Source invariants: Kanban WCAG dedicated drag handle (`setActivatorNodeRef`) + keyboard `<select>` mover,
     //    Voucher QR `<svg>` + `/admin/applications/${app.id}` back-link, and `/` + `/admin/catalog` revalidation in `groups.ts`
     const kanbanSrc = await fs.readFile(
       path.join(

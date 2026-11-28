@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
-import { and, desc, eq, gte, ilike, inArray, notLike, or } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, notLike } from "drizzle-orm"
 import { z } from "zod"
 import { db, withTransaction } from "@/db"
 import { agencySettings } from "@/db/schema/settings"
@@ -13,12 +13,6 @@ import {
   type ScheduledPost,
   type ScheduledPostTarget,
 } from "@/db/schema/social-scheduler"
-import {
-  postAssets,
-  supplierFlyerPackages,
-  supplierFlyers,
-  suppliers,
-} from "@/db/schema/suppliers-and-marketing"
 import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
 import { getCompanyInfo } from "@/lib/company-info"
@@ -147,12 +141,6 @@ const scheduledPostStatusFilterSchema = z.enum([
   "partially_failed",
   "failed",
   "cancelled",
-])
-
-const postAssetKindFilterSchema = z.enum([
-  "multi_package_sheet",
-  "single_package_spotlight",
-  "custom_quotation_pdf",
 ])
 
 async function loadVerifiedCompanyInfo() {
@@ -541,7 +529,6 @@ export async function selectSocialAccountCandidateAction(
       activeIntegrationId = inserted!.id
     }
 
-    // Clean up temporary staging row (or strip pending metadata if attached to a legacy row)
     if (sourceRow.id !== activeIntegrationId) {
       if (
         sourceRow.internalAccountId.startsWith("pending:") ||
@@ -957,8 +944,7 @@ export async function saveManualSocialIntegrationAction(
 }
 
 /**
- * Fetches live TikTok creator UX info (`privacy_level_options`, `comment_disabled`, `duet_disabled`,
- * `stitch_disabled`, `max_video_post_duration_sec`) required by TikTok Direct Post Audit UX (`T-070`).
+ * Fetches live TikTok creator UX info required by TikTok Direct Post Audit UX (`T-070`).
  */
 export async function getTikTokCreatorInfoAction(rawInput: unknown): Promise<{
   success: boolean
@@ -1028,9 +1014,6 @@ export interface ScheduledPostWithTargets extends ScheduledPost {
   >
 }
 
-/**
- * Lists scheduled posts with their associated per-channel publishing targets.
- */
 export async function listScheduledPostsAction(filter?: {
   status?: string
   limit?: number
@@ -1133,7 +1116,7 @@ export async function getScheduledPostsQueueAction(filter?: {
 }
 
 /**
- * Generates an ART-... First-Comment WhatsApp click-to-chat CTA from either a postAssetId or explicit package fields.
+ * Generates an ART-... First-Comment WhatsApp click-to-chat CTA from supplied package fields.
  */
 export async function generateArtFirstCommentAction(
   rawInput: unknown
@@ -1160,85 +1143,6 @@ export async function generateArtFirstCommentAction(
     const companyInfo = await loadVerifiedCompanyInfo()
     const resolvedWhatsapp =
       data.whatsappNumber || companyInfo.normalizedWhatsapp
-
-    if (data.postAssetId) {
-      const [assetRow] = await db
-        .select({
-          postCode: postAssets.postCode,
-          title: postAssets.title,
-          flyerPackageId: postAssets.flyerPackageId,
-          flyerId: postAssets.flyerId,
-        })
-        .from(postAssets)
-        .where(eq(postAssets.id, data.postAssetId))
-        .limit(1)
-
-      if (assetRow) {
-        let pkgRow:
-          | {
-              postCode: string
-              retailSharingPkr: number
-              retailQuadPkr: number
-              retailTriplePkr: number
-              retailDoublePkr: number
-              makkahHotelName: string
-              madinahHotelName: string
-            }
-          | undefined
-
-        if (assetRow.flyerPackageId) {
-          const [foundPkg] = await db
-            .select({
-              postCode: supplierFlyerPackages.postCode,
-              retailSharingPkr: supplierFlyerPackages.retailSharingPkr,
-              retailQuadPkr: supplierFlyerPackages.retailQuadPkr,
-              retailTriplePkr: supplierFlyerPackages.retailTriplePkr,
-              retailDoublePkr: supplierFlyerPackages.retailDoublePkr,
-              makkahHotelName: supplierFlyerPackages.makkahHotelName,
-              madinahHotelName: supplierFlyerPackages.madinahHotelName,
-            })
-            .from(supplierFlyerPackages)
-            .where(eq(supplierFlyerPackages.id, assetRow.flyerPackageId))
-            .limit(1)
-          pkgRow = foundPkg
-        } else if (assetRow.flyerId) {
-          const [firstPkg] = await db
-            .select({
-              postCode: supplierFlyerPackages.postCode,
-              retailSharingPkr: supplierFlyerPackages.retailSharingPkr,
-              retailQuadPkr: supplierFlyerPackages.retailQuadPkr,
-              retailTriplePkr: supplierFlyerPackages.retailTriplePkr,
-              retailDoublePkr: supplierFlyerPackages.retailDoublePkr,
-              makkahHotelName: supplierFlyerPackages.makkahHotelName,
-              madinahHotelName: supplierFlyerPackages.madinahHotelName,
-            })
-            .from(supplierFlyerPackages)
-            .where(eq(supplierFlyerPackages.flyerId, assetRow.flyerId))
-            .limit(1)
-          pkgRow = firstPkg
-        }
-
-        const effectiveCode =
-          data.postCode || pkgRow?.postCode || assetRow.postCode
-        const comment = buildArtFirstCommentPlug({
-          postCode: effectiveCode,
-          title: data.title || assetRow.title,
-          sharingPricePkr: data.sharingPricePkr ?? pkgRow?.retailSharingPkr,
-          quadPricePkr: data.quadPricePkr ?? pkgRow?.retailQuadPkr,
-          triplePricePkr: data.triplePricePkr ?? pkgRow?.retailTriplePkr,
-          doublePricePkr: data.doublePricePkr ?? pkgRow?.retailDoublePkr,
-          makkahHotelName: data.makkahHotelName ?? pkgRow?.makkahHotelName,
-          madinahHotelName: data.madinahHotelName ?? pkgRow?.madinahHotelName,
-          whatsappNumber: resolvedWhatsapp,
-        })
-
-        return {
-          success: true,
-          firstComment: comment,
-          postCode: effectiveCode,
-        }
-      }
-    }
 
     const fallbackCode = data.postCode || "ART-UMRAH-01"
     const comment = buildArtFirstCommentPlug({
@@ -1361,9 +1265,8 @@ function isVideoMediaExtension(url: string): boolean {
 }
 
 /**
- * Creates and schedules a multi-channel social post (`T-033`, `T-034`, `T-070`, `T-089`):
+ * Creates and schedules a multi-channel Core 5 social post (`T-033`, `T-034`, `T-070`, `T-089`, `OD-11`):
  * - Enforces `assertSafeSocialMediaUrl` on every media URL (blocks `blob:`, `file:`, private IPs)
- * - Preserves distinct Spotlight poster URLs when `asset.kind === "single_package_spotlight"`
  * - Persists `_meta` (`title`, GMB CTA, `tiktokSettings`) inside `platformCaptions`
  * - Supports transactional PKT slot reservation (`useNextFreeSlot`) and `+05:00` PKT local strings
  * - Records an immutable `audit_logs` entry
@@ -1386,7 +1289,6 @@ export async function createScheduledSocialPostAction(
         ? extendedCreatePostExtrasSchema.safeParse(rawInput)
         : { success: false as const, data: undefined }
 
-    // If caller supplied an explicit PKT datetime-local string, parse it as +05:00 PKT
     let normalizedRawInput = rawInput
     if (
       extrasParsed.success &&
@@ -1419,7 +1321,6 @@ export async function createScheduledSocialPostAction(
       ? Boolean(extrasParsed.data.useNextFreeSlot)
       : false
 
-    // 1. SSRF & blob: URL guard on all primary and Step-2 media URLs (`T-034`, `T-070`)
     for (const url of data.mediaUrls) {
       await assertSafeSocialMediaUrl(url)
     }
@@ -1429,7 +1330,6 @@ export async function createScheduledSocialPostAction(
       }
     }
 
-    // 2. Verify and fetch targeted integrations
     const integrations = await db
       .select()
       .from(socialIntegrations)
@@ -1448,7 +1348,6 @@ export async function createScheduledSocialPostAction(
       }
     }
 
-    // 3. Validate media and caption rules against each target provider's adapter
     const mediaItems: SocialMediaItem[] = (data.mediaUrls || []).map(
       (url: string) => ({
         url,
@@ -1504,34 +1403,8 @@ export async function createScheduledSocialPostAction(
       }
     }
 
-    // 4. Resolve normalized social JPEG URL ONLY when linked asset is `multi_package_sheet` (`T-070`!)
-    // NEVER overwrite `single_package_spotlight` child media URLs with the parent multi-package rate sheet!
-    let resolvedSocialJpegUrls = [...(data.mediaUrls || [])]
-    if (data.postAssetId) {
-      const [assetRecord] = await db
-        .select({
-          kind: postAssets.kind,
-          imageUrl: postAssets.imageUrl,
-          flyerSocialJpeg: supplierFlyers.socialReadySheetJpegUrl,
-        })
-        .from(postAssets)
-        .leftJoin(supplierFlyers, eq(postAssets.flyerId, supplierFlyers.id))
-        .where(eq(postAssets.id, data.postAssetId))
-        .limit(1)
+    const resolvedSocialJpegUrls = [...(data.mediaUrls || [])]
 
-      if (
-        assetRecord?.kind === "multi_package_sheet" &&
-        assetRecord.flyerSocialJpeg
-      ) {
-        await assertSafeSocialMediaUrl(assetRecord.flyerSocialJpeg)
-        resolvedSocialJpegUrls = [
-          assetRecord.flyerSocialJpeg,
-          ...data.mediaUrls.filter((u) => u !== assetRecord.flyerSocialJpeg),
-        ]
-      }
-    }
-
-    // 5. Insert primary scheduled post (+ optional Step 2 follow-up) atomically inside a DB transaction
     const { primaryPostId, pairedPostId, finalScheduledFor } =
       await withTransaction(async (tx) => {
         const effectiveScheduledFor =
@@ -1542,7 +1415,6 @@ export async function createScheduledSocialPostAction(
         const [insertedPost] = await tx
           .insert(scheduledPosts)
           .values({
-            postAssetId: data.postAssetId,
             caption: data.caption,
             postType: data.postType,
             postFormat: effectivePostFormat,
@@ -1582,35 +1454,7 @@ export async function createScheduledSocialPostAction(
               data.twoStepDelayMinutes * 60 * 1000
           )
 
-          let followUpSocialJpegs = [...followUp.mediaUrls]
-          if (followUp.postAssetId) {
-            const [followAsset] = await tx
-              .select({
-                kind: postAssets.kind,
-                flyerSocialJpeg: supplierFlyers.socialReadySheetJpegUrl,
-              })
-              .from(postAssets)
-              .leftJoin(
-                supplierFlyers,
-                eq(postAssets.flyerId, supplierFlyers.id)
-              )
-              .where(eq(postAssets.id, followUp.postAssetId))
-              .limit(1)
-
-            if (
-              followAsset?.kind === "multi_package_sheet" &&
-              followAsset.flyerSocialJpeg
-            ) {
-              await assertSafeSocialMediaUrl(followAsset.flyerSocialJpeg)
-              followUpSocialJpegs = [
-                followAsset.flyerSocialJpeg,
-                ...followUp.mediaUrls.filter(
-                  (u) => u !== followAsset.flyerSocialJpeg
-                ),
-              ]
-            }
-          }
-
+          const followUpSocialJpegs = [...followUp.mediaUrls]
           const followUpCaptions: PlatformCaptionsMap = followUp.title
             ? { _meta: { title: followUp.title } }
             : {}
@@ -1618,7 +1462,6 @@ export async function createScheduledSocialPostAction(
           const [insertedFollowUp] = await tx
             .insert(scheduledPosts)
             .values({
-              postAssetId: followUp.postAssetId || data.postAssetId,
               caption: followUp.caption,
               postType: followUp.postType,
               postFormat: followUp.postFormat || "FEED",
@@ -1659,7 +1502,6 @@ export async function createScheduledSocialPostAction(
         }
       })
 
-    // 6. Dispatch durable Trigger.dev Cloud run (immediate or future wait.until), with worker-safe inline fallback
     const isFutureScheduled =
       !data.publishNow && finalScheduledFor.getTime() > Date.now()
 
@@ -1724,7 +1566,6 @@ export async function createScheduledSocialPostAction(
     })
 
     revalidatePath("/admin/campaigns")
-    revalidatePath("/admin/marketing")
 
     return {
       success: true,
@@ -1749,8 +1590,6 @@ export async function scheduleSocialPostAction(rawInput: unknown) {
 
 /**
  * Executes post publication immediately for an authorized Admin caller (`T-033` `P0`).
- * Enforces mandatory `await requireAdmin()`, strict Zod UUID validation, and `recordAuditLog`.
- * (Background Trigger.dev workers invoke `executeScheduledPostNowInternal` from `@/lib/social/publish-executor`.)
  */
 export async function executeScheduledPostNowAction(params: {
   scheduledPostId: string
@@ -1908,8 +1747,7 @@ export async function cancelScheduledPostAction(
 }
 
 /**
- * Retries publication for an individual failed target channel (`T-033`, `T-070`),
- * preserving per-platform caption/firstComment overrides AND `_meta` fields (GMB CTA, YouTube title, TikTok settings).
+ * Retries publication for an individual failed target channel (`T-033`, `T-070`).
  */
 export async function retryFailedPostTargetAction(
   rawInput: unknown
@@ -2046,7 +1884,6 @@ export async function retryFailedPostTargetAction(
       })
 
       revalidatePath("/admin/campaigns")
-      revalidatePath("/admin/distribution")
       return { success: true }
     } catch (pubErr: unknown) {
       const errMsg =
@@ -2087,13 +1924,9 @@ export async function retryFailedPostTargetAction(
 }
 
 // ==========================================
-// 3. PHASE 3 SERVER ACTIONS (Spec 0020)
+// 3. COPILOT & PKT SCHEDULING ACTIONS
 // ==========================================
 
-/**
- * AI Social Caption & Hashtag Copilot action (`T-089`, `OD-10`).
- * Hydrates verified Askari 10 Lahore HQ address and helpline from `getCompanyInfo()`.
- */
 export async function generateSocialCaptionsCopilotAction(
   rawInput: GenerateSocialCaptionsCopilotInput
 ): Promise<{
@@ -2123,11 +1956,6 @@ export async function generateSocialCaptionsCopilotAction(
   }
 }
 
-/**
- * Reschedules a draft or scheduled social post to a new timestamp (`T-033`, `T-070`, `T-089`),
- * cancels any previous active Trigger.dev run, re-dispatches `publish-social-post` for the
- * updated schedule, and shifts any paired Step-2 follow-up post accordingly.
- */
 export async function rescheduleSocialPostAction(
   rawInput: RescheduleSocialPostInput & { newScheduledForPktLocal?: string }
 ): Promise<{
@@ -2205,7 +2033,6 @@ export async function rescheduleSocialPostAction(
         .where(eq(scheduledPosts.id, postId))
     }
 
-    // Shift paired Step 2 follow-up post if still scheduled
     if (post.pairedFollowUpPostId) {
       const [paired] = await db
         .select()
@@ -2261,7 +2088,6 @@ export async function rescheduleSocialPostAction(
     })
 
     revalidatePath("/admin/campaigns")
-    revalidatePath("/admin/marketing")
 
     return {
       success: true,
@@ -2278,9 +2104,6 @@ export async function rescheduleSocialPostAction(
   }
 }
 
-/**
- * Computes the next free posting slot based on Pakistan Standard Time (PKT, UTC+5) (`T-089`).
- */
 export async function getNextFreeSocialSlotAction(input?: {
   customSlots?: string[]
 }): Promise<{
@@ -2328,87 +2151,3 @@ export async function getNextFreeSocialSlotAction(input?: {
 }
 
 export const getNextOptimalSocialSlotAction = getNextFreeSocialSlotAction
-
-/**
- * Lists rendered 4K posters and supplier flyers from the Multimodal Studio (`T-070`):
- * - Strict Zod enum filtering (`zero any`)
- * - Preserves distinct `r.asset.imageUrl` on `single_package_spotlight` assets so Spotlights
- *   never display the parent `multi_package_sheet` image!
- */
-export async function listStudioMediaLibraryAssetsAction(filter?: {
-  kind?: string
-  search?: string
-  limit?: number
-}): Promise<{
-  success: boolean
-  assets?: Array<{
-    id: string
-    postCode: string
-    kind: string
-    title: string
-    imageUrl: string
-    pdfUrl: string | null
-    supplierName?: string | null
-    createdAt: string
-  }>
-  error?: string
-}> {
-  await requireAdmin()
-
-  try {
-    const limit = Math.max(1, Math.min(filter?.limit || 50, 100))
-    const conditions = []
-
-    if (filter?.kind && filter.kind !== "all") {
-      const parsedKind = postAssetKindFilterSchema.safeParse(filter.kind)
-      if (parsedKind.success) {
-        conditions.push(eq(postAssets.kind, parsedKind.data))
-      }
-    }
-
-    if (filter?.search?.trim()) {
-      const term = `%${filter.search.trim()}%`
-      conditions.push(
-        or(ilike(postAssets.title, term), ilike(postAssets.postCode, term))
-      )
-    }
-
-    const rows = await db
-      .select({
-        asset: postAssets,
-        supplier: suppliers,
-        flyer: supplierFlyers,
-      })
-      .from(postAssets)
-      .leftJoin(suppliers, eq(postAssets.supplierId, suppliers.id))
-      .leftJoin(supplierFlyers, eq(postAssets.flyerId, supplierFlyers.id))
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(postAssets.createdAt))
-      .limit(limit)
-
-    const assets = rows.map((r) => ({
-      id: r.asset.id,
-      postCode: r.asset.postCode,
-      kind: r.asset.kind,
-      title: r.asset.title,
-      imageUrl:
-        r.asset.kind === "multi_package_sheet"
-          ? r.flyer?.socialReadySheetJpegUrl || r.asset.imageUrl
-          : r.asset.imageUrl,
-      pdfUrl: r.asset.pdfUrl,
-      supplierName: r.supplier?.name || null,
-      createdAt: r.asset.createdAt.toISOString(),
-    }))
-
-    return {
-      success: true,
-      assets,
-    }
-  } catch (err: unknown) {
-    const error =
-      err instanceof Error
-        ? err.message
-        : "Failed to list studio media library assets"
-    return { success: false, error }
-  }
-}

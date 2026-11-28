@@ -9,7 +9,7 @@ export function VoucherPrintButton() {
     <Button
       type="button"
       onClick={() => window.print()}
-      className="bg-[#0A3622] text-white hover:bg-[#0A3622]/90 text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
+      className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90"
     >
       <Printer className="size-3.5" />
       <span>Print / Save as PDF</span>

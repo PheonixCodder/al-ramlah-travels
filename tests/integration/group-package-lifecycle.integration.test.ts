@@ -160,13 +160,18 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
         if (code === "KHI") khiCityId = existing.id
         if (code === "ISB") isbCityId = existing.id
       } else {
+        const airportNameMap = {
+          LHE: "Allama Iqbal International Airport",
+          KHI: "Jinnah International Airport",
+          ISB: "Islamabad International Airport",
+        } as const
         const [inserted] = await db
           .insert(schema.departureCities)
           .values({
             cityName,
             airportCode: code,
+            airportName: airportNameMap[code],
             isActive: true,
-            sortOrder: 0,
           })
           .returning()
         createdCityIds.push(inserted.id)
@@ -231,8 +236,6 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
           giftedInclusions: ["5L Zamzam", "Ihram Belt"],
           multiHotelOptions: [],
           highlights: ["Clock Tower Access"],
-          coverImageUrl: null,
-          internalPosterUrl: "/uploads/r2-local/posters/internal-test.jpg",
           isFeatured: false,
           isActive: true,
           sortOrder: 10,
@@ -259,10 +262,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     expect(createRes.success).toBe(true)
     if (!createRes.success) return
     createdPackageIds.push(createRes.id)
-    expect(createRes.data.coverImageUrl).toBeNull()
-    expect(createRes.data.internalPosterUrl).toBe(
-      "/uploads/r2-local/posters/internal-test.jpg"
-    )
+    expect(createRes.data.quintPricePkr).toBe(0)
     expect(createRes.batches).toHaveLength(1)
     const batchAId = createRes.batches[0]!.id
 

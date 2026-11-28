@@ -14,10 +14,12 @@ import {
   cloneGroupDepartureBatchSchema,
   groupDepartureSchema,
   groupPackageSchema,
+  groupTicketSchema,
   upsertGroupPackageWithBatchesSchema,
   type GroupDepartureInput,
   type GroupPackageBatchInput,
   type GroupPackageInput,
+  type GroupTicketInput,
 } from "@/lib/validations/catalog"
 import {
   submitGroupBookingApplication,
@@ -80,7 +82,8 @@ function isForeignKeyError(err: unknown): boolean {
   const code = extractPgErrorCode(err)
   if (code === "23503") return true
   if (!err || typeof err !== "object") return false
-  const msg = "message" in err ? String((err as { message: unknown }).message) : ""
+  const msg =
+    "message" in err ? String((err as { message: unknown }).message) : ""
   const causeMsg =
     "cause" in err &&
     err.cause &&
@@ -100,7 +103,8 @@ function isUniqueConstraintError(err: unknown): boolean {
   const code = extractPgErrorCode(err)
   if (code === "23505") return true
   if (!err || typeof err !== "object") return false
-  const msg = "message" in err ? String((err as { message: unknown }).message) : ""
+  const msg =
+    "message" in err ? String((err as { message: unknown }).message) : ""
   const causeMsg =
     "cause" in err &&
     err.cause &&
@@ -122,29 +126,66 @@ function revalidateGroupInventoryPaths(
     revalidatePath("/admin/desk")
     revalidatePath("/admin/catalog")
     revalidatePath("/admin/groups")
+    revalidatePath("/group-tickets")
   } catch {
     // Safe no-op outside Next.js incremental cache runtime
   }
   revalidatePublicSeoPaths(extraSlugs)
 }
 
+function redactGroupPackageForRole(
+  row: typeof schema.groupPackages.$inferSelect,
+  role: string
+): typeof schema.groupPackages.$inferSelect {
+  if (role === "super_admin") {
+    return row
+  }
+  return {
+    ...row,
+    supplierId: null,
+    vendorExternalRef: null,
+    netSharingPkr: null,
+    netQuintPkr: null,
+    netQuadPkr: null,
+    netTriplePkr: null,
+    netDoublePkr: null,
+    netChildWithoutBedPkr: null,
+    netInfantPkr: null,
+    markupMode: null,
+    markupValue: null,
+    multiHotelOptions: (row.multiHotelOptions ?? []).map((opt) => ({
+      ...opt,
+      netSharingPkr: null,
+      netQuintPkr: null,
+      netQuadPkr: null,
+      netTriplePkr: null,
+      netDoublePkr: null,
+    })),
+  }
+}
+
+function redactGroupTicketForRole(
+  row: typeof schema.groupTickets.$inferSelect,
+  role: string
+): typeof schema.groupTickets.$inferSelect {
+  if (role === "super_admin") {
+    return row
+  }
+  return {
+    ...row,
+    supplierId: null,
+    vendorExternalRef: null,
+    netAdultPkr: null,
+    netChildPkr: null,
+    netInfantPkr: null,
+    markupMode: null,
+    markupValue: null,
+  }
+}
+
 // ==========================================
 // 1. GROUP PACKAGES CRUD & SHARED TX HELPERS
 // ==========================================
-
-function resolvePackageCoverAndBanner(validated: GroupPackageInput): {
-  coverImageUrl: string | null
-  bannerUrl: string | null
-} {
-  const resolvedCover =
-    validated.coverImageUrl !== undefined
-      ? validated.coverImageUrl?.trim() || null
-      : validated.bannerUrl?.trim() || null
-  return {
-    coverImageUrl: resolvedCover,
-    bannerUrl: resolvedCover,
-  }
-}
 
 async function upsertGroupPackageInTx(
   tx: TransactionClient,
@@ -155,25 +196,102 @@ async function upsertGroupPackageInTx(
   previousSlug: string | null
   packageRow: typeof schema.groupPackages.$inferSelect
 }> {
-  const { coverImageUrl, bannerUrl } = resolvePackageCoverAndBanner(validated)
-  const hasExplicitInternalPoster = validated.internalPosterUrl !== undefined
-  const resolvedInternalPoster = hasExplicitInternalPoster
-    ? validated.internalPosterUrl?.trim() || null
-    : undefined
+  const isSuperAdmin = session.user.role === "super_admin"
+
+  const sanitizedMultiHotelOptions = validated.multiHotelOptions.map((opt) =>
+    isSuperAdmin
+      ? opt
+      : {
+          pkgCode: opt.pkgCode,
+          label: opt.label,
+          makkahHotelName: opt.makkahHotelName,
+          makkahDistance: opt.makkahDistance,
+          makkahShuttle: opt.makkahShuttle,
+          madinahHotelName: opt.madinahHotelName,
+          madinahDistance: opt.madinahDistance,
+          madinahShuttle: opt.madinahShuttle,
+          sharingPricePkr: opt.sharingPricePkr,
+          quintPricePkr: opt.quintPricePkr,
+          quadPricePkr: opt.quadPricePkr,
+          triplePricePkr: opt.triplePricePkr,
+          doublePricePkr: opt.doublePricePkr,
+          vendorExternalRef: opt.vendorExternalRef,
+        }
+  )
 
   if (validated.id) {
     const [existingRow] = await tx
-      .select({ slug: schema.groupPackages.slug })
+      .select()
       .from(schema.groupPackages)
       .where(eq(schema.groupPackages.id, validated.id))
       .limit(1)
 
     if (!existingRow) {
-      throw new GroupTransactionAbortError("Group package not found.", "NOT_FOUND")
+      throw new GroupTransactionAbortError(
+        "Group package not found.",
+        "NOT_FOUND"
+      )
     }
 
     const previousSlug = existingRow.slug
     const resolvedSlug = validated.slug || existingRow.slug
+
+    const existingNetMap = new Map(
+      (existingRow.multiHotelOptions ?? []).map((opt) => [opt.pkgCode, opt])
+    )
+    const mergedMultiOptions = isSuperAdmin
+      ? sanitizedMultiHotelOptions
+      : sanitizedMultiHotelOptions.map((opt) => {
+          const prev = existingNetMap.get(opt.pkgCode)
+          return prev
+            ? {
+                ...opt,
+                netSharingPkr: prev.netSharingPkr,
+                netQuintPkr: prev.netQuintPkr,
+                netQuadPkr: prev.netQuadPkr,
+                netTriplePkr: prev.netTriplePkr,
+                netDoublePkr: prev.netDoublePkr,
+              }
+            : opt
+        })
+
+    const wholesaleUpdates = isSuperAdmin
+      ? {
+          ...(validated.supplierId !== undefined
+            ? { supplierId: validated.supplierId }
+            : {}),
+          ...(validated.vendorExternalRef !== undefined
+            ? { vendorExternalRef: validated.vendorExternalRef }
+            : {}),
+          ...(validated.netSharingPkr !== undefined
+            ? { netSharingPkr: validated.netSharingPkr }
+            : {}),
+          ...(validated.netQuintPkr !== undefined
+            ? { netQuintPkr: validated.netQuintPkr }
+            : {}),
+          ...(validated.netQuadPkr !== undefined
+            ? { netQuadPkr: validated.netQuadPkr }
+            : {}),
+          ...(validated.netTriplePkr !== undefined
+            ? { netTriplePkr: validated.netTriplePkr }
+            : {}),
+          ...(validated.netDoublePkr !== undefined
+            ? { netDoublePkr: validated.netDoublePkr }
+            : {}),
+          ...(validated.netChildWithoutBedPkr !== undefined
+            ? { netChildWithoutBedPkr: validated.netChildWithoutBedPkr }
+            : {}),
+          ...(validated.netInfantPkr !== undefined
+            ? { netInfantPkr: validated.netInfantPkr }
+            : {}),
+          ...(validated.markupMode !== undefined
+            ? { markupMode: validated.markupMode }
+            : {}),
+          ...(validated.markupValue !== undefined
+            ? { markupValue: validated.markupValue }
+            : {}),
+        }
+      : {}
 
     const [updated] = await tx
       .update(schema.groupPackages)
@@ -181,12 +299,45 @@ async function upsertGroupPackageInTx(
         title: validated.title,
         slug: resolvedSlug,
         tier: validated.tier,
+        packageMode: validated.packageMode,
         durationDays: validated.durationDays,
         makkahNights: validated.makkahNights,
         madinahNights: validated.madinahNights,
         airlineId: validated.airlineId || null,
         makkahHotelId: validated.makkahHotelId || null,
         madinahHotelId: validated.madinahHotelId || null,
+        makkahHotelNameSnapshot:
+          validated.makkahHotelNameSnapshot !== undefined
+            ? validated.makkahHotelNameSnapshot || null
+            : existingRow.makkahHotelNameSnapshot,
+        makkahDistanceMeters:
+          validated.makkahDistanceMeters !== undefined
+            ? validated.makkahDistanceMeters
+            : existingRow.makkahDistanceMeters,
+        makkahStars:
+          validated.makkahStars !== undefined
+            ? validated.makkahStars
+            : existingRow.makkahStars,
+        makkahIsShuttle:
+          validated.makkahIsShuttle !== undefined
+            ? validated.makkahIsShuttle
+            : existingRow.makkahIsShuttle,
+        madinahHotelNameSnapshot:
+          validated.madinahHotelNameSnapshot !== undefined
+            ? validated.madinahHotelNameSnapshot || null
+            : existingRow.madinahHotelNameSnapshot,
+        madinahDistanceMeters:
+          validated.madinahDistanceMeters !== undefined
+            ? validated.madinahDistanceMeters
+            : existingRow.madinahDistanceMeters,
+        madinahStars:
+          validated.madinahStars !== undefined
+            ? validated.madinahStars
+            : existingRow.madinahStars,
+        madinahIsShuttle:
+          validated.madinahIsShuttle !== undefined
+            ? validated.madinahIsShuttle
+            : existingRow.madinahIsShuttle,
         includesVisa: validated.includesVisa,
         includesTransport: validated.includesTransport,
         includesZiyarat: validated.includesZiyarat,
@@ -194,25 +345,26 @@ async function upsertGroupPackageInTx(
         triplePricePkr: validated.triplePricePkr,
         doublePricePkr: validated.doublePricePkr,
         sharingPricePkr: validated.sharingPricePkr,
+        quintPricePkr: validated.quintPricePkr,
+        childWithoutBedPricePkr: validated.childWithoutBedPricePkr,
         infantPricePkr: validated.infantPricePkr,
         giftedInclusions: validated.giftedInclusions,
-        multiHotelOptions: validated.multiHotelOptions,
+        multiHotelOptions: mergedMultiOptions,
         highlights: validated.highlights,
-        coverImageUrl,
-        bannerUrl,
-        ...(resolvedInternalPoster !== undefined
-          ? { internalPosterUrl: resolvedInternalPoster }
-          : {}),
         isFeatured: validated.isFeatured,
         isActive: validated.isActive,
         sortOrder: validated.sortOrder,
+        ...wholesaleUpdates,
         updatedAt: new Date(),
       })
       .where(eq(schema.groupPackages.id, validated.id))
       .returning()
 
     if (!updated) {
-      throw new GroupTransactionAbortError("Group package not found.", "NOT_FOUND")
+      throw new GroupTransactionAbortError(
+        "Group package not found.",
+        "NOT_FOUND"
+      )
     }
 
     if (!validated.isActive) {
@@ -237,6 +389,7 @@ async function upsertGroupPackageInTx(
           entityId: updated.id,
           after: {
             slug: updated.slug,
+            packageMode: updated.packageMode,
             isActive: validated.isActive,
           },
         },
@@ -253,12 +406,21 @@ async function upsertGroupPackageInTx(
       title: validated.title,
       slug: validated.slug,
       tier: validated.tier,
+      packageMode: validated.packageMode,
       durationDays: validated.durationDays,
       makkahNights: validated.makkahNights,
       madinahNights: validated.madinahNights,
       airlineId: validated.airlineId || null,
       makkahHotelId: validated.makkahHotelId || null,
       madinahHotelId: validated.madinahHotelId || null,
+      makkahHotelNameSnapshot: validated.makkahHotelNameSnapshot || null,
+      makkahDistanceMeters: validated.makkahDistanceMeters ?? null,
+      makkahStars: validated.makkahStars ?? null,
+      makkahIsShuttle: validated.makkahIsShuttle ?? false,
+      madinahHotelNameSnapshot: validated.madinahHotelNameSnapshot || null,
+      madinahDistanceMeters: validated.madinahDistanceMeters ?? null,
+      madinahStars: validated.madinahStars ?? null,
+      madinahIsShuttle: validated.madinahIsShuttle ?? false,
       includesVisa: validated.includesVisa,
       includesTransport: validated.includesTransport,
       includesZiyarat: validated.includesZiyarat,
@@ -266,13 +428,27 @@ async function upsertGroupPackageInTx(
       triplePricePkr: validated.triplePricePkr,
       doublePricePkr: validated.doublePricePkr,
       sharingPricePkr: validated.sharingPricePkr,
+      quintPricePkr: validated.quintPricePkr,
+      childWithoutBedPricePkr: validated.childWithoutBedPricePkr,
       infantPricePkr: validated.infantPricePkr,
+      ...(isSuperAdmin
+        ? {
+            supplierId: validated.supplierId ?? null,
+            vendorExternalRef: validated.vendorExternalRef ?? null,
+            netSharingPkr: validated.netSharingPkr ?? null,
+            netQuintPkr: validated.netQuintPkr ?? null,
+            netQuadPkr: validated.netQuadPkr ?? null,
+            netTriplePkr: validated.netTriplePkr ?? null,
+            netDoublePkr: validated.netDoublePkr ?? null,
+            netChildWithoutBedPkr: validated.netChildWithoutBedPkr ?? null,
+            netInfantPkr: validated.netInfantPkr ?? null,
+            markupMode: validated.markupMode ?? null,
+            markupValue: validated.markupValue ?? null,
+          }
+        : {}),
       giftedInclusions: validated.giftedInclusions,
-      multiHotelOptions: validated.multiHotelOptions,
+      multiHotelOptions: sanitizedMultiHotelOptions,
       highlights: validated.highlights,
-      coverImageUrl,
-      bannerUrl,
-      internalPosterUrl: resolvedInternalPoster ?? null,
       isFeatured: validated.isFeatured,
       isActive: validated.isActive,
       sortOrder: validated.sortOrder,
@@ -290,6 +466,7 @@ async function upsertGroupPackageInTx(
         after: {
           slug: validated.slug,
           title: validated.title,
+          packageMode: validated.packageMode,
         },
       },
       tx
@@ -320,7 +497,8 @@ function computeEffectiveBatchStatus(
 async function upsertGroupDepartureInTx(
   tx: TransactionClient,
   session: { user: { id: string; role: string } },
-  validated: GroupDepartureInput | (GroupPackageBatchInput & { packageId: string }),
+  validated:
+    GroupDepartureInput | (GroupPackageBatchInput & { packageId: string }),
   options?: {
     forceClosed?: boolean
     restrictToPackageId?: string
@@ -391,6 +569,7 @@ async function upsertGroupDepartureInTx(
         triplePriceOverridePkr: validated.triplePriceOverridePkr ?? null,
         doublePriceOverridePkr: validated.doublePriceOverridePkr ?? null,
         sharingPriceOverridePkr: validated.sharingPriceOverridePkr ?? null,
+        quintPriceOverridePkr: validated.quintPriceOverridePkr ?? null,
         outboundFlightNumber: validated.outboundFlightNumber || null,
         returnFlightNumber: validated.returnFlightNumber || null,
         flightScheduleSummary: validated.flightScheduleSummary || null,
@@ -452,6 +631,7 @@ async function upsertGroupDepartureInTx(
       triplePriceOverridePkr: validated.triplePriceOverridePkr ?? null,
       doublePriceOverridePkr: validated.doublePriceOverridePkr ?? null,
       sharingPriceOverridePkr: validated.sharingPriceOverridePkr ?? null,
+      quintPriceOverridePkr: validated.quintPriceOverridePkr ?? null,
       outboundFlightNumber: validated.outboundFlightNumber || null,
       returnFlightNumber: validated.returnFlightNumber || null,
       flightScheduleSummary: validated.flightScheduleSummary || null,
@@ -506,7 +686,7 @@ export async function upsertGroupPackage(rawInput: unknown) {
     return {
       success: true as const,
       id: txResult.packageRow.id,
-      data: txResult.packageRow,
+      data: redactGroupPackageForRole(txResult.packageRow, session.user.role),
     }
   } catch (err: unknown) {
     if (err instanceof GroupTransactionAbortError) {
@@ -615,7 +795,7 @@ export async function upsertGroupPackageWithBatches(rawInput: unknown) {
       id: txResult.packageRow.id,
       slug: txResult.packageRow.slug,
       batchCount: txResult.savedBatches.length,
-      data: txResult.packageRow,
+      data: redactGroupPackageForRole(txResult.packageRow, session.user.role),
       batches: txResult.savedBatches,
     }
   } catch (err: unknown) {
@@ -632,7 +812,8 @@ export async function upsertGroupPackageWithBatches(rawInput: unknown) {
         return {
           success: false as const,
           code: "DUPLICATE_BATCH_CODE" as const,
-          error: "A departure batch with one of the specified batch codes already exists.",
+          error:
+            "A departure batch with one of the specified batch codes already exists.",
         }
       }
       return {
@@ -1047,6 +1228,7 @@ export async function cloneGroupDepartureBatch(rawInput: unknown) {
             triplePriceOverridePkr: sourceRow.dep.triplePriceOverridePkr,
             doublePriceOverridePkr: sourceRow.dep.doublePriceOverridePkr,
             sharingPriceOverridePkr: sourceRow.dep.sharingPriceOverridePkr,
+            quintPriceOverridePkr: sourceRow.dep.quintPriceOverridePkr,
             outboundFlightNumber: sourceRow.dep.outboundFlightNumber,
             returnFlightNumber: sourceRow.dep.returnFlightNumber,
             flightScheduleSummary: adaptRoutingAirportCode(
@@ -1104,15 +1286,14 @@ export async function cloneGroupDepartureBatch(rawInput: unknown) {
       return {
         success: false as const,
         code: "DUPLICATE_BATCH_CODE" as const,
-        error: "Generated batch code conflicted with an existing departure batch.",
+        error:
+          "Generated batch code conflicted with an existing departure batch.",
       }
     }
     return {
       success: false as const,
       error:
-        err instanceof Error
-          ? err.message
-          : "Failed to clone departure batch.",
+        err instanceof Error ? err.message : "Failed to clone departure batch.",
     }
   }
 }
@@ -1185,7 +1366,381 @@ export async function deleteGroupDeparture(id: string) {
 }
 
 // ==========================================
-// 3. PUBLIC GROUP BOOKING & HAJJ INQUIRY BRIDGES
+// 3. STANDALONE GROUP TICKETS CRUD (`Spec 0032`)
+// ==========================================
+
+function buildGroupTicketSlug(validated: GroupTicketInput): string {
+  const raw =
+    validated.slug ||
+    `${validated.originCode}-${validated.destinationCode}-${validated.ticketCode}`
+  const cleaned = raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  return (cleaned || `ticket-${Date.now()}`).slice(0, 140)
+}
+
+export async function upsertGroupTicket(rawInput: unknown) {
+  const session = await requireAdmin()
+  const isSuperAdmin = session.user.role === "super_admin"
+
+  const parsed = groupTicketSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0]
+    return {
+      success: false as const,
+      code: "VALIDATION_ERROR" as const,
+      error: firstIssue?.message || "Invalid group ticket data.",
+    }
+  }
+
+  const validated = parsed.data
+  const resolvedSlug = buildGroupTicketSlug(validated)
+
+  try {
+    const saved = await withTransaction(async (tx) => {
+      if (validated.id) {
+        const lockRes = await tx.execute(
+          sql`SELECT id, booked_seats FROM group_tickets WHERE id = ${validated.id} FOR UPDATE`
+        )
+        const lockedRow = (
+          lockRes as unknown as {
+            rows?: Array<{ id: string; booked_seats: number }>
+          }
+        ).rows?.[0]
+
+        if (!lockedRow) {
+          throw new GroupTransactionAbortError(
+            "Group ticket not found.",
+            "NOT_FOUND"
+          )
+        }
+
+        const liveBooked = lockedRow.booked_seats
+        if (validated.totalSeats < liveBooked) {
+          throw new GroupTransactionAbortError(
+            `Cannot reduce total seats (${validated.totalSeats}) below already booked seats (${liveBooked}).`,
+            "TOTAL_BELOW_BOOKED"
+          )
+        }
+
+        const effectiveStatus = computeEffectiveBatchStatus(
+          validated.status,
+          validated.totalSeats,
+          liveBooked,
+          false
+        )
+
+        const [updated] = await tx
+          .update(schema.groupTickets)
+          .set({
+            slug: resolvedSlug,
+            ticketCode: validated.ticketCode,
+            category: validated.category,
+            isRoundTrip: validated.isRoundTrip,
+            departureCityId: validated.departureCityId || null,
+            originCode: validated.originCode,
+            destinationCode: validated.destinationCode,
+            sector: validated.sector,
+            airlineId: validated.airlineId || null,
+            airlineNameSnapshot: validated.airlineNameSnapshot,
+            outboundFlightNumber: validated.outboundFlightNumber,
+            outboundDate: validated.outboundDate,
+            outboundTime: validated.outboundTime || null,
+            returnFlightNumber: validated.isRoundTrip
+              ? validated.returnFlightNumber || null
+              : null,
+            returnDate: validated.isRoundTrip
+              ? validated.returnDate || null
+              : null,
+            returnTime: validated.isRoundTrip
+              ? validated.returnTime || null
+              : null,
+            baggageAllowance: validated.baggageAllowance || null,
+            mealIncluded: validated.mealIncluded,
+            totalSeats: validated.totalSeats,
+            bookedSeats: liveBooked,
+            status: effectiveStatus,
+            adultPricePkr: validated.adultPricePkr,
+            childPricePkr: validated.childPricePkr,
+            infantPricePkr: validated.infantPricePkr,
+            ...(isSuperAdmin
+              ? {
+                  ...(validated.supplierId !== undefined
+                    ? { supplierId: validated.supplierId || null }
+                    : {}),
+                  ...(validated.netAdultPkr !== undefined
+                    ? { netAdultPkr: validated.netAdultPkr }
+                    : {}),
+                  ...(validated.netChildPkr !== undefined
+                    ? { netChildPkr: validated.netChildPkr }
+                    : {}),
+                  ...(validated.netInfantPkr !== undefined
+                    ? { netInfantPkr: validated.netInfantPkr }
+                    : {}),
+                  ...(validated.markupMode !== undefined
+                    ? { markupMode: validated.markupMode }
+                    : {}),
+                  ...(validated.markupValue !== undefined
+                    ? { markupValue: validated.markupValue }
+                    : {}),
+                }
+              : {}),
+            isFeatured: validated.isFeatured,
+            isActive: validated.isActive,
+            sortOrder: validated.sortOrder,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.groupTickets.id, validated.id))
+          .returning()
+
+        await recordAuditLog(
+          {
+            actorId: session.user.id,
+            actorRole: session.user.role,
+            action: "group_ticket.update",
+            entityType: "group_ticket",
+            entityId: updated.id,
+            after: {
+              ticketCode: updated.ticketCode,
+              sector: updated.sector,
+              totalSeats: updated.totalSeats,
+              bookedSeats: updated.bookedSeats,
+              status: updated.status,
+              isActive: updated.isActive,
+            },
+          },
+          tx
+        )
+
+        return updated
+      }
+
+      if (validated.totalSeats < validated.bookedSeats) {
+        throw new GroupTransactionAbortError(
+          `Total seats (${validated.totalSeats}) cannot be less than booked seats (${validated.bookedSeats}).`,
+          "TOTAL_BELOW_BOOKED"
+        )
+      }
+
+      const initialStatus = computeEffectiveBatchStatus(
+        validated.status,
+        validated.totalSeats,
+        validated.bookedSeats,
+        false
+      )
+
+      const [inserted] = await tx
+        .insert(schema.groupTickets)
+        .values({
+          slug: resolvedSlug,
+          ticketCode: validated.ticketCode,
+          category: validated.category,
+          isRoundTrip: validated.isRoundTrip,
+          departureCityId: validated.departureCityId || null,
+          originCode: validated.originCode,
+          destinationCode: validated.destinationCode,
+          sector: validated.sector,
+          airlineId: validated.airlineId || null,
+          airlineNameSnapshot: validated.airlineNameSnapshot,
+          outboundFlightNumber: validated.outboundFlightNumber,
+          outboundDate: validated.outboundDate,
+          outboundTime: validated.outboundTime || null,
+          returnFlightNumber: validated.isRoundTrip
+            ? validated.returnFlightNumber || null
+            : null,
+          returnDate: validated.isRoundTrip
+            ? validated.returnDate || null
+            : null,
+          returnTime: validated.isRoundTrip
+            ? validated.returnTime || null
+            : null,
+          baggageAllowance: validated.baggageAllowance || null,
+          mealIncluded: validated.mealIncluded,
+          totalSeats: validated.totalSeats,
+          bookedSeats: validated.bookedSeats,
+          status: initialStatus,
+          adultPricePkr: validated.adultPricePkr,
+          childPricePkr: validated.childPricePkr,
+          infantPricePkr: validated.infantPricePkr,
+          ...(isSuperAdmin
+            ? {
+                supplierId: validated.supplierId || null,
+                netAdultPkr: validated.netAdultPkr ?? null,
+                netChildPkr: validated.netChildPkr ?? null,
+                netInfantPkr: validated.netInfantPkr ?? null,
+                markupMode: validated.markupMode ?? null,
+                markupValue: validated.markupValue ?? null,
+              }
+            : {}),
+          isFeatured: validated.isFeatured,
+          isActive: validated.isActive,
+          sortOrder: validated.sortOrder,
+        })
+        .returning()
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "group_ticket.create",
+          entityType: "group_ticket",
+          entityId: inserted.id,
+          after: {
+            ticketCode: inserted.ticketCode,
+            sector: inserted.sector,
+            totalSeats: inserted.totalSeats,
+            status: inserted.status,
+          },
+        },
+        tx
+      )
+
+      return inserted
+    })
+
+    revalidateGroupInventoryPaths(["/group-tickets"])
+    return {
+      success: true as const,
+      id: saved.id,
+      data: redactGroupTicketForRole(saved, session.user.role),
+    }
+  } catch (err: unknown) {
+    if (err instanceof GroupTransactionAbortError) {
+      return {
+        success: false as const,
+        code: (err.code ?? "VALIDATION_ERROR") as string,
+        error: err.message,
+      }
+    }
+    if (isUniqueConstraintError(err)) {
+      return {
+        success: false as const,
+        code: "DUPLICATE_TICKET" as const,
+        error: `A group ticket with code "${validated.ticketCode}" or slug "${resolvedSlug}" already exists.`,
+      }
+    }
+    if (isForeignKeyError(err)) {
+      return {
+        success: false as const,
+        code: "INVALID_REFERENCE" as const,
+        error: "Selected airline, gateway city, or supplier does not exist.",
+      }
+    }
+    return {
+      success: false as const,
+      error:
+        err instanceof Error ? err.message : "Failed to save group ticket.",
+    }
+  }
+}
+
+export async function toggleGroupTicketActive(id: string, isActive: boolean) {
+  const session = await requireAdmin()
+  const idCheck = uuidIdSchema.safeParse(id)
+  const activeCheck = z.boolean().safeParse(isActive)
+  if (!idCheck.success || !activeCheck.success) {
+    return {
+      success: false as const,
+      error: "Invalid group ticket toggle input.",
+    }
+  }
+
+  const [updated] = await db
+    .update(schema.groupTickets)
+    .set({ isActive: activeCheck.data, updatedAt: new Date() })
+    .where(eq(schema.groupTickets.id, idCheck.data))
+    .returning({
+      id: schema.groupTickets.id,
+      ticketCode: schema.groupTickets.ticketCode,
+    })
+
+  if (!updated) {
+    return { success: false as const, error: "Group ticket not found." }
+  }
+
+  await recordAuditLog({
+    actorId: session.user.id,
+    actorRole: session.user.role,
+    action: "group_ticket.toggle_active",
+    entityType: "group_ticket",
+    entityId: updated.id,
+    after: { isActive: activeCheck.data },
+  })
+
+  revalidateGroupInventoryPaths(["/group-tickets"])
+  return { success: true as const }
+}
+
+export async function deleteGroupTicket(id: string) {
+  const session = await requireAdmin()
+  const idCheck = uuidIdSchema.safeParse(id)
+  if (!idCheck.success) {
+    return {
+      success: false as const,
+      softDeleted: false as const,
+      error: "Invalid group ticket ID.",
+    }
+  }
+
+  try {
+    await db
+      .delete(schema.groupTickets)
+      .where(eq(schema.groupTickets.id, idCheck.data))
+
+    await recordAuditLog({
+      actorId: session.user.id,
+      actorRole: session.user.role,
+      action: "group_ticket.delete",
+      entityType: "group_ticket",
+      entityId: idCheck.data,
+    })
+
+    revalidateGroupInventoryPaths(["/group-tickets"])
+    return {
+      success: true as const,
+      softDeleted: false as const,
+      mode: "deleted" as const,
+    }
+  } catch (err: unknown) {
+    if (isForeignKeyError(err)) {
+      await db
+        .update(schema.groupTickets)
+        .set({ isActive: false, status: "closed", updatedAt: new Date() })
+        .where(eq(schema.groupTickets.id, idCheck.data))
+
+      await recordAuditLog({
+        actorId: session.user.id,
+        actorRole: session.user.role,
+        action: "group_ticket.soft_deactivate",
+        entityType: "group_ticket",
+        entityId: idCheck.data,
+        after: { isActive: false, status: "closed" },
+      })
+
+      revalidateGroupInventoryPaths(["/group-tickets"])
+      const msg =
+        "This group ticket is referenced by existing bookings and cannot be permanently deleted. It has been hidden and closed instead."
+      return {
+        success: false as const,
+        softDeleted: true as const,
+        mode: "deactivated" as const,
+        message: msg,
+        error: msg,
+      }
+    }
+
+    return {
+      success: false as const,
+      softDeleted: false as const,
+      error: "Failed to delete group ticket.",
+    }
+  }
+}
+
+// ==========================================
+// 4. PUBLIC GROUP BOOKING & HAJJ INQUIRY BRIDGES
 // ==========================================
 
 export async function submitGroupBooking(rawInput: unknown) {

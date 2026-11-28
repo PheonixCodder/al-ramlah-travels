@@ -36,16 +36,11 @@ const SAFE_AUDIT_DEFAULTS = {
   NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000",
   NODE_ENV: "test",
   ALRAMLAH_AUDIT_ENV: "1",
-  WHATSAPP_MOCK_MODE: "true",
-  META_APP_ID: "audit_mock_meta_app_id",
-  META_APP_SECRET: "audit_mock_meta_app_secret",
-  WHATSAPP_VERIFY_TOKEN: "audit_mock_verify_token",
+  VENDOR_SYNC_TOKEN: "audit_mock_vendor_sync_token_0123456789",
   ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   R2_BUCKET_NAME: "audit-local-bucket",
   R2_PUBLIC_URL: "http://127.0.0.1:3000/uploads/r2-local",
   TRIGGER_PROJECT_ID: "proj_audit_mock",
-  GOTENBERG_API_URL: "http://127.0.0.1:3999",
-  GOTENBERG_API_KEY: "audit_mock_gotenberg_key",
   TIKTOK_REDIRECT_BASE_URL: "http://127.0.0.1:3000",
 }
 

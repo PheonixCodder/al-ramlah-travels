@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto"
-import { desc, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import QRCode from "qrcode"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
@@ -66,7 +66,6 @@ export type PublicVoucherResolution =
       balanceDuePkr: number
       amountPaidPkr: number
       grandTotalPkr: number
-      quoteNumber: number
       paymentStatus: "paid_in_full" | "deposit_paid"
       qrSpec: QrMatrixSvgSpec
       verificationUrl: string
@@ -80,6 +79,7 @@ export type PublicVoucherResolution =
       }
       application: {
         referenceNumber: string
+        source: "custom_builder" | "group_booking" | "hajj_inquiry" | "group_ticket"
         customerName: string
         customerCity: string
         adults: number
@@ -102,6 +102,18 @@ export type PublicVoucherResolution =
         airlineLabel: string | null
         groupPackageTitle: string | null
         groupDepartureCode: string | null
+        groupTicket: {
+          ticketCode: string
+          sector: string
+          airlineName: string
+          outboundFlightNumber: string
+          outboundDate: string
+          outboundTime: string | null
+          returnFlightNumber: string | null
+          returnDate: string | null
+          returnTime: string | null
+          baggageAllowance: string | null
+        } | null
         hotelStays: Array<{
           stayOrder: number
           city: "makkah" | "madinah"
@@ -130,9 +142,9 @@ export type PublicVoucherResolution =
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/
 
 /**
- * Resolves and strictly gates a public capability-signed confirmation voucher (`T-017`, `OD-04`).
+ * Resolves and strictly gates a public capability-signed confirmation voucher (`T-017`, `OD-04`, `OD-12`).
  * - Returns `404` when `token` is malformed, unknown, or fails constant-time comparison.
- * - Returns `403` when `application.status !== "approved"` OR `latestQuote.paymentStatus`
+ * - Returns `403` when `application.status !== "approved"` OR direct `application.paymentStatus`
  *   is neither `"deposit_paid"` nor `"paid_in_full"`.
  * - Returns `200` with sanitized pilgrim confirmation data + inline QR matrix when unlocked.
  */
@@ -161,14 +173,11 @@ export async function resolvePublicVoucherByToken(
           with: { sector: true, vehicle: true },
           orderBy: (segs, { asc }) => [asc(segs.segmentOrder)],
         },
-        quotes: {
-          orderBy: [desc(schema.applicationQuotes.version)],
-          limit: 1,
-        },
         departureCity: true,
         preferredAirline: true,
         groupPackage: true,
         groupDeparture: true,
+        groupTicket: true,
       },
     }),
     db.select().from(schema.agencySettings).limit(1),
@@ -184,7 +193,6 @@ export async function resolvePublicVoucherByToken(
 
   const settings = settingsRows[0] ?? null
   const companyInfo = getCompanyInfo(settings)
-  const latestQuote = app.quotes[0] ?? null
 
   if (app.status !== "approved") {
     return {
@@ -196,11 +204,29 @@ export async function resolvePublicVoucherByToken(
     }
   }
 
-  const paymentStatusRaw = String(latestQuote?.paymentStatus ?? "unpaid")
+  const [paidSumRow] = await db
+    .select({
+      verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+    })
+    .from(schema.applicationPayments)
+    .where(
+      and(
+        eq(schema.applicationPayments.applicationId, app.id),
+        sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
+      )
+    )
+
+  const verifiedLedgerPaid = Math.max(
+    0,
+    Math.floor(Number(paidSumRow?.verifiedTotal ?? 0))
+  )
+  const grandTotalPkr = Math.max(0, Math.floor(Number(app.agreedTotalPkr ?? 0)))
+
+  const paymentStatusRaw = String(app.paymentStatus ?? "unpaid")
   const isPaidInFull = paymentStatusRaw === "paid_in_full"
   const isDepositPaid = paymentStatusRaw === String(DEPOSIT_PAID_PAYMENT_STATUS)
 
-  if (!latestQuote || (!isPaidInFull && !isDepositPaid)) {
+  if (grandTotalPkr <= 0 || (!isPaidInFull && !isDepositPaid)) {
     return {
       allowed: false,
       httpStatus: 403,
@@ -225,10 +251,14 @@ export async function resolvePublicVoucherByToken(
   const verificationUrl = `${appBaseUrl}/voucher/${encodeURIComponent(token)}`
   const qrSpec = buildQrSvgPath(verificationUrl)
 
-  const grandTotalPkr = latestQuote.grandTotalPkr
+  const recordedPaid = Math.max(
+    verifiedLedgerPaid,
+    Math.max(0, Math.floor(Number(app.amountPaidPkr ?? 0))),
+    Math.max(0, Math.floor(Number(app.depositRequiredPkr ?? 0)))
+  )
   const amountPaidPkr = isPaidInFull
     ? grandTotalPkr
-    : Math.max(0, latestQuote.amountPaidPkr ?? latestQuote.depositRequiredPkr ?? 0)
+    : Math.min(grandTotalPkr, recordedPaid)
   const balanceDuePkr = isPaidInFull
     ? 0
     : Math.max(0, grandTotalPkr - amountPaidPkr)
@@ -242,7 +272,6 @@ export async function resolvePublicVoucherByToken(
     balanceDuePkr,
     amountPaidPkr,
     grandTotalPkr,
-    quoteNumber: latestQuote.version,
     paymentStatus: isPaidInFull ? "paid_in_full" : "deposit_paid",
     qrSpec,
     verificationUrl,
@@ -256,6 +285,7 @@ export async function resolvePublicVoucherByToken(
     },
     application: {
       referenceNumber: app.referenceNumber,
+      source: app.source,
       customerName: app.customerName,
       customerCity: app.customerCity,
       adults: app.adults,
@@ -285,9 +315,23 @@ export async function resolvePublicVoucherByToken(
         : null,
       airlineLabel: app.preferredAirline
         ? `${app.preferredAirline.name} (${app.preferredAirline.iataCode})`
-        : null,
+        : app.groupTicket?.airlineNameSnapshot ?? null,
       groupPackageTitle: app.groupPackage?.title ?? null,
       groupDepartureCode: app.groupDeparture?.batchCode ?? null,
+      groupTicket: app.groupTicket
+        ? {
+            ticketCode: app.groupTicket.ticketCode,
+            sector: app.groupTicket.sector,
+            airlineName: app.groupTicket.airlineNameSnapshot,
+            outboundFlightNumber: app.groupTicket.outboundFlightNumber,
+            outboundDate: app.groupTicket.outboundDate,
+            outboundTime: app.groupTicket.outboundTime,
+            returnFlightNumber: app.groupTicket.returnFlightNumber,
+            returnDate: app.groupTicket.returnDate,
+            returnTime: app.groupTicket.returnTime,
+            baggageAllowance: app.groupTicket.baggageAllowance,
+          }
+        : null,
       hotelStays: app.hotelStays.map((s) => ({
         stayOrder: s.stayOrder,
         city: s.city,

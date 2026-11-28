@@ -9,7 +9,6 @@ import { assertAuditSafeEnvironment } from "../../helpers/audit-guard"
 import { closeDatabasePool, db } from "../../../db"
 import {
   applicationPayments,
-  applicationQuotes,
   applications,
 } from "../../../db/schema/applications"
 import {
@@ -17,12 +16,6 @@ import {
   user as userTable,
   verification as verificationTable,
 } from "../../../db/schema/auth"
-import {
-  whatsappAccounts,
-  whatsappConversations,
-  whatsappMessages,
-} from "../../../db/schema/whatsapp-crm"
-import { encrypt } from "../../../lib/whatsapp/encryption"
 import {
   extractRetentionR2Key,
   piiAndMediaRetentionPurgeSchedule,
@@ -36,42 +29,18 @@ import {
 
 assertAuditSafeEnvironment()
 
-describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Without specialRequests Pollution, Unified Token Refresh & Nightly PII Retention Purge", () => {
+describe("F-JOBS T-074 (OD-06, OD-07 & OD-12): Cron Cadences, Direct SLA Escalation Without specialRequests Pollution, Unified Token Refresh & Nightly PII Retention Purge", () => {
   const createdAppIds: string[] = []
-  const createdQuoteIds: string[] = []
   const createdPaymentIds: string[] = []
-  const createdWaAccountIds: string[] = []
-  const createdWaConvIds: string[] = []
-  const createdWaMsgIds: string[] = []
   const createdUserIds: string[] = []
   const createdSessionIds: string[] = []
   const createdVerificationIds: string[] = []
 
   after(async () => {
-    if (createdWaMsgIds.length > 0) {
-      await db
-        .delete(whatsappMessages)
-        .where(inArray(whatsappMessages.id, createdWaMsgIds))
-    }
-    if (createdWaConvIds.length > 0) {
-      await db
-        .delete(whatsappConversations)
-        .where(inArray(whatsappConversations.id, createdWaConvIds))
-    }
-    if (createdWaAccountIds.length > 0) {
-      await db
-        .delete(whatsappAccounts)
-        .where(inArray(whatsappAccounts.id, createdWaAccountIds))
-    }
     if (createdPaymentIds.length > 0) {
       await db
         .delete(applicationPayments)
         .where(inArray(applicationPayments.id, createdPaymentIds))
-    }
-    if (createdQuoteIds.length > 0) {
-      await db
-        .delete(applicationQuotes)
-        .where(inArray(applicationQuotes.id, createdQuoteIds))
     }
     if (createdAppIds.length > 0) {
       await db
@@ -117,12 +86,8 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
       path.join(process.cwd(), "trigger", "publish-social-post.task.ts"),
       "utf8"
     )
-    const waBroadcastSource = await readFile(
-      path.join(process.cwd(), "trigger", "send-whatsapp-broadcast.task.ts"),
-      "utf8"
-    )
 
-    for (const src of [schedulesSource, socialSweeperSource, waBroadcastSource]) {
+    for (const src of [schedulesSource, socialSweeperSource]) {
       assert.equal(
         /\*\/5 \* \* \* \*/.test(src),
         false,
@@ -149,7 +114,7 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
     assert.ok(Array.isArray(refreshSummary.details))
   })
 
-  it("escalates overdue web leads (even with unsent v1 draft application_quotes row) AND WhatsApp leads via slaEscalatedAt with ZERO mutation to specialRequests", async () => {
+  it("escalates overdue web leads (with agreedTotalPkr = 0 and quoteSentAt = null) via slaEscalatedAt with ZERO mutation to specialRequests", async () => {
     const suffix = crypto.randomUUID().slice(0, 8).toUpperCase()
     const now = new Date("2026-11-15T12:00:00.000Z")
     const thirtyHoursAgo = new Date(now.getTime() - 30 * 60 * 60 * 1000)
@@ -158,7 +123,7 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
     const originalPilgrimNotes =
       "Wheelchair assistance at Jeddah Airport & high-floor Makkah room please."
 
-    // 1. Overdue Web Lead WITH an unsent v1 draft row in application_quotes (quotedAt = null)
+    // 1. Overdue Web Lead with unpriced direct booking fields (agreedTotalPkr = 0, quoteSentAt = null)
     const [overdueWebApp] = await db
       .insert(applications)
       .values({
@@ -177,28 +142,19 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
         infants: 0,
         totalPassportCount: 2,
         bedAndSeatCount: 2,
+        agreedTotalPkr: 0,
+        quoteSentAt: null,
         createdAt: thirtyHoursAgo,
         updatedAt: thirtyHoursAgo,
       })
       .returning({ id: applications.id })
     createdAppIds.push(overdueWebApp.id)
 
-    const [draftQuote] = await db
-      .insert(applicationQuotes)
-      .values({
-        applicationId: overdueWebApp.id,
-        version: 1,
-        grandTotalPkr: 0,
-        quotedAt: null,
-      })
-      .returning({ id: applicationQuotes.id })
-    createdQuoteIds.push(draftQuote.id)
-
-    // 2. Overdue WhatsApp-originated Lead (`ART-WA-...`) without any quote row
+    // 2. Second overdue unquoted lead
     const [overdueWaApp] = await db
       .insert(applications)
       .values({
-        referenceNumber: `ART-WA-SLA-${suffix}`,
+        referenceNumber: `ART-SLA-SEC-${suffix}`,
         source: "custom_builder",
         status: "pending_quote",
         presetMode: "complete_umrah",
@@ -324,18 +280,12 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
     assert.equal(summary2.newlyFlagged, 0)
   })
 
-  it("enforces OD-06 nightly retention purge (60d passports/, 24m unbooked leads & whatsapp-media/, 90d rawPayload scrubbing, expired sessions) while preserving 6y paid bookings", async () => {
+  it("enforces OD-06 nightly retention purge (60d passports/, 24m unbooked leads, expired sessions) while preserving 6y paid bookings", async () => {
     assert.equal(
       extractRetentionR2Key(
         "https://cdn.alramlahtravels.com/passports/2025/scan_1.jpg"
       ),
       "passports/2025/scan_1.jpg"
-    )
-    assert.equal(
-      extractRetentionR2Key(
-        "https://cdn.alramlahtravels.com/whatsapp-media/acc1/voice.ogg"
-      ),
-      "whatsapp-media/acc1/voice.ogg"
     )
 
     const suffix = crypto.randomUUID().slice(0, 8)
@@ -411,29 +361,19 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
         infants: 0,
         totalPassportCount: 2,
         bedAndSeatCount: 2,
+        agreedTotalPkr: 850000,
+        amountPaidPkr: 850000,
+        paymentStatus: "paid_in_full",
+        quoteSentAt: new Date(now.getTime() - 1094 * dayMs),
         createdAt: new Date(now.getTime() - 1095 * dayMs),
       })
       .returning({ id: applications.id })
     createdAppIds.push(paidTaxLedgerApp.id)
 
-    const [paidQuote] = await db
-      .insert(applicationQuotes)
-      .values({
-        applicationId: paidTaxLedgerApp.id,
-        version: 1,
-        grandTotalPkr: 850000,
-        amountPaidPkr: 850000,
-        paymentStatus: "paid_in_full",
-        quotedAt: new Date(now.getTime() - 1094 * dayMs),
-      })
-      .returning({ id: applicationQuotes.id })
-    createdQuoteIds.push(paidQuote.id)
-
     const [paymentLedger] = await db
       .insert(applicationPayments)
       .values({
         applicationId: paidTaxLedgerApp.id,
-        quoteId: paidQuote.id,
         amountPkr: 850000,
         paymentMethod: "bank_transfer",
         bankReference: `MBL-${suffix}`,
@@ -441,54 +381,7 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
       .returning({ id: applicationPayments.id })
     createdPaymentIds.push(paymentLedger.id)
 
-    // 4. WhatsApp messages: 25m-old whatsapp-media/ object + 100d-old unredacted rawPayload
-    const [waAcc] = await db
-      .insert(whatsappAccounts)
-      .values({
-        wabaId: `waba_${suffix}`,
-        phoneNumberId: `pn_${suffix}`,
-        displayPhoneNumber: "+923274029701",
-        name: `Retention Test WABA ${suffix}`,
-        encryptedAccessToken: encrypt("test_wa_token"),
-        webhookVerifyToken: `verify_${suffix}`,
-      })
-      .returning({ id: whatsappAccounts.id })
-    createdWaAccountIds.push(waAcc.id)
-
-    const [waConv] = await db
-      .insert(whatsappConversations)
-      .values({
-        accountId: waAcc.id,
-        contactPhone: "923005554444",
-        contactName: "Retention Pilgrim",
-      })
-      .returning({ id: whatsappConversations.id })
-    createdWaConvIds.push(waConv.id)
-
-    const [oldMediaAndPayloadMsg] = await db
-      .insert(whatsappMessages)
-      .values({
-        conversationId: waConv.id,
-        wamid: `wamid.ret_old_${suffix}`,
-        direction: "inbound",
-        messageType: "image",
-        body: "Old voice/image attachment",
-        mediaUrl: `https://cdn.alramlahtravels.com/whatsapp-media/${suffix}/old_attachment.jpg`,
-        rawPayload: {
-          id: `wamid.ret_old_${suffix}`,
-          type: "image",
-          from: "923005554444",
-          contacts: [
-            { wa_id: "923005554444", profile: { name: "Secret Pilgrim Name" } },
-          ],
-          text: { body: "Passport number PK1234567" },
-        },
-        createdAt: new Date(now.getTime() - 750 * dayMs),
-      })
-      .returning({ id: whatsappMessages.id })
-    createdWaMsgIds.push(oldMediaAndPayloadMsg.id)
-
-    // 5. Expired vs active auth session & verification rows
+    // 4. Expired vs active auth session & verification rows
     const testUserId = `usr_ret_${suffix}`
     await db.insert(userTable).values({
       id: testUserId,
@@ -536,10 +429,8 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
         expiredUnbookedApp.id,
         paidTaxLedgerApp.id,
       ],
-      scopedMessageIds: [oldMediaAndPayloadMsg.id],
       scopedSessionIds: [expiredSessionId, activeSessionId],
       scopedVerificationIds: [expiredVerifId],
-      scopedLinkedDeviceIds: [],
       deleteStorageObjects: async (keys) => {
         deletedR2KeyCalls.push(...keys)
         return { deletedCount: keys.length, errors: [] }
@@ -547,13 +438,8 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
     })
 
     assert.equal(purgeSummary.passportMediaObjectsPurged, 1)
-    assert.equal(purgeSummary.whatsappMediaObjectsPurged, 1)
     assert.ok(deletedR2KeyCalls.includes(`passports/${suffix}/bio_page.jpg`))
-    assert.ok(
-      deletedR2KeyCalls.includes(`whatsapp-media/${suffix}/old_attachment.jpg`)
-    )
     assert.equal(purgeSummary.unbookedLeadsRedacted, 1)
-    assert.equal(purgeSummary.rawPayloadsScrubbed, 1)
     assert.equal(purgeSummary.expiredSessionsDeleted, 1)
     assert.equal(purgeSummary.expiredVerificationsDeleted, 1)
 
@@ -582,17 +468,6 @@ describe("F-JOBS T-074 (OD-06 & OD-07): Cron Cadences, Web+WA SLA Escalation Wit
       .from(applications)
       .where(eq(applications.id, paidTaxLedgerApp.id))
     assert.equal(afterPaid?.customerName, "Protected 6Y Tax Invoice Client")
-
-    const [afterMsg] = await db
-      .select()
-      .from(whatsappMessages)
-      .where(eq(whatsappMessages.id, oldMediaAndPayloadMsg.id))
-    assert.equal(afterMsg?.mediaUrl, null)
-    assert.ok(afterMsg?.payloadRedactedAt instanceof Date)
-    assert.equal(
-      JSON.stringify(afterMsg?.rawPayload).includes("Secret Pilgrim Name"),
-      false
-    )
 
     const remainingSessions = await db
       .select({ id: sessionTable.id })

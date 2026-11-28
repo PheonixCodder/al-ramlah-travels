@@ -31,7 +31,7 @@ import {
   statusLookupSchema,
 } from "../lib/validations/application.js"
 import {
-  quoteUpdateSchema,
+  saveDirectBookingPricingSchema,
   applicationStatusUpdateSchema,
 } from "../lib/validations/quote.js"
 import {
@@ -1171,56 +1171,52 @@ describe("Al Ramlah Travels — Domain Logic & Validation Contracts", () => {
       })
     })
 
-    describe("quoteUpdateSchema & applicationStatusUpdateSchema (Admin Worksheet)", () => {
+    describe("saveDirectBookingPricingSchema & applicationStatusUpdateSchema (Admin Dossier)", () => {
       const validAppId = "a1b2c3d4-e5f6-4a1b-8c2d-3e4f5a6b7c8d"
 
-      it("validates an admin quote update with all service totals", () => {
-        const quotePayload = {
+      it("validates an admin direct booking pricing update with margin and deposit checks", () => {
+        const pricingPayload = {
           applicationId: validAppId,
-          visaTotalPkr: 90000,
-          flightsTotalPkr: 320000,
-          makkahHotelTotalPkr: 450000,
-          madinahHotelTotalPkr: 380000,
-          transportTotalPkr: 85000,
-          ziyaratTotalPkr: 40000,
-          discountPkr: 25000,
-          quoteNotesCustomer: "All 5-star properties, Clock Tower facing",
-          internalNotesAdmin: "Margin calculated at 12%",
-          paymentStatus: "unpaid" as const,
-          amountPaidPkr: 0,
-          validUntilDays: 7,
+          agreedTotalPkr: 1340000,
+          depositRequiredPkr: 400000,
+          customerPriceNotes: "All 5-star properties, Clock Tower facing",
+          internalAdminNotes: "Supplier PNR confirmed",
+          supplierNetCostPkr: 1100000,
+          targetStatus: "quoted" as const,
         }
 
-        const parsed = quoteUpdateSchema.parse(quotePayload)
+        const parsed = saveDirectBookingPricingSchema.parse(pricingPayload)
         assert.equal(parsed.applicationId, validAppId)
-        assert.equal(parsed.visaTotalPkr, 90000)
-        assert.equal(parsed.discountPkr, 25000)
-
-        // Mathematical invariant: gross total minus discount
-        const grossTotal =
-          parsed.visaTotalPkr +
-          parsed.flightsTotalPkr +
-          parsed.makkahHotelTotalPkr +
-          parsed.madinahHotelTotalPkr +
-          parsed.transportTotalPkr +
-          parsed.ziyaratTotalPkr
-        const netTotal = grossTotal - parsed.discountPkr
-        assert.equal(grossTotal, 1365000)
-        assert.equal(netTotal, 1340000)
+        assert.equal(parsed.agreedTotalPkr, 1340000)
+        assert.equal(parsed.depositRequiredPkr, 400000)
+        assert.equal(parsed.supplierNetCostPkr, 1100000)
       })
 
-      it("rejects negative totals in quote worksheets", () => {
-        const badQuote = {
-          applicationId: validAppId,
-          visaTotalPkr: -5000, // Negative!
-          flightsTotalPkr: 0,
-          makkahHotelTotalPkr: 0,
-          madinahHotelTotalPkr: 0,
-          transportTotalPkr: 0,
-          ziyaratTotalPkr: 0,
-        }
-        const result = quoteUpdateSchema.safeParse(badQuote)
-        assert.equal(result.success, false)
+      it("rejects negative totals, over-deposit amounts, and below-net pricing without override", () => {
+        assert.equal(
+          saveDirectBookingPricingSchema.safeParse({
+            applicationId: validAppId,
+            agreedTotalPkr: -5000,
+          }).success,
+          false
+        )
+        assert.equal(
+          saveDirectBookingPricingSchema.safeParse({
+            applicationId: validAppId,
+            agreedTotalPkr: 100000,
+            depositRequiredPkr: 150000,
+          }).success,
+          false
+        )
+        assert.equal(
+          saveDirectBookingPricingSchema.safeParse({
+            applicationId: validAppId,
+            agreedTotalPkr: 100000,
+            supplierNetCostPkr: 120000,
+            allowBelowNetCost: false,
+          }).success,
+          false
+        )
       })
 
       it("validates application status transitions and rejects unknown states", () => {

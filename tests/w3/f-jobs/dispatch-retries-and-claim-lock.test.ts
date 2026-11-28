@@ -18,7 +18,6 @@ import { encryptToken } from "../../../lib/social/crypto"
 import {
   batchTriggerByIdOrInline,
   batchTriggerSocialPosts,
-  dispatchInboundWhatsAppProcessing,
   setTriggerDispatchTransportForTests,
   triggerAndAwaitOrInline,
   triggerBackgroundOrInline,
@@ -123,7 +122,7 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
         await assert.rejects(
           () =>
             triggerByIdAndAwaitOrInline({
-              taskId: "render-gotenberg-asset",
+              taskId: "publish-social-post",
               payload: { value: "c" },
               inlineRunner,
             }),
@@ -143,7 +142,7 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
         await assert.rejects(
           () =>
             batchTriggerByIdOrInline({
-              taskId: "render-gotenberg-asset",
+              taskId: "publish-social-post",
               items: [{ payload: { value: "e" } }],
               inlineRunner,
             }),
@@ -161,20 +160,6 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
             }),
           (err) => err instanceof TriggerDispatchConfigurationError
         )
-
-        await assert.rejects(
-          () =>
-            dispatchInboundWhatsAppProcessing({
-              messageId: crypto.randomUUID(),
-              accountId: crypto.randomUUID(),
-              conversationId: crypto.randomUUID(),
-              senderPhone: "923001234567",
-              wamid: "wamid.test_prod_1",
-              bodyText: "Salam",
-              msgType: "text",
-            }),
-          (err) => err instanceof TriggerDispatchConfigurationError
-        )
       }
     )
 
@@ -185,7 +170,7 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
         await assert.rejects(
           () =>
             triggerByIdAndAwaitOrInline({
-              taskId: "quoting-copilot",
+              taskId: "publish-social-post",
               payload: { value: "f" },
               inlineRunner,
             }),
@@ -227,7 +212,7 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
         await assert.rejects(
           () =>
             triggerByIdAndAwaitOrInline({
-              taskId: "extract-packages",
+              taskId: "publish-social-post",
               payload: { value: "x" },
               inlineRunner,
             }),
@@ -247,7 +232,7 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
         })
 
         const failedRes = await triggerByIdAndAwaitOrInline({
-          taskId: "quoting-copilot",
+          taskId: "publish-social-post",
           payload: { value: "y" },
           inlineRunner,
         })
@@ -269,7 +254,7 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
       { NODE_ENV: "test", TRIGGER_SECRET_KEY: "" },
       async () => {
         const devRes = await triggerByIdAndAwaitOrInline({
-          taskId: "quoting-copilot",
+          taskId: "publish-social-post",
           payload: { value: "local-ok" },
           inlineRunner: async (p) => ({ echoed: p.value }),
         })
@@ -334,15 +319,10 @@ describe("F-JOBS T-037: Fail-Closed Production Dispatch, Retry Classification & 
     )
     assert.equal(classifyTaskError(dnsErr).retryable, true)
 
-    // Verify all 7 required task files wire rethrowAsTaskError
+    // Verify surviving OD-12 Trigger task modules wire rethrowAsTaskError
     const requiredTaskFiles = [
       "publish-social-post.task.ts",
-      "extract-packages.task.ts",
-      "quoting-copilot.task.ts",
-      "render-gotenberg-asset.task.ts",
-      "send-whatsapp-broadcast.task.ts",
-      "mirror-whatsapp-media.task.ts",
-      "process-inbound-whatsapp.task.ts",
+      "schedules.task.ts",
     ]
 
     for (const fileName of requiredTaskFiles) {

@@ -17,9 +17,6 @@ describe("F-PUB T-016: Status Tracker Auth, CSPRNG References & DTO Redaction", 
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }
@@ -109,31 +106,19 @@ describe("F-PUB T-016: Status Tracker Auth, CSPRNG References & DTO Redaction", 
         includeHotels: true,
         includeTransport: true,
         includeZiyarat: true,
-        internalNotesAdmin: "CONFIDENTIAL STAFF MARGIN NOTE - DO NOT LEAK",
+        agreedTotalPkr: 1350000,
+        supplierNetCostPkr: 1120000,
+        commissionPkr: 230000,
+        paymentStatus: "unpaid",
+        customerPriceNotes: "Confirmed Makkah Clock Tower + Anwar Al Madinah quote.",
+        internalAdminNotes: "CONFIDENTIAL STAFF MARGIN NOTE - DO NOT LEAK",
+        quoteSentAt: new Date(),
         voucherToken: secretVoucherToken,
       })
       .returning()
 
     assert.ok(inserted)
     createdAppIds.push(inserted.id)
-
-    await db.insert(schema.applicationQuotes).values({
-      applicationId: inserted.id,
-      version: 1,
-      visaTotalPkr: 180000,
-      flightsTotalPkr: 520000,
-      makkahHotelTotalPkr: 310000,
-      madinahHotelTotalPkr: 240000,
-      transportTotalPkr: 85000,
-      ziyaratTotalPkr: 35000,
-      discountPkr: 20000,
-      grandTotalPkr: 1350000,
-      supplierNetCostPkr: 1120000,
-      commissionPkr: 230000,
-      paymentStatus: "unpaid",
-      quoteNotesCustomer: "Confirmed Makkah Clock Tower + Anwar Al Madinah quote.",
-      quotedAt: new Date(),
-    })
 
     // 1. Rejects endsWith("") bypass vectors: "-------", "2233" (4-digit suffix), wrong phone, unknown ref
     const bypassDash = await lookupApplicationStatus({
@@ -186,7 +171,7 @@ describe("F-PUB T-016: Status Tracker Auth, CSPRNG References & DTO Redaction", 
     // 3. Verify sensitive staff/supplier/PII fields are completely stripped from public DTO
     const serialized = JSON.stringify(validDomestic)
     assert.ok(!serialized.includes("CONFIDENTIAL STAFF MARGIN NOTE"))
-    assert.ok(!serialized.includes("internalNotesAdmin"))
+    assert.ok(!serialized.includes("internalAdminNotes"))
     assert.ok(!serialized.includes("supplierNetCostPkr"))
     assert.ok(!serialized.includes("1120000"))
     assert.ok(!serialized.includes("commissionPkr"))

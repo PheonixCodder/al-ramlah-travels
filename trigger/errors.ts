@@ -1,5 +1,4 @@
 import { AbortTaskRunError } from "@trigger.dev/sdk"
-import { MetaApiError } from "@/lib/whatsapp/meta-api"
 
 export interface ErrorClassification {
   retryable: boolean
@@ -168,11 +167,10 @@ export function classifyTaskError(error: unknown): ErrorClassification {
 
   const retryAfterMs = extractRetryAfterMs(error)
 
-  // 1. Check structured MetaApiError or duck-typed Meta error fields
+  // 1. Check structured Graph / Meta API error fields via duck-typing
   if (
-    error instanceof MetaApiError ||
-    (typeof error === "object" &&
-      ("code" in error || "httpStatus" in error || "type" in error))
+    typeof error === "object" &&
+    ("code" in error || "httpStatus" in error || "type" in error)
   ) {
     const errObj = error as {
       code?: unknown

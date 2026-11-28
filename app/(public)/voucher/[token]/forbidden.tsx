@@ -15,19 +15,16 @@ export default async function VoucherForbidden() {
       data-voucher-status="403"
       className="mx-auto max-w-2xl px-4 py-16 sm:px-6 sm:py-24"
     >
-      <div className="rounded-3xl border-2 border-[#C5A059]/50 bg-white p-8 text-center shadow-lg space-y-5">
-        <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-[#FEF3C7] text-[#92400E] border border-[#C5A059]/40">
-          <Lock className="size-8" />
+      <div className="space-y-5 rounded-3xl border-2 border-gold-border/60 bg-card p-8 text-center shadow-lg">
+        <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border border-gold-border/50 bg-status-warning-bg text-status-warning">
+          <Lock className="size-8" aria-hidden="true" />
         </div>
 
         <div className="space-y-2">
-          <span className="inline-block rounded-full bg-[#FAF7F0] border border-[#C5A059]/40 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#7A5C1E]">
-            403 · Voucher Security Gate
-          </span>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0A3622]">
-            Official Voucher Unlocks Upon Deposit Verification
+          <h1 className="font-display text-2xl font-bold text-primary sm:text-3xl">
+            Official Voucher Releases Upon Deposit Verification
           </h1>
-          <p className="text-sm text-[#686E65] max-w-lg mx-auto leading-relaxed">
+          <p className="mx-auto max-w-lg text-sm leading-relaxed text-muted-foreground">
             For pilgrim security, official Haramain hotel, airline, and ground
             transport confirmation vouchers are released strictly once your
             application is approved and deposit or full payment verification is
@@ -35,24 +32,28 @@ export default async function VoucherForbidden() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        <div className="flex flex-col items-center justify-center gap-3 pt-2 sm:flex-row">
           <a
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#0A3622] px-6 py-3 text-xs sm:text-sm font-bold text-white hover:bg-[#0F4C31] transition-colors"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-primary/80 motion-reduce:transition-none sm:w-auto sm:text-sm"
           >
-            <MessageCircle className="size-4 text-[#C5A059]" />
+            <MessageCircle className="size-4 text-gold" aria-hidden="true" />
             <span>Share Payment Receipt on WhatsApp</span>
           </a>
 
           <Link
             href="/#track-status"
-            className="inline-flex w-full sm:w-auto items-center justify-center rounded-xl border border-[#E6DEC8] bg-[#FAF7F0] px-5 py-3 text-xs sm:text-sm font-semibold text-[#0A3622] hover:bg-white transition-colors"
+            className="inline-flex w-full items-center justify-center rounded-xl border border-border bg-background px-5 py-3 text-xs font-semibold text-primary transition-colors hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-secondary motion-reduce:transition-none sm:w-auto sm:text-sm"
           >
             Return to Live Status Tracker
           </Link>
         </div>
+
+        <p className="pt-2 text-xs font-medium text-muted-foreground tabular-nums">
+          403 · Voucher Security Gate
+        </p>
       </div>
     </div>
   )

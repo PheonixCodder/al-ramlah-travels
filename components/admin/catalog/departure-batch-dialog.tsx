@@ -47,6 +47,7 @@ export interface DepartureBatchData {
   bookedSeats: number
   status: "open" | "filling_fast" | "sold_out" | "closed"
   sharingPriceOverridePkr?: number | null
+  quintPriceOverridePkr?: number | null
   quadPriceOverridePkr?: number | null
   triplePriceOverridePkr?: number | null
   doublePriceOverridePkr?: number | null
@@ -115,6 +116,9 @@ function DepartureBatchFormBody({
   const [sharingOverride, setSharingOverride] = useState<number | undefined>(
     batch?.sharingPriceOverridePkr ?? undefined
   )
+  const [quintOverride, setQuintOverride] = useState<number | undefined>(
+    batch?.quintPriceOverridePkr ?? undefined
+  )
   const [quadOverride, setQuadOverride] = useState<number | undefined>(
     batch?.quadPriceOverridePkr ?? undefined
   )
@@ -159,6 +163,7 @@ function DepartureBatchFormBody({
         bookedSeats,
         status,
         sharingPriceOverridePkr: sharingOverride ?? undefined,
+        quintPriceOverridePkr: quintOverride ?? undefined,
         quadPriceOverridePkr: quadOverride ?? undefined,
         triplePriceOverridePkr: tripleOverride ?? undefined,
         doublePriceOverridePkr: doubleOverride ?? undefined,
@@ -270,6 +275,7 @@ function DepartureBatchFormBody({
               min={1}
               value={totalSeats}
               onChange={(e) => setTotalSeats(Number(e.target.value))}
+              className="font-mono tabular-nums"
               required
             />
           </div>
@@ -281,6 +287,7 @@ function DepartureBatchFormBody({
               min={0}
               value={bookedSeats}
               onChange={(e) => setBookedSeats(Number(e.target.value))}
+              className="font-mono tabular-nums"
               required
             />
           </div>
@@ -373,9 +380,10 @@ function DepartureBatchFormBody({
           <div className="text-[11px] font-semibold text-muted-foreground">
             Optional Batch Price Overrides (PKR)
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <Input
-              placeholder="Sharing Override"
+              placeholder="Sharing"
+              aria-label="Sharing override PKR"
               type="number"
               value={sharingOverride ?? ""}
               onChange={(e) =>
@@ -383,10 +391,23 @@ function DepartureBatchFormBody({
                   e.target.value ? Number(e.target.value) : undefined
                 )
               }
-              className="font-mono text-xs"
+              className="font-mono text-xs tabular-nums"
             />
             <Input
-              placeholder="Quad Override"
+              placeholder="Quint"
+              aria-label="Quint override PKR"
+              type="number"
+              value={quintOverride ?? ""}
+              onChange={(e) =>
+                setQuintOverride(
+                  e.target.value ? Number(e.target.value) : undefined
+                )
+              }
+              className="font-mono text-xs tabular-nums"
+            />
+            <Input
+              placeholder="Quad"
+              aria-label="Quad override PKR"
               type="number"
               value={quadOverride ?? ""}
               onChange={(e) =>
@@ -394,10 +415,11 @@ function DepartureBatchFormBody({
                   e.target.value ? Number(e.target.value) : undefined
                 )
               }
-              className="font-mono text-xs"
+              className="font-mono text-xs tabular-nums"
             />
             <Input
-              placeholder="Triple Override"
+              placeholder="Triple"
+              aria-label="Triple override PKR"
               type="number"
               value={tripleOverride ?? ""}
               onChange={(e) =>
@@ -405,10 +427,11 @@ function DepartureBatchFormBody({
                   e.target.value ? Number(e.target.value) : undefined
                 )
               }
-              className="font-mono text-xs"
+              className="font-mono text-xs tabular-nums"
             />
             <Input
-              placeholder="Double Override"
+              placeholder="Double"
+              aria-label="Double override PKR"
               type="number"
               value={doubleOverride ?? ""}
               onChange={(e) =>
@@ -416,7 +439,7 @@ function DepartureBatchFormBody({
                   e.target.value ? Number(e.target.value) : undefined
                 )
               }
-              className="font-mono text-xs"
+              className="font-mono text-xs tabular-nums"
             />
           </div>
         </div>
@@ -481,7 +504,7 @@ export function DepartureBatchDialog({
           )
         }
       />
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DepartureBatchFormBody
           key={`${batch?.id ?? "new"}-${packageId}-${formSession}`}
           batch={batch}

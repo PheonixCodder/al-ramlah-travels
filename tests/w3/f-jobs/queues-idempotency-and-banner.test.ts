@@ -8,41 +8,24 @@ import { AbortTaskRunError } from "@trigger.dev/sdk"
 import { assertAuditSafeEnvironment } from "../../helpers/audit-guard"
 import triggerConfig from "../../../trigger.config"
 import {
-  COPILOT_REALTIME_SKIP_COLUMNS,
-} from "../../../components/admin/desk/copilot-realtime-run-banner"
-import {
   assertTriggerWorkerEnv,
   validateTriggerWorkerEnv,
 } from "../../../lib/trigger/env"
 import {
   composeDispatchIdempotencySeed,
   computePayloadContentHash,
-  dispatchInboundWhatsAppProcessing,
   setTriggerDispatchTransportForTests,
+  triggerByIdBackgroundOrInline,
 } from "../../../trigger/dispatch"
-import { extractPackagesTask } from "../../../trigger/extract-packages.task"
-import { mirrorWhatsappMediaTask } from "../../../trigger/mirror-whatsapp-media.task"
-import { processInboundWhatsappTask } from "../../../trigger/process-inbound-whatsapp.task"
 import { publishSocialPostTask } from "../../../trigger/publish-social-post.task"
 import {
-  aiExtractionQueue,
-  gotenbergQueue,
-  inboundWhatsappQueue,
-  mediaMirrorQueue,
-  quotingCopilotQueue,
   scheduledMaintenanceQueue,
   socialPublishQueue,
-  whatsappBroadcastQueue,
-  whatsappGroupCampaignQueue,
 } from "../../../trigger/queues"
-import { quotingCopilotTask } from "../../../trigger/quoting-copilot.task"
-import { renderGotenbergAssetTask } from "../../../trigger/render-gotenberg-asset.task"
-import { sendWhatsappBroadcastTask } from "../../../trigger/send-whatsapp-broadcast.task"
-import { sendWhatsappGroupCampaignTask } from "../../../trigger/send-whatsapp-group-campaign.task"
 
 assertAuditSafeEnvironment()
 
-describe("F-JOBS T-072: Trigger Config Logo Bundling + Env Checks, Bounded Queues, 30d Idempotency Anti-Poisoning & Copilot Banner Output", () => {
+describe("F-JOBS T-072 & OD-12: Trigger Config Logo Bundling + Env Checks, 2 Bounded Queues & 30d Idempotency Anti-Poisoning", () => {
   after(() => {
     setTriggerDispatchTransportForTests(null)
   })
@@ -68,7 +51,7 @@ describe("F-JOBS T-072: Trigger Config Logo Bundling + Env Checks, Bounded Queue
     assert.equal(missingCheck.ok, false)
     assert.ok(missingCheck.missing.includes("DATABASE_URL"))
     assert.ok(missingCheck.missing.includes("ENCRYPTION_KEY"))
-    assert.ok(missingCheck.missing.includes("GOTENBERG_API_URL"))
+    assert.ok(missingCheck.missing.includes("R2_BUCKET_NAME"))
 
     assert.throws(
       () =>
@@ -87,54 +70,19 @@ describe("F-JOBS T-072: Trigger Config Logo Bundling + Env Checks, Bounded Queue
       R2_SECRET_ACCESS_KEY: "sec_123",
       R2_BUCKET_NAME: "alramlah",
       R2_PUBLIC_URL: "https://cdn.alramlahtravels.com",
-      GOTENBERG_API_URL: "https://gotenberg.example.com",
     } as NodeJS.ProcessEnv)
     assert.equal(validCheck.ok, true)
   })
 
-  it("attaches explicit bounded concurrency queues to every schemaTask across trigger/*.task.ts", async () => {
-    const allQueues = [
-      gotenbergQueue,
-      whatsappBroadcastQueue,
-      socialPublishQueue,
-      aiExtractionQueue,
-      quotingCopilotQueue,
-      inboundWhatsappQueue,
-      mediaMirrorQueue,
-      whatsappGroupCampaignQueue,
-      scheduledMaintenanceQueue,
-    ]
+  it("attaches explicit bounded concurrency queues across the simplified OD-12 Trigger architecture", async () => {
+    const allQueues = [socialPublishQueue, scheduledMaintenanceQueue]
     for (const q of allQueues) {
       assert.ok(q && typeof q.name === "string" && q.name.length > 0)
     }
 
-    const allTasks = [
-      { name: "extract-packages", task: extractPackagesTask, expectedQueue: "ai-package-extraction" },
-      { name: "render-gotenberg-asset", task: renderGotenbergAssetTask, expectedQueue: "gotenberg-chromium-render" },
-      { name: "quoting-copilot", task: quotingCopilotTask, expectedQueue: "ai-quoting-copilot" },
-      { name: "mirror-whatsapp-media", task: mirrorWhatsappMediaTask, expectedQueue: "whatsapp-media-mirror" },
-      { name: "process-inbound-whatsapp", task: processInboundWhatsappTask, expectedQueue: "whatsapp-inbound-webhook" },
-      { name: "publish-social-post", task: publishSocialPostTask, expectedQueue: "social-channel-publish" },
-      { name: "send-whatsapp-broadcast", task: sendWhatsappBroadcastTask, expectedQueue: "whatsapp-broadcast-delivery" },
-      { name: "send-whatsapp-group-campaign", task: sendWhatsappGroupCampaignTask, expectedQueue: "whatsapp-group-campaign" },
-    ]
+    assert.equal(publishSocialPostTask.id, "publish-social-post")
 
-    for (const entry of allTasks) {
-      assert.equal(entry.task.id, entry.name)
-    }
-
-    // Verify source-level `queue:` declaration on every schemaTask file
-    const taskFiles = [
-      "extract-packages.task.ts",
-      "render-gotenberg-asset.task.ts",
-      "quoting-copilot.task.ts",
-      "mirror-whatsapp-media.task.ts",
-      "process-inbound-whatsapp.task.ts",
-      "publish-social-post.task.ts",
-      "send-whatsapp-broadcast.task.ts",
-      "send-whatsapp-group-campaign.task.ts",
-    ]
-    for (const file of taskFiles) {
+    for (const file of ["publish-social-post.task.ts", "schedules.task.ts"]) {
       const content = await readFile(
         path.join(process.cwd(), "trigger", file),
         "utf8"
@@ -142,12 +90,12 @@ describe("F-JOBS T-072: Trigger Config Logo Bundling + Env Checks, Bounded Queue
       assert.match(
         content,
         /\bqueue:\s*[a-zA-Z0-9_]+Queue\b/,
-        `Expected ${file} schemaTask to declare an explicit bounded queue`
+        `Expected ${file} task to declare an explicit bounded queue`
       )
     }
   })
 
-  it("prevents 30-day idempotency key poisoning when rescheduling posts, editing poster content, or retrying broadcasts, and sets per-conversation concurrencyKey", async () => {
+  it("prevents 30-day idempotency key poisoning when rescheduling posts, editing content, or retrying, and attaches tags/keys cleanly", async () => {
     const postId = crypto.randomUUID()
     const slotA = new Date("2027-03-10T06:00:00.000Z")
     const slotB = new Date("2027-03-11T11:00:00.000Z")
@@ -197,111 +145,57 @@ describe("F-JOBS T-072: Trigger Config Logo Bundling + Env Checks, Bounded Queue
     assert.notEqual(
       renderKeyV1,
       renderKeyV2,
-      "Edited poster prices/content must produce a distinct idempotency seed"
+      "Edited content must produce a distinct idempotency seed"
     )
 
-    const broadcastAttempt1 = composeDispatchIdempotencySeed({
-      idempotencyKey: "wa-bcast-run-123",
-      retryAttempt: 1,
-    })
-    const broadcastAttempt2 = composeDispatchIdempotencySeed({
-      idempotencyKey: "wa-bcast-run-123",
-      retryAttempt: 2,
-    })
-    assert.notEqual(
-      broadcastAttempt1,
-      broadcastAttempt2,
-      "Retrying a failed broadcast must produce a distinct idempotency seed"
-    )
-
-    // Verify dispatchInboundWhatsAppProcessing passes concurrencyKey = conversationId to Trigger Cloud
     const prevSecret = process.env.TRIGGER_SECRET_KEY
     const prevNodeEnv = process.env.NODE_ENV
     let capturedOptions: Record<string, unknown> | undefined
-    const conversationId = crypto.randomUUID()
+    const entityTag = `social-post:${postId}`
 
     try {
-      process.env.NODE_ENV = "development"
+      Reflect.set(process.env, "NODE_ENV", "development")
       process.env.TRIGGER_SECRET_KEY = "tr_dev_capture_concurrency"
       setTriggerDispatchTransportForTests({
         trigger: async (_taskId, _payload, options) => {
           capturedOptions = options
-          return { id: "run_wa_inbound_1" }
+          return { id: "run_social_pub_1" }
         },
         triggerAndWait: async () => ({
           ok: true,
-          id: "run_wa_inbound_1",
+          id: "run_social_pub_1",
           output: {},
         }),
         batchTrigger: async () => ({ runs: [] }),
-        createPublicToken: async () => "tok_wa_1",
+        createPublicToken: async () => "tok_social_1",
       })
 
-      const res = await dispatchInboundWhatsAppProcessing({
-        messageId: crypto.randomUUID(),
-        accountId: crypto.randomUUID(),
-        conversationId,
-        senderPhone: "923274029701",
-        wamid: `wamid.${crypto.randomUUID()}`,
-        bodyText: "ART-MKH-001",
-        msgType: "text",
+      const res = await triggerByIdBackgroundOrInline({
+        taskId: "publish-social-post",
+        payload: { scheduledPostId: postId },
+        isFutureScheduled: true,
+        options: {
+          idempotencyKey: `soc-post-run-${postId}`,
+          scheduledFor: slotA,
+          concurrencyKey: postId,
+          tags: [entityTag],
+        },
+        inlineRunner: async () => ({ ok: true }),
       })
 
       assert.equal(res.mode, "cloud")
-      assert.equal(
-        capturedOptions?.concurrencyKey,
-        conversationId,
-        "Inbound WhatsApp dispatch must serialize per conversationId via concurrencyKey"
-      )
-      assert.ok(
-        capturedOptions?.idempotencyKey,
-        "Inbound WhatsApp dispatch must attach global idempotencyKey"
-      )
+      assert.equal(capturedOptions?.concurrencyKey, postId)
+      assert.ok(capturedOptions?.idempotencyKey)
+      assert.deepEqual(capturedOptions?.tags, [entityTag])
     } finally {
       if (prevSecret === undefined) delete process.env.TRIGGER_SECRET_KEY
       else process.env.TRIGGER_SECRET_KEY = prevSecret
-      if (prevNodeEnv === undefined) delete process.env.NODE_ENV
-      else process.env.NODE_ENV = prevNodeEnv
+      if (prevNodeEnv === undefined) {
+        Reflect.deleteProperty(process.env, "NODE_ENV")
+      } else {
+        Reflect.set(process.env, "NODE_ENV", prevNodeEnv)
+      }
       setTriggerDispatchTransportForTests(null)
     }
-  })
-
-  it("subscribes CopilotRealtimeRunBanner with skipColumns=['payload'] (preserving 'output') and zero dark-mode/any tokens", async () => {
-    assert.deepEqual(
-      [...COPILOT_REALTIME_SKIP_COLUMNS],
-      ["payload"],
-      "CopilotRealtimeRunBanner must skip only 'payload' and NEVER skip 'output'"
-    )
-    assert.equal(
-      (COPILOT_REALTIME_SKIP_COLUMNS as readonly string[]).includes("output"),
-      false
-    )
-
-    const bannerSource = await readFile(
-      path.join(
-        process.cwd(),
-        "components",
-        "admin",
-        "desk",
-        "copilot-realtime-run-banner.tsx"
-      ),
-      "utf8"
-    )
-
-    assert.equal(
-      /\bskipColumns:\s*\[\s*"payload"\s*,\s*"output"\s*\]/.test(bannerSource),
-      false,
-      "Must not pass skipColumns: ['payload', 'output']"
-    )
-    assert.equal(
-      /\bdark:/.test(bannerSource),
-      false,
-      "Single luxury light theme forbids dark:* classes"
-    )
-    assert.equal(
-      /:\s*any\b|\bas\s+any\b/.test(bannerSource),
-      false,
-      "Banner must contain zero 'any' types"
-    )
   })
 })

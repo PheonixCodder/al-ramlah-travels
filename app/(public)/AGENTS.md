@@ -24,7 +24,7 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 ## Conventions
 
 - **Metadata & Canonicals**: Every indexable route must call `buildPublicMetadata()` — clamps title to `50–60` chars, description to `150–160` chars, sets query-free apex canonical (`https://alramlahtravels.com`), and generates `1200×630` `en_PK` OG cards via [og-card.tsx](../../lib/seo/og-card.tsx).
-- **Wholesale Cost Isolation**: Fetch public DB data solely through [public-queries.ts](../../lib/seo/public-queries.ts). Never expose `sharingPriceSar`, `roomPriceSar`, `quadPriceSar`, `defaultRateSar`, `ziyaratRateSar`, `updatedByUserId`, or expired hotel contracts (`validUntil < getTodayPktIso()`).
+- **Wholesale Cost Isolation**: Fetch public DB data solely through [public-queries.ts](../../lib/seo/public-queries.ts). Never expose wholesale SAR tariffs (`sharingPriceSar`, `roomPriceSar`, `quadPriceSar`, `defaultRateSar`, `ziyaratRateSar`), vendor net PKR columns (`net*`), `updatedByUserId`, or expired hotel contracts (`validUntil < getTodayPktIso()`).
 - **Penalty-Free JSON-LD**: Emit Schema.org only via `<JsonLd />` in [json-ld.ts](../../lib/seo/json-ld.ts). `stripUndefinedDeep()` strips `aggregateRating` and `review` (`OD-10`); `buildHajjServiceJsonLd()` omits `Offer.price` and `InStock` (`OD-09e`); `buildUmrahPackageJsonLd()` filters `price > 0` (`OD-09b`); license `PropertyValue`s require verified non-null DB fields. Mount `<PublicPageHero />` *after* `<JsonLd />` tags so inline `BreadcrumbList` stays last.
 - **Static/ISR Preservation**: Keep [utm-tracker.tsx](../../components/seo/utm-tracker.tsx) (`<UtmTracker />`) and `<PlannerUrlHydrator />` ([planner-context.tsx](../../components/planner/planner-context.tsx)) wrapped in `<Suspense fallback={null}>` so `useSearchParams()` never triggers dynamic rendering bailout.
 
@@ -49,5 +49,6 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 - [Spec 0029 — Pilgrim Document Upload Portal and Staff Verification](../../docs/specs/0029-pilgrim-document-upload-portal/index.md)
 - [Spec 0030 · Hybrid Hero Video and Admin Media Uploader](../../docs/specs/0030-hybrid-hero-video-and-uploader/index.md)
 - [Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign](../../docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/index.md)
+- [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

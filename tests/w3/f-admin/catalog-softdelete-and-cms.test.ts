@@ -45,7 +45,6 @@ import LegacyFlightsPage from "../../../app/admin/(dashboard)/flights/page"
 import LegacyGroupsPage from "../../../app/admin/(dashboard)/groups/page"
 import LegacyHotelsPage from "../../../app/admin/(dashboard)/hotels/page"
 import LegacyMessagesPage from "../../../app/admin/(dashboard)/messages/page"
-import LegacyPostLookupPage from "../../../app/admin/(dashboard)/post-lookup/page"
 import LegacyTransportPage from "../../../app/admin/(dashboard)/transport/page"
 import LegacyUsersPage from "../../../app/admin/(dashboard)/users/page"
 import LegacyVisaPage from "../../../app/admin/(dashboard)/visa/page"
@@ -102,7 +101,9 @@ async function runActionWithContext<T>(
     page: "/admin/(dashboard)/catalog/page",
     route: "/admin/catalog",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -113,6 +114,12 @@ async function runActionWithContext<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -597,7 +604,7 @@ describe("F-ADMIN T-076: Drizzle 23503 Soft-Deactivation, Public Contact Rate-Li
         testIp
       )
       assert.equal(okRes.success, true)
-      if (okRes.success) {
+      if (okRes.success && okRes.id) {
         createdMessageIds.push(okRes.id)
       }
     }
@@ -630,7 +637,6 @@ describe("F-ADMIN T-076: Drizzle 23503 Soft-Deactivation, Public Contact Rate-Li
     assert.equal(extractRedirectTarget(() => LegacyFlightsPage()), "/admin/catalog?tab=flights")
     assert.equal(extractRedirectTarget(() => LegacyUsersPage()), "/admin/settings?tab=staff")
     assert.equal(extractRedirectTarget(() => LegacyGroupsPage()), "/admin/studio?tab=packages")
-    assert.equal(extractRedirectTarget(() => LegacyPostLookupPage()), "/admin/desk?lookup=1")
 
     // Visa empty-state tier upsert + maxDays persistence + SAR->PKR conversion editor
     const { result: visaRes } = await runActionWithContext(superCookie, () =>

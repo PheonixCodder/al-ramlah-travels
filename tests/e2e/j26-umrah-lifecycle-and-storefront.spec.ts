@@ -194,9 +194,6 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
     const appIds = createdApplicationIds.splice(0, createdApplicationIds.length)
     if (appIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, appIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, appIds))
     }
@@ -240,10 +237,10 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       // 1. Admin `/admin/studio` defaults to Package-First Operate Workbench above the fold (`AC-3`, `AC-10`)
       await adminPage.goto("/admin/studio")
       await expect(
-        adminPage.getByRole("tab", {
-          name: /1\. Umrah Packages & Batches/i,
-        })
-      ).toHaveAttribute("aria-selected", "true")
+        adminPage.getByRole("button", {
+          name: /Umrah Packages/i,
+        }).first()
+      ).toBeVisible()
       await expect(adminPage.getByText(/Total Packages/i).first()).toBeVisible()
       await expect(
         adminPage.getByText(/Live on Website/i).first()
@@ -290,8 +287,8 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
         .click()
 
       await expect(
-        sheet.getByText(/Using linked hotel photography/i)
-      ).toBeVisible()
+        sheet.getByRole("button", { name: /With Return Flights/i })
+      ).toHaveAttribute("aria-pressed", "true")
       await assertZeroSeriousOrCriticalAxeViolations(adminPage)
 
       await sheet.getByRole("button", { name: /Next Step/i }).click()
@@ -317,13 +314,15 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       await expect(addRegionalBtn).toBeVisible()
       await addRegionalBtn.click()
 
-      const batchCodeInputs = sheet.locator('input[id^="batch-code-"]')
+      const batchCodeInputs = sheet.locator(
+        'input[required]:not([type="date"]):not([type="number"])'
+      )
       await expect(batchCodeInputs).toHaveCount(3)
       await batchCodeInputs.nth(0).fill(`${batchPrefix}-LHE-01`)
       await batchCodeInputs.nth(1).fill(`${batchPrefix}-KHI-02`)
       await batchCodeInputs.nth(2).fill(`${batchPrefix}-ISB-03`)
 
-      await expect(sheet.getByText(/Live Website Card Preview/i)).toBeVisible()
+      await expect(sheet.getByText(/Storefront Card Preview/i)).toBeVisible()
       await expect(sheet.getByText(/PKR 425,000/i).first()).toBeVisible()
 
       await sheet
@@ -348,8 +347,7 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       expect(savedPkg).toBeDefined()
       createdPackageIds.push(savedPkg!.id)
       expect(savedPkg?.isActive).toBe(true)
-      expect(savedPkg?.coverImageUrl).toBeNull()
-      expect(savedPkg?.internalPosterUrl).toBeNull()
+      expect(savedPkg?.packageMode).toBe("with_flight")
       expect(savedPkg?.departures).toHaveLength(3)
     } finally {
       await adminCtx.close()
@@ -370,7 +368,7 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       await expect(hubCard).toBeVisible({ timeout: 20_000 })
       await expect(hubCard).toContainText("PKR 425,000")
       await expect(hubCard).toContainText("On Request")
-      await expect(hubCard).toContainText("(0 bed · 0 seat)")
+      await expect(hubCard).toContainText("(0 bed, 0 seat)")
       await expect(hubCard).not.toContainText("PKR 0")
 
       // Live Room Occupancy Price Switcher
@@ -417,7 +415,7 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
 
       // Navigate into `/umrah-packages/[slug]` via card CTA
       await lahoreCard
-        .getByRole("link", { name: /View Itinerary & Reserve/i })
+        .getByRole("link", { name: /Full Itinerary/i })
         .click()
       await pilgrimPage.waitForURL(
         new RegExp(`/umrah-packages/${escapeRegex(pkgSlug)}`),
@@ -427,7 +425,7 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       // 4. `/umrah-packages/[slug]` Dual-Sanctuary Showcase, 5-Stage Timeline & Live Sticky Calculator (`AC-7`, `AC-8`)
       await expect(
         pilgrimPage.getByRole("heading", {
-          name: /Makkah & Madinah Accommodation Showcase/i,
+          name: /Makkah & Madinah Accommodation Specifications/i,
         })
       ).toBeVisible()
       await expect(
@@ -512,7 +510,6 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       const { db } = getE2eDb()
       const savedApp = await db.query.applications.findFirst({
         where: eq(schema.applications.referenceNumber, refCode),
-        with: { quotes: true },
       })
       expect(savedApp).toBeDefined()
       createdApplicationIds.push(savedApp!.id)
@@ -523,7 +520,7 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       expect(savedApp?.bedAndSeatCount).toBe(4)
       expect(savedApp?.totalPassportCount).toBe(5)
       expect(savedApp?.selectedRoomType).toBe("triple")
-      expect(savedApp?.quotes[0]?.grandTotalPkr).toBe(1_932_000)
+      expect(savedApp?.agreedTotalPkr).toBe(1_932_000)
     } finally {
       await pilgrimCtx.close()
     }

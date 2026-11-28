@@ -14,9 +14,8 @@ export const E2E_MOCK_ORIGIN = `http://127.0.0.1:${E2E_MOCK_PORT}`
 
 export const E2E_HEALTHCHECK_BEARER_TOKEN =
   "audit_e2e_healthcheck_bearer_token_32chars"
-export const E2E_META_APP_SECRET = "audit_mock_meta_app_secret"
-export const E2E_WA_VERIFY_TOKEN = "audit_mock_verify_token"
-export const E2E_GOTENBERG_API_KEY = "audit_mock_gotenberg_key"
+export const E2E_VENDOR_SYNC_TOKEN =
+  "audit_mock_vendor_sync_token_0123456789"
 export const E2E_ENCRYPTION_KEY =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
@@ -242,13 +241,8 @@ export function applyHermeticAuditEnvToProcess(): Record<string, string> {
     NEXT_PUBLIC_APP_URL: E2E_APP_ORIGIN,
     BETTER_AUTH_URL: E2E_APP_ORIGIN,
     TIKTOK_REDIRECT_BASE_URL: E2E_APP_ORIGIN,
-    GOTENBERG_API_URL: E2E_MOCK_ORIGIN,
-    GOTENBERG_API_KEY: E2E_GOTENBERG_API_KEY,
     HEALTHCHECK_BEARER_TOKEN: E2E_HEALTHCHECK_BEARER_TOKEN,
-    META_APP_ID: "audit_mock_meta_app_id",
-    META_APP_SECRET: E2E_META_APP_SECRET,
-    WHATSAPP_VERIFY_TOKEN: E2E_WA_VERIFY_TOKEN,
-    WHATSAPP_MOCK_MODE: "false",
+    VENDOR_SYNC_TOKEN: E2E_VENDOR_SYNC_TOKEN,
     R2_BUCKET_NAME: "audit-local-bucket",
     R2_PUBLIC_URL: "https://assets.alramlahtravels.com",
     OPENROUTER_API_KEY: "audit_mock_openrouter_key",

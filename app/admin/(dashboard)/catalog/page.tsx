@@ -34,14 +34,14 @@ interface AdminCatalogPageProps {
 
 /**
  * Hub 4: Catalog & Suppliers
- * Next.js 16 async searchParams Server Component loading all catalog, Hajj 2027,
- * supplier, CMS, gallery, and web-inquiry domains in parallel.
+ * Next.js 16 async searchParams Server Component loading catalog, Hajj 2027,
+ * B2B supplier rules (super_admin only per T-061), CMS, and web-inquiry domains.
  */
 export default async function AdminCatalogPage({
   searchParams,
 }: AdminCatalogPageProps) {
   const session = await requireAdmin()
-  const canManageCms = session.user.role === "super_admin"
+  const isSuperAdmin = session.user.role === "super_admin"
 
   const params = await searchParams
   const activeTab = params.tab || "hotels"
@@ -90,7 +90,9 @@ export default async function AdminCatalogPage({
       .select()
       .from(hajjPackages)
       .orderBy(asc(hajjPackages.sortOrder), asc(hajjPackages.createdAt)),
-    db.select().from(suppliers).orderBy(asc(suppliers.name)),
+    isSuperAdmin
+      ? db.select().from(suppliers).orderBy(asc(suppliers.name))
+      : Promise.resolve([]),
     db
       .select()
       .from(heroSlides)
@@ -142,7 +144,8 @@ export default async function AdminCatalogPage({
       testimonials={allReviews}
       faqs={allFaqs}
       contactMessages={allMessages}
-      canManageCms={canManageCms}
+      canManageCms={isSuperAdmin}
+      isSuperAdmin={isSuperAdmin}
     />
   )
 }

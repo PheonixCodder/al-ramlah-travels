@@ -62,7 +62,9 @@ async function runInRequestContext<T>(
     page: "/packages/[slug]/page",
     route: "/packages/[slug]",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -73,6 +75,12 @@ async function runInRequestContext<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -128,8 +136,8 @@ describe("T-078: Concurrency Seat Locking (Zero Oversells) & FK Soft-Archive Gua
     }
     if (createdApplicationIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdApplicationIds))
+        .delete(schema.applicationPayments)
+        .where(inArray(schema.applicationPayments.applicationId, createdApplicationIds))
       await db
         .delete(schema.applicationHotelStays)
         .where(inArray(schema.applicationHotelStays.applicationId, createdApplicationIds))
@@ -185,8 +193,8 @@ describe("T-078: Concurrency Seat Locking (Zero Oversells) & FK Soft-Archive Gua
       const [insertedCity] = await db
         .insert(schema.departureCities)
         .values({
-          name: `Test City ${suffix}`,
-          iataCode: `T${suffix.slice(0, 2)}`,
+          cityName: `Test City ${suffix}`,
+          airportCode: `T${suffix.slice(0, 2)}`,
           airportName: `Test International ${suffix}`,
           isActive: true,
         })

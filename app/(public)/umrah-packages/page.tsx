@@ -95,9 +95,9 @@ export default async function UmrahPackagesHubPage() {
               </span>
             </div>
             <p className="text-xs leading-relaxed text-sidebar-foreground/90">
-              All published Sharing, Quad, Triple, and Double occupancy tiers
-              are priced in PKR. Any unpublished tier renders transparently as
-              On Request.
+              All published Sharing, Quint, Quad, Triple, and Double occupancy
+              tiers (plus Land-Only options) are priced in PKR. Any unpublished
+              tier renders transparently as On Request.
             </p>
             <p className="text-xs font-medium text-gold">
               {company.officeAddress}
@@ -288,7 +288,7 @@ export default async function UmrahPackagesHubPage() {
                 <tbody className="divide-y divide-border text-muted-foreground">
                   <tr>
                     <td className="px-4 py-2 font-semibold text-foreground">
-                      Sharing / Quad / Triple / Double
+                      Sharing / Quint / Quad / Triple / Double
                     </td>
                     <td className="px-4 py-2">
                       100% allocated per Adult + Child
@@ -321,6 +321,12 @@ export default async function UmrahPackagesHubPage() {
                 className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Saudi Umrah Visa PKR Rates &amp; Rules
+              </Link>
+              <Link
+                href="/group-tickets"
+                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+              >
+                Confirmed Group Air Tickets (PKR)
               </Link>
               <Link
                 href="/hotels/makkah"

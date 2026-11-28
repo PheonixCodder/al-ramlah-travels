@@ -176,12 +176,7 @@ export function buildNextConfig(
       }
       return config
     },
-    serverExternalPackages: [
-      "@whiskeysockets/baileys",
-      "pino",
-      "pg",
-      "sharp",
-    ],
+    serverExternalPackages: ["pino", "pg", "sharp"],
     outputFileTracingExcludes: {
       "/*": excludedTraceGlobs,
       "*": excludedTraceGlobs,
@@ -296,12 +291,12 @@ export function buildNextConfig(
         },
         {
           source: "/admin/distribution",
-          destination: "/admin/campaigns?tab=whatsapp",
+          destination: "/admin/campaigns",
           permanent: true,
         },
         {
           source: "/admin/outreach",
-          destination: "/admin/campaigns?tab=outreach",
+          destination: "/admin/campaigns",
           permanent: true,
         },
       ]

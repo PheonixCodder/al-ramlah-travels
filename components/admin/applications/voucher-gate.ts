@@ -24,12 +24,17 @@ export type AdminVoucherGateEvaluation =
 
 /**
  * Evaluates whether an application dossier is eligible to display/print an
- * Official Confirmation Voucher (`T-023`, `OD-04`):
+ * Official Confirmation Voucher (`T-023`, `OD-04`, `OD-12`):
  * Strictly requires `applicationStatus === "approved"` AND
  * `effectivePaymentStatus IN ("deposit_paid", "paid_in_full")` with positive verified payment.
  */
 export function evaluateAdminVoucherGate(params: {
   applicationStatus: string
+  agreedTotalPkr?: number | null
+  depositRequiredPkr?: number | null
+  amountPaidPkr?: number | null
+  paymentStatus?: string | null
+  /** Legacy field aliases preserved for seamless caller compatibility */
   quoteGrandTotalPkr?: number | null
   quoteDepositRequiredPkr?: number | null
   quoteAmountPaidPkr?: number | null
@@ -44,19 +49,22 @@ export function evaluateAdminVoucherGate(params: {
     }
   }
 
-  const grandTotalPkr = Math.max(0, Math.floor(params.quoteGrandTotalPkr ?? 0))
+  const grandTotalPkr = Math.max(
+    0,
+    Math.floor(params.agreedTotalPkr ?? params.quoteGrandTotalPkr ?? 0)
+  )
   if (grandTotalPkr <= 0) {
     return {
       allowed: false,
       reason: "missing_quote",
       message:
-        "Confirmation vouchers require a finalized quotation with a positive PKR total.",
+        "Confirmation vouchers require a confirmed agreed booking total in PKR.",
     }
   }
 
   const depositRequiredPkr = Math.max(
     0,
-    Math.floor(params.quoteDepositRequiredPkr ?? 0)
+    Math.floor(params.depositRequiredPkr ?? params.quoteDepositRequiredPkr ?? 0)
   )
   const ledgerSum =
     params.verifiedPaymentsSumPkr !== undefined &&
@@ -64,10 +72,17 @@ export function evaluateAdminVoucherGate(params: {
       ? Math.max(0, Math.floor(params.verifiedPaymentsSumPkr))
       : null
 
+  const fallbackPaid = Math.max(
+    0,
+    Math.floor(params.amountPaidPkr ?? params.quoteAmountPaidPkr ?? 0)
+  )
   const verifiedAmountPaidPkr =
     ledgerSum !== null && ledgerSum > 0
       ? Math.min(grandTotalPkr, ledgerSum)
-      : Math.min(grandTotalPkr, Math.max(0, Math.floor(params.quoteAmountPaidPkr ?? 0)))
+      : Math.min(grandTotalPkr, fallbackPaid)
+
+  const paymentStatusInput =
+    params.paymentStatus ?? params.quotePaymentStatus ?? null
 
   let effectivePaymentStatus: ExtendedPaymentStatus
   if (verifiedAmountPaidPkr <= 0) {
@@ -77,8 +92,8 @@ export function evaluateAdminVoucherGate(params: {
   } else if (depositRequiredPkr > 0 && verifiedAmountPaidPkr < depositRequiredPkr) {
     effectivePaymentStatus = "partially_paid"
   } else if (
-    params.quotePaymentStatus === "deposit_paid" ||
-    params.quotePaymentStatus === "paid_in_full" ||
+    paymentStatusInput === "deposit_paid" ||
+    paymentStatusInput === "paid_in_full" ||
     (ledgerSum !== null && ledgerSum > 0)
   ) {
     effectivePaymentStatus = "deposit_paid"
@@ -117,7 +132,7 @@ export function evaluateAdminVoucherGate(params: {
 }
 
 /**
- * Pure helper computing initial `QuoteWorksheetForm` pillar totals so `group_booking`
+ * Pure helper computing initial `BookingPricingAndPaymentCard` pillar totals so `group_booking`
  * package totals (`grandTotalPkr > 0` with `0` across individual pillars) are never zeroed (`T-022`).
  */
 export function deriveInitialWorksheetPillars(params: {

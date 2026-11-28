@@ -17,10 +17,9 @@ const VALID_PROD_ENV: NodeJS.ProcessEnv = {
   R2_SECRET_ACCESS_KEY: "r2_secret_456",
   R2_BUCKET_NAME: "al-ramlah-assets",
   TRIGGER_SECRET_KEY: "tr_prod_live_key_example",
-  GOTENBERG_API_URL: "https://gotenberg.alramlahtravels.com",
-  GOTENBERG_API_KEY: "gtb_secret_token_live",
   META_APP_SECRET: "meta_app_secret_live_value",
   GEMINI_API_KEY: "AIzaSyExampleKeyForValidationTest12345",
+  VENDOR_SYNC_TOKEN: "vendor_sync_prod_live_secret_token_0123456789",
 }
 
 describe("F-PLAT: Fail-Closed Environment Validation (T-003)", () => {
@@ -55,7 +54,7 @@ describe("F-PLAT: Fail-Closed Environment Validation (T-003)", () => {
     )
   })
 
-  it("rejects localhost URLs, placeholder secrets, dummy hex keys, and WHATSAPP_MOCK_MODE in production", () => {
+  it("rejects localhost URLs, placeholder secrets, dummy hex keys, and short VENDOR_SYNC_TOKEN in production", () => {
     assert.throws(
       () =>
         parseEnv({
@@ -88,9 +87,9 @@ describe("F-PLAT: Fail-Closed Environment Validation (T-003)", () => {
       () =>
         parseEnv({
           ...VALID_PROD_ENV,
-          WHATSAPP_MOCK_MODE: "true",
+          VENDOR_SYNC_TOKEN: "short_token",
         }),
-      /WHATSAPP_MOCK_MODE cannot be enabled in production/
+      /VENDOR_SYNC_TOKEN/
     )
   })
 

@@ -84,9 +84,6 @@ test.describe("J24: Pilgrim Document Upload Portal, Phone Gate, Magic-Byte Uploa
         .delete(schema.applicationTravellers)
         .where(inArray(schema.applicationTravellers.applicationId, appIds))
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, appIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, appIds))
     }
@@ -128,6 +125,12 @@ test.describe("J24: Pilgrim Document Upload Portal, Phone Gate, Magic-Byte Uploa
         customerWhatsapp: "+923009911223",
         customerEmail: "j24-pilgrim@example.com",
         customerCity: "Lahore",
+        agreedTotalPkr: 245_000,
+        depositRequiredPkr: 50_000,
+        amountPaidPkr: 100_000,
+        paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
+        quoteSentAt: new Date(),
+        approvedAt: new Date(),
         documentPortalTokenHash: tokenMaterial.tokenHash,
         documentPortalTokenEncrypted: tokenMaterial.tokenEncrypted,
       })
@@ -136,27 +139,8 @@ test.describe("J24: Pilgrim Document Upload Portal, Phone Gate, Magic-Byte Uploa
     const appId = seededApp!.id
     createdAppIds.push(appId)
 
-    const [seededQuote] = await db
-      .insert(schema.applicationQuotes)
-      .values({
-        applicationId: appId,
-        version: 1,
-        visaTotalPkr: 45_000,
-        flightsTotalPkr: 120_000,
-        makkahHotelTotalPkr: 50_000,
-        madinahHotelTotalPkr: 30_000,
-        grandTotalPkr: 245_000,
-        depositRequiredPkr: 50_000,
-        amountPaidPkr: 100_000,
-        paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
-        quotedAt: new Date(),
-        approvedAt: new Date(),
-      })
-      .returning()
-
     await db.insert(schema.applicationPayments).values({
       applicationId: appId,
-      quoteId: seededQuote!.id,
       amountPkr: 100_000,
       paymentMethod: "bank_transfer",
       verifiedAt: new Date(),

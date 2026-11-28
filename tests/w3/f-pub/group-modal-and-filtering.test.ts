@@ -21,9 +21,6 @@ describe("F-PUB T-054: GroupBookingModal Error Alert, Expired/Sold-Out Filtering
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }

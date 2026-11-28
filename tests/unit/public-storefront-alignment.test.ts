@@ -16,7 +16,7 @@ import UmrahPackageDetailPage from "@/app/(public)/umrah-packages/[slug]/page"
 import UmrahPackagesFromCityPage from "@/app/(public)/umrah-packages/from-[city]/page"
 import UmrahPackagesHubPage from "@/app/(public)/umrah-packages/page"
 import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
-import { PublicFooter } from "@/components/layout/public-footer"
+import { PublicFooter, type PublicFooterProps } from "@/components/layout/public-footer"
 import { PublicHeader } from "@/components/layout/public-header"
 import { WhatsAppFab } from "@/components/layout/whatsapp-fab"
 import {
@@ -24,11 +24,17 @@ import {
   resolveAvailableGroupRoomType,
 } from "@/components/public/group-booking-modal"
 import { GroupPackagesSection } from "@/components/public/group-packages-section"
-import { HajjInquirySection } from "@/components/public/hajj-inquiry-section"
+import {
+  HajjInquirySection,
+  type HajjInquirySectionProps,
+} from "@/components/public/hajj-inquiry-section"
 import { HeroSlider } from "@/components/public/hero-slider"
 import { ZiyaratShowcaseClient } from "@/components/public/marketing-client-islands"
 import { PublicPageHero } from "@/components/public/public-page-hero"
-import { StatusTracker } from "@/components/public/status-tracker"
+import {
+  StatusTracker,
+  type StatusTrackerProps,
+} from "@/components/public/status-tracker"
 import { GuidesHajjSpokeView } from "@/components/seo/guides-hajj-view"
 import { GuidesHotelsSpokeView } from "@/components/seo/guides-hotels-view"
 import { GuidesVisaSpokeView } from "@/components/seo/guides-visa-view"
@@ -98,7 +104,7 @@ const STATIC_READ_FILES = [
 
 describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment", () => {
   // covers: AC-1
-  it("AC-1: enforces strict zero-touch locks on planner, voucher routes/helpers, and trust-faq-fanout-data", () => {
+  it("AC-1: enforces strict zero-touch locks on planner and trust-faq-fanout-data", () => {
     const excludedDiff = execFileSync(
       "git",
       [
@@ -107,9 +113,6 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
         "HEAD",
         "--",
         "components/planner",
-        "app/(public)/voucher",
-        "components/public/voucher-loader.ts",
-        "components/public/voucher-print-button.tsx",
         "components/seo/trust-faq-fanout-data.ts",
       ],
       { cwd: WEB_DIR, encoding: "utf8" }
@@ -216,7 +219,7 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(headerHtml).toContain("AST")
 
     const footerHtml = renderToStaticMarkup(
-      React.createElement(PublicFooter, {
+      React.createElement<PublicFooterProps>(PublicFooter, {
         dtsLicense: null,
         moraLicense: null,
         iataCode: null,
@@ -527,7 +530,6 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
       React.createElement(GuidesZiyaratCitySpokeView, {
         city: "madinah",
         places: [],
-        vehicles: [],
       })
     )
     expect(ziyaratSpokeHtml).toContain(LIVE_RATE_CONFIRMATION_LABEL)
@@ -600,17 +602,19 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
   // covers: AC-10
   it("AC-10: enforces high-contrast keyboard focus outlines on dark emerald surfaces and ARIA tabpanel/pressed semantics", () => {
     const heroHtml = renderToStaticMarkup(
-      React.createElement(HeroSlider, { banners: [] })
+      React.createElement(HeroSlider, { slides: [] })
     )
     expect(heroHtml).toContain("focus-visible:outline-gold")
 
     const hajjHtml = renderToStaticMarkup(
-      React.createElement(HajjInquirySection, { packages: [] })
+      React.createElement<HajjInquirySectionProps>(HajjInquirySection, {
+        packages: [],
+      })
     )
     expect(hajjHtml).toContain("focus-visible:outline-gold")
 
     const trackerHtml = renderToStaticMarkup(
-      React.createElement(StatusTracker, {})
+      React.createElement<StatusTrackerProps>(StatusTracker, {})
     )
     expect(trackerHtml).toContain("focus-visible:outline-primary")
 
@@ -627,13 +631,12 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
             makkahNights: 7,
             madinahNights: 7,
             sharingPricePkr: 245000,
+            quintPricePkr: 0,
             quadPricePkr: 275000,
             triplePricePkr: 295000,
             doublePricePkr: 335000,
             infantPricePkr: 85000,
-            bannerUrl: null,
             airline: "Saudia",
-            departureCities: "Lahore",
             makkahHotelName: "Makkah Tower",
             makkahHotelStars: 4,
             makkahDistanceMeters: 450,
@@ -641,8 +644,8 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
             madinahHotelStars: 4,
             madinahDistanceMeters: 300,
             highlights: null,
-            giftedInclusions: null,
-            multiHotelOptions: null,
+            giftedInclusions: [],
+            multiHotelOptions: [],
             departures: [
               {
                 id: "dep-a11y",

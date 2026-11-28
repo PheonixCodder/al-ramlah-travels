@@ -85,7 +85,7 @@ export interface ApplicationDossierProps {
   application: {
     id: string
     referenceNumber: string
-    source: "custom_builder" | "group_booking" | "hajj_inquiry"
+    source: "custom_builder" | "group_booking" | "hajj_inquiry" | "group_ticket"
     status:
       | "pending_quote"
       | "quoted"
@@ -101,6 +101,8 @@ export interface ApplicationDossierProps {
     customerEmail?: string | null
     specialRequests?: string | null
     revisionNotesCustomer?: string | null
+    selectedRoomType?: string | null
+    selectedHotelOptionCode?: string | null
     hajjConsultationType?: string | null
     hajjInquiryJson?: Record<string, unknown> | null
     adults: number
@@ -124,7 +126,6 @@ export interface ApplicationDossierProps {
     exitAirport?: string | null
     flightRouteType?: string | null
     cabinClass?: string | null
-    sourcePostCode?: string | null
     utmSource?: string | null
     utmMedium?: string | null
     utmCampaign?: string | null
@@ -144,6 +145,7 @@ export interface ApplicationDossierProps {
       durationDays?: number
       makkahNights?: number
       madinahNights?: number
+      quintPricePkr?: number
       quadPricePkr?: number
       triplePricePkr?: number
       doublePricePkr?: number
@@ -166,10 +168,31 @@ export interface ApplicationDossierProps {
       flightScheduleSummary?: string | null
       routingNote?: string | null
       baggageAllowance?: string | null
+      quintPriceOverridePkr?: number | null
       quadPriceOverridePkr?: number | null
       triplePriceOverridePkr?: number | null
       doublePriceOverridePkr?: number | null
       sharingPriceOverridePkr?: number | null
+    } | null
+    groupTicket?: {
+      id: string
+      ticketCode: string
+      category: string
+      isRoundTrip: boolean
+      sector: string
+      originCode: string
+      destinationCode: string
+      airlineNameSnapshot: string
+      outboundFlightNumber: string
+      outboundDate: string
+      outboundTime: string | null
+      returnFlightNumber: string | null
+      returnDate: string | null
+      returnTime: string | null
+      baggageAllowance: string | null
+      totalSeats: number
+      bookedSeats: number
+      status: string
     } | null
     hotelStays: HotelStayItem[]
     transportSegments: TransportSegmentItem[]
@@ -211,12 +234,12 @@ export function ApplicationDossier({
             >
               {application.source.replace(/_/g, " ")}
             </Badge>
-            {application.sourcePostCode && (
+            {application.selectedHotelOptionCode && (
               <Badge
                 variant="outline"
                 className="border-primary/40 bg-primary/10 font-mono text-xs font-bold text-primary"
               >
-                Post Ref: {application.sourcePostCode}
+                Hotel Tier: {application.selectedHotelOptionCode}
               </Badge>
             )}
             {acquisitionChannel && (
@@ -580,6 +603,96 @@ export function ApplicationDossier({
                   {application.preferredAirline?.name || "Best Available"}
                 </span>
               </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Group Flight Ticket Reservation Card (`Spec 0032`) */}
+      {application.source === "group_ticket" && application.groupTicket && (
+        <Card className="border-border bg-card shadow-xs">
+          <CardHeader className="border-b border-border bg-primary/5 pb-3">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <Plane className="size-4 text-primary" aria-hidden="true" />
+                <CardTitle className="font-display text-base font-bold text-foreground">
+                  {application.groupTicket.airlineNameSnapshot} ·{" "}
+                  {application.groupTicket.sector}
+                </CardTitle>
+              </div>
+              <Badge
+                variant="outline"
+                className="border-primary/30 bg-primary/10 font-mono text-xs font-bold text-primary"
+              >
+                Ticket: {application.groupTicket.ticketCode} (
+                {application.groupTicket.status.replace(/_/g, " ")})
+              </Badge>
+            </div>
+            <CardDescription className="text-xs text-muted-foreground">
+              Direct group airline seat allotment ({application.groupTicket.category.replace(/_/g, " ")}).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 p-3 text-xs">
+              <span>
+                Requested Seats:{" "}
+                <strong className="font-mono text-foreground tabular-nums">
+                  {application.bedAndSeatCount} Seated ({application.infants} Infant)
+                </strong>
+              </span>
+              <span className="font-mono font-bold text-primary tabular-nums">
+                {application.groupTicket.bookedSeats} /{" "}
+                {application.groupTicket.totalSeats} Booked (
+                {Math.max(
+                  0,
+                  application.groupTicket.totalSeats -
+                    application.groupTicket.bookedSeats
+                )}{" "}
+                Left)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+              <div className="rounded-lg bg-secondary/50 p-3">
+                <span className="block text-[11px] text-muted-foreground">
+                  Outbound Flight
+                </span>
+                <span className="font-mono font-bold text-foreground tabular-nums">
+                  {application.groupTicket.outboundFlightNumber}
+                </span>
+                <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {application.groupTicket.outboundDate}
+                  {application.groupTicket.outboundTime
+                    ? ` · ${application.groupTicket.outboundTime}`
+                    : ""}
+                </span>
+              </div>
+              {application.groupTicket.returnDate && (
+                <div className="rounded-lg bg-secondary/50 p-3">
+                  <span className="block text-[11px] text-muted-foreground">
+                    Return Flight
+                  </span>
+                  <span className="font-mono font-bold text-foreground tabular-nums">
+                    {application.groupTicket.returnFlightNumber || "Confirmed"}
+                  </span>
+                  <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {application.groupTicket.returnDate}
+                    {application.groupTicket.returnTime
+                      ? ` · ${application.groupTicket.returnTime}`
+                      : ""}
+                  </span>
+                </div>
+              )}
+              {application.groupTicket.baggageAllowance && (
+                <div className="rounded-lg bg-secondary/50 p-3">
+                  <span className="block text-[11px] text-muted-foreground">
+                    Baggage Allowance
+                  </span>
+                  <span className="font-semibold text-foreground">
+                    {application.groupTicket.baggageAllowance}
+                  </span>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

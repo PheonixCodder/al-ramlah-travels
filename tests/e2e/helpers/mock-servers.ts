@@ -1,6 +1,6 @@
 import http from "node:http"
 import sharp from "sharp"
-import { E2E_GOTENBERG_API_KEY, E2E_MOCK_PORT } from "./env"
+import { E2E_MOCK_PORT } from "./env"
 
 export interface RecordedMockRequest {
   id: number
@@ -13,31 +13,14 @@ export interface RecordedMockRequest {
 }
 
 export interface FaultRule {
-  target: "gotenberg" | "openrouter" | "meta"
+  target: "openrouter" | "meta"
   mode: "502_html" | "timeout_hang" | "none"
   remainingCount: number
 }
 
 const MAX_RECORDED_REQUESTS = 250
 
-let cachedPosterPng1080x1520: Buffer | null = null
 let cachedFlyerPng1200x1680: Buffer | null = null
-
-async function getPosterPng1080x1520(): Promise<Buffer> {
-  if (!cachedPosterPng1080x1520) {
-    cachedPosterPng1080x1520 = await sharp({
-      create: {
-        width: 1080,
-        height: 1520,
-        channels: 4,
-        background: { r: 6, g: 59, b: 45, alpha: 1 },
-      },
-    })
-      .png()
-      .toBuffer()
-  }
-  return cachedPosterPng1080x1520
-}
 
 async function getFlyerPng1200x1680(): Promise<Buffer> {
   if (!cachedFlyerPng1200x1680) {
@@ -53,31 +36,6 @@ async function getFlyerPng1200x1680(): Promise<Buffer> {
       .toBuffer()
   }
   return cachedFlyerPng1200x1680
-}
-
-function buildMinimalValidPdf(titleText: string): Buffer {
-  const safeTitle = titleText.replace(/[()\\]/g, "").slice(0, 80)
-  const pdfContent = [
-    "%PDF-1.4",
-    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
-    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >> endobj",
-    `4 0 obj << /Length ${safeTitle.length + 34} >> stream`,
-    `BT /F1 12 Tf 72 750 Td (${safeTitle}) Tj ET`,
-    "endstream endobj",
-    "xref",
-    "0 5",
-    "0000000000 65535 f ",
-    "0000000009 00000 n ",
-    "0000000058 00000 n ",
-    "0000000115 00000 n ",
-    "0000000202 00000 n ",
-    "trailer << /Size 5 /Root 1 0 R >>",
-    "startxref",
-    "300",
-    "%%EOF",
-  ].join("\n")
-  return Buffer.from(pdfContent, "utf8")
 }
 
 function readRequestBody(req: http.IncomingMessage): Promise<Buffer> {
@@ -261,9 +219,7 @@ export async function startE2eMockServer(
       if (pathname === "/__mock/fault" && method === "POST") {
         const parsed = JSON.parse(bodyText || "{}") as Partial<FaultRule>
         if (
-          (parsed.target === "gotenberg" ||
-            parsed.target === "openrouter" ||
-            parsed.target === "meta") &&
+          (parsed.target === "openrouter" || parsed.target === "meta") &&
           (parsed.mode === "502_html" ||
             parsed.mode === "timeout_hang" ||
             parsed.mode === "none")
@@ -305,39 +261,7 @@ export async function startE2eMockServer(
         recordedRequests.shift()
       }
 
-      // 1. Gotenberg HTML -> PNG Screenshot & HTML -> PDF Conversion
-      if (
-        pathname === "/forms/chromium/screenshot/html" ||
-        pathname === "/forms/chromium/convert/html"
-      ) {
-        if (consumeFaultIfMatching("gotenberg", res)) return
-
-        const apiKey = normalizedHeaders["x-gotenberg-api-key"]
-        if (apiKey !== E2E_GOTENBERG_API_KEY) {
-          sendJson(res, 401, { error: "Missing or invalid X-Gotenberg-Api-Key" })
-          return
-        }
-
-        if (pathname === "/forms/chromium/screenshot/html") {
-          const png = await getPosterPng1080x1520()
-          res.writeHead(200, {
-            "content-type": "image/png",
-            "content-length": png.byteLength,
-          })
-          res.end(png)
-          return
-        }
-
-        const pdf = buildMinimalValidPdf("Al Ramlah Travels Luxury Quotation")
-        res.writeHead(200, {
-          "content-type": "application/pdf",
-          "content-length": pdf.byteLength,
-        })
-        res.end(pdf)
-        return
-      }
-
-      // 2. Intercepted R2 / CDN Studio Media Assets & Seeded Unsplash Images
+      // 1. Intercepted R2 / CDN Studio Media Assets & Seeded Unsplash Images
       if (
         pathname.startsWith("/__upstream/assets.alramlahtravels.com/") ||
         pathname.startsWith("/__upstream/r2.alramlahtravels.com/") ||

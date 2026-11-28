@@ -1,15 +1,16 @@
-# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-11`)
+# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-12`)
 
-**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis)  
-**Date**: 2026-11-14  
+**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis) · Amended by `Spec 0032` (`OD-12`, 2026-11-27)  
+**Date**: 2026-11-14 (Amended 2026-11-27)  
 **Companion Backlog**: [02-triage.md](file:///c:/dev/al-ramlah-travels/web/docs/audit/02-triage.md) (`97` Canonical Items from `383` raw audit findings; **51 `UNBLOCKED`** + **46 `NEEDS_DECISION`**)  
 
 > [!IMPORTANT]
-> **Fast-Track Sign-Off**: Wave 3 Fixers can begin executing all **51 `UNBLOCKED`** items immediately. Every decision below includes a battle-tested **Recommended Default**. Reply **`"APPROVED ALL DEFAULTS"`** (plus your official license/IBAN numbers under `OD-10` when ready) to unlock all **46 gated `T-ID`s** in a single pass, or specify overrides by ID (e.g., `"APPROVED ALL DEFAULTS except OD-02 = Option C, OD-04 = Option B"`).
+> **Fast-Track Sign-Off**: Wave 3 Fixers can begin executing all **51 `UNBLOCKED`** items immediately. Every decision below includes a battle-tested **Recommended Default**. Reply **`"APPROVED ALL DEFAULTS"`** (plus your official license/IBAN numbers under `OD-10` when ready) to unlock all **46 gated `T-ID`s** in a single pass, or specify overrides by ID (e.g., `"APPROVED ALL DEFAULTS except OD-02 = Option C, OD-04 = Option B"`).  
+> **`OD-12` Ratification (`2026-11-27`)**: Owner ratified `OD-12` (`Spec 0032`) simplifying the platform by permanently retiring Oracle Gotenberg, automated 4K poster/quotation PDF generation, in-app WhatsApp Cloud/Linked-Device CRM & Outreach, and `application_quotes`, replacing them with direct booking financials on `applications`, standalone `group_tickets`, `quint` + `child_without_bed` + `land_only` Umrah packages, pure `wa.me` deep links, and multi-vendor MCP sync (`upsky`, `saer`, `tfc`).
 
 ---
 
-## Quick Sign-Off Summary Matrix (`OD-01`..`OD-11`)
+## Quick Sign-Off Summary Matrix (`OD-01`..`OD-12`)
 
 | ID | Decision Area | Recommended Default (If You Say "Go With Recommended") | Gated `T-ID`s |
 | :--- | :--- | :--- | :--- |
@@ -24,6 +25,7 @@
 | **`OD-09`** | 5 Business-Invariant Rules | **Option A**: Masar `<=30d` w/ live SAR->PKR on Hotel+Visa; Mode B `0`-tier stays `N/A`; Visa-Only requires dates; seats deduct on `approved`; infant airfare `>0`; Hajj 2027 indicative CRUD | `T-010`, `T-011`, `T-012`, `T-019`, `T-022`, `T-048`, `T-055`, `T-058`, `T-062`, `T-063`, `T-083` |
 | **`OD-10`** | Address, IBAN, Licenses & Seed Purge | **Option A**: Single Askari 10 Sector C Lahore HQ + `03274029701`/`03190462638`; disable unverified Meezan IBAN until confirmed; purge client PDF & fake reviews; add DTS/MoRA/IATA/NTN fields + `/refund-policy` | `T-007`, `T-013`, `T-031`, `T-056`, `T-067`, `T-077`, `T-084`, `T-087`, `T-089`, `T-093` |
 | **`OD-11`** | Core 5 Social Review & GBP v1 | **Option A**: Live IG/FB/YouTube; migrate GBP to v1 + add TikTok Audit UX gated behind approval flags; delete fake SHA-256 analytics & gate Auto-Plugs on real metrics | `T-035`, `T-036`, `T-069`, `T-070` |
+| **`OD-12`** | Platform Simplification & Vendor MCP Sync (`Spec 0032`) | **Option A (Ratified)**: Retire Gotenberg, Poster Studio & in-app WhatsApp CRM/Outreach (`wa.me` links only); attach financials directly onto `applications` (drop `application_quotes`); add `group_tickets`, `quint`/`child_without_bed`/`land_only`, and multi-vendor MCP sync (`upsky`, `saer`, `tfc`); keep Core 5 Social + Resend | `Spec 0032` |
 
 ---
 
@@ -171,11 +173,24 @@
 
 ---
 
+### OD-12 — Platform Simplification, Direct Booking Ledger, Zero-Gotenberg / Zero-WhatsApp-CRM Purge & Multi-Vendor MCP Sync (`Spec 0032`)
+
+- **Why It Matters**: Operating a headless Chromium Gotenberg VM (`scripts/oracle-gotenberg/`), HTML/CSS 4K poster/quotation PDF generators (`lib/posters/`), multimodal flyer extraction pipelines (`supplier_flyers*`, `post_assets`), an in-app multi-number Meta WhatsApp Cloud API / Linked-Device CRM & Outreach subsystem (`whatsapp_*`, `outreach_*`, `marketing_channels`), and a separate multi-version `application_quotes` table created excess operational surface compared to how Al Ramlah Travels actually operates day-to-day. Meanwhile, B2B travel wholesalers (`UpSky Group of Travels`, `SAER.PK`, and `The Flight Centre`) publish structured inventory over MCP servers (`upsky-mcp`, `saer-mcp`, `tfctours-mcp`), and pilgrims increasingly purchase standalone Group Tickets (`umrah`, `ksa_one_way`, `uae_one_way`, `gulf_other`, `uk_other`), `land_only` Umrah packages, `quint` room sharing, and `child_without_bed` fares.
+- **Concrete Options**:
+  - **Option A (Ratified Default — Full Simplification, Direct Ledger on `applications` & Vendor MCP Sync)**:
+    1. **Retire Gotenberg & Automated Poster/PDF Generation (`CONST-SEC-07` Amended)**: Permanently remove Oracle Gotenberg scripts, `GOTENBERG_API_*` environment requirements, `lib/posters/`, `lib/ai/extract-packages.ts`, `lib/ai/quoting-copilot.ts`, `render-gotenberg-asset`, `extract-packages`, and `quoting-copilot` Trigger tasks. Preserve OpenRouter Zero-Data-Retention (`data_collection: "deny"`), SSRF protection, and Cloudflare R2 binary verification.
+    2. **Retire All In-App WhatsApp CRM & Outreach (`CONST-OMNI-01`..`02` Superseded)**: Permanently remove `whatsapp_*`, `outreach_*`, `marketing_channels`, `/api/webhooks/whatsapp`, `lib/whatsapp/`, `lib/bridges/`, and WhatsApp Trigger tasks (`process-inbound-whatsapp`, `mirror-whatsapp-media`, `send-whatsapp-broadcast`, `send-whatsapp-group-campaign`). Preserve canonical E.164 phone parsing and `wa.me` deep-link helpers in `web/lib/phone.ts` (`PhoneNormalizationResult`, `normalizePakistaniPhone`). Preserve the Core 5 Social Scheduler (`CONST-OMNI-03`) and Resend transactional emails (`OD-02`).
+    3. **Direct Booking Ledger (`OD-03`/`CONST-DOM-08` Amended)**: Drop `application_quotes` and move agreed pricing (`agreed_total_pkr`, `deposit_required_pkr`, `amount_paid_pkr`, `payment_status`, `supplier_net_cost_pkr`, `commission_pkr`, `customer_price_notes`, `internal_admin_notes`, `approved_at`) directly onto `applications`, with append-only `application_payments` attaching directly to `applications.id` (`ON DELETE RESTRICT`).
+    4. **Group Tickets, Package Modes & Multi-Vendor MCP Sync**: Add standalone `group_tickets`, extend `group_packages` (`package_mode` `with_flight | land_only`, `quint_price_pkr`, `child_without_bed_price_pkr`, hotel snapshots, `super_admin`-only `net_*` wholesale columns), add `vendor_sync_items` + `suppliers` (`vendor_adapter` `manual | upsky_mcp | saer_mcp | tfc_mcp`, configurable markups, `upsky_commission_deduction_pkr`), and mount `upsky`, `saer`, and `tfctours` MCP servers across all workspace configs.
+- **Decision Status**: **Ratified Option A (`Spec 0032`)** — supersedes Gotenberg/WhatsApp CRM scopes in `OD-01`, `OD-03` (`quote_id` reference), `OD-04` (`application_quotes` dependency), `OD-06` (`whatsapp-media/` retention), `OD-07` (`Gotenberg` VM & 9 Trigger queues), `OD-08` (Gotenberg font note), `OD-09b` (`marketing-ops` flyer sheets), and `OD-10` (WhatsApp bot IBAN suppression note — IBAN remains suppressed until `iban_verified = true` across public/email/UI surfaces).
+
+---
+
 ## Owner Sign-Off Checklist (Copy & Reply)
 
 ```markdown
 DECISION SIGN-OFF:
-- Mode: APPROVED ALL DEFAULTS   (or list specific OD-01..OD-11 overrides)
+- Mode: APPROVED ALL DEFAULTS + OD-12 RATIFIED (`Spec 0032`)
 - OD-10 Official Corporate Legal Name: Al Ramlah Travels (Pvt.) Ltd. [confirm]
 - OD-10 Official Office Address: Office No. 38, Street 1, Sector C, Askari 10, Airport Road, Lahore Cantt [confirm]
 - OD-10 Official Meezan Bank Title & IBAN (leave blank to keep disabled until ready): 

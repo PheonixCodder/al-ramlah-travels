@@ -37,7 +37,7 @@ import {
 } from "../../app/actions/pilgrim-documents"
 import {
   recordApplicationPaymentAction,
-  saveApplicationQuote,
+  saveDirectBookingPricingAction,
   updateApplicationStatus,
 } from "../../app/actions/quotes"
 import { POST as authPostHandler } from "../../app/api/auth/[...all]/route"
@@ -58,7 +58,6 @@ import {
   getSentMailOutboxForTests,
 } from "../../lib/security/mailer"
 import * as r2Module from "../../lib/storage/r2"
-import { encrypt as encryptWhatsappToken } from "../../lib/whatsapp/encryption"
 import { runPiiAndMediaRetentionPurge } from "../../trigger/schedules.task"
 import { assertAuditSafeEnvironment } from "../helpers/audit-guard"
 
@@ -141,7 +140,9 @@ async function runInActionContext<T>(
     page: "/(public)/documents/[token]/page",
     route: pathname,
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -152,6 +153,12 @@ async function runInActionContext<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -185,9 +192,6 @@ async function runInActionContext<T>(
 describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Security & 60-Day Retention", () => {
   const createdUserIds: string[] = []
   const createdAppIds: string[] = []
-  const createdConvIds: string[] = []
-  const createdWaAccountIds: string[] = []
-  const createdOutreachIds: string[] = []
   const createdGroupPkgIds: string[] = []
   const createdGroupDepIds: string[] = []
   const trackedRateLimitPrefixes: string[] = []
@@ -218,6 +222,14 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     customerEmail?: string | null
     groupPackageId?: string | null
     groupDepartureId?: string | null
+    agreedTotalPkr?: number
+    depositRequiredPkr?: number
+    amountPaidPkr?: number
+    paymentStatus?: "unpaid" | "partially_paid" | "paid_in_full"
+    supplierNetCostPkr?: number
+    commissionPkr?: number
+    quoteSentAt?: Date | null
+    approvedAt?: Date | null
     mintToken?: boolean
     voucherToken?: string | null
   }) {
@@ -270,6 +282,14 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
         customerCity: "Lahore",
         groupPackageId: overrides?.groupPackageId ?? null,
         groupDepartureId: overrides?.groupDepartureId ?? null,
+        agreedTotalPkr: overrides?.agreedTotalPkr ?? 0,
+        depositRequiredPkr: overrides?.depositRequiredPkr ?? 0,
+        amountPaidPkr: overrides?.amountPaidPkr ?? 0,
+        paymentStatus: overrides?.paymentStatus ?? "unpaid",
+        supplierNetCostPkr: overrides?.supplierNetCostPkr ?? 0,
+        commissionPkr: overrides?.commissionPkr ?? 0,
+        quoteSentAt: overrides?.quoteSentAt ?? null,
+        approvedAt: overrides?.approvedAt ?? null,
         voucherToken: overrides?.voucherToken ?? null,
         documentPortalTokenHash: material?.tokenHash ?? null,
         documentPortalTokenEncrypted: material?.tokenEncrypted ?? null,
@@ -291,40 +311,31 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     customerPhone?: string
     customerWhatsapp?: string
   }) {
+    const now = new Date()
     const { app, rawToken } = await createTestApplication({
       ...opts,
       status: "approved",
+      agreedTotalPkr: 245_000,
+      depositRequiredPkr: 50_000,
+      amountPaidPkr: 100_000,
+      paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
+      supplierNetCostPkr: 195_000,
+      commissionPkr: 50_000,
+      quoteSentAt: now,
+      approvedAt: now,
       mintToken: true,
     })
 
-    const [quote] = await db
-      .insert(schema.applicationQuotes)
-      .values({
-        applicationId: app.id,
-        version: 1,
-        visaTotalPkr: 45_000,
-        grandTotalPkr: 245_000,
-        depositRequiredPkr: 50_000,
-        amountPaidPkr: 100_000,
-        supplierNetCostPkr: 195_000,
-        commissionPkr: 50_000,
-        paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
-        quotedAt: new Date(),
-        approvedAt: new Date(),
-      })
-      .returning()
-
     await db.insert(schema.applicationPayments).values({
       applicationId: app.id,
-      quoteId: quote!.id,
       amountPkr: 100_000,
       paymentMethod: "bank_transfer",
-      verifiedAt: new Date(),
+      verifiedAt: now,
       recordedById: superAdminUserId,
       verifiedById: superAdminUserId,
     })
 
-    return { app, quote: quote!, rawToken: rawToken! }
+    return { app, rawToken: rawToken! }
   }
 
   async function verifyPhoneAndGetPilgrimCookie(
@@ -488,30 +499,6 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
         .where(like(schema.rateLimitBuckets.key, `%${prefix}%`))
     }
 
-    if (createdConvIds.length > 0) {
-      const convIds = createdConvIds.splice(0, createdConvIds.length)
-      await db
-        .delete(schema.whatsappMessages)
-        .where(inArray(schema.whatsappMessages.conversationId, convIds))
-      await db
-        .delete(schema.whatsappConversations)
-        .where(inArray(schema.whatsappConversations.id, convIds))
-    }
-
-    if (createdWaAccountIds.length > 0) {
-      const accIds = createdWaAccountIds.splice(0, createdWaAccountIds.length)
-      await db
-        .delete(schema.whatsappAccounts)
-        .where(inArray(schema.whatsappAccounts.id, accIds))
-    }
-
-    if (createdOutreachIds.length > 0) {
-      const outIds = createdOutreachIds.splice(0, createdOutreachIds.length)
-      await db
-        .delete(schema.outreachContacts)
-        .where(inArray(schema.outreachContacts.id, outIds))
-    }
-
     if (createdAppIds.length > 0) {
       const appIds = createdAppIds.splice(0, createdAppIds.length)
       for (const appId of appIds) {
@@ -531,9 +518,6 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
       await db
         .delete(schema.applicationTravellers)
         .where(inArray(schema.applicationTravellers.applicationId, appIds))
-      await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, appIds))
       await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, appIds))
@@ -571,23 +555,23 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
   it("AC-1: mints token idempotently across all 4 unlock transitions, isolates voucherToken, and locks hajj/unpaid/cancelled bookings with 403", async () => {
     clearSentMailOutboxForTests()
 
-    // Path 1: saveApplicationQuote transitions pending_quote -> approved + deposit_paid
+    // Path 1: saveDirectBookingPricingAction transitions pending_quote -> approved with verified deposit
     const { app: app1 } = await createTestApplication({ status: "pending_quote" })
+    await db.insert(schema.applicationPayments).values({
+      applicationId: app1.id,
+      amountPkr: 60_000,
+      paymentMethod: "bank_transfer",
+      verifiedAt: new Date(),
+      recordedById: superAdminUserId,
+      verifiedById: superAdminUserId,
+    })
     const quoteRes = await runInActionContext(
       { cookieHeader: superAdminCookie, ipAddress: trackIp("203.0.113.10") },
       () =>
-        saveApplicationQuote({
+        saveDirectBookingPricingAction({
           applicationId: app1.id,
-          visaTotalPkr: 45_000,
-          flightsTotalPkr: 150_000,
-          makkahHotelTotalPkr: 60_000,
-          madinahHotelTotalPkr: 45_000,
-          transportTotalPkr: 0,
-          ziyaratTotalPkr: 0,
-          discountPkr: 0,
+          agreedTotalPkr: 300_000,
           depositRequiredPkr: 50_000,
-          amountPaidPkr: 60_000,
-          paymentStatus: "deposit_paid",
           targetStatus: "approved",
         })
     )
@@ -610,23 +594,14 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     const rawToken1 = token1Path.replace("/documents/", "")
     trackedRateLimitPrefixes.push(app1AfterQuote!.documentPortalTokenHash!)
 
-    // Token stability across subsequent quote edit
+    // Token stability across subsequent direct pricing update
     const quoteV2Res = await runInActionContext(
       { cookieHeader: superAdminCookie, ipAddress: trackIp("203.0.113.10") },
       () =>
-        saveApplicationQuote({
+        saveDirectBookingPricingAction({
           applicationId: app1.id,
-          expectedVersion: 1,
-          visaTotalPkr: 46_000,
-          flightsTotalPkr: 150_000,
-          makkahHotelTotalPkr: 60_000,
-          madinahHotelTotalPkr: 45_000,
-          transportTotalPkr: 0,
-          ziyaratTotalPkr: 0,
-          discountPkr: 0,
+          agreedTotalPkr: 301_000,
           depositRequiredPkr: 50_000,
-          amountPaidPkr: 60_000,
-          paymentStatus: "deposit_paid",
           targetStatus: "approved",
         })
     )
@@ -672,23 +647,16 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     })
 
     // Path 2: updateApplicationStatus (quoted + pre-recorded verified deposit -> approved)
-    const { app: app2 } = await createTestApplication({ status: "quoted" })
-    const [q2] = await db
-      .insert(schema.applicationQuotes)
-      .values({
-        applicationId: app2.id,
-        version: 1,
-        visaTotalPkr: 45_000,
-        grandTotalPkr: 100_000,
-        depositRequiredPkr: 40_000,
-        amountPaidPkr: 40_000,
-        paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
-        quotedAt: new Date(),
-      })
-      .returning()
+    const { app: app2 } = await createTestApplication({
+      status: "quoted",
+      agreedTotalPkr: 100_000,
+      depositRequiredPkr: 40_000,
+      amountPaidPkr: 40_000,
+      paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
+      quoteSentAt: new Date(),
+    })
     await db.insert(schema.applicationPayments).values({
       applicationId: app2.id,
-      quoteId: q2!.id,
       amountPkr: 40_000,
       paymentMethod: "bank_transfer",
       verifiedAt: new Date(),
@@ -709,18 +677,13 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     // Path 3: recordApplicationPaymentAction on approved unpaid booking
     const { app: app3, rawToken: preToken3 } = await createTestApplication({
       status: "approved",
-      mintToken: true,
-    })
-    await db.insert(schema.applicationQuotes).values({
-      applicationId: app3.id,
-      version: 1,
-      visaTotalPkr: 45_000,
-      grandTotalPkr: 100_000,
+      agreedTotalPkr: 100_000,
       depositRequiredPkr: 30_000,
       amountPaidPkr: 0,
       paymentStatus: "unpaid",
-      quotedAt: new Date(),
+      quoteSentAt: new Date(),
       approvedAt: new Date(),
+      mintToken: true,
     })
     // Before deposit payment, portal is locked 403 awaiting_deposit
     const unpaidPortalRes = await runInActionContext({}, () =>
@@ -757,24 +720,16 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     expect(app3After?.documentPortalTokenHash).toMatch(/^[0-9a-f]{64}$/)
 
     // Path 4: respondToApplicationQuoteAction (pilgrim accepts quoted booking with verified deposit)
-    const { app: app4 } = await createTestApplication({ status: "quoted" })
-    const [q4] = await db
-      .insert(schema.applicationQuotes)
-      .values({
-        applicationId: app4.id,
-        version: 1,
-        visaTotalPkr: 45_000,
-        grandTotalPkr: 120_000,
-        depositRequiredPkr: 50_000,
-        amountPaidPkr: 50_000,
-        paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
-        quotedAt: new Date(),
-        validUntil: new Date(Date.now() + 5 * 86_400_000),
-      })
-      .returning()
+    const { app: app4 } = await createTestApplication({
+      status: "quoted",
+      agreedTotalPkr: 120_000,
+      depositRequiredPkr: 50_000,
+      amountPaidPkr: 50_000,
+      paymentStatus: DEPOSIT_PAID_PAYMENT_STATUS,
+      quoteSentAt: new Date(),
+    })
     await db.insert(schema.applicationPayments).values({
       applicationId: app4.id,
-      quoteId: q4!.id,
       amountPkr: 50_000,
       paymentMethod: "bank_transfer",
       verifiedAt: new Date(),
@@ -1649,7 +1604,7 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     expect(outbox.length).toBe(1)
     expect(outbox[0]?.text).toContain(`/documents/${rawToken}`)
 
-    // WhatsApp nudge without 24h inbound window returns META_24H_WINDOW_CLOSED
+    // Legacy whatsapp_24h channel is retired in OD-12 and returns structured 422 META_24H_WINDOW_CLOSED
     const closedWindowRes = await runInActionContext(
       { cookieHeader: staffCookie },
       () =>
@@ -1662,64 +1617,6 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
       success: false,
       statusCode: 422,
       code: "META_24H_WINDOW_CLOSED",
-    })
-
-    // Seed WhatsApp account + opted-out conversation (`do_not_contact`) -> CONTACT_OPTED_OUT
-    const waSuffix = crypto.randomBytes(3).toString("hex")
-    const [waAcc] = await db
-      .insert(schema.whatsappAccounts)
-      .values({
-        name: `Portal QA WA ${waSuffix}`,
-        phoneNumberId: `portal_pnid_${waSuffix}`,
-        wabaId: `portal_waba_${waSuffix}`,
-        displayPhoneNumber: "+92 300 0009988",
-        encryptedAccessToken: encryptWhatsappToken("mock_wa_token_portal"),
-        webhookVerifyToken: "mock_verify_token",
-        isActive: true,
-        isDefault: false,
-        platformType: "CLOUD_API",
-      })
-      .returning()
-    createdWaAccountIds.push(waAcc!.id)
-
-    const [outreachRow] = await db
-      .insert(schema.outreachContacts)
-      .values({
-        fullName: "Opted Out Pilgrim",
-        whatsappNumber: unlockedPhone,
-        interestStatus: "do_not_contact",
-        optedOutAt: new Date(),
-      })
-      .returning()
-    createdOutreachIds.push(outreachRow!.id)
-
-    const [convRow] = await db
-      .insert(schema.whatsappConversations)
-      .values({
-        accountId: waAcc!.id,
-        contactPhone: unlockedPhone,
-        contactName: "Opted Out Pilgrim",
-        outreachContactId: outreachRow!.id,
-        applicationId: unlockedApp.id,
-        intentCategory: "DO_NOT_CONTACT",
-        lastCustomerMessageAt: new Date(),
-        lastMessageAt: new Date(),
-      })
-      .returning()
-    createdConvIds.push(convRow!.id)
-
-    const optedOutRes = await runInActionContext(
-      { cookieHeader: staffCookie },
-      () =>
-        sendDocumentPortalNudgeAction({
-          applicationId: unlockedApp.id,
-          channel: "whatsapp_24h",
-        })
-    )
-    expect(optedOutRes.result).toMatchObject({
-      success: false,
-      statusCode: 422,
-      code: "CONTACT_OPTED_OUT",
     })
   })
 
@@ -2106,89 +2003,56 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     ).toBeNull()
   })
 
-  it("preserves super_admin wholesale net cost & commission on staff quote saves and enforces BELOW_NET_COST_FORBIDDEN (T-061)", async () => {
+  it("preserves super_admin wholesale net cost & commission on staff pricing saves and enforces BELOW_NET_COST_FORBIDDEN (T-061)", async () => {
     const { app } = await createTestApplication({ status: "pending_quote" })
 
-    // 1. super_admin saves quote v1 with explicit supplierNetCostPkr & commissionPkr
+    // 1. super_admin saves direct booking pricing with explicit supplierNetCostPkr
     const v1Res = await runInActionContext(
       { cookieHeader: superAdminCookie, ipAddress: trackIp("203.0.113.190") },
       () =>
-        saveApplicationQuote({
+        saveDirectBookingPricingAction({
           applicationId: app.id,
-          expectedVersion: 0,
-          visaTotalPkr: 50_000,
-          flightsTotalPkr: 150_000,
-          makkahHotelTotalPkr: 50_000,
-          madinahHotelTotalPkr: 0,
-          transportTotalPkr: 0,
-          ziyaratTotalPkr: 0,
-          discountPkr: 0,
+          agreedTotalPkr: 250_000,
           depositRequiredPkr: 50_000,
-          amountPaidPkr: 0,
-          paymentStatus: "unpaid",
           supplierNetCostPkr: 195_000,
-          commissionPkr: 42_000,
-          validUntilDays: 7,
           targetStatus: "quoted",
         })
     )
     expect(v1Res.result.success).toBe(true)
     if (!v1Res.result.success) return
-    expect(v1Res.result.version).toBe(1)
 
-    // 2. staff saves v2 omitting supplierNetCostPkr & commissionPkr (like QuoteWorksheetForm)
+    // 2. staff updates retail pricing while omitting supplierNetCostPkr -> wholesale net stays 195,000 and margin updates cleanly
     const v2Res = await runInActionContext(
       { cookieHeader: staffCookie, ipAddress: trackIp("203.0.113.190") },
       () =>
-        saveApplicationQuote({
+        saveDirectBookingPricingAction({
           applicationId: app.id,
-          expectedVersion: 1,
-          visaTotalPkr: 55_000,
-          flightsTotalPkr: 150_000,
-          makkahHotelTotalPkr: 50_000,
-          madinahHotelTotalPkr: 0,
-          transportTotalPkr: 0,
-          ziyaratTotalPkr: 0,
-          discountPkr: 0,
+          agreedTotalPkr: 255_000,
           depositRequiredPkr: 50_000,
-          amountPaidPkr: 0,
-          paymentStatus: "unpaid",
           allowBelowNetCost: false,
-          quoteNotesCustomer: "Updated visa rate by staff",
-          validUntilDays: 7,
+          customerPriceNotes: "Updated visa rate by staff",
         })
     )
     expect(v2Res.result.success).toBe(true)
     if (!v2Res.result.success) return
-    expect(v2Res.result.version).toBe(2)
-    expect(v2Res.result.grandTotalPkr).toBe(255_000)
+    expect(v2Res.result.agreedTotalPkr).toBe(255_000)
 
     const [v2Row] = await db
       .select()
-      .from(schema.applicationQuotes)
-      .where(eq(schema.applicationQuotes.id, v2Res.result.quoteId))
+      .from(schema.applications)
+      .where(eq(schema.applications.id, app.id))
     expect(v2Row?.supplierNetCostPkr).toBe(195_000)
-    expect(v2Row?.commissionPkr).toBe(42_000)
+    expect(v2Row?.commissionPkr).toBe(60_000)
 
-    // 3. staff tries to save v3 below preserved 195,000 net cost while omitting supplierNetCostPkr -> BELOW_NET_COST_FORBIDDEN
+    // 3. staff tries to save below preserved 195,000 net cost while omitting supplierNetCostPkr -> BELOW_NET_COST_FORBIDDEN
     const v3BlockedRes = await runInActionContext(
       { cookieHeader: staffCookie, ipAddress: trackIp("203.0.113.190") },
       () =>
-        saveApplicationQuote({
+        saveDirectBookingPricingAction({
           applicationId: app.id,
-          expectedVersion: 2,
-          visaTotalPkr: 40_000,
-          flightsTotalPkr: 100_000,
-          makkahHotelTotalPkr: 0,
-          madinahHotelTotalPkr: 0,
-          transportTotalPkr: 0,
-          ziyaratTotalPkr: 0,
-          discountPkr: 0,
+          agreedTotalPkr: 140_000,
           depositRequiredPkr: 0,
-          amountPaidPkr: 0,
-          paymentStatus: "unpaid",
           allowBelowNetCost: false,
-          validUntilDays: 7,
         })
     )
     expect(v3BlockedRes.result).toMatchObject({

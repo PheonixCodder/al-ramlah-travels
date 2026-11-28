@@ -4,18 +4,15 @@ import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { requireAdmin } from "@/lib/auth-guard"
 import { getTodayPktIso } from "@/lib/seo/public-queries"
-import {
-  StudioHubClient,
-  type SupplierRecord,
-  type SupplierFlyerRecord,
-  type PostAssetRecord,
-} from "@/components/admin/hubs/studio-hub-client"
-import { type PackageWithRelations } from "@/components/admin/catalog/groups-client"
+import { StudioHubClient } from "@/components/admin/hubs/studio-hub-client"
+import type { PackageWithRelations } from "@/components/admin/catalog/groups-client"
+import type { GroupTicketRecord } from "@/components/admin/studio/group-tickets-workbench-client"
+import type { VendorSyncItemRecord } from "@/components/admin/studio/vendor-sync-inbox-client"
 
 export const metadata = {
-  title: "Umrah Packages & Studio | Al Ramlah Travels Admin",
+  title: "Umrah Packages, Tickets & Sync | Al Ramlah Travels Admin",
   description:
-    "Manage fixed-departure Umrah packages, schedule multi-city departure batches, and run AI 4K poster extraction.",
+    "Manage Umrah group & land-only packages, standalone group airline tickets, and multi-vendor MCP sync feeds.",
 }
 
 interface AdminStudioPageProps {
@@ -27,59 +24,132 @@ interface AdminStudioPageProps {
 export default async function AdminStudioPage({
   searchParams,
 }: AdminStudioPageProps) {
-  await requireAdmin()
+  const session = await requireAdmin()
+  const isSuperAdmin = session.user.role === "super_admin"
 
   const resolvedParams = await searchParams
   const initialTab = resolvedParams?.tab || "packages"
   const todayPktIso = getTodayPktIso()
 
   const [
-    suppliers,
-    flyers,
-    assets,
     groupPackagesData,
+    groupTicketsData,
+    vendorSyncItemsData,
     allAirlines,
     allHotels,
     allCities,
   ] = await Promise.all([
-    db.query.suppliers.findMany({
-      orderBy: (table, { asc }) => [asc(table.name)],
-      limit: 100,
-    }),
-    db.query.supplierFlyers.findMany({
-      orderBy: (table, { desc }) => [desc(table.createdAt)],
-      limit: 50,
-      with: {
-        supplier: true,
-        packages: {
-          orderBy: (pkg, { asc }) => [asc(pkg.cardNumber)],
-        },
-      },
-    }),
-    db.query.postAssets.findMany({
-      orderBy: (table, { desc }) => [desc(table.createdAt)],
-      limit: 100,
-      with: {
-        supplier: true,
-        flyer: true,
-        flyerPackage: true,
-      },
-    }),
     db.query.groupPackages.findMany({
-      orderBy: (table, { asc }) => [asc(table.sortOrder), asc(table.createdAt)],
-      limit: 100,
+      orderBy: (table, { asc: ascCol }) => [
+        ascCol(table.sortOrder),
+        ascCol(table.createdAt),
+      ],
+      limit: 120,
       with: {
-        airline: true,
-        makkahHotel: true,
-        madinahHotel: true,
+        airline: {
+          columns: {
+            id: true,
+            name: true,
+            iataCode: true,
+          },
+        },
+        supplier: {
+          columns: {
+            id: true,
+            name: true,
+            codePrefix: true,
+            vendorAdapter: true,
+          },
+        },
+        makkahHotel: {
+          columns: {
+            id: true,
+            name: true,
+            city: true,
+            starRating: true,
+            distanceMeters: true,
+            distanceLabel: true,
+            accessType: true,
+          },
+        },
+        madinahHotel: {
+          columns: {
+            id: true,
+            name: true,
+            city: true,
+            starRating: true,
+            distanceMeters: true,
+            distanceLabel: true,
+            accessType: true,
+          },
+        },
         departures: {
-          orderBy: (dep, { asc }) => [asc(dep.departureDate)],
+          orderBy: (dep, { asc: ascCol }) => [ascCol(dep.departureDate)],
           with: {
-            departureCity: true,
+            departureCity: {
+              columns: {
+                id: true,
+                cityName: true,
+                airportCode: true,
+              },
+            },
           },
         },
       },
     }),
+    db.query.groupTickets.findMany({
+      orderBy: (table, { asc: ascCol, desc: descCol }) => [
+        ascCol(table.sortOrder),
+        ascCol(table.outboundDate),
+        descCol(table.createdAt),
+      ],
+      limit: 150,
+      with: {
+        airline: {
+          columns: {
+            id: true,
+            name: true,
+            iataCode: true,
+          },
+        },
+        departureCity: {
+          columns: {
+            id: true,
+            cityName: true,
+            airportCode: true,
+          },
+        },
+        supplier: {
+          columns: {
+            id: true,
+            name: true,
+            codePrefix: true,
+            vendorAdapter: true,
+          },
+        },
+      },
+    }),
+    isSuperAdmin
+      ? db.query.vendorSyncItems.findMany({
+          orderBy: (table, { desc: descCol }) => [descCol(table.lastSyncedAt)],
+          limit: 300,
+          with: {
+            supplier: {
+              columns: {
+                id: true,
+                name: true,
+                slug: true,
+                codePrefix: true,
+                vendorAdapter: true,
+                umrahMarkupMode: true,
+                umrahMarkupValue: true,
+                ticketMarkupMode: true,
+                ticketMarkupValue: true,
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
     db
       .select({
         id: schema.airlines.id,
@@ -97,8 +167,6 @@ export default async function AdminStudioPage({
         distanceMeters: schema.hotels.distanceMeters,
         distanceLabel: schema.hotels.distanceLabel,
         accessType: schema.hotels.accessType,
-        imageUrl: schema.hotels.imageUrl,
-        galleryUrls: schema.hotels.galleryUrls,
       })
       .from(schema.hotels)
       .orderBy(asc(schema.hotels.sortOrder), asc(schema.hotels.name)),
@@ -112,14 +180,59 @@ export default async function AdminStudioPage({
       .orderBy(asc(schema.departureCities.cityName)),
   ])
 
+  // T-061 Wholesale Redaction: strip supplier wholesale net costs & markup values for non-super_admin
+  const safePackages: PackageWithRelations[] = groupPackagesData.map((pkg) => {
+    if (isSuperAdmin) {
+      return pkg as unknown as PackageWithRelations
+    }
+    return {
+      ...pkg,
+      supplierId: null,
+      vendorExternalRef: null,
+      netSharingPkr: null,
+      netQuintPkr: null,
+      netQuadPkr: null,
+      netTriplePkr: null,
+      netDoublePkr: null,
+      netChildWithoutBedPkr: null,
+      netInfantPkr: null,
+      markupMode: null,
+      markupValue: null,
+      multiHotelOptions: (pkg.multiHotelOptions ?? []).map((opt) => ({
+        ...opt,
+        netSharingPkr: null,
+        netQuintPkr: null,
+        netQuadPkr: null,
+        netTriplePkr: null,
+        netDoublePkr: null,
+      })),
+    } as unknown as PackageWithRelations
+  })
+
+  const safeTickets: GroupTicketRecord[] = groupTicketsData.map((ticket) => {
+    if (isSuperAdmin) {
+      return ticket as unknown as GroupTicketRecord
+    }
+    return {
+      ...ticket,
+      supplierId: null,
+      vendorExternalRef: null,
+      netAdultPkr: null,
+      netChildPkr: null,
+      netInfantPkr: null,
+      markupMode: null,
+      markupValue: null,
+    } as unknown as GroupTicketRecord
+  })
+
   return (
     <StudioHubClient
       initialTab={initialTab}
       todayPktIso={todayPktIso}
-      suppliers={suppliers as SupplierRecord[]}
-      supplierFlyers={flyers as unknown as SupplierFlyerRecord[]}
-      postAssets={assets as unknown as PostAssetRecord[]}
-      groupPackages={groupPackagesData as unknown as PackageWithRelations[]}
+      isSuperAdmin={isSuperAdmin}
+      groupPackages={safePackages}
+      groupTickets={safeTickets}
+      vendorSyncItems={vendorSyncItemsData as unknown as VendorSyncItemRecord[]}
       airlines={allAirlines}
       hotels={allHotels}
       departureCities={allCities}

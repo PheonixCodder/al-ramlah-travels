@@ -71,6 +71,32 @@ function StatusTrackerUrlHydrator({
   return null
 }
 
+function StatusActionIcon({
+  loading,
+  mode,
+}: {
+  loading: boolean
+  mode: "search" | "check"
+}) {
+  if (loading) {
+    return (
+      <Loader2
+        className={
+          mode === "search"
+            ? "size-4 animate-spin text-gold motion-reduce:animate-none"
+            : "size-3.5 animate-spin text-gold motion-reduce:animate-none"
+        }
+        aria-hidden="true"
+      />
+    )
+  }
+  return mode === "search" ? (
+    <Search className="size-4 text-gold" aria-hidden="true" />
+  ) : (
+    <CheckCircle2 className="size-3.5 text-gold" aria-hidden="true" />
+  )
+}
+
 export function StatusTracker({
   agencyWhatsapp: propWhatsapp,
 }: StatusTrackerProps = {}) {
@@ -237,6 +263,10 @@ export function StatusTracker({
 
   const hasLookupError = Boolean(error)
 
+  const trackSubmitLabel = isLoading
+    ? "Verifying inquiry…"
+    : "Track Application Status"
+
   return (
     <section
       id="track-status"
@@ -258,10 +288,6 @@ export function StatusTracker({
                 Enter your official Reference Code (
                 <span className="font-mono font-medium text-foreground">
                   ART-20261114-…
-                </span>{" "}
-                or{" "}
-                <span className="font-mono font-medium text-foreground">
-                  ART-WA-20261114-…
                 </span>
                 ) and registered phone number to verify live status, approve quotations online, or open your signed voucher.
               </p>
@@ -354,25 +380,10 @@ export function StatusTracker({
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-70 whitespace-nowrap"
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold whitespace-nowrap text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
                 >
-                  {isLoading ? (
-                    <>
-                      <Loader2
-                        className="size-4 animate-spin motion-reduce:animate-none text-gold"
-                        aria-hidden="true"
-                      />
-                      <span>Verifying inquiry…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Search
-                        className="size-4 text-gold"
-                        aria-hidden="true"
-                      />
-                      <span>Track Application Status</span>
-                    </>
-                  )}
+                  <StatusActionIcon loading={isLoading} mode="search" />
+                  <span>{trackSubmitLabel}</span>
                 </button>
               </form>
             </div>
@@ -744,8 +755,13 @@ export function StatusTracker({
                             <strong className="text-primary capitalize">
                               {app.selectedRoomType === "sharing"
                                 ? "Sharing Bed"
-                                : `${app.selectedRoomType} Room`}
-                            </strong>{" "}
+                                : app.selectedRoomType === "quint"
+                                  ? "Quint Bed (5-Bed)"
+                                  : `${app.selectedRoomType} Room`}
+                            </strong>
+                            {app.selectedHotelOptionCode
+                              ? ` · Option ${app.selectedHotelOptionCode}`
+                              : ""}{" "}
                             ({app.groupPackage.durationDays} Days Total:{" "}
                             {app.groupPackage.makkahNights} Nights Makkah,{" "}
                             {app.groupPackage.madinahNights} Nights Madinah)
@@ -856,6 +872,68 @@ export function StatusTracker({
                         </div>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {/* Group Flight Ticket Reservation Card (`Spec 0032`) */}
+                {app.groupTicket && (
+                  <div className="rounded-2xl border border-gold-border bg-background p-5 sm:p-6 mb-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 mb-4">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="rounded-full bg-primary text-gold px-2.5 py-0.5 text-xs font-semibold">
+                          Confirmed Group Ticket
+                        </span>
+                        <span className="text-xs font-semibold text-gold-text bg-white border border-border px-2 py-0.5 rounded font-mono tabular-nums">
+                          Code: {app.groupTicket.ticketCode}
+                        </span>
+                      </div>
+                      <span className="text-xs font-bold text-primary">
+                        {app.groupTicket.airlineName} · {app.groupTicket.sector}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="rounded-xl border border-border bg-white p-3">
+                        <span className="text-xs font-semibold text-gold-text block mb-1">
+                          Outbound Flight
+                        </span>
+                        <span className="font-mono font-bold text-primary tabular-nums block">
+                          {app.groupTicket.outboundFlightNumber}
+                        </span>
+                        <span className="text-muted-foreground font-mono tabular-nums">
+                          {app.groupTicket.outboundDate}
+                          {app.groupTicket.outboundTime
+                            ? ` · ${app.groupTicket.outboundTime}`
+                            : ""}
+                        </span>
+                      </div>
+                      {app.groupTicket.returnDate && (
+                        <div className="rounded-xl border border-border bg-white p-3">
+                          <span className="text-xs font-semibold text-gold-text block mb-1">
+                            Return Flight
+                          </span>
+                          <span className="font-mono font-bold text-primary tabular-nums block">
+                            {app.groupTicket.returnFlightNumber ?? "Confirmed"}
+                          </span>
+                          <span className="text-muted-foreground font-mono tabular-nums">
+                            {app.groupTicket.returnDate}
+                            {app.groupTicket.returnTime
+                              ? ` · ${app.groupTicket.returnTime}`
+                              : ""}
+                          </span>
+                        </div>
+                      )}
+                      {app.groupTicket.baggageAllowance && (
+                        <div className="rounded-xl border border-border bg-white p-3">
+                          <span className="text-xs font-semibold text-gold-text block mb-1">
+                            Baggage Allowance
+                          </span>
+                          <span className="font-bold text-primary">
+                            {app.groupTicket.baggageAllowance}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1186,21 +1264,15 @@ export function StatusTracker({
                             <button
                               type="button"
                               disabled={isResponding}
+                              aria-label="Accept Official Quotation"
                               onClick={() => handleQuoteDecision("accept")}
-                              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:opacity-50 transition-colors shadow-xs whitespace-nowrap"
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:opacity-50"
                             >
-                              {isResponding ? (
-                                <Loader2
-                                  className="size-3.5 animate-spin motion-reduce:animate-none text-gold"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <CheckCircle2
-                                  className="size-3.5 text-gold"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>Accept Official Quotation</span>
+                              <StatusActionIcon
+                                loading={isResponding}
+                                mode="check"
+                              />
+                              <span>Accept Quotation</span>
                             </button>
 
                             <button
@@ -1289,20 +1361,6 @@ export function StatusTracker({
                         Questions on payment or passport submission? Connect with our Lahore concierge:
                       </span>
                       <div className="flex flex-wrap items-center gap-2">
-                        {quote.quotationPdfUrl && (
-                          <a
-                            href={quote.quotationPdfUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-background px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors active:opacity-90 whitespace-nowrap"
-                          >
-                            <span>Download 3-Page Luxury PDF</span>
-                            <ExternalLink
-                              className="size-3 text-gold-text"
-                              aria-hidden="true"
-                            />
-                          </a>
-                        )}
                         <a
                           href={toWaMeUrl(
                             agencyWhatsapp,

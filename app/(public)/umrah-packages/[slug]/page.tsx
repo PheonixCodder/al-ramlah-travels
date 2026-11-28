@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import NextImage, { type ImageProps } from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
@@ -13,6 +12,7 @@ import {
   Plane,
   ShieldCheck,
   Star,
+  Ticket,
 } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { ArabicText } from "@/components/public/arabic-text"
@@ -25,7 +25,6 @@ import {
   buildUmrahPackageSlugMetadata,
   formatTierPriceOrOnRequest,
   resolveStrictGatewayCityRouteSlug,
-  shouldBypassNextImageOptimization,
   TIER_DISPLAY_LABELS,
 } from "@/components/seo/umrah-pricing-helpers"
 import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
@@ -36,18 +35,8 @@ import {
   getPublicGroupPackageBySlug,
   getPublicGroupPackages,
   getPublicGroupPackagesByCity,
-  resolvePublicPackageVisuals,
 } from "@/lib/seo/public-queries"
 import { UMRAH_GATEWAY_CITY_SLUGS } from "@/lib/seo/slugs"
-
-const Image = (
-  typeof NextImage === "object" &&
-  NextImage !== null &&
-  "default" in NextImage &&
-  (NextImage as { default?: React.ComponentType<ImageProps> }).default
-    ? (NextImage as { default: React.ComponentType<ImageProps> }).default
-    : NextImage
-) as React.ComponentType<ImageProps>
 
 export const revalidate = 3600
 
@@ -98,7 +87,7 @@ export async function generateMetadata({
       path: "/umrah-packages",
       title: "Umrah Package Not Found | Al Ramlah Travels",
       description:
-        "This Umrah group package is no longer active. Browse current 2026–2027 fixed-departure Umrah packages from Lahore, Karachi, and Islamabad in PKR.",
+        "This Umrah group package is no longer active. Browse current 2026-2027 fixed-departure Umrah packages from Lahore, Karachi, and Islamabad in PKR.",
       noIndex: true,
     })
   }
@@ -140,11 +129,45 @@ export default async function UmrahPackageDetailPage({
     notFound()
   }
 
-  const visuals = resolvePublicPackageVisuals(pkg)
-  const makkahImageUrl =
-    pkg.makkahHotel?.imageUrl ?? pkg.makkahHotel?.galleryUrls?.[0] ?? null
-  const madinahImageUrl =
-    pkg.madinahHotel?.imageUrl ?? pkg.madinahHotel?.galleryUrls?.[0] ?? null
+  const isLandOnly = pkg.packageMode === "land_only"
+  const makkahHotelName =
+    pkg.makkahHotel?.name ??
+    pkg.makkahHotelNameSnapshot ??
+    "Verified Makkah Pilgrimage Hotel"
+  const madinahHotelName =
+    pkg.madinahHotel?.name ??
+    pkg.madinahHotelNameSnapshot ??
+    "Verified Madinah Markaziyah Hotel"
+
+  const makkahStars = pkg.makkahHotel?.starRating ?? pkg.makkahStars
+  const madinahStars = pkg.madinahHotel?.starRating ?? pkg.madinahStars
+
+  const makkahIsShuttle = pkg.makkahHotel
+    ? pkg.makkahHotel.accessType === "shuttle"
+    : pkg.makkahIsShuttle
+  const madinahIsShuttle = pkg.madinahHotel
+    ? pkg.madinahHotel.accessType === "shuttle"
+    : pkg.madinahIsShuttle
+
+  const makkahDistanceLabel =
+    pkg.makkahHotel?.distanceLabel ??
+    (typeof pkg.makkahDistanceMeters === "number"
+      ? makkahIsShuttle
+        ? `${pkg.makkahDistanceMeters}m (24/7 Haram Shuttle)`
+        : `${pkg.makkahDistanceMeters}m to Masjid al-Haram`
+      : makkahIsShuttle
+        ? "24/7 Haram Shuttle Service"
+        : "Haram courtyard access")
+
+  const madinahDistanceLabel =
+    pkg.madinahHotel?.distanceLabel ??
+    (typeof pkg.madinahDistanceMeters === "number"
+      ? madinahIsShuttle
+        ? `${pkg.madinahDistanceMeters}m (Courtyard Shuttle)`
+        : `${pkg.madinahDistanceMeters}m to Masjid an-Nabawi`
+      : madinahIsShuttle
+        ? "Courtyard Shuttle Service"
+        : "Markaziyah courtyard access")
 
   const packageJsonLd = buildUmrahPackageJsonLd({
     slug: pkg.slug,
@@ -152,10 +175,10 @@ export default async function UmrahPackageDetailPage({
     durationDays: pkg.durationDays,
     makkahNights: pkg.makkahNights,
     madinahNights: pkg.madinahNights,
-    makkahHotelName: pkg.makkahHotel?.name ?? null,
-    madinahHotelName: pkg.madinahHotel?.name ?? null,
-    bannerUrl: visuals.primaryImageUrl,
+    makkahHotelName,
+    madinahHotelName,
     sharingPricePkr: pkg.sharingPricePkr,
+    quintPricePkr: pkg.quintPricePkr,
     quadPricePkr: pkg.quadPricePkr,
     triplePricePkr: pkg.triplePricePkr,
     doublePricePkr: pkg.doublePricePkr,
@@ -164,22 +187,27 @@ export default async function UmrahPackageDetailPage({
   })
 
   const sharingRate = formatTierPriceOrOnRequest(pkg.sharingPricePkr)
+  const quintRate = formatTierPriceOrOnRequest(pkg.quintPricePkr)
   const quadRate = formatTierPriceOrOnRequest(pkg.quadPricePkr)
   const tripleRate = formatTierPriceOrOnRequest(pkg.triplePricePkr)
   const doubleRate = formatTierPriceOrOnRequest(pkg.doublePricePkr)
+  const childNoBedRate = formatTierPriceOrOnRequest(pkg.childWithoutBedPricePkr)
   const infantRate = formatTierPriceOrOnRequest(pkg.infantPricePkr)
 
   const journeyStages = [
     {
       stage: 1,
-      title: "Pakistan International Terminal Briefing & Ihram",
-      detail:
-        "Depart from Lahore (LHE), Karachi (KHI), or Islamabad (ISB) with airport concierge support, Ihram guidance prior to Miqat, and direct arrival into Jeddah (JED) or Madinah (MED).",
+      title: isLandOnly
+        ? "Flight Pairing & Saudi Arrival Coordination"
+        : "Pakistan International Terminal Briefing & Ihram",
+      detail: isLandOnly
+        ? "Land-Only packages exclude airfare so you can travel from any international origin or pair with our confirmed group ticket blocks into Jeddah (JED) or Madinah (MED)."
+        : "Depart from Lahore (LHE), Karachi (KHI), or Islamabad (ISB) with airport concierge support, Ihram guidance prior to Miqat, and arrival into Jeddah (JED) or Madinah (MED).",
     },
     {
       stage: 2,
       title: `${pkg.makkahNights} Nights in Makkah al-Mukarramah & Guided Umrah`,
-      detail: `Check in at ${pkg.makkahHotel?.name ?? "your verified Makkah hotel"} (${pkg.makkahHotel?.distanceLabel ?? "Haram courtyard access"}) and perform guided Tawaf and Saee with our group coordinator.`,
+      detail: `Check in at ${makkahHotelName} (${makkahDistanceLabel}) and perform guided Tawaf and Saee with our ground coordinator.`,
     },
     {
       stage: 3,
@@ -197,8 +225,10 @@ export default async function UmrahPackageDetailPage({
     },
     {
       stage: 5,
-      title: `${pkg.madinahNights} Nights in Madinah Markaziyah, Rawdah Permit & Return`,
-      detail: `Stay at ${pkg.madinahHotel?.name ?? "your Markaziyah hotel"} (${pkg.madinahHotel?.distanceLabel ?? "courtyard access"}) with Nusuk Rawdah-tul-Jannah permit assistance, Madinah Ziyarat, and return flight to Pakistan.`,
+      title: isLandOnly
+        ? `${pkg.madinahNights} Nights in Madinah Markaziyah & Rawdah Permit Support`
+        : `${pkg.madinahNights} Nights in Madinah Markaziyah, Rawdah Permit & Return`,
+      detail: `Stay at ${madinahHotelName} (${madinahDistanceLabel}) with Nusuk Rawdah-tul-Jannah permit assistance${isLandOnly ? " and Madinah Ziyarat before your independent departure." : ", Madinah Ziyarat, and return flight to Pakistan."}`,
     },
   ] as const
 
@@ -224,26 +254,23 @@ export default async function UmrahPackageDetailPage({
         description={
           <div className="flex flex-col gap-3">
             <p className="text-sm leading-relaxed text-foreground sm:text-base">
-              This{" "}
-              <span className="font-mono font-semibold tabular-nums">
-                {pkg.durationDays}
-              </span>
-              -day fixed-departure Umrah itinerary pairs{" "}
+              {isLandOnly
+                ? `This flexible-arrival ${pkg.durationDays}-day Land-Only Umrah package pairs `
+                : `This ${pkg.durationDays}-day fixed-departure Umrah itinerary pairs `}
               <span className="font-mono font-semibold tabular-nums">
                 {pkg.makkahNights}
               </span>{" "}
-              nights in Makkah (
-              {pkg.makkahHotel?.name ?? "contracted Haramain hotel"}) with{" "}
+              nights in Makkah ({makkahHotelName}) with{" "}
               <span className="font-mono font-semibold tabular-nums">
                 {pkg.madinahNights}
               </span>{" "}
-              nights in Madinah ({pkg.madinahHotel?.name ?? "Markaziyah hotel"}
-              ), including{" "}
+              nights in Madinah ({madinahHotelName}), including{" "}
               {pkg.includesVisa ? "Saudi Umrah e-visa processing, " : ""}
-              {pkg.airline
-                ? `${pkg.airline.name} (${pkg.airline.iataCode}) flights, `
-                : "return flights, "}
-              and guided Haramain Ziyarat in PKR.
+              {isLandOnly
+                ? "verified hotel accommodation and ground coordination in PKR (flights arranged separately)."
+                : pkg.airline
+                  ? `${pkg.airline.name} (${pkg.airline.iataCode}) return flights, and guided Haramain Ziyarat in PKR.`
+                  : "return group flights, and guided Haramain Ziyarat in PKR."}
             </p>
             {pkg.highlights.length > 0 ? (
               <ul className="flex flex-wrap gap-2">
@@ -271,76 +298,78 @@ export default async function UmrahPackageDetailPage({
             >
               Calculate Family Total
             </a>
-            <a
-              href="#batches-heading"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card px-5 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
-            >
-              View Departure Batches
-            </a>
+            {isLandOnly && pkg.departures.length === 0 ? (
+              <Link
+                href="/group-tickets"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-5 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
+              >
+                <Ticket className="size-4 text-gold-text" aria-hidden="true" />
+                <span>Pair With Group Air Tickets</span>
+              </Link>
+            ) : (
+              <a
+                href="#batches-heading"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card px-5 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
+              >
+                View Departure Batches
+              </a>
+            )}
           </>
         }
         aside={
           <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-            {visuals.primaryImageUrl ? (
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-primary">
-                <Image
-                  src={visuals.primaryImageUrl}
-                  alt={`${pkg.title} Haramain sanctuary and hotel view`}
-                  fill
-                  preload
-                  unoptimized={shouldBypassNextImageOptimization(
-                    visuals.primaryImageUrl
-                  )}
-                  className="object-cover"
-                  sizes="(max-width: 1024px) 100vw, 42vw"
-                />
-              </div>
-            ) : (
-              <div className="relative flex aspect-[16/10] flex-col justify-between overflow-hidden bg-gradient-to-br from-primary via-primary to-sidebar p-5 text-primary-foreground">
-                <div
-                  aria-hidden="true"
-                  className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
-                />
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-                  <ArabicText className="text-xl font-bold text-gold">
-                    لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
-                  </ArabicText>
-                  <span className="rounded-full border border-primary-foreground/15 bg-primary/40 px-3 py-1 text-xs font-semibold text-primary-foreground">
-                    {pkg.airline
+            <div className="relative flex flex-col justify-between gap-4 overflow-hidden bg-sidebar p-5 text-sidebar-foreground">
+              <div
+                aria-hidden="true"
+                className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
+              />
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                <ArabicText className="text-xl font-bold text-gold">
+                  لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
+                </ArabicText>
+                <span className="rounded-full bg-sidebar-accent px-3 py-1 text-xs font-semibold text-gold">
+                  {isLandOnly
+                    ? "Land-Only Sanctuary & Visa"
+                    : pkg.airline
                       ? `${pkg.airline.name} (${pkg.airline.iataCode})`
                       : "Confirmed Group Flights"}
+                </span>
+              </div>
+
+              <div className="relative z-10 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+                <div className="rounded-xl bg-sidebar-accent/85 p-3.5">
+                  <span className="block font-semibold text-gold">
+                    Makkah Stay
+                  </span>
+                  <span className="mt-0.5 block font-mono text-sm font-bold text-white tabular-nums">
+                    {pkg.makkahNights} Nights
+                  </span>
+                  <span className="mt-1 block truncate font-medium text-sidebar-foreground">
+                    {makkahHotelName}
+                  </span>
+                  <span className="mt-0.5 block truncate text-sidebar-foreground/80">
+                    {makkahDistanceLabel}
                   </span>
                 </div>
-
-                <div className="relative z-10 grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-xl border border-primary-foreground/15 bg-primary/40 p-3">
-                    <span className="block font-semibold text-gold">
-                      Makkah Stay
-                    </span>
-                    <span className="mt-0.5 block font-mono text-sm font-bold text-primary-foreground tabular-nums">
-                      {pkg.makkahNights} Nights
-                    </span>
-                    <span className="mt-0.5 block truncate text-primary-foreground/85">
-                      {pkg.makkahHotel?.name ?? "Haramain Courtyard Hotel"}
-                    </span>
-                  </div>
-                  <div className="rounded-xl border border-primary-foreground/15 bg-primary/40 p-3">
-                    <span className="block font-semibold text-gold">
-                      Madinah Stay
-                    </span>
-                    <span className="mt-0.5 block font-mono text-sm font-bold text-primary-foreground tabular-nums">
-                      {pkg.madinahNights} Nights
-                    </span>
-                    <span className="mt-0.5 block truncate text-primary-foreground/85">
-                      {pkg.madinahHotel?.name ?? "Markaziyah Hotel"}
-                    </span>
-                  </div>
+                <div className="rounded-xl bg-sidebar-accent/85 p-3.5">
+                  <span className="block font-semibold text-gold">
+                    Madinah Stay
+                  </span>
+                  <span className="mt-0.5 block font-mono text-sm font-bold text-white tabular-nums">
+                    {pkg.madinahNights} Nights
+                  </span>
+                  <span className="mt-1 block truncate font-medium text-sidebar-foreground">
+                    {madinahHotelName}
+                  </span>
+                  <span className="mt-0.5 block truncate text-sidebar-foreground/80">
+                    {madinahDistanceLabel}
+                  </span>
                 </div>
               </div>
-            )}
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-3 text-xs">
-              <span className="rounded-full border border-gold-border bg-accent px-3 py-0.5 font-semibold text-primary">
+              <span className="rounded-full bg-accent px-3 py-0.5 font-semibold text-primary">
                 {TIER_DISPLAY_LABELS[pkg.tier]}
               </span>
               <div className="flex flex-wrap items-center gap-3 font-medium text-muted-foreground tabular-nums">
@@ -363,15 +392,13 @@ export default async function UmrahPackageDetailPage({
                   N Madinah
                 </span>
               </div>
-              {pkg.airline ? (
-                <span className="font-semibold text-primary">
-                  {pkg.airline.name} (
-                  <span className="font-mono tabular-nums">
-                    {pkg.airline.iataCode}
-                  </span>
-                  )
-                </span>
-              ) : null}
+              <span className="font-semibold text-primary">
+                {isLandOnly
+                  ? "Flexible Arrival"
+                  : pkg.airline
+                    ? `${pkg.airline.name} (${pkg.airline.iataCode})`
+                    : "Group Carrier"}
+              </span>
             </div>
           </div>
         }
@@ -393,8 +420,7 @@ export default async function UmrahPackageDetailPage({
                   Nights in Makkah
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {pkg.makkahHotel?.distanceLabel ??
-                    "Courtyard or Haram Shuttle"}
+                  {makkahDistanceLabel}
                 </span>
               </div>
 
@@ -409,21 +435,25 @@ export default async function UmrahPackageDetailPage({
                   Nights in Madinah
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {pkg.madinahHotel?.distanceLabel ?? "Markaziyah Access"}
+                  {madinahDistanceLabel}
                 </span>
               </div>
 
               <div className="flex flex-col gap-1 p-4 sm:p-5">
                 <span className="text-xs font-semibold text-gold-text">
-                  Return Airline
+                  {isLandOnly ? "Travel Arrangement" : "Return Airline"}
                 </span>
                 <span className="text-sm font-bold text-primary">
-                  {pkg.airline
-                    ? `${pkg.airline.name} (${pkg.airline.iataCode})`
-                    : "Confirmed Group Carrier"}
+                  {isLandOnly
+                    ? "Land-Only (Flights Excluded)"
+                    : pkg.airline
+                      ? `${pkg.airline.name} (${pkg.airline.iataCode})`
+                      : "Confirmed Group Carrier"}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  Lahore, Karachi &amp; Islamabad Departures
+                  {isLandOnly
+                    ? "Pair with any confirmed KSA flight"
+                    : "Lahore, Karachi & Islamabad Departures"}
                 </span>
               </div>
 
@@ -443,7 +473,7 @@ export default async function UmrahPackageDetailPage({
         </section>
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-          {/* Left 8 Columns: Interactive Batches, Hotel Showcase, 5-Stage Timeline & PKR Tables */}
+          {/* Left 8 Columns: Interactive Batches, Editorial Sanctuary Specifications, 5-Stage Timeline & PKR Tables */}
           <div className="flex min-w-0 flex-col gap-10 lg:col-span-8">
             {/* 1. Upcoming Departure Batches & Live Seat Availability */}
             <section
@@ -454,15 +484,18 @@ export default async function UmrahPackageDetailPage({
                 id="batches-heading"
                 className="font-display text-2xl font-bold text-primary"
               >
-                Upcoming Departure Batches &amp; Seat Availability
+                {isLandOnly
+                  ? "Arrival Dates & Land-Only Availability"
+                  : "Upcoming Departure Batches & Seat Availability"}
               </h2>
               <UmrahDeparturesSchedule
                 departures={pkg.departures}
                 defaultQuadPricePkr={pkg.quadPricePkr}
+                packageMode={pkg.packageMode}
               />
             </section>
 
-            {/* 2. Makkah & Madinah Hotel Showcase */}
+            {/* 2. Makkah & Madinah Architectural Sanctuary Specifications */}
             <HaramainSectionReveal>
               <section
                 aria-labelledby="hotels-section-heading"
@@ -472,108 +505,73 @@ export default async function UmrahPackageDetailPage({
                   id="hotels-section-heading"
                   className="font-display text-2xl font-bold text-primary"
                 >
-                  Makkah &amp; Madinah Accommodation Showcase
+                  Makkah &amp; Madinah Accommodation Specifications
                 </h2>
 
                 <div className="grid min-w-0 grid-cols-1 gap-6 sm:grid-cols-2">
-                  {/* Makkah Hotel Card */}
+                  {/* Makkah Hotel Specification Card */}
                   <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-                    {makkahImageUrl ? (
-                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-primary">
-                        <Image
-                          src={makkahImageUrl}
-                          alt={
-                            pkg.makkahHotel?.name ??
-                            "Verified Makkah Pilgrimage Hotel"
-                          }
-                          fill
-                          unoptimized={shouldBypassNextImageOptimization(
-                            makkahImageUrl
-                          )}
-                          className="object-cover"
-                          sizes="(max-width: 640px) 100vw, 40vw"
-                        />
-                      </div>
-                    ) : (
-                      <div className="relative flex aspect-[16/10] flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-primary via-primary to-sidebar p-5 text-center">
-                        <div
-                          aria-hidden="true"
-                          className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
-                        />
-                        <ArabicText className="relative z-10 text-2xl font-bold text-gold">
+                    <div className="relative flex flex-col justify-between gap-3 overflow-hidden bg-sidebar p-5 text-sidebar-foreground">
+                      <div
+                        aria-hidden="true"
+                        className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
+                      />
+                      <div className="relative z-10 flex items-center justify-between gap-2">
+                        <ArabicText className="text-xl font-bold text-gold">
                           المسجد الحرام
                         </ArabicText>
-                        <span className="relative z-10 text-xs font-semibold text-primary-foreground tabular-nums">
+                        <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
                           <span className="font-mono">{pkg.makkahNights}</span>{" "}
-                          Nights in Makkah al-Mukarramah
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
-                      <div className="flex items-start justify-between gap-3">
-                        <h3 className="font-display text-lg font-bold text-primary">
-                          {pkg.makkahHotel?.name ??
-                            "Verified Makkah Pilgrimage Hotel"}
-                        </h3>
-                        <ArabicText className="shrink-0 text-sm font-bold text-gold-text">
-                          المسجد الحرام
-                        </ArabicText>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 font-semibold text-gold-text tabular-nums">
-                          <span className="font-mono font-bold">
-                            {pkg.makkahNights}
-                          </span>{" "}
                           Nights
                         </span>
-                        {pkg.makkahHotel ? (
-                          <>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-primary tabular-nums">
-                              <Star
-                                className="size-3.5 fill-current text-gold-text"
-                                aria-hidden="true"
-                              />
-                              <span className="font-mono">
-                                {pkg.makkahHotel.starRating}
-                              </span>
-                              -Star
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-foreground">
-                              {pkg.makkahHotel.accessType === "walking" ? (
-                                <Footprints
-                                  className="size-3.5 text-primary"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <Bus
-                                  className="size-3.5 text-gold-text"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>
-                                {pkg.makkahHotel.accessType === "walking"
-                                  ? "Walking Access"
-                                  : "24/7 Haram Shuttle"}
-                              </span>
-                            </span>
-                          </>
+                      </div>
+                      <h3 className="relative z-10 font-display text-lg font-bold text-white">
+                        {makkahHotelName}
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {typeof makkahStars === "number" && makkahStars > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-primary tabular-nums">
+                            <Star
+                              className="size-3.5 fill-current text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span className="font-mono">{makkahStars}</span>
+                            -Star
+                          </span>
                         ) : null}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-foreground">
+                          {makkahIsShuttle ? (
+                            <Bus
+                              className="size-3.5 text-gold-text"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Footprints
+                              className="size-3.5 text-primary"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>
+                            {makkahIsShuttle
+                              ? "24/7 Haram Shuttle"
+                              : "Walking Access"}
+                          </span>
+                        </span>
                       </div>
 
-                      {pkg.makkahHotel ? (
-                        <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-                          <p className="font-semibold text-foreground">
-                            {pkg.makkahHotel.distanceLabel}
+                      <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+                        <p className="font-semibold text-foreground">
+                          {makkahDistanceLabel}
+                        </p>
+                        {pkg.makkahHotel?.locationNotes ? (
+                          <p className="leading-relaxed">
+                            {pkg.makkahHotel.locationNotes}
                           </p>
-                          {pkg.makkahHotel.locationNotes ? (
-                            <p className="leading-relaxed">
-                              {pkg.makkahHotel.locationNotes}
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : null}
+                        ) : null}
+                      </div>
 
                       {pkg.makkahHotel &&
                       pkg.makkahHotel.amenities.length > 0 ? (
@@ -612,104 +610,70 @@ export default async function UmrahPackageDetailPage({
                     </div>
                   </article>
 
-                  {/* Madinah Hotel Card */}
+                  {/* Madinah Hotel Specification Card */}
                   <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-                    {madinahImageUrl ? (
-                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-primary">
-                        <Image
-                          src={madinahImageUrl}
-                          alt={
-                            pkg.madinahHotel?.name ??
-                            "Verified Madinah Markaziyah Hotel"
-                          }
-                          fill
-                          unoptimized={shouldBypassNextImageOptimization(
-                            madinahImageUrl
-                          )}
-                          className="object-cover"
-                          sizes="(max-width: 640px) 100vw, 40vw"
-                        />
-                      </div>
-                    ) : (
-                      <div className="relative flex aspect-[16/10] flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-primary via-primary to-sidebar p-5 text-center">
-                        <div
-                          aria-hidden="true"
-                          className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
-                        />
-                        <ArabicText className="relative z-10 text-2xl font-bold text-gold">
+                    <div className="relative flex flex-col justify-between gap-3 overflow-hidden bg-sidebar p-5 text-sidebar-foreground">
+                      <div
+                        aria-hidden="true"
+                        className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
+                      />
+                      <div className="relative z-10 flex items-center justify-between gap-2">
+                        <ArabicText className="text-xl font-bold text-gold">
                           المسجد النبوي
                         </ArabicText>
-                        <span className="relative z-10 text-xs font-semibold text-primary-foreground tabular-nums">
+                        <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
                           <span className="font-mono">{pkg.madinahNights}</span>{" "}
-                          Nights in Madinah al-Munawwarah
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
-                      <div className="flex items-start justify-between gap-3">
-                        <h3 className="font-display text-lg font-bold text-primary">
-                          {pkg.madinahHotel?.name ??
-                            "Verified Madinah Markaziyah Hotel"}
-                        </h3>
-                        <ArabicText className="shrink-0 text-sm font-bold text-gold-text">
-                          المسجد النبوي
-                        </ArabicText>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 font-semibold text-gold-text tabular-nums">
-                          <span className="font-mono font-bold">
-                            {pkg.madinahNights}
-                          </span>{" "}
                           Nights
                         </span>
-                        {pkg.madinahHotel ? (
-                          <>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-primary tabular-nums">
-                              <Star
-                                className="size-3.5 fill-current text-gold-text"
-                                aria-hidden="true"
-                              />
-                              <span className="font-mono">
-                                {pkg.madinahHotel.starRating}
-                              </span>
-                              -Star
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-foreground">
-                              {pkg.madinahHotel.accessType === "walking" ? (
-                                <Footprints
-                                  className="size-3.5 text-primary"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <Bus
-                                  className="size-3.5 text-gold-text"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>
-                                {pkg.madinahHotel.accessType === "walking"
-                                  ? "Walking Access"
-                                  : "Courtyard Shuttle"}
-                              </span>
-                            </span>
-                          </>
+                      </div>
+                      <h3 className="relative z-10 font-display text-lg font-bold text-white">
+                        {madinahHotelName}
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {typeof madinahStars === "number" &&
+                        madinahStars > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-primary tabular-nums">
+                            <Star
+                              className="size-3.5 fill-current text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span className="font-mono">{madinahStars}</span>
+                            -Star
+                          </span>
                         ) : null}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-foreground">
+                          {madinahIsShuttle ? (
+                            <Bus
+                              className="size-3.5 text-gold-text"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Footprints
+                              className="size-3.5 text-primary"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>
+                            {madinahIsShuttle
+                              ? "Courtyard Shuttle"
+                              : "Walking Access"}
+                          </span>
+                        </span>
                       </div>
 
-                      {pkg.madinahHotel ? (
-                        <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-                          <p className="font-semibold text-foreground">
-                            {pkg.madinahHotel.distanceLabel}
+                      <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+                        <p className="font-semibold text-foreground">
+                          {madinahDistanceLabel}
+                        </p>
+                        {pkg.madinahHotel?.locationNotes ? (
+                          <p className="leading-relaxed">
+                            {pkg.madinahHotel.locationNotes}
                           </p>
-                          {pkg.madinahHotel.locationNotes ? (
-                            <p className="leading-relaxed">
-                              {pkg.madinahHotel.locationNotes}
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : null}
+                        ) : null}
+                      </div>
 
                       {pkg.madinahHotel &&
                       pkg.madinahHotel.amenities.length > 0 ? (
@@ -731,7 +695,7 @@ export default async function UmrahPackageDetailPage({
                         <strong className="text-foreground">
                           Rawdah &amp; Courtyard Access:
                         </strong>{" "}
-                        Our team assists booked group pilgrims with Nusuk app
+                        Our team assists booked pilgrims with Nusuk app
                         Rawdah-tul-Jannah permit scheduling prior to Madinah
                         arrival.
                       </p>
@@ -804,9 +768,11 @@ export default async function UmrahPackageDetailPage({
                       aria-hidden="true"
                     />
                     <span>
-                      {pkg.airline
-                        ? `Return Economy Flights on ${pkg.airline.name} (${pkg.airline.iataCode})`
-                        : "Return Economy Group Flights"}
+                      {isLandOnly
+                        ? "Land-Only Rate: International Flights Arranged Separately"
+                        : pkg.airline
+                          ? `Return Economy Flights on ${pkg.airline.name} (${pkg.airline.iataCode})`
+                          : "Return Economy Group Flights"}
                     </span>
                   </div>
                   <div className="flex items-center gap-2.5 rounded-xl bg-secondary/65 p-3.5">
@@ -924,6 +890,26 @@ export default async function UmrahPackageDetailPage({
                     </tr>
                     <tr>
                       <td className="px-4 py-3.5 font-semibold">
+                        Quint Room (5-Bed Family)
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-muted-foreground">
+                        5 beds per private room (Adults + Children) + 1 KSA
+                        seat/pax
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-bold">
+                        {quintRate.isBookable ? (
+                          <span className="font-mono text-primary tabular-nums">
+                            {quintRate.label}
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-gold-text">
+                            On Request
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3.5 font-semibold">
                         Quad Room (4-Bed Family)
                       </td>
                       <td className="px-4 py-3.5 text-xs text-muted-foreground">
@@ -982,12 +968,33 @@ export default async function UmrahPackageDetailPage({
                         )}
                       </td>
                     </tr>
+                    {childNoBedRate.isBookable ? (
+                      <tr>
+                        <td className="px-4 py-3.5 font-semibold">
+                          Child Without Bed (2 to 11 Years Reference)
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-muted-foreground">
+                          Reduced bedless child tariff applied on concierge
+                          request (standard online hold counts Children at full
+                          room seat rate)
+                        </td>
+                        <td className="px-4 py-3.5 text-right font-bold">
+                          <span className="font-mono text-primary tabular-nums">
+                            {childNoBedRate.label}
+                          </span>
+                        </td>
+                      </tr>
+                    ) : null}
                     <tr className="bg-secondary/60">
                       <td className="px-4 py-3.5 font-semibold">
                         Infant (&lt;2 Years on Return Date)
                       </td>
                       <td className="px-4 py-3.5 text-xs text-muted-foreground">
-                        Saudi Umrah e-visa + lap infant air ticket (
+                        Saudi Umrah e-visa
+                        {isLandOnly
+                          ? ""
+                          : " + lap infant air ticket"}{" "}
+                        (
                         <strong className="font-mono text-foreground tabular-nums">
                           0
                         </strong>{" "}
@@ -1019,7 +1026,7 @@ export default async function UmrahPackageDetailPage({
                   tabIndex={0}
                   className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <table className="w-full min-w-[680px] border-collapse text-left text-xs sm:text-sm">
+                  <table className="w-full min-w-[740px] border-collapse text-left text-xs sm:text-sm">
                     <caption className="border-b border-border bg-secondary/65 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
                       Alternative Selectable Haramain Hotel Combinations on{" "}
                       {pkg.title}
@@ -1031,6 +1038,9 @@ export default async function UmrahPackageDetailPage({
                         </th>
                         <th scope="col" className="px-3.5 py-3 font-bold">
                           Sharing
+                        </th>
+                        <th scope="col" className="px-3.5 py-3 font-bold">
+                          Quint
                         </th>
                         <th scope="col" className="px-3.5 py-3 font-bold">
                           Quad
@@ -1047,6 +1057,9 @@ export default async function UmrahPackageDetailPage({
                       {pkg.multiHotelOptions.map((opt) => {
                         const optSharing = formatTierPriceOrOnRequest(
                           opt.sharingPricePkr
+                        )
+                        const optQuint = formatTierPriceOrOnRequest(
+                          opt.quintPricePkr
                         )
                         const optQuad = formatTierPriceOrOnRequest(
                           opt.quadPricePkr
@@ -1072,6 +1085,17 @@ export default async function UmrahPackageDetailPage({
                               {optSharing.isBookable ? (
                                 <span className="font-mono text-primary tabular-nums">
                                   {optSharing.label}
+                                </span>
+                              ) : (
+                                <span className="text-gold-text">
+                                  On Request
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3.5 py-3.5 font-semibold">
+                              {optQuint.isBookable ? (
+                                <span className="font-mono text-primary tabular-nums">
+                                  {optQuint.label}
                                 </span>
                               ) : (
                                 <span className="text-gold-text">
@@ -1129,11 +1153,14 @@ export default async function UmrahPackageDetailPage({
                 id: pkg.id,
                 slug: pkg.slug,
                 title: pkg.title,
+                packageMode: pkg.packageMode,
                 durationDays: pkg.durationDays,
                 sharingPricePkr: pkg.sharingPricePkr,
+                quintPricePkr: pkg.quintPricePkr,
                 quadPricePkr: pkg.quadPricePkr,
                 triplePricePkr: pkg.triplePricePkr,
                 doublePricePkr: pkg.doublePricePkr,
+                childWithoutBedPricePkr: pkg.childWithoutBedPricePkr,
                 infantPricePkr: pkg.infantPricePkr,
                 giftedInclusions: pkg.giftedInclusions,
                 multiHotelOptions: pkg.multiHotelOptions ?? [],
@@ -1154,6 +1181,12 @@ export default async function UmrahPackageDetailPage({
             className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
           >
             All Group Umrah Packages
+          </Link>
+          <Link
+            href="/group-tickets"
+            className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            Confirmed Group Air Tickets (PKR)
           </Link>
           <Link
             href="/umrah-packages/from-lahore"

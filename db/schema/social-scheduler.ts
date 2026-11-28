@@ -14,7 +14,6 @@ import {
   varchar,
 } from "drizzle-orm/pg-core"
 import { user } from "./auth"
-import { postAssets } from "./suppliers-and-marketing"
 import type {
   EngagementPlugConfig,
   PlatformCaptionsMap,
@@ -136,9 +135,6 @@ export const scheduledPosts = pgTable(
   "scheduled_posts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    postAssetId: uuid("post_asset_id").references(() => postAssets.id, {
-      onDelete: "set null",
-    }),
     caption: text("caption").notNull(),
     postType: scheduledPostTypeEnum("post_type")
       .notNull()
@@ -181,7 +177,6 @@ export const scheduledPosts = pgTable(
   (table) => [
     index("idx_scheduled_posts_scheduled_for").on(table.scheduledFor),
     index("idx_scheduled_posts_status").on(table.status),
-    index("idx_scheduled_posts_post_asset").on(table.postAssetId),
     index("idx_scheduled_posts_trigger_run").on(table.triggerRunId),
     foreignKey({
       columns: [table.pairedFollowUpPostId],
@@ -259,10 +254,6 @@ export const socialIntegrationsRelations = relations(
 export const scheduledPostsRelations = relations(
   scheduledPosts,
   ({ one, many }) => ({
-    postAsset: one(postAssets, {
-      fields: [scheduledPosts.postAssetId],
-      references: [postAssets.id],
-    }),
     pairedFollowUpPost: one(scheduledPosts, {
       fields: [scheduledPosts.pairedFollowUpPostId],
       references: [scheduledPosts.id],

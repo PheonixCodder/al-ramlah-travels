@@ -1,59 +1,23 @@
-import { eq, or, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { applications } from "@/db/schema/applications"
 import { scheduledPosts } from "@/db/schema/social-scheduler"
-import {
-  postAssets,
-  supplierFlyerPackages,
-  supplierFlyers,
-  suppliers,
-} from "@/db/schema/suppliers-and-marketing"
-import {
-  whatsappAccounts,
-  whatsappBroadcasts,
-  whatsappConversations,
-  whatsappMessages,
-} from "@/db/schema/whatsapp-crm"
+import { suppliers } from "@/db/schema/suppliers"
 import type { Session } from "@/lib/auth"
 
 /**
- * Strict lowercase tag format (`^[a-z0-9:_-]{3,120}$`) plus uppercase `ART-...`
- * reference/post codes strictly after `quotation-pdf:`, `spotlight-poster:`, `poster:`, or `pdf:` (`T-090`).
+ * Strict lowercase tag format (`^[a-z0-9:_-]{3,120}$`) enforced on Realtime subscriptions (`T-090`).
  */
 const STRICT_LOWERCASE_TAG_REGEX = /^[a-z0-9:_-]{3,120}$/
-const ART_REFERENCE_CODE_TAG_REGEX =
-  /^(?:quotation-pdf|spotlight-poster|poster|pdf):ART-[A-Z0-9_-]{1,96}$/
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const ALLOWED_REALTIME_TAG_PREFIXES = [
-  "copilot:app:",
-  "copilot:wa:",
-  "quotation-pdf:",
-  "pdf:",
-  "flyer-multi-poster:",
-  "flyer:",
-  "spotlight-poster:",
-  "poster:",
-  "card:",
-  "extract:",
   "social-post:",
-  "whatsapp-group-campaign:",
-  "campaign:",
-  "wa-msg:",
-  "wa-conv:",
-  "wa-inbound:",
-  "whatsapp-broadcast:",
-  "whatsapp-broadcast-retry:",
-  "broadcast:",
+  "vendor-sync:",
 ] as const
 
-export const SUPER_ADMIN_ONLY_TAG_PREFIXES = [
-  "whatsapp-broadcast:",
-  "whatsapp-broadcast-retry:",
-  "broadcast:",
-] as const
+export const SUPER_ADMIN_ONLY_TAG_PREFIXES = ["vendor-sync:"] as const
 
 /**
  * Only UI-observable durable tasks may have Realtime tokens minted or run outputs read (`A02-012`).
@@ -61,14 +25,7 @@ export const SUPER_ADMIN_ONLY_TAG_PREFIXES = [
  * are blocked from client subscription.
  */
 export const ALLOWED_OBSERVABLE_TASK_IDS = new Set<string>([
-  "quoting-copilot",
-  "render-gotenberg-asset",
-  "extract-packages",
   "publish-social-post",
-  "send-whatsapp-broadcast",
-  "send-whatsapp-group-campaign",
-  "mirror-whatsapp-media",
-  "process-inbound-whatsapp",
 ])
 
 export const realtimeRunIdSchema = z
@@ -95,8 +52,8 @@ export const listActiveRunsInputSchema = z.union([
 ])
 
 /**
- * Validates that a Realtime tag matches `^[a-z0-9:_-]{3,120}$` (or an `ART-...` code on
- * `quotation-pdf:`/`spotlight-poster:`) AND begins with an allowlisted entity prefix (`T-090`).
+ * Validates that a Realtime tag matches `^[a-z0-9:_-]{3,120}$` AND begins with an
+ * allowlisted entity prefix (`social-post:` or `vendor-sync:`) (`T-090`).
  */
 export function isValidRealtimeTagFormat(rawTag: string): boolean {
   const tag = rawTag.trim()
@@ -104,11 +61,7 @@ export function isValidRealtimeTagFormat(rawTag: string): boolean {
     return false
   }
 
-  const matchesCharset =
-    STRICT_LOWERCASE_TAG_REGEX.test(tag) ||
-    ART_REFERENCE_CODE_TAG_REGEX.test(tag)
-
-  if (!matchesCharset) {
+  if (!STRICT_LOWERCASE_TAG_REGEX.test(tag)) {
     return false
   }
 
@@ -132,7 +85,7 @@ function isUuid(value: string): boolean {
 }
 
 /**
- * Verifies tag format, allowlisted prefix, role gates (`super_admin` required for broadcast tags),
+ * Verifies tag format, allowlisted prefix, role gates (`super_admin` required for `vendor-sync:` tags),
  * AND PostgreSQL entity existence/ownership before minting a Trigger Realtime token (`T-090`).
  */
 export async function verifyRealtimeTagAuthorization(
@@ -160,176 +113,11 @@ export async function verifyRealtimeTagAuthorization(
     return {
       ok: false,
       error:
-        "Forbidden: Super Administrator privilege required for broadcast telemetry",
+        "Forbidden: Super Administrator privilege required for vendor sync telemetry",
     }
   }
 
   switch (matchedPrefix) {
-    case "copilot:app:": {
-      if (!isUuid(entityRef)) {
-        return { ok: false, error: "Invalid application UUID in copilot tag" }
-      }
-      const [appRow] = await db
-        .select({ id: applications.id })
-        .from(applications)
-        .where(eq(applications.id, entityRef))
-        .limit(1)
-      if (!appRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced application does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "copilot:wa:":
-    case "wa-conv:": {
-      if (!isUuid(entityRef)) {
-        return {
-          ok: false,
-          error: "Invalid WhatsApp conversation UUID in tag",
-        }
-      }
-      const [convRow] = await db
-        .select({
-          id: whatsappConversations.id,
-          assignedUserId: whatsappConversations.assignedUserId,
-        })
-        .from(whatsappConversations)
-        .where(eq(whatsappConversations.id, entityRef))
-        .limit(1)
-      if (!convRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced WhatsApp conversation does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "quotation-pdf:":
-    case "pdf:": {
-      const conditions = isUuid(entityRef)
-        ? or(
-            eq(applications.id, entityRef),
-            sql`lower(${applications.referenceNumber}) = lower(${entityRef})`
-          )
-        : sql`lower(${applications.referenceNumber}) = lower(${entityRef})`
-
-      const [appRow] = await db
-        .select({ id: applications.id })
-        .from(applications)
-        .where(conditions)
-        .limit(1)
-      if (!appRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced quotation dossier does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "flyer-multi-poster:":
-    case "flyer:": {
-      if (!isUuid(entityRef)) {
-        return { ok: false, error: "Invalid supplier flyer UUID in tag" }
-      }
-      const [flyerRow] = await db
-        .select({ id: supplierFlyers.id })
-        .from(supplierFlyers)
-        .where(eq(supplierFlyers.id, entityRef))
-        .limit(1)
-      if (!flyerRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced supplier flyer does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "spotlight-poster:":
-    case "poster:":
-    case "card:": {
-      if (isUuid(entityRef)) {
-        const [assetRow] = await db
-          .select({ id: postAssets.id })
-          .from(postAssets)
-          .where(eq(postAssets.id, entityRef))
-          .limit(1)
-        if (assetRow) {
-          return {
-            ok: true,
-            normalizedTag: tag,
-            prefix: matchedPrefix,
-            entityRef,
-          }
-        }
-      }
-
-      const [pkgRow] = await db
-        .select({ id: supplierFlyerPackages.id })
-        .from(supplierFlyerPackages)
-        .where(
-          sql`lower(${supplierFlyerPackages.postCode}) = lower(${entityRef})`
-        )
-        .limit(1)
-      if (pkgRow) {
-        return {
-          ok: true,
-          normalizedTag: tag,
-          prefix: matchedPrefix,
-          entityRef,
-        }
-      }
-
-      const [assetByCode] = await db
-        .select({ id: postAssets.id })
-        .from(postAssets)
-        .where(sql`lower(${postAssets.postCode}) = lower(${entityRef})`)
-        .limit(1)
-      if (!assetByCode) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced poster asset does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "extract:": {
-      if (isUuid(entityRef)) {
-        const [flyerRow] = await db
-          .select({ id: supplierFlyers.id })
-          .from(supplierFlyers)
-          .where(eq(supplierFlyers.id, entityRef))
-          .limit(1)
-        if (flyerRow) {
-          return {
-            ok: true,
-            normalizedTag: tag,
-            prefix: matchedPrefix,
-            entityRef,
-          }
-        }
-      }
-
-      const [supplierRow] = await db
-        .select({ id: suppliers.id })
-        .from(suppliers)
-        .where(eq(suppliers.slug, entityRef))
-        .limit(1)
-      if (!supplierRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced supplier does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
     case "social-post:": {
       if (!isUuid(entityRef)) {
         return { ok: false, error: "Invalid scheduled post UUID in tag" }
@@ -348,17 +136,8 @@ export async function verifyRealtimeTagAuthorization(
       return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
     }
 
-    case "whatsapp-group-campaign:":
-    case "campaign:": {
-      if (!isUuid(entityRef)) {
-        return { ok: false, error: "Invalid campaign asset UUID in tag" }
-      }
-      const [assetRow] = await db
-        .select({ id: postAssets.id })
-        .from(postAssets)
-        .where(eq(postAssets.id, entityRef))
-        .limit(1)
-      if (assetRow) {
+    case "vendor-sync:": {
+      if (entityRef === "all") {
         return {
           ok: true,
           normalizedTag: tag,
@@ -366,71 +145,19 @@ export async function verifyRealtimeTagAuthorization(
           entityRef,
         }
       }
-      const [postRow] = await db
-        .select({ id: scheduledPosts.id })
-        .from(scheduledPosts)
-        .where(eq(scheduledPosts.id, entityRef))
+      const [supplierRow] = await db
+        .select({ id: suppliers.id })
+        .from(suppliers)
+        .where(
+          isUuid(entityRef)
+            ? eq(suppliers.id, entityRef)
+            : eq(suppliers.slug, entityRef)
+        )
         .limit(1)
-      if (!postRow) {
+      if (!supplierRow) {
         return {
           ok: false,
-          error: "Forbidden: Referenced campaign entity does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "wa-msg:": {
-      if (!isUuid(entityRef)) {
-        return { ok: false, error: "Invalid WhatsApp message UUID in tag" }
-      }
-      const [msgRow] = await db
-        .select({ id: whatsappMessages.id })
-        .from(whatsappMessages)
-        .where(eq(whatsappMessages.id, entityRef))
-        .limit(1)
-      if (!msgRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced WhatsApp message does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "wa-inbound:": {
-      if (!isUuid(entityRef)) {
-        return { ok: false, error: "Invalid WhatsApp account UUID in tag" }
-      }
-      const [accRow] = await db
-        .select({ id: whatsappAccounts.id })
-        .from(whatsappAccounts)
-        .where(eq(whatsappAccounts.id, entityRef))
-        .limit(1)
-      if (!accRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced WhatsApp account does not exist",
-        }
-      }
-      return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }
-    }
-
-    case "whatsapp-broadcast:":
-    case "whatsapp-broadcast-retry:":
-    case "broadcast:": {
-      if (!isUuid(entityRef)) {
-        return { ok: false, error: "Invalid WhatsApp broadcast UUID in tag" }
-      }
-      const [bcastRow] = await db
-        .select({ id: whatsappBroadcasts.id })
-        .from(whatsappBroadcasts)
-        .where(eq(whatsappBroadcasts.id, entityRef))
-        .limit(1)
-      if (!bcastRow) {
-        return {
-          ok: false,
-          error: "Forbidden: Referenced WhatsApp broadcast does not exist",
+          error: "Forbidden: Referenced supplier does not exist",
         }
       }
       return { ok: true, normalizedTag: tag, prefix: matchedPrefix, entityRef }

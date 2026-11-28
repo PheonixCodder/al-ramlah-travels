@@ -21,41 +21,24 @@ export const multiHotelOptionSchema = z.object({
   label: z.string().default("Package Option"),
   makkahHotelName: z.string().default(""),
   makkahDistance: z.string().default(""),
+  makkahShuttle: z.boolean().optional(),
   madinahHotelName: z.string().default(""),
   madinahDistance: z.string().default(""),
+  madinahShuttle: z.boolean().optional(),
   sharingPricePkr: z.number().nonnegative().default(0),
+  quintPricePkr: z.number().nonnegative().optional(),
   quadPricePkr: z.number().nonnegative().default(0),
   triplePricePkr: z.number().nonnegative().default(0),
   doublePricePkr: z.number().nonnegative().default(0),
+  vendorExternalRef: z.string().optional(),
+  netSharingPkr: z.number().nonnegative().nullable().optional(),
+  netQuintPkr: z.number().nonnegative().nullable().optional(),
+  netQuadPkr: z.number().nonnegative().nullable().optional(),
+  netTriplePkr: z.number().nonnegative().nullable().optional(),
+  netDoublePkr: z.number().nonnegative().nullable().optional(),
 })
 
 export type MultiHotelOption = z.infer<typeof multiHotelOptionSchema>
-
-export const whatsappInternalNoteSchema = z.object({
-  id: z.string(),
-  userId: z.string(),
-  userName: z.string(),
-  note: z.string(),
-  createdAt: z.string(),
-})
-
-export const whatsappIntakeFlowStateSchema = z.object({
-  step: z
-    .enum([
-      "IDLE",
-      "AWAITING_MONTH",
-      "AWAITING_PILGRIMS",
-      "AWAITING_HOTEL_TIER",
-      "COMPLETED",
-    ])
-    .default("IDLE"),
-  month: z.string().optional(),
-  pilgrimCount: z.string().optional(),
-  hotelTier: z.string().optional(),
-  applicationId: z.string().optional(),
-  startedAt: z.string().optional(),
-  updatedAt: z.string().optional(),
-})
 
 export function parseStringArrayJsonb(raw: unknown): string[] {
   const parsed = stringArrayJsonbSchema.safeParse(raw)
@@ -88,27 +71,4 @@ export function parseRecordJsonb(raw: unknown): Record<string, unknown> {
     return {}
   }
   return raw as Record<string, unknown>
-}
-
-export function parseWhatsappInternalNotesJsonb(
-  raw: unknown
-): Array<z.infer<typeof whatsappInternalNoteSchema>> {
-  if (!Array.isArray(raw)) {
-    return []
-  }
-  const valid: Array<z.infer<typeof whatsappInternalNoteSchema>> = []
-  for (const item of raw) {
-    const parsed = whatsappInternalNoteSchema.safeParse(item)
-    if (parsed.success) {
-      valid.push(parsed.data)
-    }
-  }
-  return valid
-}
-
-export function parseWhatsappIntakeFlowStateJsonb(
-  raw: unknown
-): z.infer<typeof whatsappIntakeFlowStateSchema> {
-  const parsed = whatsappIntakeFlowStateSchema.safeParse(raw)
-  return parsed.success ? parsed.data : { step: "IDLE" }
 }

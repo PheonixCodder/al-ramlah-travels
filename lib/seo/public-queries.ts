@@ -2,6 +2,7 @@ import { cache } from "react"
 import { and, asc, desc, eq, gte, ne } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
+import { parseMultiHotelOptionsJsonb } from "@/db/schema/jsonb-parsers"
 import { getCachedCompanyInfo } from "@/lib/seo/company-info-loader"
 import { resolveUmrahGatewayCity } from "@/lib/seo/slugs"
 
@@ -105,6 +106,7 @@ export interface PublicGroupDepartureDto {
   bookedSeats: number
   seatsRemaining: number
   status: "open" | "filling_fast" | "sold_out" | "closed"
+  quintPriceOverridePkr: number | null
   quadPriceOverridePkr: number | null
   triplePriceOverridePkr: number | null
   doublePriceOverridePkr: number | null
@@ -117,96 +119,20 @@ export interface PublicGroupDepartureDto {
   updatedAt: Date
 }
 
-export interface PublicPackageVisualInput {
-  coverImageUrl?: string | null
-  bannerUrl?: string | null
-  makkahHotel?: {
-    imageUrl?: string | null
-    galleryUrls?: ReadonlyArray<string | null | undefined> | null
-  } | null
-  madinahHotel?: {
-    imageUrl?: string | null
-    galleryUrls?: ReadonlyArray<string | null | undefined> | null
-  } | null
-}
-
-export interface ResolvedPublicPackageVisuals {
-  primaryImageUrl: string | null
-  secondaryHotelImageUrl: string | null
-}
-
-function cleanPublicVisualUrl(
-  raw: string | null | undefined
-): string | null {
-  if (typeof raw !== "string") return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const cleanPath = trimmed.split("?")[0]?.split("#")[0]?.toLowerCase() ?? ""
-  if (cleanPath.endsWith(".pdf")) return null
-  return trimmed
-}
-
-function cleanLegacyCoverBannerUrl(
-  raw: string | null | undefined
-): string | null {
-  const cleaned = cleanPublicVisualUrl(raw)
-  if (!cleaned) return null
-  const lower = cleaned.toLowerCase()
-  if (
-    lower.includes("/flyers/") ||
-    lower.includes("/posters/spotlights/") ||
-    lower.includes("/posters/multi-sheets/") ||
-    lower.includes("/posters/wrapped") ||
-    lower.includes("alramlah-wrapped-")
-  ) {
-    return null
-  }
-  return cleaned
-}
-
-/**
- * Resolves public website imagery for a group package (`AC-1`):
- * - `primaryImageUrl`: explicit `coverImageUrl` -> linked Makkah hotel image/gallery -> linked Madinah hotel image/gallery -> non-poster legacy `bannerUrl` -> `null`.
- * - `secondaryHotelImageUrl`: linked Madinah hotel image/gallery distinct from `primaryImageUrl` when possible.
- * Never consumes `internalPosterUrl`.
- */
-export function resolvePublicPackageVisuals(
-  input: PublicPackageVisualInput
-): ResolvedPublicPackageVisuals {
-  const explicitCover = cleanPublicVisualUrl(input.coverImageUrl)
-  const makkahPrimary = cleanPublicVisualUrl(input.makkahHotel?.imageUrl)
-  const madinahPrimary = cleanPublicVisualUrl(input.madinahHotel?.imageUrl)
-  const makkahGalleryFirst =
-    (input.makkahHotel?.galleryUrls ?? [])
-      .map(cleanPublicVisualUrl)
-      .find((url): url is string => Boolean(url)) ?? null
-  const madinahGalleryFirst =
-    (input.madinahHotel?.galleryUrls ?? [])
-      .map(cleanPublicVisualUrl)
-      .find((url): url is string => Boolean(url)) ?? null
-  const legacyBanner = cleanLegacyCoverBannerUrl(input.bannerUrl)
-
-  const primaryImageUrl =
-    explicitCover ??
-    makkahPrimary ??
-    madinahPrimary ??
-    makkahGalleryFirst ??
-    madinahGalleryFirst ??
-    legacyBanner ??
-    null
-
-  const madinahCandidates = [
-    madinahPrimary,
-    ...(input.madinahHotel?.galleryUrls ?? []).map(cleanPublicVisualUrl),
-  ].filter((url): url is string => Boolean(url))
-
-  const secondaryHotelImageUrl =
-    madinahCandidates.find((url) => url !== primaryImageUrl) ?? null
-
-  return {
-    primaryImageUrl,
-    secondaryHotelImageUrl,
-  }
+export interface PublicMultiHotelOptionDto {
+  pkgCode: string
+  label: string
+  makkahHotelName: string
+  makkahDistance: string
+  makkahShuttle?: boolean
+  madinahHotelName: string
+  madinahDistance: string
+  madinahShuttle?: boolean
+  sharingPricePkr: number
+  quintPricePkr: number
+  quadPricePkr: number
+  triplePricePkr: number
+  doublePricePkr: number
 }
 
 export interface PublicGroupPackageDto {
@@ -214,6 +140,7 @@ export interface PublicGroupPackageDto {
   slug: string
   title: string
   tier: "vip_5star" | "gold" | "silver" | "bronze" | "economy"
+  packageMode: "with_flight" | "land_only"
   durationDays: number
   makkahNights: number
   madinahNights: number
@@ -224,14 +151,20 @@ export interface PublicGroupPackageDto {
   triplePricePkr: number
   doublePricePkr: number
   sharingPricePkr: number
+  quintPricePkr: number
+  childWithoutBedPricePkr: number
   infantPricePkr: number
+  makkahHotelNameSnapshot: string | null
+  makkahDistanceMeters: number | null
+  makkahStars: number | null
+  makkahIsShuttle: boolean
+  madinahHotelNameSnapshot: string | null
+  madinahDistanceMeters: number | null
+  madinahStars: number | null
+  madinahIsShuttle: boolean
   giftedInclusions: string[]
-  multiHotelOptions: (typeof schema.groupPackages.$inferSelect)["multiHotelOptions"]
+  multiHotelOptions: PublicMultiHotelOptionDto[]
   highlights: string[]
-  bannerUrl: string | null
-  coverImageUrl: string | null
-  resolvedCoverImageUrl: string | null
-  secondaryHotelImageUrl: string | null
   isFeatured: boolean
   isActive: boolean
   sortOrder: number
@@ -240,6 +173,30 @@ export interface PublicGroupPackageDto {
   makkahHotel: PublicHotelDto | null
   madinahHotel: PublicHotelDto | null
   departures: PublicGroupDepartureDto[]
+}
+
+function sanitizePublicMultiHotelOptions(
+  rawOptions: unknown
+): PublicMultiHotelOptionDto[] {
+  return parseMultiHotelOptionsJsonb(rawOptions).map((opt) => ({
+    pkgCode: opt.pkgCode,
+    label: opt.label,
+    makkahHotelName: opt.makkahHotelName,
+    makkahDistance: opt.makkahDistance,
+    ...(opt.makkahShuttle !== undefined
+      ? { makkahShuttle: opt.makkahShuttle }
+      : {}),
+    madinahHotelName: opt.madinahHotelName,
+    madinahDistance: opt.madinahDistance,
+    ...(opt.madinahShuttle !== undefined
+      ? { madinahShuttle: opt.madinahShuttle }
+      : {}),
+    sharingPricePkr: opt.sharingPricePkr,
+    quintPricePkr: opt.quintPricePkr ?? 0,
+    quadPricePkr: opt.quadPricePkr,
+    triplePricePkr: opt.triplePricePkr,
+    doublePricePkr: opt.doublePricePkr,
+  }))
 }
 
 function toPublicGroupPackageDto(
@@ -258,18 +215,13 @@ function toPublicGroupPackageDto(
   const madinahHotel = row.madinahHotel
     ? toPublicHotelDto(row.madinahHotel)
     : null
-  const visuals = resolvePublicPackageVisuals({
-    coverImageUrl: row.coverImageUrl,
-    bannerUrl: row.bannerUrl,
-    makkahHotel,
-    madinahHotel,
-  })
 
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
     tier: row.tier,
+    packageMode: row.packageMode,
     durationDays: row.durationDays,
     makkahNights: row.makkahNights,
     madinahNights: row.madinahNights,
@@ -280,18 +232,22 @@ function toPublicGroupPackageDto(
     triplePricePkr: row.triplePricePkr,
     doublePricePkr: row.doublePricePkr,
     sharingPricePkr: row.sharingPricePkr,
+    quintPricePkr: row.quintPricePkr,
+    childWithoutBedPricePkr: row.childWithoutBedPricePkr,
     infantPricePkr: row.infantPricePkr,
+    makkahHotelNameSnapshot: row.makkahHotelNameSnapshot,
+    makkahDistanceMeters: row.makkahDistanceMeters,
+    makkahStars: row.makkahStars,
+    makkahIsShuttle: row.makkahIsShuttle,
+    madinahHotelNameSnapshot: row.madinahHotelNameSnapshot,
+    madinahDistanceMeters: row.madinahDistanceMeters,
+    madinahStars: row.madinahStars,
+    madinahIsShuttle: row.madinahIsShuttle,
     giftedInclusions: Array.isArray(row.giftedInclusions)
       ? row.giftedInclusions
       : [],
-    multiHotelOptions: Array.isArray(row.multiHotelOptions)
-      ? row.multiHotelOptions
-      : [],
+    multiHotelOptions: sanitizePublicMultiHotelOptions(row.multiHotelOptions),
     highlights: Array.isArray(row.highlights) ? row.highlights : [],
-    bannerUrl: row.coverImageUrl ?? row.bannerUrl,
-    coverImageUrl: row.coverImageUrl,
-    resolvedCoverImageUrl: visuals.primaryImageUrl,
-    secondaryHotelImageUrl: visuals.secondaryHotelImageUrl,
     isFeatured: row.isFeatured,
     isActive: row.isActive,
     sortOrder: row.sortOrder,
@@ -328,6 +284,7 @@ function toPublicGroupPackageDto(
       bookedSeats: dep.bookedSeats,
       seatsRemaining: Math.max(0, dep.totalSeats - dep.bookedSeats),
       status: dep.status,
+      quintPriceOverridePkr: dep.quintPriceOverridePkr,
       quadPriceOverridePkr: dep.quadPriceOverridePkr,
       triplePriceOverridePkr: dep.triplePriceOverridePkr,
       doublePriceOverridePkr: dep.doublePriceOverridePkr,
@@ -343,7 +300,7 @@ function toPublicGroupPackageDto(
 }
 
 /**
- * 1. Cached loader for all active fixed-departure Umrah group packages (SAR wholesale stripped).
+ * 1. Cached loader for all active Umrah group packages (`with_flight` & `land_only`, wholesale net & SAR stripped).
  */
 export const getPublicGroupPackages = cache(
   async (): Promise<PublicGroupPackageDto[]> => {
@@ -379,7 +336,7 @@ export const getPublicGroupPackages = cache(
 )
 
 /**
- * 2. Cached loader for a single active Umrah group package by URL `slug` (SAR wholesale stripped).
+ * 2. Cached loader for a single active Umrah group package by URL `slug` (wholesale net & SAR stripped).
  * Includes upcoming non-cancelled departures ordered chronologically.
  */
 export const getPublicGroupPackageBySlug = cache(
@@ -786,6 +743,121 @@ export const getPublicTestimonials = cache(
           desc(schema.testimonials.isFeatured),
           asc(schema.testimonials.sortOrder)
         )
+    } catch {
+      return []
+    }
+  }
+)
+
+export type PublicGroupTicketCategory =
+  | "umrah"
+  | "ksa_one_way"
+  | "uae_one_way"
+  | "gulf_other"
+  | "uk_other"
+
+export interface PublicGroupTicketDto {
+  id: string
+  slug: string
+  ticketCode: string
+  category: PublicGroupTicketCategory
+  isRoundTrip: boolean
+  originCode: string
+  destinationCode: string
+  sector: string
+  airlineNameSnapshot: string
+  airline: PublicAirlineDto | null
+  departureCity: PublicDepartureCityDto | null
+  outboundFlightNumber: string
+  outboundDate: string
+  outboundTime: string | null
+  returnFlightNumber: string | null
+  returnDate: string | null
+  returnTime: string | null
+  baggageAllowance: string | null
+  mealIncluded: boolean
+  totalSeats: number
+  bookedSeats: number
+  seatsRemaining: number
+  status: "open" | "filling_fast" | "sold_out" | "closed"
+  adultPricePkr: number
+  childPricePkr: number
+  infantPricePkr: number
+  isFeatured: boolean
+  updatedAt: Date
+}
+
+/**
+ * 12. Cached loader for active standalone group air tickets (`CONST-SEO-02`: wholesale net & vendor refs stripped).
+ */
+export const getPublicGroupTickets = cache(
+  async (): Promise<PublicGroupTicketDto[]> => {
+    try {
+      const todayPktIso = getTodayPktIso()
+      const rows = await db.query.groupTickets.findMany({
+        where: and(
+          eq(schema.groupTickets.isActive, true),
+          gte(schema.groupTickets.outboundDate, todayPktIso),
+          ne(schema.groupTickets.status, "closed")
+        ),
+        orderBy: [
+          desc(schema.groupTickets.isFeatured),
+          asc(schema.groupTickets.outboundDate),
+          asc(schema.groupTickets.sortOrder),
+        ],
+        with: {
+          airline: true,
+          departureCity: true,
+        },
+      })
+
+      return rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        ticketCode: row.ticketCode,
+        category: row.category,
+        isRoundTrip: row.isRoundTrip,
+        originCode: row.originCode,
+        destinationCode: row.destinationCode,
+        sector: row.sector,
+        airlineNameSnapshot: row.airlineNameSnapshot,
+        airline: row.airline
+          ? {
+              id: row.airline.id,
+              name: row.airline.name,
+              iataCode: row.airline.iataCode,
+              logoUrl: row.airline.logoUrl,
+              isDirectAvailable: row.airline.isDirectAvailable,
+              isConnectingAvailable: row.airline.isConnectingAvailable,
+            }
+          : null,
+        departureCity: row.departureCity
+          ? {
+              id: row.departureCity.id,
+              cityName: row.departureCity.cityName,
+              name: row.departureCity.cityName,
+              airportCode: row.departureCity.airportCode,
+              airportName: row.departureCity.airportName,
+            }
+          : null,
+        outboundFlightNumber: row.outboundFlightNumber,
+        outboundDate: row.outboundDate,
+        outboundTime: row.outboundTime,
+        returnFlightNumber: row.returnFlightNumber,
+        returnDate: row.returnDate,
+        returnTime: row.returnTime,
+        baggageAllowance: row.baggageAllowance,
+        mealIncluded: row.mealIncluded,
+        totalSeats: row.totalSeats,
+        bookedSeats: row.bookedSeats,
+        seatsRemaining: Math.max(0, row.totalSeats - row.bookedSeats),
+        status: row.status,
+        adultPricePkr: row.adultPricePkr,
+        childPricePkr: row.childPricePkr,
+        infantPricePkr: row.infantPricePkr,
+        isFeatured: row.isFeatured,
+        updatedAt: row.updatedAt,
+      }))
     } catch {
       return []
     }

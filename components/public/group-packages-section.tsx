@@ -38,13 +38,10 @@ type CarouselApi = UseEmblaCarouselType[1]
 export interface PublicGroupPackageItem extends BookingModalPackage {
   slug: string
   tier: "economy" | "bronze" | "silver" | "gold" | "vip_5star" | string
+  packageMode?: "with_flight" | "land_only"
   isFeatured?: boolean
   makkahNights: number
   madinahNights: number
-  bannerUrl?: string | null
-  coverImageUrl?: string | null
-  resolvedCoverImageUrl?: string | null
-  secondaryHotelImageUrl?: string | null
   highlights?: string[] | null
   includesVisa?: boolean
   includesTransport?: boolean
@@ -56,8 +53,6 @@ export interface PublicGroupPackageItem extends BookingModalPackage {
     distanceLabel: string
     distanceMeters: number
     accessType?: "walking" | "shuttle" | string | null
-    imageUrl?: string | null
-    galleryUrls?: string[] | null
   } | null
   madinahHotel?: {
     name: string
@@ -65,15 +60,19 @@ export interface PublicGroupPackageItem extends BookingModalPackage {
     distanceLabel: string
     distanceMeters: number
     accessType?: "walking" | "shuttle" | string | null
-    imageUrl?: string | null
-    galleryUrls?: string[] | null
   } | null
+  makkahHotelNameSnapshot?: string | null
+  makkahDistanceMeters?: number | null
+  makkahStars?: number | null
+  makkahIsShuttle?: boolean
+  madinahHotelNameSnapshot?: string | null
+  madinahDistanceMeters?: number | null
+  madinahStars?: number | null
+  madinahIsShuttle?: boolean
   makkahHotelName?: string | null
   makkahHotelStars?: number | null
-  makkahDistanceMeters?: number | null
   madinahHotelName?: string | null
   madinahHotelStars?: number | null
-  madinahDistanceMeters?: number | null
 }
 
 interface GroupPackagesSectionProps {
@@ -92,6 +91,7 @@ const OCCUPANCY_SWITCHER_OPTIONS: ReadonlyArray<{
   label: string
 }> = [
   { key: "quad", label: "Quad (4-Bed)" },
+  { key: "quint", label: "Quint (5-Bed)" },
   { key: "sharing", label: "Sharing" },
   { key: "triple", label: "Triple (3-Bed)" },
   { key: "double", label: "Double (2-Bed)" },
@@ -130,7 +130,7 @@ export function GroupPackagesSection({
     () => false
   )
 
-  // T-054: Strictly retain only open/filling_fast upcoming departures with remaining seats
+  // T-054: Strictly retain only open/filling_fast upcoming departures with remaining seats (or active land_only packages)
   const activePackages = useMemo(() => {
     return packages
       .map((pkg) => ({
@@ -142,7 +142,9 @@ export function GroupPackagesSection({
             d.totalSeats - d.bookedSeats > 0
         ),
       }))
-      .filter((pkg) => pkg.departures.length > 0)
+      .filter(
+        (pkg) => pkg.packageMode === "land_only" || pkg.departures.length > 0
+      )
   }, [packages, todayPkt])
 
   const [selectedTier, setSelectedTier] = useState<string>("all")

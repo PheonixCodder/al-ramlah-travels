@@ -321,6 +321,7 @@ export interface UmrahDepartureJsonLdInput {
   bookedSeats: number
   status: string
   sharingPriceOverridePkr?: number | null
+  quintPriceOverridePkr?: number | null
   quadPriceOverridePkr?: number | null
   triplePriceOverridePkr?: number | null
   doublePriceOverridePkr?: number | null
@@ -335,8 +336,8 @@ export interface UmrahPackageJsonLdInput {
   madinahNights: number
   makkahHotelName?: string | null
   madinahHotelName?: string | null
-  bannerUrl?: string | null
   sharingPricePkr?: number | null
+  quintPricePkr?: number | null
   quadPricePkr?: number | null
   triplePricePkr?: number | null
   doublePricePkr?: number | null
@@ -371,15 +372,17 @@ export function buildUmrahPackageJsonLd(
 
   const tierEntries: Array<{ name: string; price: number }> = [
     { name: "Sharing Occupancy", price: Number(pkg.sharingPricePkr ?? 0) },
+    { name: "Quint Room Occupancy", price: Number(pkg.quintPricePkr ?? 0) },
     { name: "Quad Room Occupancy", price: Number(pkg.quadPricePkr ?? 0) },
     { name: "Triple Room Occupancy", price: Number(pkg.triplePricePkr ?? 0) },
     { name: "Double Room Occupancy", price: Number(pkg.doublePricePkr ?? 0) },
   ].filter((tier) => Number.isFinite(tier.price) && tier.price > 0)
 
   const isActive = pkg.isActive !== false
-  const availabilityUrl = hasOpenFutureSeat
-    ? "https://schema.org/InStock"
-    : "https://schema.org/SoldOut"
+  const availabilityUrl =
+    hasOpenFutureSeat || departures.length === 0
+      ? "https://schema.org/InStock"
+      : "https://schema.org/SoldOut"
 
   const earliestUpcomingDate = futureDepartures
     .map((d) => d.departureDate)
@@ -419,7 +422,6 @@ export function buildUmrahPackageJsonLd(
     description: descriptionText,
     url: canonicalUrl,
     touristType: "Umrah Pilgrims",
-    ...(isHttpsUrl(pkg.bannerUrl) ? { image: pkg.bannerUrl } : {}),
     provider: {
       "@id": ORGANIZATION_JSONLD_ID,
     },
@@ -671,3 +673,129 @@ export function buildTouristAttractionListJsonLd(
 }
 
 export const buildZiyaratItemListJsonLd = buildTouristAttractionListJsonLd
+
+export interface GroupTicketJsonLdInput {
+  ticketCode: string
+  category: string
+  isRoundTrip: boolean
+  originCode: string
+  destinationCode: string
+  sector: string
+  airlineNameSnapshot: string
+  airline?: { name: string; iataCode: string } | null
+  outboundFlightNumber: string
+  outboundDate: string
+  outboundTime?: string | null
+  returnFlightNumber?: string | null
+  returnDate?: string | null
+  totalSeats: number
+  bookedSeats: number
+  seatsRemaining?: number
+  status: string
+  adultPricePkr: number
+}
+
+/**
+ * Builds `CollectionPage` + `ItemList` of fixed-PKR group air ticket `Offer`s for `/group-tickets` (`Spec 0032`, `CONST-SEO-03`).
+ * Strictly omits wholesale net tariffs, vendor identifiers, and fabricated `AggregateRating` / `Review`.
+ */
+export function buildGroupTicketsHubJsonLd(
+  tickets: ReadonlyArray<GroupTicketJsonLdInput>,
+  companyInfo?: Partial<CompanyInfo> | null
+): ReadonlyArray<Record<string, unknown>> {
+  const info = {
+    ...DEFAULT_COMPANY_INFO,
+    ...(companyInfo ?? {}),
+  }
+  const agencyName = info.agencyName || DEFAULT_COMPANY_INFO.agencyName
+  const hubUrl = `${CANONICAL_ORIGIN}/group-tickets`
+  const listId = `${hubUrl}#itemlist`
+
+  const validTickets = tickets.filter(
+    (t) => Number.isFinite(t.adultPricePkr) && t.adultPricePkr > 0
+  )
+
+  const collectionPage = stripUndefinedDeep({
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${hubUrl}#collection`,
+    url: hubUrl,
+    name: `Confirmed Group Air Tickets from Pakistan | ${agencyName}`,
+    description:
+      "Confirmed Umrah, KSA, UAE, Gulf, and UK group air ticket blocks from Lahore, Karachi, and Islamabad in Pakistani Rupees (PKR).",
+    inLanguage: "en-PK",
+    isPartOf: {
+      "@id": WEBSITE_JSONLD_ID,
+    },
+    provider: {
+      "@id": ORGANIZATION_JSONLD_ID,
+    },
+    mainEntity: {
+      "@id": listId,
+    },
+  }) as Record<string, unknown>
+
+  const itemList = stripUndefinedDeep({
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "@id": listId,
+    name: "Confirmed Group Air Tickets Inventory in PKR",
+    url: hubUrl,
+    numberOfItems: validTickets.length,
+    itemListElement: validTickets.map((ticket, index) => {
+      const remaining =
+        typeof ticket.seatsRemaining === "number"
+          ? ticket.seatsRemaining
+          : Math.max(0, ticket.totalSeats - ticket.bookedSeats)
+      const isBookable =
+        (ticket.status === "open" || ticket.status === "filling_fast") &&
+        remaining > 0
+      const itemUrl = `${hubUrl}#${encodeURIComponent(ticket.ticketCode)}`
+      const departureTimestamp = ticket.outboundTime
+        ? `${ticket.outboundDate}T${ticket.outboundTime}:00+05:00`
+        : ticket.outboundDate
+
+      return {
+        "@type": "ListItem",
+        position: index + 1,
+        item: {
+          "@type": "Offer",
+          name: `${ticket.airlineNameSnapshot} ${ticket.sector} (${ticket.isRoundTrip ? "Round-Trip" : "One-Way"} — ${ticket.outboundFlightNumber})`,
+          price: Math.round(ticket.adultPricePkr),
+          priceCurrency: "PKR",
+          availability: isBookable
+            ? "https://schema.org/InStock"
+            : "https://schema.org/SoldOut",
+          url: itemUrl,
+          validThrough: ticket.outboundDate,
+          seller: {
+            "@id": ORGANIZATION_JSONLD_ID,
+          },
+          itemOffered: {
+            "@type": "Flight",
+            name: `${ticket.sector} (${ticket.outboundFlightNumber})`,
+            flightNumber: ticket.outboundFlightNumber,
+            provider: {
+              "@type": "Airline",
+              name: ticket.airline?.name ?? ticket.airlineNameSnapshot,
+              ...(ticket.airline?.iataCode
+                ? { iataCode: ticket.airline.iataCode }
+                : {}),
+            },
+            departureAirport: {
+              "@type": "Airport",
+              iataCode: ticket.originCode,
+            },
+            arrivalAirport: {
+              "@type": "Airport",
+              iataCode: ticket.destinationCode,
+            },
+            departureTime: departureTimestamp,
+          },
+        },
+      }
+    }),
+  }) as Record<string, unknown>
+
+  return [collectionPage, itemList]
+}

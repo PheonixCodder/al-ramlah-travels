@@ -66,6 +66,7 @@ function cleanHttpUrl(val: string | null | undefined): string | null {
 
 const UMRAH_AND_HAJJ_LINKS = [
   { label: "Group Umrah Packages", href: "/umrah-packages" },
+  { label: "Confirmed Group Air Tickets", href: "/group-tickets" },
   { label: "Umrah Packages from Lahore", href: "/umrah-packages/from-lahore" },
   {
     label: "Umrah Packages from Karachi",

@@ -11,7 +11,6 @@ export const TRIGGER_WORKER_REQUIRED_ENV_KEYS = [
   "R2_SECRET_ACCESS_KEY",
   "R2_BUCKET_NAME",
   "R2_PUBLIC_URL",
-  "GOTENBERG_API_URL",
 ] as const
 
 export type TriggerWorkerEnvValidationResult =
@@ -27,7 +26,7 @@ function isNonEmptySecret(value: string | undefined): boolean {
 
 /**
  * Validates that a Trigger.dev Cloud worker container has all required database,
- * AES-256-GCM vault, Cloudflare R2, and Gotenberg environment variables populated.
+ * AES-256-GCM vault, and Cloudflare R2 environment variables populated.
  */
 export function validateTriggerWorkerEnv(
   env: NodeJS.ProcessEnv = process.env

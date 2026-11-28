@@ -11,12 +11,11 @@ import {
   ShieldCheck,
   Database,
   Cloud,
-  FileText,
   Mail,
-  MessageCircle,
   Share2,
   Cpu,
   Sparkles,
+  Server,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -46,18 +45,16 @@ function getSubsystemIcon(id: ConfigSubsystemHealth["id"]) {
       return ShieldCheck
     case "r2":
       return Cloud
-    case "gotenberg":
-      return FileText
     case "resend":
       return Mail
-    case "waba":
-      return MessageCircle
     case "social_oauth":
       return Share2
     case "trigger":
       return Cpu
     case "ai":
       return Sparkles
+    case "vendor_sync":
+      return Server
   }
 }
 
@@ -112,9 +109,9 @@ export function ConfigHealthPanel({ initialSnapshot }: ConfigHealthPanelProps) {
           </div>
           <p className="text-xs text-muted-foreground">
             Zero-secret readiness audit across PostgreSQL, AES-256-GCM Token
-            Vault, Cloudflare R2, Oracle Gotenberg, Resend, Meta WABA, Core 5
-            Social OAuth, Trigger.dev, and Multimodal AI. Secret values are
-            never transmitted to the browser.
+            Vault, Cloudflare R2, Resend, Core 5 Social OAuth, Trigger.dev,
+            AI Gateway, and Multi-Vendor MCP Sync. Secret values are never
+            transmitted to the browser.
           </p>
         </div>
 
@@ -142,7 +139,7 @@ export function ConfigHealthPanel({ initialSnapshot }: ConfigHealthPanelProps) {
         </div>
       )}
 
-      {/* 9-Subsystem Grid */}
+      {/* 8-Subsystem Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {snapshot.subsystems.map((sub) => {
           const Icon = getSubsystemIcon(sub.id)

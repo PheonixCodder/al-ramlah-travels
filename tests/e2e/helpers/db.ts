@@ -1,4 +1,3 @@
-import crypto from "node:crypto"
 import { hashPassword } from "better-auth/crypto"
 import { eq, sql } from "drizzle-orm"
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres"
@@ -6,23 +5,17 @@ import pg from "pg"
 import * as schema from "../../../db/schema"
 import { encryptVaultSecret } from "../../../lib/security/vault"
 import { assertAuditSafeEnvironment } from "../../helpers/audit-guard"
-import {
-  applyHermeticAuditEnvToProcess,
-  E2E_META_APP_SECRET,
-  E2E_WA_VERIFY_TOKEN,
-} from "./env"
+import { applyHermeticAuditEnvToProcess } from "./env"
 
 export const E2E_SUPER_ADMIN_EMAIL = "e2e-superadmin@alramlahtravels.com"
 export const E2E_STAFF_EMAIL = "e2e-staff@alramlahtravels.com"
 export const E2E_DEACTIVATED_EMAIL = "e2e-deactivated@alramlahtravels.com"
 export const E2E_PASSWORD = "E2eStrongPass!2026"
 
-export const E2E_PRIMARY_PHONE_ID = "e2e_phone_primary_1001"
-export const E2E_COEXISTENCE_PHONE_ID = "e2e_phone_coex_1002"
-export const E2E_WABA_ID = "e2e_waba_9001"
 export const E2E_POST_CODE = "ART-E2E-PKG01"
 export const E2E_OPEN_BATCH_CODE = "BATCH-E2E-DEC26"
 export const E2E_SOLDOUT_BATCH_CODE = "BATCH-E2E-SOLDOUT"
+export const E2E_GROUP_TICKET_CODE = "E2E-KHI-JED-01"
 
 let sharedPool: pg.Pool | null = null
 let sharedDb: NodePgDatabase<typeof schema> | null = null
@@ -55,17 +48,6 @@ export async function closeE2eDb(): Promise<void> {
     sharedPool = null
     sharedDb = null
   }
-}
-
-export function signWhatsappWebhookBody(
-  rawBody: string,
-  secret: string = E2E_META_APP_SECRET
-): string {
-  const digest = crypto
-    .createHmac("sha256", secret)
-    .update(rawBody, "utf8")
-    .digest("hex")
-  return `sha256=${digest}`
 }
 
 export async function clearAuthRateLimits(): Promise<void> {
@@ -140,13 +122,12 @@ async function upsertE2eCredentialUser(params: {
 }
 
 export interface E2eSeedFixturesSummary {
-  primaryWaAccountId: string
-  coexistenceWaAccountId: string
   openGroupPackageId: string
   otherGroupPackageId: string
   openDepartureId: string
   soldOutDepartureId: string
-  supplierFlyerPackageId: string
+  supplierId: string
+  groupTicketId: string
   instagramIntegrationId: string
 }
 
@@ -182,106 +163,6 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
     isActive: true,
     passwordHash,
   })
-
-  const encryptedWaToken = encryptVaultSecret("EAAMockWhatsappCloudTokenE2e")
-
-  // Ensure Primary CUSTOMER_CARE WhatsApp Cloud API account
-  let primaryWa = await db.query.whatsappAccounts.findFirst({
-    where: eq(schema.whatsappAccounts.phoneNumberId, E2E_PRIMARY_PHONE_ID),
-  })
-
-  // Unset isDefault on any other account first if inserting default
-  await db.execute(
-    sql`UPDATE whatsapp_accounts SET is_default = false WHERE phone_number_id <> ${E2E_PRIMARY_PHONE_ID}`
-  )
-
-  if (primaryWa) {
-    await db
-      .update(schema.whatsappAccounts)
-      .set({
-        wabaId: E2E_WABA_ID,
-        encryptedAccessToken: encryptedWaToken,
-        webhookVerifyToken: E2E_WA_VERIFY_TOKEN,
-        isActive: true,
-        isDefault: true,
-        autoReplyEnabled: true,
-        welcomeGreetingEnabled: true,
-        welcomeGreetingText:
-          "Assalamu Alaikum! Welcome to Al Ramlah Travels Askari 10 Concierge.",
-        accountRole: "CUSTOMER_CARE",
-        platformType: "CLOUD_API",
-        intentFilterEnabled: false,
-      })
-      .where(eq(schema.whatsappAccounts.id, primaryWa.id))
-  } else {
-    const [inserted] = await db
-      .insert(schema.whatsappAccounts)
-      .values({
-        name: "Al Ramlah E2E Primary Care",
-        phoneNumberId: E2E_PRIMARY_PHONE_ID,
-        wabaId: E2E_WABA_ID,
-        displayPhoneNumber: "+92 300 0001001",
-        verifiedName: "Al Ramlah Travels Official",
-        encryptedAccessToken: encryptedWaToken,
-        webhookVerifyToken: E2E_WA_VERIFY_TOKEN,
-        isActive: true,
-        isDefault: true,
-        autoReplyEnabled: true,
-        welcomeGreetingEnabled: true,
-        welcomeGreetingText:
-          "Assalamu Alaikum! Welcome to Al Ramlah Travels Askari 10 Concierge.",
-        accountRole: "CUSTOMER_CARE",
-        platformType: "CLOUD_API",
-        intentFilterEnabled: false,
-      })
-      .returning()
-    primaryWa = inserted!
-  }
-
-  // Ensure Coexistence Founder line (`J16` personal chat suppression)
-  let coexWa = await db.query.whatsappAccounts.findFirst({
-    where: eq(schema.whatsappAccounts.phoneNumberId, E2E_COEXISTENCE_PHONE_ID),
-  })
-  if (coexWa) {
-    await db
-      .update(schema.whatsappAccounts)
-      .set({
-        wabaId: E2E_WABA_ID,
-        encryptedAccessToken: encryptedWaToken,
-        webhookVerifyToken: E2E_WA_VERIFY_TOKEN,
-        isActive: true,
-        isDefault: false,
-        autoReplyEnabled: true,
-        welcomeGreetingEnabled: true,
-        accountRole: "COEXISTENCE_FOUNDER",
-        isOnBizApp: true,
-        platformType: "CLOUD_API",
-        intentFilterEnabled: true,
-      })
-      .where(eq(schema.whatsappAccounts.id, coexWa.id))
-  } else {
-    const [insertedCoex] = await db
-      .insert(schema.whatsappAccounts)
-      .values({
-        name: "Founder Coexistence Line E2E",
-        phoneNumberId: E2E_COEXISTENCE_PHONE_ID,
-        wabaId: E2E_WABA_ID,
-        displayPhoneNumber: "+92 321 0001002",
-        verifiedName: "Founder Personal & Business",
-        encryptedAccessToken: encryptedWaToken,
-        webhookVerifyToken: E2E_WA_VERIFY_TOKEN,
-        isActive: true,
-        isDefault: false,
-        autoReplyEnabled: true,
-        welcomeGreetingEnabled: true,
-        accountRole: "COEXISTENCE_FOUNDER",
-        isOnBizApp: true,
-        platformType: "CLOUD_API",
-        intentFilterEnabled: true,
-      })
-      .returning()
-    coexWa = insertedCoex!
-  }
 
   // Ensure baseline Transport Sectors (`JED_MAK`, `MAK_MED`, `MED_AIR`, `AIR_MED`, `MED_MAK`, `MAK_JED`, `MED_JED`) exist & are active
   const baselineSectors: Array<{
@@ -544,7 +425,7 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
     soldOutDep = insertedSoldOut!
   }
 
-  // Ensure Supplier + Flyer + Active `supplier_flyer_packages` row (`ART-E2E-PKG01` for `J12` & `J13`)
+  // Ensure B2B Vendor Sync Supplier & Active Group Ticket Fixture (`OD-12`)
   let supplier = await db.query.suppliers.findFirst({
     where: eq(schema.suppliers.slug, "e2e-upsky-supplier"),
   })
@@ -555,78 +436,53 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
         name: "E2E Haramain Consolidator",
         slug: "e2e-upsky-supplier",
         codePrefix: "E2E",
-        defaultCommissionMode: "included_in_flyer",
-        defaultCommissionPkr: 20000,
+        vendorAdapter: "upsky_mcp",
+        umrahMarkupMode: "fixed_pkr",
+        umrahMarkupValue: 20000,
+        ticketMarkupMode: "fixed_pkr",
+        ticketMarkupValue: 4000,
+        upskyCommissionDeductionPkr: 22000,
+        autoUpdatePublishedOnSync: true,
         isActive: true,
       })
       .returning()
     supplier = createdSupplier!
   }
 
-  let flyerPkg = await db.query.supplierFlyerPackages.findFirst({
-    where: eq(schema.supplierFlyerPackages.postCode, E2E_POST_CODE),
+  let groupTicket = await db.query.groupTickets.findFirst({
+    where: eq(schema.groupTickets.ticketCode, E2E_GROUP_TICKET_CODE),
   })
-
-  if (!flyerPkg) {
-    const [flyer] = await db
-      .insert(schema.supplierFlyers)
+  if (!groupTicket) {
+    const [createdTicket] = await db
+      .insert(schema.groupTickets)
       .values({
-        flyerCode: "FLY-E2E-01",
+        slug: "e2e-khi-jed-group-ticket",
+        ticketCode: E2E_GROUP_TICKET_CODE,
+        category: "ksa_one_way",
+        isRoundTrip: false,
+        departureCityId: lheCity.id,
+        originCode: "LHE",
+        destinationCode: "JED",
+        sector: "LHE-JED",
+        airlineNameSnapshot: "Saudia",
+        outboundFlightNumber: "SV-739",
+        outboundDate: "2026-12-20",
+        outboundTime: "04:15",
+        baggageAllowance: "30 Kg + 7 Kg",
+        mealIncluded: true,
+        totalSeats: 25,
+        bookedSeats: 3,
+        status: "open",
+        adultPricePkr: 138000,
+        childPricePkr: 118000,
+        infantPricePkr: 45000,
         supplierId: supplier.id,
-        title: "E2E December Luxury Flyer",
-        rawFlyerImageUrl: "https://assets.alramlahtravels.com/e2e-flyer.png",
-        airlineName: "Saudia",
-        airlineIataCode: "SV",
-        durationDays: 14,
-        daysTitle: "14 DAYS",
-        routePill: "LHE - JED / MED - LHE",
-        commissionMode: "included_in_flyer",
-        commissionPkr: 20000,
-        status: "verified",
-        receivedDate: "2026-11-15",
+        vendorExternalRef: "e2e-upsky-tkt-01",
+        isFeatured: true,
+        isActive: true,
       })
       .returning()
-
-    const [createdFlyerPkg] = await db
-      .insert(schema.supplierFlyerPackages)
-      .values({
-        flyerId: flyer!.id,
-        supplierId: supplier.id,
-        postCode: E2E_POST_CODE,
-        cardNumber: "01",
-        outboundFlightNo: "SV 739",
-        outboundDateLabel: "20 DEC 2026",
-        outboundRoute: "LHE - JED",
-        outboundDepTime: "04:15",
-        outboundArrTime: "08:10",
-        returnFlightNo: "SV 738",
-        returnDateLabel: "03 JAN 2027",
-        returnRoute: "MED - LHE",
-        returnDepTime: "21:30",
-        returnArrTime: "04:05",
-        makkahNights: "07N",
-        makkahHotelName: "Swissotel Makkah Clock Tower",
-        makkahDistanceLabel: "100M",
-        madinahNights: "07N",
-        madinahHotelName: "Pullman Zamzam Madinah",
-        madinahDistanceLabel: "150M",
-        mealPlanLabel: "Breakfast Included",
-        rawSharingPkr: 270000,
-        rawQuadPkr: 290000,
-        rawTriplePkr: 315000,
-        rawDoublePkr: 355000,
-        netSharingPkr: 250000,
-        netQuadPkr: 270000,
-        netTriplePkr: 295000,
-        netDoublePkr: 335000,
-        commissionPkr: 20000,
-        retailSharingPkr: 270000,
-        retailQuadPkr: 290000,
-        retailTriplePkr: 315000,
-        retailDoublePkr: 355000,
-      })
-      .returning()
-    flyerPkg = createdFlyerPkg!
+    groupTicket = createdTicket!
   }
 
   // Ensure Active Instagram Integration (`J20`)
@@ -663,31 +519,13 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
     igIntegration = insertedIg!
   }
 
-  // Ensure an approved Meta WhatsApp template exists on primary account (`J15`, `J17`)
-  const existingTpl = await db.query.whatsappTemplates.findFirst({
-    where: eq(schema.whatsappTemplates.name, "umrah_followup_e2e"),
-  })
-  if (!existingTpl) {
-    await db.insert(schema.whatsappTemplates).values({
-      accountId: primaryWa.id,
-      metaTemplateId: "meta_tpl_e2e_101",
-      name: "umrah_followup_e2e",
-      language: "en_US",
-      category: "UTILITY",
-      status: "APPROVED",
-      bodyText:
-        "Assalamu Alaikum {{1}}, your Al Ramlah Travels Umrah consultation {{2}} is ready.",
-    })
-  }
-
   return {
-    primaryWaAccountId: primaryWa.id,
-    coexistenceWaAccountId: coexWa.id,
     openGroupPackageId: openPkg.id,
     otherGroupPackageId: otherPkg.id,
     openDepartureId: openDep.id,
     soldOutDepartureId: soldOutDep.id,
-    supplierFlyerPackageId: flyerPkg.id,
+    supplierId: supplier.id,
+    groupTicketId: groupTicket.id,
     instagramIntegrationId: igIntegration.id,
   }
 }

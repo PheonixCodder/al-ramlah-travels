@@ -181,36 +181,18 @@ describe("F-SOCIAL T-089 & OD-10: PKT Time-Slots, Day-14+ Overflow, Transactiona
     assert.match(calSrc, /overflow-x-auto/)
     assert.match(calSrc, /min-w-\[680px\]/)
 
-    // Redirect pages check
-    const distPage = fs.readFileSync(
-      path.resolve(
-        process.cwd(),
-        "app/admin/(dashboard)/distribution/page.tsx"
-      ),
-      "utf8"
-    )
-    const outreachPage = fs.readFileSync(
-      path.resolve(process.cwd(), "app/admin/(dashboard)/outreach/page.tsx"),
-      "utf8"
-    )
     const socialPage = fs.readFileSync(
       path.resolve(process.cwd(), "app/admin/(dashboard)/social/page.tsx"),
       "utf8"
     )
 
-    assert.match(distPage, /\/admin\/campaigns\?tab=whatsapp/)
-    assert.match(outreachPage, /\/admin\/campaigns\?tab=outreach/)
     assert.match(socialPage, /\/admin\/campaigns\?tab=social/)
 
-    // Query-param alias normalization
-    assert.equal(normalizeCampaignsTab("whatsapp"), "whatsapp")
-    assert.equal(normalizeCampaignsTab("distribution"), "whatsapp")
-    assert.equal(normalizeCampaignsTab("groups"), "whatsapp")
-    assert.equal(normalizeCampaignsTab("outreach"), "outreach")
-    assert.equal(normalizeCampaignsTab("broadcasts"), "outreach")
-    assert.equal(normalizeCampaignsTab("vip"), "outreach")
+    // Query-param alias normalization (Campaigns Hub is Core 5 Social only after OD-12)
     assert.equal(normalizeCampaignsTab("social"), "social")
     assert.equal(normalizeCampaignsTab("calendar"), "social")
+    assert.equal(normalizeCampaignsTab("whatsapp"), "social")
+    assert.equal(normalizeCampaignsTab("outreach"), "social")
     assert.equal(normalizeCampaignsTab("unknown-value"), "social")
   })
 })

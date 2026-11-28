@@ -11,6 +11,7 @@ import type { PublicGroupDepartureDto } from "@/lib/seo/public-queries"
 export interface UmrahDeparturesScheduleProps {
   departures: ReadonlyArray<PublicGroupDepartureDto>
   defaultQuadPricePkr: number
+  packageMode?: "with_flight" | "land_only"
   caption?: string
   emptyBuilderHref?: string
 }
@@ -56,6 +57,7 @@ function isBatchBookable(
 export function UmrahDeparturesSchedule({
   departures,
   defaultQuadPricePkr,
+  packageMode = "with_flight",
   caption = "Select a departure gateway and date to calculate your family total in the reservation panel.",
   emptyBuilderHref = "/?preset=complete_umrah#journey-builder",
 }: UmrahDeparturesScheduleProps): React.ReactElement {
@@ -126,6 +128,30 @@ export function UmrahDeparturesSchedule({
   }
 
   if (departures.length === 0) {
+    if (packageMode === "land_only") {
+      return (
+        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-secondary/65 p-6 text-sm text-muted-foreground">
+          <p className="font-semibold text-primary">
+            Land-Only Ground &amp; Sanctuary Package (Flights Excluded)
+          </p>
+          <p className="leading-relaxed">
+            This itinerary covers your Saudi Umrah e-visa, Makkah &amp; Madinah
+            accommodations, ground transfers, and guided Ziyarat without bundled
+            airfare. Select your occupancy tier and party count in the
+            calculator to submit a reservation for your preferred arrival dates,
+            or pair it with a{" "}
+            <Link
+              href="/group-tickets"
+              className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 hover:text-gold-text"
+            >
+              confirmed group air ticket
+            </Link>
+            .
+          </p>
+        </div>
+      )
+    }
+
     return (
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-secondary/65 p-6 text-sm text-muted-foreground">
         <p className="font-semibold text-primary">

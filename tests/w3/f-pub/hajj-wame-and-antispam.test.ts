@@ -19,9 +19,6 @@ describe("F-PUB T-055 (OD-09e): Structured hajjInquiryJson, E.164 wa.me Links, H
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }

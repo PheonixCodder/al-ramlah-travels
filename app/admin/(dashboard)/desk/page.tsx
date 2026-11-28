@@ -1,24 +1,17 @@
 import * as React from "react"
-import { asc, desc, eq } from "drizzle-orm"
+import { desc } from "drizzle-orm"
+
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { requireAdmin } from "@/lib/auth-guard"
-import { orderLatestMessagesChronologically } from "@/lib/whatsapp/desk-tabs"
 import {
   DeskHubClient,
   type DeskApplicationItem,
-  type DeskStaffMember,
-  type FlyerPackageRecord,
-  type WhatsAppAccountRecord,
-  type WhatsAppConversationRecord,
-  type WhatsAppQuickReplyRecord,
-  type WhatsAppTemplateRecord,
 } from "@/components/admin/hubs/desk-hub-client"
-import type { AutoReplyRuleItem } from "@/components/admin/desk/whatsapp-auto-reply-studio"
 import type { ContactMessageData } from "@/components/admin/catalog/messages-client"
 
 export const metadata = {
-  title: "Pilgrim Inbox & Quote Desk | Al Ramlah Travels Admin",
+  title: "Bookings & Inquiries Desk | Al Ramlah Travels Admin",
 }
 
 function getServerNowMs(): number {
@@ -28,8 +21,7 @@ function getServerNowMs(): number {
 interface AdminDeskPageProps {
   searchParams: Promise<{
     tab?: string
-    lookup?: string
-    openLookup?: string
+    view?: string
     q?: string
     status?: string
     source?: string
@@ -38,55 +30,34 @@ interface AdminDeskPageProps {
 }
 
 /**
- * Hub 3: Pilgrim Inbox & Quote Desk (/admin/desk)
- * Next.js 16 async searchParams Server Component loading applications pipeline,
- * real active staff consultants, live Meta WhatsApp Cloud API conversations
- * (newest 50 messages per thread ordered chronologically), templates, quick replies,
- * supplier flyer packages, and website contact inquiries.
+ * Hub 3: Bookings & Inquiries Desk (/admin/desk) (`OD-12`)
+ * Streamlined 2-tab workbench:
+ * 1. `pipeline`: Applications Kanban & Table views with direct payment/booking status
+ * 2. `inquiries`: Website Contact Messages & Hajj 2027 Inquiries
  */
 export default async function AdminDeskPage({
   searchParams,
 }: AdminDeskPageProps) {
-  const session = await requireAdmin()
+  await requireAdmin()
 
   const params = await searchParams
-  const activeTab = params.tab || "pipeline"
+  const rawTab = (params.tab || "").trim().toLowerCase()
+  const activeTab =
+    rawTab === "inquiries" ||
+    rawTab === "web_messages" ||
+    rawTab === "messages"
+      ? "inquiries"
+      : "pipeline"
 
-  // 0. Fetch Real Active Staff Members for Consultant Assignment (T-068)
-  let staffMembersList: DeskStaffMember[] = []
-  try {
-    const rawStaff = await db
-      .select({
-        id: schema.user.id,
-        name: schema.user.name,
-        email: schema.user.email,
-        role: schema.user.role,
-      })
-      .from(schema.user)
-      .where(eq(schema.user.isActive, true))
-      .orderBy(asc(schema.user.name))
-
-    staffMembersList = rawStaff.map((member) => ({
-      id: member.id,
-      name: member.name,
-      email: member.email,
-      role: member.role,
-    }))
-  } catch (err) {
-    console.warn("[desk-page] Active staff query fallback:", err)
-  }
-
-  // 1. Fetch Applications with Quotes & Departure City
+  // 1. Fetch Applications with Direct Ledger Financials & Package/Ticket Metadata
   let applicationsList: DeskApplicationItem[] = []
   try {
     const rawApplications = await db.query.applications.findMany({
       orderBy: [desc(schema.applications.createdAt)],
       with: {
-        quotes: {
-          orderBy: [desc(schema.applicationQuotes.version)],
-        },
         departureCity: true,
         groupPackage: true,
+        groupTicket: true,
       },
       limit: 200,
     })
@@ -97,7 +68,6 @@ export default async function AdminDeskPage({
       source: app.source,
       status: app.status,
       presetMode: app.presetMode,
-      sourcePostCode: app.sourcePostCode,
       customerName: app.customerName,
       customerPhone: app.customerPhone,
       customerWhatsapp: app.customerWhatsapp,
@@ -116,13 +86,21 @@ export default async function AdminDeskPage({
       ksaDepartureDate: app.ksaDepartureDate,
       totalKsaDays: app.totalKsaDays,
       calculatedVisaTotalPkr: app.calculatedVisaTotalPkr,
+      agreedTotalPkr: app.agreedTotalPkr,
+      amountPaidPkr: app.amountPaidPkr,
+      paymentStatus: app.paymentStatus,
       createdAt: app.createdAt,
-      quotes: app.quotes.map((q) => ({
-        id: q.id,
-        grandTotalPkr: q.grandTotalPkr,
-        paymentStatus: q.paymentStatus,
-        quotedAt: q.quotedAt,
-      })),
+      quotes:
+        app.agreedTotalPkr > 0
+          ? [
+              {
+                id: app.id,
+                grandTotalPkr: app.agreedTotalPkr,
+                paymentStatus: app.paymentStatus,
+                quotedAt: app.quoteSentAt,
+              },
+            ]
+          : [],
       departureCity: app.departureCity
         ? {
             cityName: app.departureCity.cityName,
@@ -134,177 +112,18 @@ export default async function AdminDeskPage({
             title: app.groupPackage.title,
           }
         : null,
+      groupTicket: app.groupTicket
+        ? {
+            ticketCode: app.groupTicket.ticketCode,
+            sector: app.groupTicket.sector,
+          }
+        : null,
     }))
   } catch (err) {
     console.warn("[desk-page] Applications query fallback:", err)
   }
 
-  // 2. Fetch WhatsApp Accounts, Conversations, Messages (newest 50 DESC -> reversed ASC), Templates & Quick Replies
-  let whatsappAccounts: WhatsAppAccountRecord[] = []
-  let whatsappConversations: WhatsAppConversationRecord[] = []
-  let whatsappTemplates: WhatsAppTemplateRecord[] = []
-  let whatsappQuickReplies: WhatsAppQuickReplyRecord[] = []
-  let whatsappAutoReplyRules: AutoReplyRuleItem[] = []
-
-  try {
-    const [rawAccounts, rawConversations, rawTemplates, rawQuickReplies] =
-      await Promise.all([
-        db
-          .select({
-            id: schema.whatsappAccounts.id,
-            name: schema.whatsappAccounts.name,
-            phoneNumberId: schema.whatsappAccounts.phoneNumberId,
-            wabaId: schema.whatsappAccounts.wabaId,
-            displayPhoneNumber: schema.whatsappAccounts.displayPhoneNumber,
-            verifiedName: schema.whatsappAccounts.verifiedName,
-            qualityRating: schema.whatsappAccounts.qualityRating,
-            messagingLimit: schema.whatsappAccounts.messagingLimit,
-            accountRole: schema.whatsappAccounts.accountRole,
-            isOnBizApp: schema.whatsappAccounts.isOnBizApp,
-            platformType: schema.whatsappAccounts.platformType,
-            intentFilterEnabled: schema.whatsappAccounts.intentFilterEnabled,
-            isActive: schema.whatsappAccounts.isActive,
-            isDefault: schema.whatsappAccounts.isDefault,
-            autoReplyEnabled: schema.whatsappAccounts.autoReplyEnabled,
-            autoReplyCooldownMinutes:
-              schema.whatsappAccounts.autoReplyCooldownMinutes,
-            welcomeGreetingEnabled:
-              schema.whatsappAccounts.welcomeGreetingEnabled,
-            welcomeGreetingText: schema.whatsappAccounts.welcomeGreetingText,
-            awayGreetingEnabled: schema.whatsappAccounts.awayGreetingEnabled,
-            awayGreetingText: schema.whatsappAccounts.awayGreetingText,
-            businessHoursStart: schema.whatsappAccounts.businessHoursStart,
-            businessHoursEnd: schema.whatsappAccounts.businessHoursEnd,
-          })
-          .from(schema.whatsappAccounts)
-          .where(eq(schema.whatsappAccounts.isActive, true)),
-
-        db.query.whatsappConversations.findMany({
-          orderBy: [
-            desc(schema.whatsappConversations.isPinned),
-            desc(schema.whatsappConversations.lastMessageAt),
-          ],
-          with: {
-            account: {
-              columns: {
-                id: true,
-                name: true,
-                displayPhoneNumber: true,
-                phoneNumberId: true,
-                platformType: true,
-                accountRole: true,
-                isOnBizApp: true,
-                intentFilterEnabled: true,
-                autoReplyEnabled: true,
-                autoReplyCooldownMinutes: true,
-              },
-            },
-            application: {
-              columns: {
-                id: true,
-                referenceNumber: true,
-                customerName: true,
-                status: true,
-                totalPassportCount: true,
-                bedAndSeatCount: true,
-              },
-            },
-            messages: {
-              orderBy: [desc(schema.whatsappMessages.createdAt)],
-              limit: 50,
-            },
-          },
-          limit: 100,
-        }),
-
-        db
-          .select({
-            id: schema.whatsappTemplates.id,
-            accountId: schema.whatsappTemplates.accountId,
-            metaTemplateId: schema.whatsappTemplates.metaTemplateId,
-            name: schema.whatsappTemplates.name,
-            language: schema.whatsappTemplates.language,
-            category: schema.whatsappTemplates.category,
-            status: schema.whatsappTemplates.status,
-            headerType: schema.whatsappTemplates.headerType,
-            headerContent: schema.whatsappTemplates.headerContent,
-            bodyText: schema.whatsappTemplates.bodyText,
-            footerText: schema.whatsappTemplates.footerText,
-            buttons: schema.whatsappTemplates.buttons,
-          })
-          .from(schema.whatsappTemplates)
-          .orderBy(desc(schema.whatsappTemplates.createdAt)),
-
-        db
-          .select({
-            id: schema.whatsappQuickReplies.id,
-            accountId: schema.whatsappQuickReplies.accountId,
-            shortcut: schema.whatsappQuickReplies.shortcut,
-            title: schema.whatsappQuickReplies.title,
-            category: schema.whatsappQuickReplies.category,
-            bodyText: schema.whatsappQuickReplies.bodyText,
-            sortOrder: schema.whatsappQuickReplies.sortOrder,
-            isActive: schema.whatsappQuickReplies.isActive,
-          })
-          .from(schema.whatsappQuickReplies)
-          .where(eq(schema.whatsappQuickReplies.isActive, true))
-          .orderBy(asc(schema.whatsappQuickReplies.sortOrder)),
-      ])
-
-    whatsappAccounts = rawAccounts
-    whatsappConversations = (
-      rawConversations as unknown as WhatsAppConversationRecord[]
-    ).map((conv) => ({
-      ...conv,
-      messages: conv.messages
-        ? orderLatestMessagesChronologically(conv.messages)
-        : [],
-    }))
-    whatsappTemplates = rawTemplates as WhatsAppTemplateRecord[]
-    whatsappQuickReplies = rawQuickReplies
-  } catch (err) {
-    console.warn("[desk-page] WhatsApp CRM tables query fallback:", err)
-  }
-
-  // 2B. Fetch Keyword Auto-Reply Rules with graceful fallback
-  try {
-    const rawRules = await db
-      .select()
-      .from(schema.whatsappAutoReplyRules)
-      .orderBy(
-        desc(schema.whatsappAutoReplyRules.priority),
-        desc(schema.whatsappAutoReplyRules.createdAt)
-      )
-    whatsappAutoReplyRules = rawRules as unknown as AutoReplyRuleItem[]
-  } catch (err) {
-    console.warn("[desk-page] WhatsApp auto-reply rules query fallback:", err)
-  }
-
-  // 3. Fetch Supplier Flyer Packages for Detected Post Code Preview
-  let flyerPackages: FlyerPackageRecord[] = []
-  try {
-    const rawPackages = await db.query.supplierFlyerPackages.findMany({
-      with: {
-        flyer: {
-          columns: {
-            airlineName: true,
-            title: true,
-          },
-        },
-        supplier: {
-          columns: {
-            name: true,
-          },
-        },
-      },
-      limit: 150,
-    })
-    flyerPackages = rawPackages as unknown as FlyerPackageRecord[]
-  } catch (err) {
-    console.warn("[desk-page] Supplier flyer packages query fallback:", err)
-  }
-
-  // 4. Fetch Website Contact Messages
+  // 2. Fetch Website Contact Messages
   let contactMessagesList: ContactMessageData[] = []
   try {
     const rawMessages = await db
@@ -336,7 +155,7 @@ export default async function AdminDeskPage({
     console.warn("[desk-page] Contact messages query fallback:", err)
   }
 
-  // 5. Agency Settings for SLA Overdue Threshold (hours)
+  // 3. Agency Settings for SLA Overdue Threshold (hours)
   let slaHours = 24
   try {
     const settings = await db
@@ -356,19 +175,15 @@ export default async function AdminDeskPage({
   return (
     <DeskHubClient
       initialTab={activeTab}
+      initialView={params.view === "table" ? "table" : "kanban"}
+      initialQuery={params.q || ""}
+      initialStatus={params.status || "all"}
+      initialSource={params.source || "all"}
+      initialFilter={params.filter === "overdue" ? "overdue" : ""}
       initialNowMs={getServerNowMs()}
       applications={applicationsList}
       slaHours={slaHours}
-      whatsappAccounts={whatsappAccounts}
-      whatsappConversations={whatsappConversations}
-      whatsappTemplates={whatsappTemplates}
-      whatsappQuickReplies={whatsappQuickReplies}
-      whatsappAutoReplyRules={whatsappAutoReplyRules}
-      flyerPackages={flyerPackages}
       contactMessages={contactMessagesList}
-      staffMembers={staffMembersList}
-      currentUserId={session.user.id}
-      currentUserRole={session.user.role}
     />
   )
 }

@@ -41,6 +41,9 @@ export function UmrahPackageComparisonTable({
               Sharing
             </th>
             <th scope="col" className="px-3.5 py-3.5 font-bold">
+              Quint (5-Bed)
+            </th>
+            <th scope="col" className="px-3.5 py-3.5 font-bold">
               Quad (4-Bed)
             </th>
             <th scope="col" className="px-3.5 py-3.5 font-bold">
@@ -61,7 +64,7 @@ export function UmrahPackageComparisonTable({
           {packages.length === 0 ? (
             <tr>
               <td
-                colSpan={8}
+                colSpan={9}
                 className="px-4 py-8 text-center text-sm text-muted-foreground"
               >
                 Seasonal fixed-departure group seat blocks are currently
@@ -78,10 +81,29 @@ export function UmrahPackageComparisonTable({
           ) : (
             packages.map((pkg) => {
               const sharing = formatTierPriceOrOnRequest(pkg.sharingPricePkr)
+              const quint = formatTierPriceOrOnRequest(pkg.quintPricePkr)
               const quad = formatTierPriceOrOnRequest(pkg.quadPricePkr)
               const triple = formatTierPriceOrOnRequest(pkg.triplePricePkr)
               const double = formatTierPriceOrOnRequest(pkg.doublePricePkr)
               const infant = formatTierPriceOrOnRequest(pkg.infantPricePkr)
+              const makkahName =
+                pkg.makkahHotel?.name ?? pkg.makkahHotelNameSnapshot ?? null
+              const makkahDist =
+                pkg.makkahHotel?.distanceLabel ??
+                (pkg.makkahIsShuttle
+                  ? "Haram Shuttle"
+                  : typeof pkg.makkahDistanceMeters === "number"
+                    ? `${pkg.makkahDistanceMeters}m Walk`
+                    : null)
+              const madinahName =
+                pkg.madinahHotel?.name ?? pkg.madinahHotelNameSnapshot ?? null
+              const madinahDist =
+                pkg.madinahHotel?.distanceLabel ??
+                (pkg.madinahIsShuttle
+                  ? "Markaziyah Shuttle"
+                  : typeof pkg.madinahDistanceMeters === "number"
+                    ? `${pkg.madinahDistanceMeters}m Walk`
+                    : null)
               const nextBatch =
                 pkg.departures.find(
                   (dep) =>
@@ -115,6 +137,11 @@ export function UmrahPackageComparisonTable({
                         <span className="font-mono">{pkg.madinahNights}</span>N
                         Madinah)
                       </span>
+                      {pkg.packageMode === "land_only" ? (
+                        <span className="inline-flex w-fit rounded-md bg-secondary px-2 py-0.5 text-xs font-semibold text-primary">
+                          Land-Only
+                        </span>
+                      ) : null}
                     </div>
                   </td>
 
@@ -127,8 +154,10 @@ export function UmrahPackageComparisonTable({
                         />
                         <span>
                           <strong className="text-foreground">Makkah:</strong>{" "}
-                          {pkg.makkahHotel
-                            ? `${pkg.makkahHotel.name} (${pkg.makkahHotel.distanceLabel})`
+                          {makkahName
+                            ? makkahDist
+                              ? `${makkahName} (${makkahDist})`
+                              : makkahName
                             : "Verified Haramain Contract Hotel"}
                         </span>
                       </span>
@@ -139,12 +168,18 @@ export function UmrahPackageComparisonTable({
                         />
                         <span>
                           <strong className="text-foreground">Madinah:</strong>{" "}
-                          {pkg.madinahHotel
-                            ? `${pkg.madinahHotel.name} (${pkg.madinahHotel.distanceLabel})`
+                          {madinahName
+                            ? madinahDist
+                              ? `${madinahName} (${madinahDist})`
+                              : madinahName
                             : "Verified Markaziyah Hotel"}
                         </span>
                       </span>
-                      {pkg.airline ? (
+                      {pkg.packageMode === "land_only" ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-gold-text">
+                          Ground Package (Flights Excluded)
+                        </span>
+                      ) : pkg.airline ? (
                         <span className="inline-flex items-center gap-1.5 font-medium text-primary">
                           <Plane
                             className="size-3.5 shrink-0 text-primary"
@@ -166,6 +201,16 @@ export function UmrahPackageComparisonTable({
                     {sharing.isBookable ? (
                       <span className="font-mono text-primary tabular-nums">
                         {sharing.label}
+                      </span>
+                    ) : (
+                      <span className="text-gold-text">On Request</span>
+                    )}
+                  </td>
+
+                  <td className="px-3.5 py-4 align-top font-semibold">
+                    {quint.isBookable ? (
+                      <span className="font-mono text-primary tabular-nums">
+                        {quint.label}
                       </span>
                     ) : (
                       <span className="text-gold-text">On Request</span>
@@ -235,6 +280,10 @@ export function UmrahPackageComparisonTable({
                               : "Sold Out"}
                           </span>
                         </>
+                      ) : pkg.packageMode === "land_only" ? (
+                        <span className="text-xs font-medium text-primary">
+                          Flexible Arrival
+                        </span>
                       ) : (
                         <span className="text-xs font-medium text-gold-text">
                           Dates Releasing Soon

@@ -21,17 +21,11 @@ import type { PackageWithRelations } from "@/components/admin/catalog/groups-cli
 import { StudioHubClient } from "@/components/admin/hubs/studio-hub-client"
 import { PackageWorkbenchClient } from "@/components/admin/studio/package-workbench-client"
 import { GroupPackagesSection } from "@/components/public/group-packages-section"
-import {
-  resolveCardVisualUrl,
-  UmrahPackageCard,
-} from "@/components/public/umrah-package-card"
+import { UmrahPackageCard } from "@/components/public/umrah-package-card"
 import { UmrahPackagesExplorer } from "@/components/public/umrah-packages-explorer"
 import { UmrahDeparturesSchedule } from "@/components/seo/umrah-departures-schedule"
 import { UmrahPackageBookingCta } from "@/components/seo/umrah-package-booking-cta"
-import {
-  resolvePublicPackageVisuals,
-  type PublicGroupPackageDto,
-} from "@/lib/seo/public-queries"
+import type { PublicGroupPackageDto } from "@/lib/seo/public-queries"
 import { UMRAH_GATEWAY_CITIES } from "@/lib/seo/slugs"
 import {
   cloneGroupDepartureBatchSchema,
@@ -48,7 +42,10 @@ const TEST_UUID_5 = "55555555-5555-4555-8555-555555555555"
 
 type AssertNoInternalPosterKey =
   "internalPosterUrl" extends keyof PublicGroupPackageDto ? never : true
+type AssertNoSupplierNetKey =
+  "netQuadPkr" extends keyof PublicGroupPackageDto ? never : true
 const PUBLIC_DTO_OMITS_INTERNAL_POSTER: AssertNoInternalPosterKey = true
+const PUBLIC_DTO_OMITS_WHOLESALE_NET: AssertNoSupplierNetKey = true
 
 function makePublicPackageFixture(
   overrides: Partial<PublicGroupPackageDto> = {}
@@ -58,6 +55,7 @@ function makePublicPackageFixture(
     slug: "15-days-courtyard-gold-umrah",
     title: "15 Days Courtyard Gold Umrah",
     tier: "gold",
+    packageMode: "with_flight",
     durationDays: 15,
     makkahNights: 8,
     madinahNights: 6,
@@ -65,10 +63,20 @@ function makePublicPackageFixture(
     includesTransport: true,
     includesZiyarat: true,
     sharingPricePkr: 0,
+    quintPricePkr: 385000,
     quadPricePkr: 425000,
     triplePricePkr: 465000,
     doublePricePkr: 0,
+    childWithoutBedPricePkr: 0,
     infantPricePkr: 72000,
+    makkahHotelNameSnapshot: null,
+    makkahDistanceMeters: null,
+    makkahStars: null,
+    makkahIsShuttle: false,
+    madinahHotelNameSnapshot: null,
+    madinahDistanceMeters: null,
+    madinahStars: null,
+    madinahIsShuttle: false,
     giftedInclusions: ["5L Zamzam Water", "Pilgrim Backpack & Ihram"],
     multiHotelOptions: [
       {
@@ -79,18 +87,13 @@ function makePublicPackageFixture(
         madinahHotelName: "Anwar Al Madinah Movenpick",
         madinahDistance: "30m Markaziyah",
         sharingPricePkr: 0,
+        quintPricePkr: 455000,
         quadPricePkr: 495000,
         triplePricePkr: 540000,
         doublePricePkr: 625000,
       },
     ],
     highlights: ["Direct Saudia Flight", "Guided Haramain Ziyarat"],
-    bannerUrl: null,
-    coverImageUrl: null,
-    resolvedCoverImageUrl:
-      "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=800",
-    secondaryHotelImageUrl:
-      "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?w=800",
     isFeatured: true,
     isActive: true,
     sortOrder: 1,
@@ -176,6 +179,7 @@ function makePublicPackageFixture(
         bookedSeats: 12,
         seatsRemaining: 28,
         status: "open",
+        quintPriceOverridePkr: null,
         quadPriceOverridePkr: null,
         triplePriceOverridePkr: null,
         doublePriceOverridePkr: null,
@@ -205,6 +209,7 @@ function makePublicPackageFixture(
         bookedSeats: 31,
         seatsRemaining: 4,
         status: "filling_fast",
+        quintPriceOverridePkr: null,
         quadPriceOverridePkr: null,
         triplePriceOverridePkr: null,
         doublePriceOverridePkr: null,
@@ -229,6 +234,7 @@ function makeAdminPackageFixture(
     title: "15 Days Courtyard Gold Umrah",
     slug: "15-days-courtyard-gold-umrah",
     tier: "gold",
+    packageMode: "with_flight",
     durationDays: 15,
     makkahNights: 8,
     madinahNights: 6,
@@ -239,16 +245,15 @@ function makeAdminPackageFixture(
     includesTransport: true,
     includesZiyarat: true,
     sharingPricePkr: 0,
+    quintPricePkr: 385000,
     quadPricePkr: 425000,
     triplePricePkr: 465000,
     doublePricePkr: 520000,
+    childWithoutBedPricePkr: 0,
     infantPricePkr: 72000,
     giftedInclusions: ["5L Zamzam Water"],
     multiHotelOptions: [],
     highlights: ["Direct Saudia Flight"],
-    bannerUrl: null,
-    coverImageUrl: null,
-    internalPosterUrl: null,
     isFeatured: true,
     isActive: true,
     sortOrder: 0,
@@ -261,9 +266,6 @@ function makeAdminPackageFixture(
       distanceMeters: 50,
       distanceLabel: "50m Courtyard",
       accessType: "walking",
-      imageUrl:
-        "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=800",
-      galleryUrls: [],
     },
     madinahHotel: {
       id: TEST_UUID_4,
@@ -273,9 +275,6 @@ function makeAdminPackageFixture(
       distanceMeters: 30,
       distanceLabel: "30m Markaziyah",
       accessType: "walking",
-      imageUrl:
-        "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?w=800",
-      galleryUrls: [],
     },
     departures: [
       {
@@ -302,132 +301,12 @@ function makeAdminPackageFixture(
   }
 }
 
-describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Calculator", () => {
+describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Sticky Calculator", () => {
   // covers: AC-1
-  it("AC-1: resolves public visuals in priority order, blocks internal posters/PDFs, and strips internalPosterUrl from PublicGroupPackageDto", () => {
+  it("AC-1: strips wholesale net costs & internal fields from PublicGroupPackageDto and enforces Cmd+K redaction contracts", () => {
     expect(PUBLIC_DTO_OMITS_INTERNAL_POSTER).toBe(true)
+    expect(PUBLIC_DTO_OMITS_WHOLESALE_NET).toBe(true)
 
-    // 1. Explicit coverImageUrl wins over hotel photos; secondaryHotelImageUrl resolves to Madinah hotel photo
-    expect(
-      resolvePublicPackageVisuals({
-        coverImageUrl:
-          "https://assets.alramlahtravels.com/posters/banners/hero.jpg",
-        makkahHotel: {
-          imageUrl: "https://images.unsplash.com/makkah.jpg",
-          galleryUrls: ["https://images.unsplash.com/makkah-g1.jpg"],
-        },
-        madinahHotel: {
-          imageUrl: "https://images.unsplash.com/madinah.jpg",
-          galleryUrls: ["https://images.unsplash.com/madinah-g1.jpg"],
-        },
-      })
-    ).toEqual({
-      primaryImageUrl:
-        "https://assets.alramlahtravels.com/posters/banners/hero.jpg",
-      secondaryHotelImageUrl: "https://images.unsplash.com/madinah.jpg",
-    })
-
-    // 2. Null or PDF coverImageUrl falls back to makkahHotel.imageUrl
-    expect(
-      resolvePublicPackageVisuals({
-        coverImageUrl: "https://assets.alramlahtravels.com/posters/sheet.pdf",
-        makkahHotel: {
-          imageUrl: "https://images.unsplash.com/makkah.jpg",
-        },
-        madinahHotel: {
-          imageUrl: "https://images.unsplash.com/madinah.jpg",
-        },
-      })
-    ).toEqual({
-      primaryImageUrl: "https://images.unsplash.com/makkah.jpg",
-      secondaryHotelImageUrl: "https://images.unsplash.com/madinah.jpg",
-    })
-
-    // 3. Null makkahHotel.imageUrl falls back to madinahHotel.imageUrl without duplicating secondaryHotelImageUrl
-    expect(
-      resolvePublicPackageVisuals({
-        coverImageUrl: null,
-        makkahHotel: { imageUrl: null, galleryUrls: [] },
-        madinahHotel: {
-          imageUrl: "https://images.unsplash.com/madinah.jpg",
-          galleryUrls: ["https://images.unsplash.com/madinah-g1.jpg"],
-        },
-      })
-    ).toEqual({
-      primaryImageUrl: "https://images.unsplash.com/madinah.jpg",
-      secondaryHotelImageUrl: "https://images.unsplash.com/madinah-g1.jpg",
-    })
-
-    // 4. Null primary imageUrl falls back to makkahHotel.galleryUrls[0], then madinahHotel.galleryUrls[0]
-    expect(
-      resolvePublicPackageVisuals({
-        coverImageUrl: null,
-        makkahHotel: {
-          imageUrl: null,
-          galleryUrls: [
-            "https://assets.alramlahtravels.com/docs/brochure.pdf",
-            "https://images.unsplash.com/makkah-gallery.jpg",
-          ],
-        },
-        madinahHotel: {
-          imageUrl: null,
-          galleryUrls: ["https://images.unsplash.com/madinah-gallery.jpg"],
-        },
-      })
-    ).toEqual({
-      primaryImageUrl: "https://images.unsplash.com/makkah-gallery.jpg",
-      secondaryHotelImageUrl: "https://images.unsplash.com/madinah-gallery.jpg",
-    })
-
-    expect(
-      resolvePublicPackageVisuals({
-        coverImageUrl: null,
-        makkahHotel: { imageUrl: null, galleryUrls: [] },
-        madinahHotel: {
-          imageUrl: null,
-          galleryUrls: ["https://images.unsplash.com/madinah-gallery-only.jpg"],
-        },
-      })
-    ).toEqual({
-      primaryImageUrl: "https://images.unsplash.com/madinah-gallery-only.jpg",
-      secondaryHotelImageUrl: null,
-    })
-
-    // 5. Internal poster paths on legacy bannerUrl never leak onto public website cards
-    for (const posterBanner of [
-      "https://pub-audit.r2.dev/posters/spotlights/ART-1.png",
-      "https://pub-audit.r2.dev/posters/multi-sheets/sheet-1.png",
-      "https://pub-audit.r2.dev/posters/wrapped/w-1.png",
-      "https://pub-audit.r2.dev/flyers/raw-b2b.jpg",
-      "https://pub-audit.r2.dev/posters/alramlah-wrapped-abc.png",
-      "https://pub-audit.r2.dev/posters/doc.pdf",
-    ]) {
-      expect(
-        resolvePublicPackageVisuals({
-          coverImageUrl: null,
-          bannerUrl: posterBanner,
-          makkahHotel: null,
-          madinahHotel: null,
-        })
-      ).toEqual({
-        primaryImageUrl: null,
-        secondaryHotelImageUrl: null,
-      })
-
-      expect(
-        resolveCardVisualUrl(
-          makePublicPackageFixture({
-            coverImageUrl: null,
-            resolvedCoverImageUrl: null,
-            makkahHotel: null,
-            madinahHotel: null,
-            bannerUrl: posterBanner,
-          })
-        )
-      ).toBeNull()
-    }
-
-    // 6. Verify DTO & Cmd+K source contracts for media split
     const publicQueriesSrc = fs.readFileSync(
       path.join(WEB_ROOT, "lib/seo/public-queries.ts"),
       "utf8"
@@ -437,15 +316,15 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
       publicQueriesSrc.indexOf("export const getPublicGroupPackages")
     )
     expect(dtoBody).not.toContain("internalPosterUrl")
+    expect(dtoBody).not.toContain("netSharingPkr")
+    expect(dtoBody).not.toContain("netQuadPkr")
 
     const cmdLookupSrc = fs.readFileSync(
       path.join(WEB_ROOT, "app/actions/command-lookup.ts"),
       "utf8"
     )
-    expect(cmdLookupSrc).toContain(
-      "row.pkg.internalPosterUrl ?? row.pkg.bannerUrl"
-    )
-    expect(cmdLookupSrc).toContain("isSuperAdmin ? row.pkg.netSharingPkr : 0")
+    expect(cmdLookupSrc).toContain("isSuperAdmin ? netSharing : 0")
+    expect(cmdLookupSrc).toContain("isSuperAdmin ? commission : 0")
   })
 
   // covers: AC-2
@@ -471,8 +350,6 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
         infantPricePkr: 72000,
         giftedInclusions: ["5L Zamzam Water"],
         highlights: ["Direct Saudia Flight"],
-        coverImageUrl: null,
-        bannerUrl: null,
         isFeatured: true,
         isActive: true,
         sortOrder: 0,
@@ -512,9 +389,6 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
         quadPricePkr: 310000,
         triplePricePkr: 340000,
         doublePricePkr: 380000,
-        bannerUrl: null,
-        coverImageUrl: null,
-        internalPosterUrl: null,
       },
       batches: [
         {
@@ -541,9 +415,6 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
         quadPricePkr: 310000,
         triplePricePkr: 340000,
         doublePricePkr: 380000,
-        bannerUrl: null,
-        coverImageUrl: null,
-        internalPosterUrl: null,
       },
       batches: [
         {
@@ -596,10 +467,10 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
   })
 
   // covers: AC-5, AC-6, AC-9, AC-10
-  it("AC-5, AC-6 & AC-9: renders UmrahPackageCard & UmrahPackagesExplorer (Unfiltered + lockedGateway), On Request 0-tier, Infant 0-bed/0-seat, and hidden SEO Comparison Matrix", () => {
+  it("AC-5, AC-6 & AC-9: renders image-free UmrahPackageCard (With Flight & Land-Only + Quint), UmrahPackagesExplorer, On Request 0-tier, Infant 0-bed/0-seat, and hidden SEO Comparison Matrix", () => {
     const goldPkg = makePublicPackageFixture()
 
-    // 1. UmrahPackageCard with image + 0-priced active tier -> On Request & Arabic fallback when image missing
+    // 1. UmrahPackageCard is 100% image-free and renders 0-priced active tier as On Request
     const onRequestCardHtml = renderToStaticMarkup(
       React.createElement(UmrahPackageCard, {
         pkg: goldPkg,
@@ -612,34 +483,24 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
     expect(onRequestCardHtml).toContain("Anwar Al Madinah Movenpick")
     expect(onRequestCardHtml).toContain("On Request")
     expect(onRequestCardHtml).toContain("PKR 72,000")
-    expect(onRequestCardHtml).toContain("(0 bed · 0 seat)")
+    expect(onRequestCardHtml).toContain("(0 bed, 0 seat)")
     expect(onRequestCardHtml).not.toContain("PKR 0")
-    expect(onRequestCardHtml).toContain("<img")
+    expect(onRequestCardHtml).not.toContain("<img")
 
-    const noPhotoFallbackHtml = renderToStaticMarkup(
+    const landOnlyQuintHtml = renderToStaticMarkup(
       React.createElement(UmrahPackageCard, {
         pkg: makePublicPackageFixture({
-          coverImageUrl: null,
-          resolvedCoverImageUrl: null,
-          bannerUrl: null,
-          makkahHotel: {
-            ...goldPkg.makkahHotel!,
-            imageUrl: null,
-            galleryUrls: [],
-          },
-          madinahHotel: {
-            ...goldPkg.madinahHotel!,
-            imageUrl: null,
-            galleryUrls: [],
-          },
+          packageMode: "land_only",
+          quintPricePkr: 365000,
+          departures: [],
         }),
-        activeOccupancy: "quad",
+        activeOccupancy: "quint",
       })
     )
-    expect(noPhotoFallbackHtml).toContain("PKR 425,000")
-    expect(noPhotoFallbackHtml).toContain('lang="ar"')
-    expect(noPhotoFallbackHtml).toContain('dir="rtl"')
-    expect(noPhotoFallbackHtml).toContain("لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ")
+    expect(landOnlyQuintHtml).toContain("Land-Only")
+    expect(landOnlyQuintHtml).toContain("Flexible Arrival Dates")
+    expect(landOnlyQuintHtml).toContain("PKR 365,000")
+    expect(landOnlyQuintHtml).not.toContain("<img")
 
     // 2. UmrahPackagesExplorer (unfiltered mode)
     const explorerHtml = renderToStaticMarkup(
@@ -652,7 +513,11 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
     expect(explorerHtml).toContain("Lahore (LHE)")
     expect(explorerHtml).toContain("Karachi (KHI)")
     expect(explorerHtml).toContain("Islamabad (ISB)")
+    expect(explorerHtml).toContain("All Modes")
+    expect(explorerHtml).toContain("With Flights")
+    expect(explorerHtml).toContain("Land-Only")
     expect(explorerHtml).toContain("Quad (4-Bed)")
+    expect(explorerHtml).toContain("Quint (5-Bed)")
     expect(explorerHtml).toContain("Sharing")
     expect(explorerHtml).toContain("Triple (3-Bed)")
     expect(explorerHtml).toContain("Double (2-Bed)")
@@ -698,19 +563,14 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
   })
 
   // covers: AC-3, AC-4, AC-10
-  it("AC-3, AC-4 & AC-10: renders PackageWorkbenchClient truthful storefront visibility badges, Internal Poster isolation, and StudioHubClient package-first default tab", () => {
+  it("AC-3, AC-4 & AC-10: renders image-free PackageWorkbenchClient visibility badges, Quint matrix, and StudioHubClient tab structure", () => {
     const baseAdminPkg = makeAdminPackageFixture()
-    const liveWithPoster = makeAdminPackageFixture({
+    const liveWithBatches = makeAdminPackageFixture({
       id: TEST_UUID_1,
       title: "Live Courtyard Gold",
       slug: "live-courtyard-gold",
       isActive: true,
-      coverImageUrl: null,
-      internalPosterUrl: "https://pub-audit.r2.dev/posters/spotlights/live.png",
-      makkahHotel: {
-        ...baseAdminPkg.makkahHotel!,
-        imageUrl: "https://images.unsplash.com/makkah-cover.jpg",
-      },
+      makkahHotel: baseAdminPkg.makkahHotel,
     })
 
     const activeNeedsBatch = makeAdminPackageFixture({
@@ -749,7 +609,7 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
 
     const workbenchHtml = renderToStaticMarkup(
       React.createElement(PackageWorkbenchClient, {
-        initialPackages: [liveWithPoster, activeNeedsBatch, hiddenDraft],
+        initialPackages: [liveWithBatches, activeNeedsBatch, hiddenDraft],
         airlines: [{ id: TEST_UUID_2, name: "Saudia", iataCode: "SV" }],
         hotels: [
           {
@@ -760,7 +620,6 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
             distanceMeters: 50,
             distanceLabel: "50m Courtyard",
             accessType: "walking",
-            imageUrl: "https://images.unsplash.com/makkah-cover.jpg",
           },
         ],
         departureCities: [
@@ -773,21 +632,20 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
     expect(workbenchHtml).toContain("Live (1 Open Batch)")
     expect(workbenchHtml).toContain("Hidden on Site (0 Open Batches)")
     expect(workbenchHtml).toContain("Hidden Draft")
-    expect(workbenchHtml).toContain("Internal Poster")
+    expect(workbenchHtml).toContain("Quint")
+    expect(workbenchHtml).toContain("With Flight")
     expect(workbenchHtml).toContain("Clone to Gateways")
     expect(workbenchHtml).toContain("Create Package &amp; Batches")
-    // Cover thumbnail uses hotel image, never the internal 4K poster URL
-    expect(workbenchHtml).toContain("makkah-cover.jpg")
-    expect(workbenchHtml).not.toContain("/posters/spotlights/live.png")
+    expect(workbenchHtml).not.toContain("<img")
 
     const studioHubHtml = renderToStaticMarkup(
       React.createElement(StudioHubClient, {
         initialTab: "packages",
         todayPktIso: "2026-11-24",
-        suppliers: [],
-        supplierFlyers: [],
-        postAssets: [],
-        groupPackages: [liveWithPoster],
+        isSuperAdmin: true,
+        groupPackages: [liveWithBatches],
+        groupTickets: [],
+        vendorSyncItems: [],
         airlines: [{ id: TEST_UUID_2, name: "Saudia", iataCode: "SV" }],
         hotels: [],
         departureCities: [
@@ -795,11 +653,11 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
         ],
       })
     )
-    expect(studioHubHtml).toContain("1. Umrah Packages &amp; Batches")
-    expect(studioHubHtml).toContain("2. AI Flyer &amp; Poster Importer")
-    expect(studioHubHtml).toContain("3. Internal 4K Poster Vault")
-    expect(studioHubHtml).toContain('aria-selected="true"')
+    expect(studioHubHtml).toContain("Umrah Packages")
+    expect(studioHubHtml).toContain("Group Tickets")
+    expect(studioHubHtml).toContain("Vendor Sync Inbox")
     expect(studioHubHtml).toContain("Live (1 Open Batch)")
+    expect(studioHubHtml).not.toContain("<img")
     // Regression guard: WCAG 2.5.3 Label in Name uses visible /slug + sr-only suffix without parenthetical aria-label mismatch
     expect(studioHubHtml).toMatch(
       /<span class="font-mono">\/[a-z0-9-]+<\/span><span class="sr-only">\s*View [^<]+ on public website<\/span>/
@@ -813,13 +671,16 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
           departures: [
             {
               id: TEST_UUID_4,
+              packageId: TEST_UUID_1,
               batchCode: "ART-SOLD-OUT-01",
+              departureCityId: TEST_UUID_5,
               departureDate: "2027-04-10",
               returnDate: "2027-04-24",
               totalSeats: 40,
               bookedSeats: 40,
               seatsRemaining: 0,
               status: "sold_out",
+              quintPriceOverridePkr: null,
               quadPriceOverridePkr: null,
               triplePriceOverridePkr: null,
               doublePriceOverridePkr: null,
@@ -829,10 +690,13 @@ describe("Spec 0031: Umrah Package Lifecycle, Media Split, Explorer & Sticky Cal
               flightScheduleSummary: "Direct LHE-JED",
               routingNote: null,
               baggageAllowance: "46 KG",
+              updatedAt: new Date("2026-11-24T00:00:00.000Z"),
               departureCity: {
                 id: TEST_UUID_5,
                 cityName: "Lahore",
+                name: "Lahore",
                 airportCode: "LHE",
+                airportName: "Allama Iqbal International Airport",
               },
             },
           ],

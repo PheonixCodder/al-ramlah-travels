@@ -9,8 +9,6 @@ import {
   parsePktDateTimeLocal,
   parsePktSlotToUtc,
 } from "@/lib/social/time-slots"
-import { isWithinPktBusinessHours } from "@/lib/whatsapp/auto-responder"
-import { computeOutreachCooldownState } from "@/lib/domain/marketing-ops"
 
 describe("Timezone & Boundary Determinism Across PKT, KSA & UTC (T-093)", () => {
   const standardVisaTiers = {
@@ -56,20 +54,11 @@ describe("Timezone & Boundary Determinism Across PKT, KSA & UTC (T-093)", () => 
     expect(chained.finalDepartureDate).toBe("2027-01-06")
   })
 
-  it("anchors PKT (Asia/Karachi, UTC+5) slot parsing and business hours independent of host OS TZ", () => {
-    // 2026-11-15 19:30 UTC === 2026-11-16 00:30 PKT (next calendar day in Lahore, outside 09:00-21:00 PKT)
+  it("anchors PKT (Asia/Karachi, UTC+5) slot parsing independent of host OS TZ", () => {
+    // 2026-11-15 19:30 UTC === 2026-11-16 00:30 PKT (next calendar day in Lahore)
     const utcLateEvening = new Date("2026-11-15T19:30:00.000Z")
     expect(formatPktDateKey(utcLateEvening)).toBe("2026-11-16")
     expect(formatPktTime(utcLateEvening)).toBe("00:30")
-    expect(isWithinPktBusinessHours(utcLateEvening, "09:00", "21:00")).toBe(false)
-
-    // 2026-11-15 04:00 UTC === 2026-11-15 09:00 PKT (exact opening boundary)
-    const pktOpenBoundary = new Date("2026-11-15T04:00:00.000Z")
-    expect(isWithinPktBusinessHours(pktOpenBoundary, "09:00", "21:00")).toBe(true)
-
-    // 2026-11-15 03:59 UTC === 2026-11-15 08:59 PKT (1 minute before opening)
-    const pktOneMinBefore = new Date("2026-11-15T03:59:00.000Z")
-    expect(isWithinPktBusinessHours(pktOneMinBefore, "09:00", "21:00")).toBe(false)
 
     // KSA (Asia/Riyadh, UTC+3) 22:30 AST === 19:30 UTC === 00:30 PKT next day
     const parsedFromLocalInput = parsePktDateTimeLocal("2026-11-16T11:00")
@@ -81,20 +70,6 @@ describe("Timezone & Boundary Determinism Across PKT, KSA & UTC (T-093)", () => 
     expect(nextSlot.toISOString()).toBe(
       parsePktSlotToUtc("2026-11-15", "16:00").toISOString()
     )
-  })
-
-  it("evaluates 14-day outreach cooldowns against frozen timestamps with zero Date.now() drift", () => {
-    const frozenNow = new Date("2026-11-20T12:00:00.000Z")
-    const thirteenDaysAgo = new Date("2026-11-07T12:00:01.000Z")
-    const fourteenDaysAgo = new Date("2026-11-06T12:00:00.000Z")
-
-    const blocked = computeOutreachCooldownState(thirteenDaysAgo, null, frozenNow)
-    expect(blocked.isEligibleToday).toBe(false)
-    expect(blocked.daysRemaining).toBeGreaterThanOrEqual(1)
-
-    const allowed = computeOutreachCooldownState(fourteenDaysAgo, null, frozenNow)
-    expect(allowed.isEligibleToday).toBe(true)
-    expect(allowed.daysRemaining).toBe(0)
   })
 
   it("enforces Askari 10, Lahore Cantt canonical brand NAP across company defaults (OD-10)", () => {

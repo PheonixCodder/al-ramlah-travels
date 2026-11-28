@@ -17,34 +17,29 @@ import {
   hotels,
   session,
   socialIntegrations,
+  suppliers,
   transportRates,
   transportSectors,
   user,
   vehicles,
   visaRates,
-  whatsappAccounts,
   ziyaratPlaces,
 } from "@/db/schema"
 import { recordAuditLog } from "@/lib/audit-log"
 import { provisionStaffAccountInternal } from "@/lib/auth"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
+import { parsePhoneE164 } from "@/lib/phone"
 import { extractClientIp } from "@/lib/rate-limit"
 import {
   airlineSchema,
   departureCitySchema,
   hotelSchema,
+  supplierSchema,
   transportRateSchema,
   transportSectorSchema,
   vehicleSchema,
   ziyaratPlaceSchema,
 } from "@/lib/validations/catalog"
-import {
-  completeEmbeddedSignupCoexistenceAction,
-  createWhatsAppTemplateAction,
-  deleteWhatsAppTemplateAction,
-  syncWhatsappTemplatesAction,
-  upsertWhatsappAccountAction,
-} from "@/app/actions/whatsapp-crm"
 import {
   disconnectSocialIntegrationAction,
   refreshSocialIntegrationTokenAction,
@@ -65,7 +60,10 @@ const uuidIdSchema = z.string().uuid("Invalid record ID format.")
 
 const DANGEROUS_URI_SCHEME_REGEX = /^\s*(javascript|data|vbscript|file):/i
 
-function isSafeUrlOrPath(raw: string | null | undefined, allowRelative = true): boolean {
+function isSafeUrlOrPath(
+  raw: string | null | undefined,
+  allowRelative = true
+): boolean {
   if (!raw) return true
   const trimmed = raw.trim()
   if (!trimmed) return true
@@ -136,7 +134,10 @@ function extractPgErrorCode(err: unknown): string | null {
   let depth = 0
   while (current && typeof current === "object" && depth < 7) {
     const candidate = current as PgErrorCandidate
-    if (typeof candidate.code === "string" && /^\d{5}$|^[0-9A-Z]{5}$/.test(candidate.code)) {
+    if (
+      typeof candidate.code === "string" &&
+      /^\d{5}$|^[0-9A-Z]{5}$/.test(candidate.code)
+    ) {
       return candidate.code
     }
     if (
@@ -196,7 +197,10 @@ function isUniqueViolationError(err: unknown): boolean {
   )
 }
 
-function sanitizeOperationalError(err: unknown, fallbackMessage: string): string {
+function sanitizeOperationalError(
+  err: unknown,
+  fallbackMessage: string
+): string {
   if (isUniqueViolationError(err)) {
     return "A record with this unique code or identifier already exists."
   }
@@ -261,7 +265,8 @@ const hardenedHotelSchema = hotelSchema.safeExtend({
         .trim()
         .min(1)
         .refine((val) => isSafeUrlOrPath(val, true), {
-          message: "Gallery image URL must use http://, https://, or a relative path.",
+          message:
+            "Gallery image URL must use http://, https://, or a relative path.",
         })
     )
     .max(30)
@@ -333,8 +338,14 @@ export async function upsertHotel(rawInput: unknown) {
         action: "catalog.hotel.updated",
         entityType: "hotel",
         entityId: updated.id,
-        before: before ? { name: before.name, city: before.city, isActive: before.isActive } : null,
-        after: { name: updated.name, city: updated.city, isActive: updated.isActive },
+        before: before
+          ? { name: before.name, city: before.city, isActive: before.isActive }
+          : null,
+        after: {
+          name: updated.name,
+          city: updated.city,
+          isActive: updated.isActive,
+        },
         ipAddress: clientIp,
       })
 
@@ -411,7 +422,8 @@ const updateHotelGallerySchema = z.object({
     .trim()
     .min(1)
     .refine((val) => isSafeUrlOrPath(val, true), {
-      message: "Cover image URL must use http://, https://, or a relative path.",
+      message:
+        "Cover image URL must use http://, https://, or a relative path.",
     })
     .optional(),
   galleryUrls: z
@@ -421,7 +433,8 @@ const updateHotelGallerySchema = z.object({
         .trim()
         .min(1)
         .refine((val) => isSafeUrlOrPath(val, true), {
-          message: "Gallery image URL must use http://, https://, or a relative path.",
+          message:
+            "Gallery image URL must use http://, https://, or a relative path.",
         })
     )
     .max(30),
@@ -472,7 +485,10 @@ export async function toggleHotelActive(id: string, isActive: boolean) {
   const parsedId = uuidIdSchema.safeParse(id)
   const parsedActive = z.boolean().safeParse(isActive)
   if (!parsedId.success || !parsedActive.success) {
-    return { success: false as const, error: "Invalid hotel ID or active flag." }
+    return {
+      success: false as const,
+      error: "Invalid hotel ID or active flag.",
+    }
   }
 
   const [updated] = await db
@@ -669,7 +685,10 @@ export async function toggleVehicleActive(id: string, isActive: boolean) {
   const parsedId = uuidIdSchema.safeParse(id)
   const parsedActive = z.boolean().safeParse(isActive)
   if (!parsedId.success || !parsedActive.success) {
-    return { success: false as const, error: "Invalid vehicle ID or active flag." }
+    return {
+      success: false as const,
+      error: "Invalid vehicle ID or active flag.",
+    }
   }
 
   const [updated] = await db
@@ -867,7 +886,10 @@ export async function toggleSectorActive(id: string, isActive: boolean) {
   const parsedId = uuidIdSchema.safeParse(id)
   const parsedActive = z.boolean().safeParse(isActive)
   if (!parsedId.success || !parsedActive.success) {
-    return { success: false as const, error: "Invalid sector ID or active flag." }
+    return {
+      success: false as const,
+      error: "Invalid sector ID or active flag.",
+    }
   }
 
   const [updated] = await db
@@ -996,7 +1018,10 @@ export async function upsertTransportRate(rawInput: unknown) {
         action: "catalog.transport_rate.updated",
         entityType: "transport_rate",
         entityId: updated.id,
-        after: { rateSar: updated.rateSar, ratePkrOverride: updated.ratePkrOverride },
+        after: {
+          rateSar: updated.rateSar,
+          ratePkrOverride: updated.ratePkrOverride,
+        },
         ipAddress: clientIp,
       })
 
@@ -1182,7 +1207,10 @@ export async function toggleZiyaratActive(id: string, isActive: boolean) {
   const parsedId = uuidIdSchema.safeParse(id)
   const parsedActive = z.boolean().safeParse(isActive)
   if (!parsedId.success || !parsedActive.success) {
-    return { success: false as const, error: "Invalid Ziyarat landmark ID or active flag." }
+    return {
+      success: false as const,
+      error: "Invalid Ziyarat landmark ID or active flag.",
+    }
   }
 
   const [updated] = await db
@@ -1410,7 +1438,10 @@ export async function toggleAirlineActive(id: string, isActive: boolean) {
   const parsedId = uuidIdSchema.safeParse(id)
   const parsedActive = z.boolean().safeParse(isActive)
   if (!parsedId.success || !parsedActive.success) {
-    return { success: false as const, error: "Invalid airline ID or active flag." }
+    return {
+      success: false as const,
+      error: "Invalid airline ID or active flag.",
+    }
   }
 
   const [updated] = await db
@@ -1586,7 +1617,10 @@ export async function toggleDepartureCityActive(id: string, isActive: boolean) {
   const parsedId = uuidIdSchema.safeParse(id)
   const parsedActive = z.boolean().safeParse(isActive)
   if (!parsedId.success || !parsedActive.success) {
-    return { success: false as const, error: "Invalid departure city ID or active flag." }
+    return {
+      success: false as const,
+      error: "Invalid departure city ID or active flag.",
+    }
   }
 
   const [updated] = await db
@@ -1670,10 +1704,7 @@ export async function deleteDepartureCity(id: string) {
     }
     return {
       success: false as const,
-      error: sanitizeOperationalError(
-        err,
-        "Failed to delete departure city."
-      ),
+      error: sanitizeOperationalError(err, "Failed to delete departure city."),
     }
   }
 }
@@ -1847,7 +1878,10 @@ export async function toggleHajjPackageActive(id: string, isActive: boolean) {
   const parsedId = uuidIdSchema.safeParse(id)
   const parsedActive = z.boolean().safeParse(isActive)
   if (!parsedId.success || !parsedActive.success) {
-    return { success: false as const, error: "Invalid Hajj package ID or active flag." }
+    return {
+      success: false as const,
+      error: "Invalid Hajj package ID or active flag.",
+    }
   }
 
   const [updated] = await db
@@ -1884,7 +1918,11 @@ export async function deleteHajjPackage(id: string) {
 
   try {
     const [existingPkg] = await db
-      .select({ id: hajjPackages.id, slug: hajjPackages.slug, title: hajjPackages.title })
+      .select({
+        id: hajjPackages.id,
+        slug: hajjPackages.slug,
+        title: hajjPackages.title,
+      })
       .from(hajjPackages)
       .where(eq(hajjPackages.id, parsedId.data))
       .limit(1)
@@ -2098,7 +2136,9 @@ export async function updateVisaRate(rawInput: unknown) {
           withMasar15DaysSar: validated.withMasar15DaysSar,
           withMasar21DaysSar: validated.withMasar21DaysSar,
           withMasar28DaysSar: validated.withMasar28DaysSar,
-          ...(validated.maxDays !== undefined ? { maxDays: validated.maxDays } : {}),
+          ...(validated.maxDays !== undefined
+            ? { maxDays: validated.maxDays }
+            : {}),
           ...(validated.label ? { label: validated.label } : {}),
           notes: validated.notes ?? null,
           updatedByUserId: adminSession.user.id,
@@ -2269,9 +2309,23 @@ const agencySettingsActionSchema = z.object({
     .trim()
     .min(7, "Primary WhatsApp phone is required.")
     .max(32),
-  secondaryPhone: z.string().trim().max(32).optional().nullable().or(z.literal("")),
-  supportEmail: z.string().trim().email("Valid support email is required.").max(255),
-  officeAddress: z.string().trim().min(5, "Office address is required.").max(400),
+  secondaryPhone: z
+    .string()
+    .trim()
+    .max(32)
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  supportEmail: z
+    .string()
+    .trim()
+    .email("Valid support email is required.")
+    .max(255),
+  officeAddress: z
+    .string()
+    .trim()
+    .min(5, "Office address is required.")
+    .max(400),
   mapsEmbedUrl: safeOptionalHttpUrlSchema.or(z.literal("")),
   facebookUrl: safeOptionalHttpUrlSchema.or(z.literal("")),
   instagramUrl: safeOptionalHttpUrlSchema.or(z.literal("")),
@@ -2281,11 +2335,23 @@ const agencySettingsActionSchema = z.object({
   slaOverdueHours: z.number().int().min(1).max(168),
   sarToPkrRate: z.number().positive().max(10000).default(75),
   dtsLicense: z.string().trim().max(64).optional().nullable().or(z.literal("")),
-  moraLicense: z.string().trim().max(64).optional().nullable().or(z.literal("")),
+  moraLicense: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .nullable()
+    .or(z.literal("")),
   iataCode: z.string().trim().max(32).optional().nullable().or(z.literal("")),
   ntnNumber: z.string().trim().max(64).optional().nullable().or(z.literal("")),
   bankName: z.string().trim().max(160).optional().nullable().or(z.literal("")),
-  accountTitle: z.string().trim().max(160).optional().nullable().or(z.literal("")),
+  accountTitle: z
+    .string()
+    .trim()
+    .max(160)
+    .optional()
+    .nullable()
+    .or(z.literal("")),
   officialIban: z
     .string()
     .trim()
@@ -2326,11 +2392,11 @@ export async function updateAgencySettings(rawInput: unknown) {
   const normalizedIban = validated.officialIban
     ? validated.officialIban.replace(/\s+/g, "").toUpperCase()
     : validated.officialIban === ""
-    ? null
-    : before?.officialIban ?? null
+      ? null
+      : (before?.officialIban ?? null)
 
   const resolvedIbanVerified = normalizedIban
-    ? validated.ibanVerified ?? before?.ibanVerified ?? false
+    ? (validated.ibanVerified ?? before?.ibanVerified ?? false)
     : false
 
   const payload = {
@@ -2344,56 +2410,56 @@ export async function updateAgencySettings(rawInput: unknown) {
     secondaryPhone:
       validated.secondaryPhone !== undefined
         ? validated.secondaryPhone || null
-        : before?.secondaryPhone ?? null,
+        : (before?.secondaryPhone ?? null),
     supportEmail: validated.supportEmail,
     officeAddress: validated.officeAddress,
     mapsEmbedUrl:
       validated.mapsEmbedUrl !== undefined
         ? validated.mapsEmbedUrl || null
-        : before?.mapsEmbedUrl ?? null,
+        : (before?.mapsEmbedUrl ?? null),
     facebookUrl:
       validated.facebookUrl !== undefined
         ? validated.facebookUrl || null
-        : before?.facebookUrl ?? null,
+        : (before?.facebookUrl ?? null),
     instagramUrl:
       validated.instagramUrl !== undefined
         ? validated.instagramUrl || null
-        : before?.instagramUrl ?? null,
+        : (before?.instagramUrl ?? null),
     youtubeUrl:
       validated.youtubeUrl !== undefined
         ? validated.youtubeUrl || null
-        : before?.youtubeUrl ?? null,
+        : (before?.youtubeUrl ?? null),
     tiktokUrl:
       validated.tiktokUrl !== undefined
         ? validated.tiktokUrl || null
-        : before?.tiktokUrl ?? null,
+        : (before?.tiktokUrl ?? null),
     workingHours: validated.workingHours,
     slaOverdueHours: validated.slaOverdueHours,
     sarToPkrRate: Math.round(validated.sarToPkrRate * 10000) / 10000,
     dtsLicense:
       validated.dtsLicense !== undefined
         ? validated.dtsLicense || null
-        : before?.dtsLicense ?? null,
+        : (before?.dtsLicense ?? null),
     moraLicense:
       validated.moraLicense !== undefined
         ? validated.moraLicense || null
-        : before?.moraLicense ?? null,
+        : (before?.moraLicense ?? null),
     iataCode:
       validated.iataCode !== undefined
         ? validated.iataCode?.toUpperCase() || null
-        : before?.iataCode ?? null,
+        : (before?.iataCode ?? null),
     ntnNumber:
       validated.ntnNumber !== undefined
         ? validated.ntnNumber || null
-        : before?.ntnNumber ?? null,
+        : (before?.ntnNumber ?? null),
     bankName:
       validated.bankName !== undefined
         ? validated.bankName || null
-        : before?.bankName ?? null,
+        : (before?.bankName ?? null),
     accountTitle:
       validated.accountTitle !== undefined
         ? validated.accountTitle || null
-        : before?.accountTitle ?? validated.agencyName,
+        : (before?.accountTitle ?? validated.agencyName),
     officialIban: normalizedIban,
     ibanVerified: resolvedIbanVerified,
     updatedByUserId: adminSession.user.id,
@@ -2450,7 +2516,7 @@ export async function updateAgencySettings(rawInput: unknown) {
 }
 
 // ==========================================
-// SETTINGS HUB SUPER-ADMIN MUTATION WRAPPERS & CONFIG HEALTH (`T-075`, `T-077`)
+// SETTINGS HUB CONFIG HEALTH & B2B SUPPLIERS (`T-075`, `T-077`, `OD-12`)
 // ==========================================
 
 export async function getSystemConfigHealthAction(): Promise<{
@@ -2458,14 +2524,11 @@ export async function getSystemConfigHealthAction(): Promise<{
   data: ConfigHealthSnapshot
 }> {
   await requireAdmin()
-  const [wabaRow] = await db
+  const [vendorRow] = await db
     .select({ value: count() })
-    .from(whatsappAccounts)
+    .from(suppliers)
     .where(
-      and(
-        eq(whatsappAccounts.isActive, true),
-        sql`${whatsappAccounts.platformType} IS DISTINCT FROM 'LINKED_DEVICE'`
-      )
+      and(eq(suppliers.isActive, true), ne(suppliers.vendorAdapter, "manual"))
     )
   const [socialRow] = await db
     .select({ value: count() })
@@ -2478,167 +2541,161 @@ export async function getSystemConfigHealthAction(): Promise<{
     .limit(1)
 
   const snapshot = evaluateSystemConfigHealth(process.env, {
-    activeWabaCount: Number(wabaRow?.value ?? 0),
+    activeVendorAdaptersCount: Number(vendorRow?.value ?? 0),
     activeSocialCount: Number(socialRow?.value ?? 0),
     ibanVerified: settingsRow?.ibanVerified ?? false,
   })
   return { success: true as const, data: snapshot }
 }
 
-const settingsWhatsappUpsertSchema = z.object({
-  id: z.string().uuid().optional(),
-  name: z.string().trim().min(1).max(100),
-  phoneNumberId: z.string().trim().min(1).max(64),
-  wabaId: z.string().trim().min(1).max(64),
-  displayPhoneNumber: z.string().trim().min(1).max(32),
-  accessToken: z.string().optional(),
-  webhookVerifyToken: z.string().optional(),
-  pin: z
-    .string()
-    .regex(/^\d{6}$/, "Two-step verification PIN must be 6 digits.")
-    .optional(),
-  isActive: z.boolean().default(true),
-  isDefault: z.boolean().default(true),
-  accountRole: z
-    .enum(["COEXISTENCE_FOUNDER", "DEDICATED_AGENT", "PRIMARY_CLOUD"])
-    .optional(),
-  isOnBizApp: z.boolean().optional(),
-  intentFilterEnabled: z.boolean().optional(),
-  embeddedSignupConfigId: z.string().max(128).optional().nullable(),
-})
-
-export async function saveSettingsWhatsappAccountAction(rawInput: unknown) {
+export async function upsertSupplier(rawInput: unknown) {
   const adminSession = await requireSuperAdmin()
-  const parsed = settingsWhatsappUpsertSchema.safeParse(rawInput)
+  const parsed = supplierSchema.safeParse(rawInput)
   if (!parsed.success) {
     const formatted = formatZodIssues(parsed.error)
     return { success: false as const, ...formatted }
   }
-  const validated = parsed.data
 
-  let resolvedVerifyToken = validated.webhookVerifyToken?.trim() || ""
-  if (!resolvedVerifyToken && validated.id) {
-    const [existing] = await db
-      .select({ webhookVerifyToken: whatsappAccounts.webhookVerifyToken })
-      .from(whatsappAccounts)
-      .where(eq(whatsappAccounts.id, validated.id))
-      .limit(1)
-    resolvedVerifyToken = existing?.webhookVerifyToken ?? ""
-  }
-  if (!resolvedVerifyToken && validated.phoneNumberId) {
-    const [existingByPhone] = await db
-      .select({ webhookVerifyToken: whatsappAccounts.webhookVerifyToken })
-      .from(whatsappAccounts)
-      .where(eq(whatsappAccounts.phoneNumberId, validated.phoneNumberId))
-      .limit(1)
-    resolvedVerifyToken = existingByPhone?.webhookVerifyToken ?? ""
-  }
+  const validated = parsed.data
+  const normalizedWhatsapp = validated.whatsappNumber?.trim()
+    ? parsePhoneE164(validated.whatsappNumber).e164 || null
+    : null
+  const normalizedPhone = validated.phone?.trim()
+    ? parsePhoneE164(validated.phone).e164 || null
+    : null
+  const clientIp = await resolveAuditClientIp()
 
   try {
-    const result = await upsertWhatsappAccountAction({
-      ...validated,
-      ...(resolvedVerifyToken
-        ? { webhookVerifyToken: resolvedVerifyToken }
-        : {}),
-    })
+    const payload = {
+      name: validated.name,
+      slug: validated.slug,
+      codePrefix: validated.codePrefix,
+      vendorAdapter: validated.vendorAdapter,
+      umrahMarkupMode: validated.umrahMarkupMode,
+      umrahMarkupValue: validated.umrahMarkupValue,
+      ticketMarkupMode: validated.ticketMarkupMode,
+      ticketMarkupValue: validated.ticketMarkupValue,
+      upskyCommissionDeductionPkr: validated.upskyCommissionDeductionPkr,
+      autoUpdatePublishedOnSync: validated.autoUpdatePublishedOnSync,
+      contactPerson: validated.contactPerson?.trim() || null,
+      whatsappNumber: normalizedWhatsapp,
+      phone: normalizedPhone,
+      notes: validated.notes?.trim() || null,
+      isActive: validated.isActive,
+      updatedAt: new Date(),
+    }
+
+    let saved: typeof suppliers.$inferSelect
+    if (validated.id) {
+      const [updated] = await db
+        .update(suppliers)
+        .set(payload)
+        .where(eq(suppliers.id, validated.id))
+        .returning()
+      if (!updated) {
+        return { success: false as const, error: "Supplier record not found." }
+      }
+      saved = updated
+    } else {
+      const [inserted] = await db.insert(suppliers).values(payload).returning()
+      saved = inserted
+    }
 
     await recordAuditLog({
       actorId: adminSession.user.id,
       actorRole: adminSession.user.role,
-      action: "settings.waba_account.upserted",
-      entityType: "whatsapp_account",
-      entityId: result.accountId,
+      action: validated.id ? "supplier.updated" : "supplier.created",
+      entityType: "supplier",
+      entityId: saved.id,
       after: {
-        name: validated.name,
-        phoneNumberId: validated.phoneNumberId,
-        wabaId: validated.wabaId,
-        isActive: validated.isActive,
+        name: saved.name,
+        slug: saved.slug,
+        vendorAdapter: saved.vendorAdapter,
+        isActive: saved.isActive,
       },
-      ipAddress: await resolveAuditClientIp(),
+      ipAddress: clientIp,
     })
 
-    safeRevalidatePaths(["/admin/settings", "/admin/desk"])
-    return result
+    safeRevalidatePaths(["/admin/catalog", "/admin/studio", "/admin/settings"])
+    return { success: true as const, supplier: saved, data: saved }
   } catch (err: unknown) {
+    if (isUniqueViolationError(err)) {
+      return {
+        success: false as const,
+        code: "DUPLICATE_VALUE" as const,
+        error: `A supplier with slug "${validated.slug}" already exists.`,
+      }
+    }
     return {
       success: false as const,
-      error: sanitizeOperationalError(err, "Failed to save WhatsApp account."),
+      error: sanitizeOperationalError(err, "Failed to save supplier."),
     }
   }
 }
 
-export async function syncSettingsWhatsappTemplatesAction(accountId?: string) {
+export async function deleteSupplier(id: string) {
   const adminSession = await requireSuperAdmin()
-  let resolvedAccountId = accountId?.trim() || ""
-  if (!resolvedAccountId) {
-    const [defaultAcc] = await db
-      .select({ id: whatsappAccounts.id })
-      .from(whatsappAccounts)
-      .where(eq(whatsappAccounts.isActive, true))
-      .limit(1)
-    resolvedAccountId = defaultAcc?.id ?? ""
-  }
-  if (!resolvedAccountId) {
+  const parsedId = uuidIdSchema.safeParse(id)
+  if (!parsedId.success) {
     return {
       success: false as const,
-      error: "No active WhatsApp Cloud account found to sync templates.",
+      softDeleted: false as const,
+      error: "Invalid supplier ID.",
     }
   }
-  const result = await syncWhatsappTemplatesAction(resolvedAccountId)
-  await recordAuditLog({
-    actorId: adminSession.user.id,
-    actorRole: adminSession.user.role,
-    action: "settings.waba_templates.synced",
-    entityType: "whatsapp_template",
-    entityId: resolvedAccountId,
-    ipAddress: await resolveAuditClientIp(),
-  })
-  safeRevalidatePaths(["/admin/settings"])
-  return result
-}
 
-export async function completeSettingsEmbeddedSignupAction(
-  rawInput: Parameters<typeof completeEmbeddedSignupCoexistenceAction>[0]
-) {
-  const adminSession = await requireSuperAdmin()
-  const result = await completeEmbeddedSignupCoexistenceAction(rawInput)
-  await recordAuditLog({
-    actorId: adminSession.user.id,
-    actorRole: adminSession.user.role,
-    action: "settings.waba_embedded_signup.completed",
-    entityType: "whatsapp_account",
-    ipAddress: await resolveAuditClientIp(),
-  })
-  safeRevalidatePaths(["/admin/settings"])
-  return result
-}
+  const clientIp = await resolveAuditClientIp()
+  try {
+    await db.delete(suppliers).where(eq(suppliers.id, parsedId.data))
 
-export async function createSettingsWhatsappTemplateAction(rawInput: unknown) {
-  const adminSession = await requireSuperAdmin()
-  const result = await createWhatsAppTemplateAction(rawInput)
-  await recordAuditLog({
-    actorId: adminSession.user.id,
-    actorRole: adminSession.user.role,
-    action: "settings.waba_template.created",
-    entityType: "whatsapp_template",
-    ipAddress: await resolveAuditClientIp(),
-  })
-  safeRevalidatePaths(["/admin/settings"])
-  return result
-}
+    await recordAuditLog({
+      actorId: adminSession.user.id,
+      actorRole: adminSession.user.role,
+      action: "supplier.deleted",
+      entityType: "supplier",
+      entityId: parsedId.data,
+      ipAddress: clientIp,
+    })
 
-export async function deleteSettingsWhatsappTemplateAction(rawInput: unknown) {
-  const adminSession = await requireSuperAdmin()
-  const result = await deleteWhatsAppTemplateAction(rawInput)
-  await recordAuditLog({
-    actorId: adminSession.user.id,
-    actorRole: adminSession.user.role,
-    action: "settings.waba_template.deleted",
-    entityType: "whatsapp_template",
-    ipAddress: await resolveAuditClientIp(),
-  })
-  safeRevalidatePaths(["/admin/settings"])
-  return result
+    safeRevalidatePaths(["/admin/catalog", "/admin/studio", "/admin/settings"])
+    return { success: true as const, softDeleted: false as const }
+  } catch (err: unknown) {
+    if (isForeignKeyError(err)) {
+      await db
+        .update(suppliers)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(eq(suppliers.id, parsedId.data))
+
+      await recordAuditLog({
+        actorId: adminSession.user.id,
+        actorRole: adminSession.user.role,
+        action: "supplier.deactivated",
+        entityType: "supplier",
+        entityId: parsedId.data,
+        after: { isActive: false },
+        ipAddress: clientIp,
+      })
+
+      safeRevalidatePaths([
+        "/admin/catalog",
+        "/admin/studio",
+        "/admin/settings",
+      ])
+      const msg =
+        "This supplier is referenced by existing inventory and was deactivated instead."
+      return {
+        success: false as const,
+        softDeleted: true as const,
+        error: msg,
+      }
+    }
+
+    return {
+      success: false as const,
+      softDeleted: false as const,
+      error: sanitizeOperationalError(err, "Failed to delete supplier."),
+    }
+  }
 }
 
 export async function disconnectSettingsSocialIntegrationAction(
@@ -2723,7 +2780,9 @@ export async function refreshSettingsSocialTokenAction(
   const targetId =
     typeof rawInput === "string"
       ? rawInput
-      : rawInput && typeof rawInput === "object" && typeof rawInput.integrationId === "string"
+      : rawInput &&
+          typeof rawInput === "object" &&
+          typeof rawInput.integrationId === "string"
         ? rawInput.integrationId
         : null
   await recordAuditLog({
@@ -2743,7 +2802,11 @@ export async function refreshSettingsSocialTokenAction(
 // ==========================================
 
 const hardenedCreateStaffUserSchema = z.object({
-  name: z.string().trim().min(2, "Full name must be at least 2 characters.").max(120),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Full name must be at least 2 characters.")
+    .max(120),
   email: z.string().trim().email("Valid work email is required.").max(255),
   password: z
     .string()
@@ -2889,8 +2952,7 @@ export async function toggleUserActive(userId: string, isActive: boolean) {
         if (Number(remainingRow?.value ?? 0) < 1) {
           return {
             ok: false as const,
-            error:
-              "Cannot deactivate the last active Super Admin account.",
+            error: "Cannot deactivate the last active Super Admin account.",
           }
         }
       }
@@ -2950,7 +3012,10 @@ export async function updateUserRole(
   const parsedUserId = userUuidOrIdSchema.safeParse(userId)
   const parsedRole = z.enum(["super_admin", "staff"]).safeParse(role)
   if (!parsedUserId.success || !parsedRole.success) {
-    return { success: false as const, error: "Invalid user ID or role selection." }
+    return {
+      success: false as const,
+      error: "Invalid user ID or role selection.",
+    }
   }
 
   const targetUserId = parsedUserId.data
@@ -3082,10 +3147,7 @@ export async function resetStaffPassword(rawInput: unknown) {
         .update(account)
         .set({ password: passwordHash, updatedAt: now })
         .where(
-          and(
-            eq(account.userId, userId),
-            eq(account.providerId, "credential")
-          )
+          and(eq(account.userId, userId), eq(account.providerId, "credential"))
         )
         .returning({ id: account.id })
 

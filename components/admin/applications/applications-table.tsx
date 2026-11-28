@@ -30,7 +30,7 @@ import { formatWhatsAppPhone } from "@/lib/phone"
 export interface ApplicationRowItem {
   id: string
   referenceNumber: string
-  source: "custom_builder" | "group_booking" | "hajj_inquiry"
+  source: "custom_builder" | "group_booking" | "hajj_inquiry" | "group_ticket"
   status:
     | "pending_quote"
     | "quoted"
@@ -57,6 +57,9 @@ export interface ApplicationRowItem {
   ksaDepartureDate: string | null
   totalKsaDays: number | null
   calculatedVisaTotalPkr: number | null
+  agreedTotalPkr?: number
+  amountPaidPkr?: number
+  paymentStatus?: string
   createdAt: Date
   quotes?: {
     id: string
@@ -70,6 +73,10 @@ export interface ApplicationRowItem {
   } | null
   groupPackage?: {
     title: string
+  } | null
+  groupTicket?: {
+    ticketCode: string
+    sector: string
   } | null
 }
 
@@ -133,8 +140,13 @@ export function ApplicationsTable({
           <TableBody>
             {applications.map((app) => {
               const latestQuote = app.quotes?.[0]
-              const hasActiveQuote =
-                latestQuote && latestQuote.grandTotalPkr > 0
+              const resolvedTotalPkr =
+                app.agreedTotalPkr && app.agreedTotalPkr > 0
+                  ? app.agreedTotalPkr
+                  : (latestQuote?.grandTotalPkr ?? 0)
+              const resolvedPaymentStatus =
+                app.paymentStatus ?? latestQuote?.paymentStatus ?? "unpaid"
+              const hasActiveQuote = resolvedTotalPkr > 0
 
               // Format clean dates
               const arrivalStr = app.ksaArrivalDate
@@ -222,6 +234,13 @@ export function ApplicationsTable({
                         >
                           Group Package
                         </Badge>
+                      ) : app.source === "group_ticket" ? (
+                        <Badge
+                          variant="outline"
+                          className="w-fit border-status-info-border bg-status-info-bg text-[11px] font-medium text-status-info"
+                        >
+                          Group Ticket
+                        </Badge>
                       ) : (
                         <Badge
                           variant="outline"
@@ -232,6 +251,7 @@ export function ApplicationsTable({
                       )}
                       <span className="max-w-[140px] truncate text-[11px] text-muted-foreground">
                         {app.groupPackage?.title ||
+                          app.groupTicket?.sector ||
                           app.presetMode.replace(/_/g, " ")}
                       </span>
                     </div>
@@ -331,20 +351,20 @@ export function ApplicationsTable({
                     {hasActiveQuote ? (
                       <div className="flex flex-col items-end">
                         <TabularPrice
-                          amount={latestQuote.grandTotalPkr}
+                          amount={resolvedTotalPkr}
                           className="text-sm font-bold text-foreground"
                         />
-                        {latestQuote.paymentStatus === "paid_in_full" && (
+                        {resolvedPaymentStatus === "paid_in_full" && (
                           <span className="text-[11px] font-semibold text-status-success">
                             Paid Full
                           </span>
                         )}
-                        {latestQuote.paymentStatus === "deposit_paid" && (
+                        {resolvedPaymentStatus === "deposit_paid" && (
                           <span className="text-[11px] font-semibold text-status-info">
                             Deposit Verified
                           </span>
                         )}
-                        {latestQuote.paymentStatus === "partially_paid" && (
+                        {resolvedPaymentStatus === "partially_paid" && (
                           <span className="text-[11px] font-semibold text-status-warning">
                             Partial Deposit
                           </span>
@@ -378,7 +398,7 @@ export function ApplicationsTable({
                       }
                       nativeButton={false}
                     >
-                      <span>Worksheet</span>
+                      <span>Dossier</span>
                       <ArrowUpRight className="size-3.5" aria-hidden="true" />
                     </Button>
                   </TableCell>

@@ -399,7 +399,7 @@ export function TransportClient({
           }`}
         >
           <Table className="size-4" aria-hidden="true" />
-          <span>Route × Vehicle Rate Matrix</span>
+          <span>Route × Vehicle Matrix</span>
         </button>
       </div>
 

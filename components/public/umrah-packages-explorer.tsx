@@ -36,6 +36,7 @@ const LazyGroupBookingModal = dynamic(() =>
 )
 
 type GatewayFilterCode = "ALL" | "LHE" | "KHI" | "ISB"
+type PackageModeFilterKey = "all" | "with_flight" | "land_only"
 type TierFilterKey = "all" | PublicGroupPackageDto["tier"]
 type SortOption =
   | "recommended"
@@ -54,11 +55,21 @@ const GATEWAY_PILLS: ReadonlyArray<{
   { code: "ISB", label: "Islamabad (ISB)" },
 ]
 
+const PACKAGE_MODE_PILLS: ReadonlyArray<{
+  key: PackageModeFilterKey
+  label: string
+}> = [
+  { key: "all", label: "All Modes" },
+  { key: "with_flight", label: "With Flights" },
+  { key: "land_only", label: "Land-Only" },
+]
+
 const OCCUPANCY_PILLS: ReadonlyArray<{
   key: GroupRoomOccupancyTier
   label: string
 }> = [
   { key: "quad", label: "Quad (4-Bed)" },
+  { key: "quint", label: "Quint (5-Bed)" },
   { key: "sharing", label: "Sharing" },
   { key: "triple", label: "Triple (3-Bed)" },
   { key: "double", label: "Double (2-Bed)" },
@@ -108,13 +119,19 @@ function hasOpenUpcomingDeparture(
 
 function isMakkahWalkingHotel(pkg: PublicGroupPackageDto): boolean {
   const hotel = pkg.makkahHotel
-  if (!hotel) return false
-  if (hotel.accessType === "walking") return true
-  if (hotel.accessType === "shuttle") return false
-  return (
-    hotel.distanceMeters <= 800 &&
-    !/shuttle/i.test(hotel.distanceLabel ?? "")
-  )
+  if (hotel) {
+    if (hotel.accessType === "walking") return true
+    if (hotel.accessType === "shuttle") return false
+    return (
+      hotel.distanceMeters <= 800 &&
+      !/shuttle/i.test(hotel.distanceLabel ?? "")
+    )
+  }
+  if (pkg.makkahIsShuttle) return false
+  if (typeof pkg.makkahDistanceMeters === "number") {
+    return pkg.makkahDistanceMeters <= 800
+  }
+  return false
 }
 
 function getEffectiveSortPrice(
@@ -183,6 +200,8 @@ export function UmrahPackagesExplorer({
   const [gatewayFilter, setGatewayFilter] = useState<GatewayFilterCode>(
     lockedGateway ? lockedGateway.airportCode : "ALL"
   )
+  const [packageModeFilter, setPackageModeFilter] =
+    useState<PackageModeFilterKey>("all")
   const [activeOccupancy, setActiveOccupancy] =
     useState<GroupRoomOccupancyTier>("quad")
   const [hasChosenOccupancy, setHasChosenOccupancy] = useState(false)
@@ -238,6 +257,11 @@ export function UmrahPackagesExplorer({
 
   const filteredPackages = useMemo(() => {
     const matching = packages.filter((pkg) => {
+      const pkgMode = pkg.packageMode ?? "with_flight"
+      if (packageModeFilter !== "all" && pkgMode !== packageModeFilter) {
+        return false
+      }
+
       if (effectiveGatewayCode) {
         const hasGateway = pkg.departures.some(
           (d) =>
@@ -298,13 +322,14 @@ export function UmrahPackagesExplorer({
     } else if (sortBy === "closest_haram") {
       sorted.sort(
         (a, b) =>
-          (a.makkahHotel?.distanceMeters ?? 999_999) -
-          (b.makkahHotel?.distanceMeters ?? 999_999)
+          (a.makkahHotel?.distanceMeters ?? a.makkahDistanceMeters ?? 999_999) -
+          (b.makkahHotel?.distanceMeters ?? b.makkahDistanceMeters ?? 999_999)
       )
     }
     return sorted
   }, [
     packages,
+    packageModeFilter,
     effectiveGatewayCode,
     tierFilter,
     walkingOnly,
@@ -316,6 +341,7 @@ export function UmrahPackagesExplorer({
 
   const hasActiveFilters =
     (!lockedGateway && gatewayFilter !== "ALL") ||
+    packageModeFilter !== "all" ||
     tierFilter !== "all" ||
     walkingOnly ||
     monthFilter !== "all" ||
@@ -325,6 +351,7 @@ export function UmrahPackagesExplorer({
     if (!lockedGateway) {
       setGatewayFilter("ALL")
     }
+    setPackageModeFilter("all")
     setTierFilter("all")
     setWalkingOnly(false)
     setMonthFilter("all")
@@ -363,8 +390,9 @@ export function UmrahPackagesExplorer({
               : "Explore & Compare Fixed-Departure Umrah Packages"}
           </h2>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Switch occupancy rates live in PKR across Sharing, Quad, Triple, and
-            Double rooms or toggle the side-by-side comparison matrix.
+            Switch occupancy rates live in PKR across Sharing, Quint, Quad,
+            Triple, and Double rooms or toggle the side-by-side comparison
+            matrix.
           </p>
         </div>
 
@@ -521,8 +549,39 @@ export function UmrahPackagesExplorer({
             </div>
           </div>
 
-          {/* Tier, Walking Access, Month & Sort Controls */}
+          {/* Tier, Mode, Walking Access, Month & Sort Controls */}
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div
+              role="group"
+              aria-label="Filter by package travel mode"
+              className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-secondary/60 p-1"
+            >
+              {PACKAGE_MODE_PILLS.map((modePill) => {
+                const isSelected = packageModeFilter === modePill.key
+                return (
+                  <button
+                    key={modePill.key}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setPackageModeFilter(modePill.key)
+                      if (modePill.key === "land_only") {
+                        if (!lockedGateway) setGatewayFilter("ALL")
+                        setMonthFilter("all")
+                      }
+                    }}
+                    className={
+                      isSelected
+                        ? "inline-flex min-h-8 items-center rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                        : "inline-flex min-h-8 items-center rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                    }
+                  >
+                    {modePill.label}
+                  </button>
+                )
+              })}
+            </div>
+
             <select
               aria-label="Filter by package tier"
               value={tierFilter}
@@ -603,11 +662,9 @@ export function UmrahPackagesExplorer({
         {filteredPackages.length > 0 ? (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {filteredPackages.map((pkg) => {
-              const canQuickBook = hasOpenUpcomingDeparture(
-                pkg,
-                todayPkt,
-                effectiveGatewayCode
-              )
+              const canQuickBook =
+                pkg.packageMode === "land_only" ||
+                hasOpenUpcomingDeparture(pkg, todayPkt, effectiveGatewayCode)
               const shouldIncludeQuery = Boolean(
                 effectiveGatewayCode || hasChosenOccupancy || hasActiveFilters
               )

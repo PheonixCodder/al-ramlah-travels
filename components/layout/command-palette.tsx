@@ -14,7 +14,6 @@ import {
   X,
   Loader2,
   UserPlus,
-  ExternalLink,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -66,10 +65,11 @@ function LookupSearchParamBridge({
   return null
 }
 
-function firstAvailableTier(
-  item: CommandLookupItem
-): "sharing" | "quad" | "triple" | "double" {
+type PaletteRoomTier = "sharing" | "quint" | "quad" | "triple" | "double"
+
+function firstAvailableTier(item: CommandLookupItem): PaletteRoomTier {
   if (item.retailSharingPkr > 0) return "sharing"
+  if ((item.quintPricePkr ?? 0) > 0) return "quint"
   if (item.retailQuadPkr > 0) return "quad"
   if (item.retailTriplePkr > 0) return "triple"
   return "double"
@@ -77,11 +77,13 @@ function firstAvailableTier(
 
 function tierPriceForItem(
   item: CommandLookupItem,
-  tier: "sharing" | "quad" | "triple" | "double"
+  tier: PaletteRoomTier
 ): number {
   switch (tier) {
     case "sharing":
       return item.retailSharingPkr
+    case "quint":
+      return item.quintPricePkr ?? 0
     case "quad":
       return item.retailQuadPkr
     case "triple":
@@ -114,9 +116,7 @@ export function CommandPalette({
   const [customerName, setCustomerName] = React.useState("")
   const [customerPhone, setCustomerPhone] = React.useState("")
   const [customerCity, setCustomerCity] = React.useState("Lahore")
-  const [roomType, setRoomType] = React.useState<
-    "sharing" | "quad" | "triple" | "double"
-  >("sharing")
+  const [roomType, setRoomType] = React.useState<PaletteRoomTier>("sharing")
   const [adults, setAdults] = React.useState(2)
   const [childrenCount, setChildrenCount] = React.useState(0)
   const [infantsCount, setInfantsCount] = React.useState(0)
@@ -224,7 +224,10 @@ export function CommandPalette({
   }, [query, isOpen])
 
   const handleCopyDetails = (item: CommandLookupItem) => {
-    const msg = `*AL RAMLAH TRAVELS — ${item.durationDays} DAYS UMRAH*\n📌 *Ref:* ${item.postCode}\n✈️ *Airline:* ${item.airlineName} (${item.outboundRoute})\n🗓 *Dates:* ${item.outboundDateLabel} — ${item.returnDateLabel}\n🕋 *Makkah (${item.makkahNights}):* ${item.makkahHotelName} (${item.makkahDistanceLabel})\n🕌 *Madinah (${item.madinahNights}):* ${item.madinahHotelName} (${item.madinahDistanceLabel})\n\n💰 *Sharing:* PKR ${item.retailSharingPkr.toLocaleString()}\n💰 *Quad:* PKR ${item.retailQuadPkr.toLocaleString()}\n💰 *Triple:* PKR ${item.retailTriplePkr.toLocaleString()}\n💰 *Double:* PKR ${item.retailDoublePkr.toLocaleString()}\n\n📞 Call / WhatsApp: 03274029701`
+    const isTicket = item.sourceKind === "group_ticket"
+    const msg = isTicket
+      ? `*AL RAMLAH TRAVELS — CONFIRMED GROUP TICKET*\n📌 *Code:* ${item.postCode}\n✈️ *Carrier:* ${item.airlineName} (${item.outboundRoute})\n🗓 *Outbound:* ${item.outboundFlightNo} · ${item.outboundDateLabel}\n🔄 *Return:* ${item.returnFlightNo} · ${item.returnDateLabel}\n🧳 *Baggage:* ${item.makkahDistanceLabel} (${item.madinahHotelName})\n\n💰 *Adult:* PKR ${item.retailSharingPkr.toLocaleString()}\n💰 *Child:* PKR ${(item.retailTriplePkr > 0 ? item.retailTriplePkr : item.retailSharingPkr).toLocaleString()}\n💰 *Infant:* PKR ${(item.infantPricePkr ?? 0).toLocaleString()}\n\n📞 Call / WhatsApp: 03274029701`
+      : `*AL RAMLAH TRAVELS — ${item.durationDays} DAYS UMRAH*\n📌 *Ref:* ${item.postCode}\n✈️ *Airline:* ${item.airlineName} (${item.outboundRoute})\n🗓 *Dates:* ${item.outboundDateLabel} — ${item.returnDateLabel}\n🕋 *Makkah (${item.makkahNights}):* ${item.makkahHotelName} (${item.makkahDistanceLabel})\n🕌 *Madinah (${item.madinahNights}):* ${item.madinahHotelName} (${item.madinahDistanceLabel})\n\n💰 *Sharing:* ${item.retailSharingPkr > 0 ? `PKR ${item.retailSharingPkr.toLocaleString()}` : "On Request"}\n💰 *Quint:* ${(item.quintPricePkr ?? 0) > 0 ? `PKR ${(item.quintPricePkr ?? 0).toLocaleString()}` : "On Request"}\n💰 *Quad:* ${item.retailQuadPkr > 0 ? `PKR ${item.retailQuadPkr.toLocaleString()}` : "On Request"}\n💰 *Triple:* ${item.retailTriplePkr > 0 ? `PKR ${item.retailTriplePkr.toLocaleString()}` : "On Request"}\n💰 *Double:* ${item.retailDoublePkr > 0 ? `PKR ${item.retailDoublePkr.toLocaleString()}` : "On Request"}\n\n📞 Call / WhatsApp: 03274029701`
     navigator.clipboard.writeText(msg)
     setCopiedCode(item.postCode)
     setTimeout(() => setCopiedCode(null), 2000)
@@ -240,7 +243,10 @@ export function CommandPalette({
     try {
       const res = await convertCommandLookupToApplicationAction({
         packageItemId: selectedItem.id,
-        sourceKind: selectedItem.sourceKind ?? "supplier_flyer",
+        sourceKind:
+          selectedItem.sourceKind === "group_ticket"
+            ? "group_ticket"
+            : "group_departure",
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerCity: customerCity.trim() || "Lahore",
@@ -307,7 +313,7 @@ export function CommandPalette({
                     setShowConvertForm(false)
                     setConvertError(null)
                   }}
-                  placeholder="Instant Reverse-Lookup: Type Post Ref (ART-UPSKY-15D-04), hotel name, airline, date, or PKR price…"
+                  placeholder="Lookup Batch/Ticket Code (LHE-1226-01, TKT-...), hotel, sector, airline, or PKR price…"
                   className="flex-1 rounded bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 />
                 {isLoading && (
@@ -335,12 +341,20 @@ export function CommandPalette({
                 <Command.List className="max-h-[340px] overflow-y-auto p-2 md:col-span-5 md:max-h-[62vh]">
                   <Command.Empty className="py-12 text-center text-xs text-muted-foreground">
                     {isLoading
-                      ? "Searching supplier flyers & published group packages…"
-                      : "No matching active post codes or packages found."}
+                      ? "Searching active group packages & group tickets…"
+                      : "No matching batch codes, tickets, or packages found."}
                   </Command.Empty>
 
                   {results.map((item) => {
                     const isSelected = selectedItem?.id === item.id
+                    const isTicket = item.sourceKind === "group_ticket"
+                    const leadPrice =
+                      item.retailSharingPkr ||
+                      item.quintPricePkr ||
+                      item.retailQuadPkr ||
+                      item.retailTriplePkr ||
+                      item.retailDoublePkr ||
+                      0
                     return (
                       <Command.Item
                         key={item.id}
@@ -364,21 +378,19 @@ export function CommandPalette({
                             {item.postCode}
                           </span>
                           <span className="font-mono text-xs font-bold text-foreground tabular-nums">
-                            PKR{" "}
-                            {(
-                              item.retailSharingPkr ||
-                              item.retailQuadPkr ||
-                              item.retailTriplePkr ||
-                              item.retailDoublePkr
-                            ).toLocaleString()}
+                            PKR {leadPrice.toLocaleString()}
                           </span>
                         </div>
                         <div className="truncate text-xs font-medium text-foreground">
-                          {item.makkahHotelName} • {item.madinahHotelName}
+                          {isTicket
+                            ? `${item.outboundRoute} (${item.returnDateLabel})`
+                            : `${item.makkahHotelName} • ${item.madinahHotelName}`}
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                           <span>
-                            {item.airlineName} ({item.durationDays}D)
+                            {isTicket
+                              ? `${item.airlineName} • ${item.availableSeats ?? 0} seats`
+                              : `${item.airlineName} (${item.durationDays}D)`}
                           </span>
                           <span>{item.outboundDateLabel}</span>
                         </div>
@@ -394,7 +406,7 @@ export function CommandPalette({
                       <div className="flex flex-col gap-3">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <Badge className="bg-primary font-mono text-xs text-primary-foreground tabular-nums">
                                 {selectedItem.postCode}
                               </Badge>
@@ -402,31 +414,25 @@ export function CommandPalette({
                                 variant="outline"
                                 className="border-gold-border/60 bg-accent/60 text-[11px] font-semibold text-foreground"
                               >
-                                Supplier: {selectedItem.supplierName}
+                                {selectedItem.supplierName}
                               </Badge>
+                              {selectedItem.availableSeats !== undefined &&
+                                selectedItem.availableSeats !== null && (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-primary/25 bg-primary/5 font-mono text-[11px] font-semibold text-primary tabular-nums"
+                                  >
+                                    {selectedItem.availableSeats} Seats Open
+                                  </Badge>
+                                )}
                             </div>
                             <h4 className="mt-1.5 font-display text-base font-bold text-foreground">
                               {selectedItem.flyerTitle}
                             </h4>
                           </div>
-
-                          {selectedItem.spotlightPosterUrl && (
-                            <a
-                              href={selectedItem.spotlightPosterUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 py-1 text-[11px] font-medium text-primary transition-colors hover:border-gold-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                            >
-                              <span>View Poster</span>
-                              <ExternalLink
-                                className="size-3"
-                                aria-hidden="true"
-                              />
-                            </a>
-                          )}
                         </div>
 
-                        {/* Flights & Hotels Grid */}
+                        {/* Flights & Hotels / Baggage Grid */}
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                           <div className="rounded-xl bg-secondary/70 p-3">
                             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
@@ -456,76 +462,139 @@ export function CommandPalette({
                                 className="size-3.5 text-gold-text"
                                 aria-hidden="true"
                               />
-                              <span>Haramain Hotels</span>
+                              <span>
+                                {selectedItem.sourceKind === "group_ticket"
+                                  ? "Baggage & Service"
+                                  : "Haramain Hotels"}
+                              </span>
                             </div>
-                            <p className="mt-1 truncate text-xs font-bold text-foreground">
-                              Makkah ({selectedItem.makkahNights}):{" "}
-                              {selectedItem.makkahHotelName}
-                            </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              {selectedItem.makkahDistanceLabel}
-                            </p>
-                            <p className="mt-1 truncate text-xs font-bold text-foreground">
-                              Madinah ({selectedItem.madinahNights}):{" "}
-                              {selectedItem.madinahHotelName}
-                            </p>
+                            {selectedItem.sourceKind === "group_ticket" ? (
+                              <>
+                                <p className="mt-1 truncate text-xs font-bold text-foreground">
+                                  {selectedItem.makkahDistanceLabel}
+                                </p>
+                                <p className="text-[11px] text-muted-foreground">
+                                  {selectedItem.madinahHotelName}
+                                </p>
+                                <p className="mt-1 text-[11px] font-medium text-primary">
+                                  {selectedItem.madinahDistanceLabel}
+                                </p>
+                              </>
+                            ) : (
+                              <>
+                                <p className="mt-1 truncate text-xs font-bold text-foreground">
+                                  Makkah ({selectedItem.makkahNights}):{" "}
+                                  {selectedItem.makkahHotelName}
+                                </p>
+                                <p className="text-[11px] text-muted-foreground">
+                                  {selectedItem.makkahDistanceLabel}
+                                </p>
+                                <p className="mt-1 truncate text-xs font-bold text-foreground">
+                                  Madinah ({selectedItem.madinahNights}):{" "}
+                                  {selectedItem.madinahHotelName}
+                                </p>
+                              </>
+                            )}
                           </div>
                         </div>
 
                         {/* Retail Pricing Matrix */}
-                        <div className="grid grid-cols-4 gap-2">
-                          {(
-                            [
-                              {
-                                key: "sharing",
-                                label: "Sharing",
-                                val: selectedItem.retailSharingPkr,
-                              },
-                              {
-                                key: "quad",
-                                label: "Quad",
-                                val: selectedItem.retailQuadPkr,
-                              },
-                              {
-                                key: "triple",
-                                label: "Triple",
-                                val: selectedItem.retailTriplePkr,
-                              },
-                              {
-                                key: "double",
-                                label: "Double",
-                                val: selectedItem.retailDoublePkr,
-                              },
-                            ] as const
-                          ).map((tier) => {
-                            const isUnpriced = !tier.val || tier.val <= 0
-                            return (
-                              <button
-                                key={tier.key}
-                                type="button"
-                                disabled={isUnpriced}
-                                onClick={() => setRoomType(tier.key)}
-                                className={cn(
-                                  "rounded-xl border p-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                                  isUnpriced
-                                    ? "cursor-not-allowed border-border/50 bg-muted/40 opacity-50"
-                                    : roomType === tier.key
-                                      ? "border-primary bg-primary/8 ring-1 ring-primary/30"
-                                      : "border-border bg-background hover:border-gold-border"
-                                )}
-                              >
-                                <div className="text-[11px] font-semibold text-muted-foreground">
-                                  {tier.label}
-                                </div>
-                                <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
-                                  {isUnpriced
-                                    ? "N/A"
-                                    : tier.val.toLocaleString()}
-                                </div>
-                              </button>
-                            )
-                          })}
-                        </div>
+                        {selectedItem.sourceKind === "group_ticket" ? (
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="rounded-xl border border-primary bg-primary/8 p-2 text-center ring-1 ring-primary/30">
+                              <div className="text-[11px] font-semibold text-muted-foreground">
+                                Adult
+                              </div>
+                              <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                                {selectedItem.retailSharingPkr > 0
+                                  ? selectedItem.retailSharingPkr.toLocaleString()
+                                  : "N/A"}
+                              </div>
+                            </div>
+                            <div className="rounded-xl border border-border bg-background p-2 text-center">
+                              <div className="text-[11px] font-semibold text-muted-foreground">
+                                Child
+                              </div>
+                              <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                                {(selectedItem.retailTriplePkr > 0
+                                  ? selectedItem.retailTriplePkr
+                                  : selectedItem.retailSharingPkr
+                                ).toLocaleString()}
+                              </div>
+                            </div>
+                            <div className="rounded-xl border border-border bg-background p-2 text-center">
+                              <div className="text-[11px] font-semibold text-muted-foreground">
+                                Infant
+                              </div>
+                              <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                                {(selectedItem.infantPricePkr ?? 0) > 0
+                                  ? (
+                                      selectedItem.infantPricePkr ?? 0
+                                    ).toLocaleString()
+                                  : "N/A"}
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-5 gap-2">
+                            {(
+                              [
+                                {
+                                  key: "sharing",
+                                  label: "Sharing",
+                                  val: selectedItem.retailSharingPkr,
+                                },
+                                {
+                                  key: "quint",
+                                  label: "Quint",
+                                  val: selectedItem.quintPricePkr ?? 0,
+                                },
+                                {
+                                  key: "quad",
+                                  label: "Quad",
+                                  val: selectedItem.retailQuadPkr,
+                                },
+                                {
+                                  key: "triple",
+                                  label: "Triple",
+                                  val: selectedItem.retailTriplePkr,
+                                },
+                                {
+                                  key: "double",
+                                  label: "Double",
+                                  val: selectedItem.retailDoublePkr,
+                                },
+                              ] as const
+                            ).map((tier) => {
+                              const isUnpriced = !tier.val || tier.val <= 0
+                              return (
+                                <button
+                                  key={tier.key}
+                                  type="button"
+                                  disabled={isUnpriced}
+                                  onClick={() => setRoomType(tier.key)}
+                                  className={cn(
+                                    "rounded-xl border p-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                                    isUnpriced
+                                      ? "cursor-not-allowed border-border/50 bg-muted/40 opacity-50"
+                                      : roomType === tier.key
+                                        ? "border-primary bg-primary/8 ring-1 ring-primary/30"
+                                        : "border-border bg-background hover:border-gold-border"
+                                  )}
+                                >
+                                  <div className="text-[11px] font-semibold text-muted-foreground">
+                                    {tier.label}
+                                  </div>
+                                  <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                                    {isUnpriced
+                                      ? "N/A"
+                                      : tier.val.toLocaleString()}
+                                  </div>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
 
                         {/* Internal Supplier Net & Margin Strip (super_admin only; zeroed for staff) */}
                         {(selectedItem.netSharingPkr > 0 ||

@@ -1,13 +1,15 @@
 "use client"
 
 import * as React from "react"
-import NextImage, { type ImageProps } from "next/image"
 import Link from "next/link"
 import {
   ArrowRight,
   Building2,
+  Bus,
   Calendar,
+  CheckCircle2,
   Clock,
+  Compass,
   Footprints,
   Gift,
   Plane,
@@ -18,24 +20,13 @@ import type {
   BookingModalHotelOption,
   GroupRoomOccupancyTier,
 } from "@/components/public/group-booking-modal"
-import { ArabicText } from "@/components/public/arabic-text"
 import { formatPkr, getTodayPktIso } from "@/components/public/public-utils"
 import {
   formatTierPriceOrOnRequest,
-  shouldBypassNextImageOptimization,
   TIER_DISPLAY_LABELS,
 } from "@/components/seo/umrah-pricing-helpers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-
-const Image = (
-  typeof NextImage === "object" &&
-  NextImage !== null &&
-  "default" in NextImage &&
-  (NextImage as { default?: React.ComponentType<ImageProps> }).default
-    ? (NextImage as { default: React.ComponentType<ImageProps> }).default
-    : NextImage
-) as React.ComponentType<ImageProps>
 
 const SHORT_MONTHS = [
   "Jan",
@@ -53,18 +44,28 @@ const SHORT_MONTHS = [
 ] as const
 
 const OCCUPANCY_LABELS: Record<GroupRoomOccupancyTier, string> = {
-  quad: "Quad (4-Bed)",
   sharing: "Sharing Bed",
+  quint: "Quint (5-Bed)",
+  quad: "Quad (4-Bed)",
   triple: "Triple (3-Bed)",
   double: "Double (2-Bed)",
 }
 
 const OCCUPANCY_SHORT_LABELS: Record<GroupRoomOccupancyTier, string> = {
   sharing: "Sharing",
+  quint: "Quint",
   quad: "Quad",
   triple: "Triple",
   double: "Double",
 }
+
+const TIER_MATRIX_ORDER: readonly GroupRoomOccupancyTier[] = [
+  "sharing",
+  "quint",
+  "quad",
+  "triple",
+  "double",
+]
 
 export interface UmrahPackageCardHotelInput {
   name: string
@@ -72,8 +73,6 @@ export interface UmrahPackageCardHotelInput {
   distanceLabel?: string | null
   distanceMeters?: number | null
   accessType?: "walking" | "shuttle" | string | null
-  imageUrl?: string | null
-  galleryUrls?: ReadonlyArray<string | null | undefined> | null
 }
 
 export interface UmrahPackageCardDepartureInput {
@@ -90,6 +89,7 @@ export interface UmrahPackageCardDepartureInput {
     airportCode: string
   } | null
   sharingPriceOverridePkr?: number | null
+  quintPriceOverridePkr?: number | null
   quadPriceOverridePkr?: number | null
   triplePriceOverridePkr?: number | null
   doublePriceOverridePkr?: number | null
@@ -105,29 +105,38 @@ export interface UmrahPackageCardItem {
   slug: string
   title: string
   tier: string
+  packageMode?: "with_flight" | "land_only"
   durationDays: number
   makkahNights: number
   madinahNights: number
+  includesVisa?: boolean
+  includesTransport?: boolean
+  includesZiyarat?: boolean
   sharingPricePkr?: number | null
+  quintPricePkr?: number | null
   quadPricePkr: number
   triplePricePkr: number
   doublePricePkr: number
+  childWithoutBedPricePkr?: number | null
   infantPricePkr?: number | null
   giftedInclusions?: ReadonlyArray<string> | null
   multiHotelOptions?: ReadonlyArray<BookingModalHotelOption> | null
   highlights?: ReadonlyArray<string> | null
-  coverImageUrl?: string | null
-  resolvedCoverImageUrl?: string | null
-  bannerUrl?: string | null
   airline?: { name: string; iataCode?: string | null } | string | null
   makkahHotel?: UmrahPackageCardHotelInput | null
   madinahHotel?: UmrahPackageCardHotelInput | null
+  makkahHotelNameSnapshot?: string | null
+  makkahDistanceMeters?: number | null
+  makkahStars?: number | null
+  makkahIsShuttle?: boolean | null
+  madinahHotelNameSnapshot?: string | null
+  madinahDistanceMeters?: number | null
+  madinahStars?: number | null
+  madinahIsShuttle?: boolean | null
   makkahHotelName?: string | null
   makkahHotelStars?: number | null
-  makkahDistanceMeters?: number | null
   madinahHotelName?: string | null
   madinahHotelStars?: number | null
-  madinahDistanceMeters?: number | null
   departures: ReadonlyArray<UmrahPackageCardDepartureInput>
 }
 
@@ -146,50 +155,6 @@ export interface UmrahPackageCardProps<
   detailLabel?: string
   quickReserveFirst?: boolean
   showTierMatrix?: boolean
-}
-
-function cleanCardVisualUrl(raw: string | null | undefined): string | null {
-  if (typeof raw !== "string") return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const cleanPath = trimmed.split("?")[0]?.split("#")[0]?.toLowerCase() ?? ""
-  if (cleanPath.endsWith(".pdf")) return null
-  return trimmed
-}
-
-function cleanLegacyCardBannerUrl(
-  raw: string | null | undefined
-): string | null {
-  const cleaned = cleanCardVisualUrl(raw)
-  if (!cleaned) return null
-  const lower = cleaned.toLowerCase()
-  if (
-    lower.includes("/flyers/") ||
-    lower.includes("/posters/spotlights/") ||
-    lower.includes("/posters/multi-sheets/") ||
-    lower.includes("/posters/wrapped") ||
-    lower.includes("alramlah-wrapped-")
-  ) {
-    return null
-  }
-  return cleaned
-}
-
-export function resolveCardVisualUrl(pkg: UmrahPackageCardItem): string | null {
-  return (
-    cleanCardVisualUrl(pkg.resolvedCoverImageUrl) ??
-    cleanCardVisualUrl(pkg.coverImageUrl) ??
-    cleanCardVisualUrl(pkg.makkahHotel?.imageUrl) ??
-    cleanCardVisualUrl(pkg.madinahHotel?.imageUrl) ??
-    (pkg.makkahHotel?.galleryUrls ?? [])
-      .map(cleanCardVisualUrl)
-      .find((u): u is string => Boolean(u)) ??
-    (pkg.madinahHotel?.galleryUrls ?? [])
-      .map(cleanCardVisualUrl)
-      .find((u): u is string => Boolean(u)) ??
-    cleanLegacyCardBannerUrl(pkg.bannerUrl) ??
-    null
-  )
 }
 
 function formatCardTierLabel(tier: string): string {
@@ -211,9 +176,10 @@ function formatShortIsoDate(isoDate: string): string {
 
 function resolveHotelSummary(
   hotel: UmrahPackageCardHotelInput | null | undefined,
-  legacyName: string | null | undefined,
-  legacyStars: number | null | undefined,
-  legacyMeters: number | null | undefined,
+  snapshotName: string | null | undefined,
+  snapshotStars: number | null | undefined,
+  snapshotMeters: number | null | undefined,
+  snapshotShuttle: boolean | null | undefined,
   fallbackName: string
 ): {
   name: string
@@ -221,31 +187,36 @@ function resolveHotelSummary(
   distanceText: string
   isShuttle: boolean
 } {
-  const name = hotel?.name?.trim() || legacyName?.trim() || fallbackName
+  const name = hotel?.name?.trim() || snapshotName?.trim() || fallbackName
   const stars =
     typeof hotel?.starRating === "number" && hotel.starRating > 0
       ? hotel.starRating
-      : typeof legacyStars === "number" && legacyStars > 0
-        ? legacyStars
+      : typeof snapshotStars === "number" && snapshotStars > 0
+        ? snapshotStars
         : null
   const meters =
     typeof hotel?.distanceMeters === "number"
       ? hotel.distanceMeters
-      : typeof legacyMeters === "number"
-        ? legacyMeters
+      : typeof snapshotMeters === "number"
+        ? snapshotMeters
         : null
   const distanceLabel = hotel?.distanceLabel?.trim() || ""
+  const isShuttle =
+    hotel?.accessType === "shuttle" ||
+    snapshotShuttle === true ||
+    /shuttle/i.test(distanceLabel) ||
+    (meters !== null && meters > 900)
   const distanceText =
     distanceLabel ||
     (meters !== null && meters >= 0
       ? meters === 0
         ? "0m Courtyard"
-        : `${meters}m to Haram`
-      : "Haramain Vicinity")
-  const isShuttle =
-    hotel?.accessType === "shuttle" ||
-    /shuttle/i.test(distanceLabel) ||
-    (meters !== null && meters > 900)
+        : isShuttle
+          ? `${meters}m (Shuttle)`
+          : `${meters}m Walk`
+      : isShuttle
+        ? "24/7 Haram Shuttle"
+        : "Haramain Vicinity")
 
   return { name, stars, distanceText, isShuttle }
 }
@@ -258,6 +229,7 @@ function getLowestPositiveHotelOptionPrice(
   for (const opt of options) {
     const candidates = [
       opt.sharingPricePkr,
+      opt.quintPricePkr ?? 0,
       opt.quadPricePkr,
       opt.triplePricePkr,
       opt.doublePricePkr,
@@ -285,11 +257,19 @@ export function resolveEffectivePackageTierPrices(
         ? pkg.sharingPricePkr
         : pkg.quadPricePkr
 
+  const quint =
+    batch?.quintPriceOverridePkr !== null &&
+    batch?.quintPriceOverridePkr !== undefined
+      ? batch.quintPriceOverridePkr
+      : typeof pkg.quintPricePkr === "number"
+        ? pkg.quintPricePkr
+        : 0
+
   const quad = batch?.quadPriceOverridePkr ?? pkg.quadPricePkr
   const triple = batch?.triplePriceOverridePkr ?? pkg.triplePricePkr
   const double = batch?.doublePriceOverridePkr ?? pkg.doublePricePkr
 
-  return { sharing, quad, triple, double }
+  return { sharing, quint, quad, triple, double }
 }
 
 function buildPackageDetailHref(
@@ -314,12 +294,13 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
   linkQuery,
   onQuickReserve,
   quickReserveLabel = "Reserve Seats",
-  detailLabel = "View Itinerary & Reserve",
+  detailLabel = "Full Itinerary",
   quickReserveFirst = false,
   showTierMatrix = true,
 }: UmrahPackageCardProps<T>): React.ReactElement {
   const todayPkt = getTodayPktIso()
   const normalizedGateway = activeGatewayCode?.trim().toUpperCase() || null
+  const isLandOnly = pkg.packageMode === "land_only"
 
   const openUpcomingBatches = pkg.departures.filter((d) => {
     const seats =
@@ -353,7 +334,6 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
       : Math.max(0, primaryBatch.totalSeats - primaryBatch.bookedSeats)
     : 0
 
-  const heroImageUrl = resolveCardVisualUrl(pkg)
   const detailHref = buildPackageDetailHref(pkg.slug, linkQuery)
 
   const tierPrices = resolveEffectivePackageTierPrices(pkg, primaryBatch)
@@ -363,19 +343,26 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
       ? pkg.infantPricePkr
       : null
   const infantFormatted = formatTierPriceOrOnRequest(infantRate)
+  const childNoBedRate =
+    typeof pkg.childWithoutBedPricePkr === "number" &&
+    pkg.childWithoutBedPricePkr > 0
+      ? pkg.childWithoutBedPricePkr
+      : null
 
   const makkah = resolveHotelSummary(
     pkg.makkahHotel,
-    pkg.makkahHotelName,
-    pkg.makkahHotelStars,
+    pkg.makkahHotelNameSnapshot ?? pkg.makkahHotelName,
+    pkg.makkahStars ?? pkg.makkahHotelStars,
     pkg.makkahDistanceMeters,
+    pkg.makkahIsShuttle,
     "Contracted Makkah Hotel"
   )
   const madinah = resolveHotelSummary(
     pkg.madinahHotel,
-    pkg.madinahHotelName,
-    pkg.madinahHotelStars,
+    pkg.madinahHotelNameSnapshot ?? pkg.madinahHotelName,
+    pkg.madinahStars ?? pkg.madinahHotelStars,
     pkg.madinahDistanceMeters,
+    pkg.madinahIsShuttle,
     "Contracted Madinah Hotel"
   )
 
@@ -388,6 +375,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
       ? pkg.airline.iataCode || null
       : null
 
+  const hotelOptionsCount = pkg.multiHotelOptions?.length ?? 0
   const lowestOptionPrice = getLowestPositiveHotelOptionPrice(
     pkg.multiHotelOptions
   )
@@ -398,110 +386,125 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
     primarySeatsRemaining > 0 &&
     (primarySeatsRemaining <= 10 || primaryBatch.status === "filling_fast")
 
-  const gifts = (pkg.giftedInclusions ?? []).slice(0, 3)
+  const gifts = (pkg.giftedInclusions ?? []).slice(0, 2)
+  const inclusionsList = [
+    pkg.includesVisa !== false ? "Saudi E-Visa" : null,
+    pkg.includesTransport !== false ? "KSA Transfers" : null,
+    pkg.includesZiyarat !== false ? "Guided Ziyarat" : null,
+  ].filter((item): item is string => Boolean(item))
+
+  const originAirport =
+    primaryBatch?.departureCity?.airportCode?.toUpperCase() || null
 
   return (
-    <article className="group flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-colors hover:border-gold-border motion-reduce:transition-none">
+    <article className="group @container flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-colors hover:border-gold-border motion-reduce:transition-none">
       <div className="flex flex-1 flex-col">
-        {/* Clean 16:10 Sanctuary / Hotel Photography Header */}
-        <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-primary">
-          {heroImageUrl ? (
-            <Image
-              src={heroImageUrl}
-              alt={pkg.title}
-              fill
-              unoptimized={shouldBypassNextImageOptimization(heroImageUrl)}
-              className="object-cover object-center"
-              sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-            />
-          ) : (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-br from-primary via-primary to-sidebar"
-            >
-              <div className="bg-haramain-dark-pattern absolute inset-0 opacity-45" />
-              <div className="absolute inset-0 flex items-center justify-center opacity-30">
-                <ArabicText className="text-2xl font-bold text-gold sm:text-3xl">
-                  لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
-                </ArabicText>
-              </div>
-            </div>
-          )}
-
+        {/* Top Specification Header Band (Deep Haramain Emerald, 100% image-free) */}
+        <div className="relative overflow-hidden bg-primary px-5 py-3.5 text-primary-foreground">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-sidebar/85 via-sidebar/35 to-transparent"
+            className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
           />
-
-          {/* Top subtle pill badges */}
-          <div className="absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2">
-            <Badge
-              className={
-                pkg.tier === "vip_5star" ||
-                pkg.tier === "gold" ||
-                pkg.tier === "five_star"
-                  ? "border-gold-border bg-accent text-xs font-semibold text-primary shadow-2xs"
-                  : "border-border bg-background/95 text-xs font-semibold text-foreground shadow-2xs"
-              }
-            >
-              <Sparkles
-                className="size-3 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>{formatCardTierLabel(pkg.tier)}</span>
-            </Badge>
-
-            <Badge className="border-white/20 bg-sidebar/90 text-xs font-medium text-white tabular-nums">
-              <Clock className="size-3 text-gold" aria-hidden="true" />
-              <span>
-                <span className="font-mono">{pkg.durationDays}</span> Days (
-                <span className="font-mono">{pkg.makkahNights}</span>N Makkah,{" "}
-                <span className="font-mono">{pkg.madinahNights}</span>N Madinah)
-              </span>
-            </Badge>
-          </div>
-
-          {/* Bottom airline & urgent seat availability pills */}
-          <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
-            {airlineName || airlineIata ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-sidebar/90 px-2.5 py-1 text-xs font-semibold text-white">
-                <Plane className="size-3 text-gold" aria-hidden="true" />
-                <span>
-                  {airlineIata && airlineName && airlineName !== airlineIata
-                    ? `${airlineIata} · ${airlineName}`
-                    : airlineIata || airlineName}
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+            {/* Left: Package Mode & Airline / Route Pill */}
+            <div className="flex flex-wrap items-center gap-2">
+              {isLandOnly ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/45 bg-sidebar/70 px-2.5 py-0.5 text-xs font-semibold text-gold">
+                  <Compass className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>Land-Only</span>
                 </span>
-              </span>
-            ) : (
-              <span />
-            )}
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-sidebar/70 px-2.5 py-0.5 text-xs font-semibold text-white">
+                  <Plane
+                    className="size-3.5 shrink-0 text-gold"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {airlineIata && airlineName && airlineName !== airlineIata
+                      ? `${airlineIata} ${airlineName}`
+                      : airlineIata || airlineName || "Group Airfare"}
+                  </span>
+                </span>
+              )}
 
-            {isUrgentSeats ? (
-              <span
-                className={
-                  primarySeatsRemaining <= 5
-                    ? "inline-flex items-center gap-1 rounded-full border border-status-danger-border bg-status-danger-bg px-2.5 py-0.5 text-xs font-semibold text-status-danger tabular-nums"
-                    : "inline-flex items-center gap-1 rounded-full border border-status-warning-border bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning tabular-nums"
-                }
-              >
-                <span>
-                  {primarySeatsRemaining <= 5
-                    ? "Filling Fast"
-                    : "Limited Seats"}
+              {!isLandOnly && originAirport ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold text-gold tabular-nums">
+                  <span>{originAirport}</span>
+                  <ArrowRight className="size-3" aria-hidden="true" />
+                  <span>JED</span>
                 </span>
-                <span className="font-semibold">
-                  <span className="font-mono font-bold tabular-nums">
-                    {primarySeatsRemaining}
-                  </span>{" "}
-                  left
+              ) : isLandOnly ? (
+                <span className="text-xs font-medium text-primary-foreground/85">
+                  Ground &amp; Sanctuary
                 </span>
+              ) : null}
+            </div>
+
+            {/* Right: Duration & Night Split */}
+            <div className="inline-flex items-center gap-2 rounded-full bg-sidebar/75 px-2.5 py-0.5 text-xs font-medium text-white tabular-nums">
+              <Clock className="size-3 shrink-0 text-gold" aria-hidden="true" />
+              <span className="font-bold">
+                <span className="font-mono">{pkg.durationDays}</span> Days
               </span>
-            ) : null}
+              <span className="text-primary-foreground/80">
+                <span className="font-mono">{pkg.makkahNights}</span>N Makkah /{" "}
+                <span className="font-mono">{pkg.madinahNights}</span>N Madinah
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Card Body */}
         <div className="flex flex-1 flex-col gap-3.5 p-5">
+          {/* Tier Badge, Mode Tag & Urgent Seat Status */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge
+                className={
+                  pkg.tier === "vip_5star" ||
+                  pkg.tier === "gold" ||
+                  pkg.tier === "five_star"
+                    ? "border-gold-border bg-accent text-xs font-semibold text-gold-text"
+                    : "border-border bg-secondary text-xs font-semibold text-gold-text"
+                }
+              >
+                <Sparkles
+                  className="size-3 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>{formatCardTierLabel(pkg.tier)}</span>
+              </Badge>
+
+              {hotelOptionsCount > 1 ? (
+                <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                  +{hotelOptionsCount} Hotel Categories Available
+                </span>
+              ) : hotelOptionsCount === 1 ? (
+                <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                  1 Selectable Hotel Tier
+                </span>
+              ) : null}
+            </div>
+
+            {isUrgentSeats ? (
+              <span
+                className={
+                  primarySeatsRemaining <= 5
+                    ? "inline-flex items-center gap-1 rounded-full bg-status-danger-bg px-2.5 py-0.5 text-xs font-semibold text-status-danger tabular-nums"
+                    : "inline-flex items-center gap-1 rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning tabular-nums"
+                }
+              >
+                <span>
+                  {primarySeatsRemaining <= 5 ? "Filling Fast" : "Limited Seats"}
+                </span>
+                <span className="font-bold tabular-nums">
+                  <span className="font-mono">{primarySeatsRemaining}</span>{" "}
+                  left
+                </span>
+              </span>
+            ) : null}
+          </div>
+
           {/* Editorial Package Title */}
           <h3 className="font-display text-xl font-bold leading-snug text-foreground">
             <Link
@@ -512,100 +515,106 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
             </Link>
           </h3>
 
-          {/* Sanctuary Hotel Pairing Strip (recessed bg-secondary/65 well, hairline divider) */}
-          <div className="flex flex-col divide-y divide-border/80 rounded-xl bg-secondary/65 px-3.5 py-2.5 text-xs">
-            <div className="flex items-start justify-between gap-2 pb-2">
-              <div className="flex min-w-0 items-start gap-2">
-                <Building2
-                  className="mt-0.5 size-3.5 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Link
-                      href="/hotels/makkah"
-                      className="inline-flex min-h-5 items-center font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    >
-                      Makkah (<span className="font-mono tabular-nums">{pkg.makkahNights}</span>N)
-                    </Link>
-                    <span className="truncate font-semibold text-foreground">
-                      {makkah.name}
-                    </span>
-                    {makkah.stars ? (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-gold-text tabular-nums">
-                        <Star
-                          className="size-3 fill-gold text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>{makkah.stars}</span>
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {makkah.distanceText}
+          {/* Dual-Sanctuary Architectural Grid (Makkah & Madinah side-by-side inside flat bg-secondary/65 well) */}
+          <div className="grid grid-cols-1 divide-y divide-border/80 rounded-xl bg-secondary/65 text-xs sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            {/* Makkah Sanctuary Cell */}
+            <div className="flex min-w-0 flex-col justify-between gap-2 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  href="/hotels/makkah"
+                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Makkah (<span className="font-mono tabular-nums">{pkg.makkahNights}</span>N)
                   </span>
-                </div>
+                </Link>
+                {makkah.stars ? (
+                  <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-gold-text tabular-nums">
+                    <Star
+                      className="size-3 fill-gold text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>{makkah.stars}</span>
+                  </span>
+                ) : null}
               </div>
 
-              <span
-                className={
-                  makkah.isShuttle
-                    ? "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-gold-text"
-                    : "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-primary"
-                }
-              >
-                <Footprints className="size-3" aria-hidden="true" />
-                <span>{makkah.isShuttle ? "24/7 Shuttle" : "Walking"}</span>
+              <span className="line-clamp-2 text-sm font-semibold text-foreground">
+                {makkah.name}
               </span>
+
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {makkah.distanceText}
+                </span>
+                <span
+                  className={
+                    makkah.isShuttle
+                      ? "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-gold-text"
+                      : "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-primary"
+                  }
+                >
+                  {makkah.isShuttle ? (
+                    <Bus className="size-3" aria-hidden="true" />
+                  ) : (
+                    <Footprints className="size-3" aria-hidden="true" />
+                  )}
+                  <span>{makkah.isShuttle ? "Shuttle" : "Walk"}</span>
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-start justify-between gap-2 pt-2">
-              <div className="flex min-w-0 items-start gap-2">
-                <Building2
-                  className="mt-0.5 size-3.5 shrink-0 text-gold-text"
-                  aria-hidden="true"
-                />
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Link
-                      href="/hotels/madinah"
-                      className="inline-flex min-h-5 items-center font-semibold text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    >
-                      Madinah (<span className="font-mono tabular-nums">{pkg.madinahNights}</span>N)
-                    </Link>
-                    <span className="truncate font-semibold text-foreground">
-                      {madinah.name}
-                    </span>
-                    {madinah.stars ? (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-gold-text tabular-nums">
-                        <Star
-                          className="size-3 fill-gold text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>{madinah.stars}</span>
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {madinah.distanceText}
+            {/* Madinah Sanctuary Cell */}
+            <div className="flex min-w-0 flex-col justify-between gap-2 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  href="/hotels/madinah"
+                  className="inline-flex items-center gap-1 font-semibold text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Madinah (<span className="font-mono tabular-nums">{pkg.madinahNights}</span>N)
                   </span>
-                </div>
+                </Link>
+                {madinah.stars ? (
+                  <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-gold-text tabular-nums">
+                    <Star
+                      className="size-3 fill-gold text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>{madinah.stars}</span>
+                  </span>
+                ) : null}
               </div>
 
-              <span
-                className={
-                  madinah.isShuttle
-                    ? "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-gold-text"
-                    : "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-primary"
-                }
-              >
-                <Footprints className="size-3" aria-hidden="true" />
-                <span>{madinah.isShuttle ? "Shuttle" : "Walking"}</span>
+              <span className="line-clamp-2 text-sm font-semibold text-foreground">
+                {madinah.name}
               </span>
+
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {madinah.distanceText}
+                </span>
+                <span
+                  className={
+                    madinah.isShuttle
+                      ? "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-gold-text"
+                      : "inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-primary"
+                  }
+                >
+                  {madinah.isShuttle ? (
+                    <Bus className="size-3" aria-hidden="true" />
+                  ) : (
+                    <Footprints className="size-3" aria-hidden="true" />
+                  )}
+                  <span>{madinah.isShuttle ? "Shuttle" : "Walk"}</span>
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Primary Batch & Upcoming City Batch Pills */}
+          {/* Primary Departure Strip OR Land-Only Schedule Summary */}
           {primaryBatch ? (
             <div className="flex flex-col gap-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -619,8 +628,8 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                     <span className="font-mono font-semibold text-foreground tabular-nums">
                       {primaryBatch.batchCode}
                     </span>
-                    {primaryBatch.departureCity?.airportCode
-                      ? ` from ${primaryBatch.departureCity.airportCode}`
+                    {primaryBatch.outboundFlightNumber
+                      ? ` (${primaryBatch.outboundFlightNumber})`
                       : ""}
                   </span>
                 </div>
@@ -664,7 +673,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                             : "inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium text-foreground tabular-nums"
                         }
                       >
-                        <span className="font-semibold">{code}</span>
+                        <span className="font-mono font-semibold">{code}</span>
                         <span className="text-muted-foreground">
                           {formatShortIsoDate(batch.departureDate)}
                         </span>
@@ -680,13 +689,22 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                 </div>
               ) : null}
             </div>
+          ) : isLandOnly ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-secondary/55 px-3 py-2 text-xs">
+              <span className="font-semibold text-primary">
+                Flexible Arrival Dates (Flights Excluded)
+              </span>
+              <span className="font-medium text-gold-text">
+                Year-Round Ground Package
+              </span>
+            </div>
           ) : null}
 
-          {/* Multi-Hotel Options Summary */}
-          {pkg.multiHotelOptions && pkg.multiHotelOptions.length > 0 ? (
+          {/* Multi-Hotel Options Starting Price Strip */}
+          {hotelOptionsCount > 0 ? (
             <div className="flex items-center justify-between gap-2 rounded-xl bg-accent/65 px-3 py-1.5 text-xs">
               <span className="font-semibold text-primary tabular-nums">
-                {`${pkg.multiHotelOptions.length} Selectable Hotel ${pkg.multiHotelOptions.length === 1 ? "Tier" : "Tiers"}`}
+                {`${hotelOptionsCount} Selectable Hotel ${hotelOptionsCount === 1 ? "Tier" : "Tiers"}`}
               </span>
               {lowestOptionPrice > 0 ? (
                 <span className="shrink-0 font-semibold text-primary">
@@ -703,13 +721,22 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
             </div>
           ) : null}
 
-          {/* Gifted Inclusions Chips */}
-          {gifts.length > 0 ? (
+          {/* Core Inclusions & Gifted Perks Chips */}
+          {inclusionsList.length > 0 || gifts.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
+              {inclusionsList.map((inc) => (
+                <span
+                  key={inc}
+                  className="inline-flex items-center gap-1 rounded-lg bg-secondary/75 px-2.5 py-1 text-xs font-medium text-primary"
+                >
+                  <CheckCircle2 className="size-3" aria-hidden="true" />
+                  <span>{inc}</span>
+                </span>
+              ))}
               {gifts.map((gift) => (
                 <span
                   key={gift}
-                  className="inline-flex items-center gap-1 rounded-lg bg-secondary/75 px-2.5 py-1 text-xs font-medium text-foreground"
+                  className="inline-flex items-center gap-1 rounded-lg bg-accent/55 px-2.5 py-1 text-xs font-medium text-foreground"
                 >
                   <Gift
                     className="size-3 text-gold-text"
@@ -721,46 +748,44 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
             </div>
           ) : null}
 
-          {/* Compact 4-Column Tabular PKR Occupancy Matrix (`OD-09b`: 0 renders "On Request") */}
+          {/* 5-Tier Room Rate Matrix (Sharing, Quint, Quad, Triple, Double) */}
           {showTierMatrix ? (
-            <div className="mt-auto grid grid-cols-2 gap-1.5 pt-1 text-center sm:grid-cols-4">
-              {(["sharing", "quad", "triple", "double"] as const).map(
-                (tierKey) => {
-                  const formatted = formatTierPriceOrOnRequest(
-                    tierPrices[tierKey]
-                  )
-                  const isActiveTier = activeOccupancy === tierKey
-                  return (
-                    <div
-                      key={tierKey}
+            <div className="mt-auto grid grid-cols-2 gap-1.5 pt-1 text-center @[340px]:grid-cols-3 @[470px]:grid-cols-5">
+              {TIER_MATRIX_ORDER.map((tierKey) => {
+                const formatted = formatTierPriceOrOnRequest(
+                  tierPrices[tierKey]
+                )
+                const isActiveTier = activeOccupancy === tierKey
+                return (
+                  <div
+                    key={tierKey}
+                    className={
+                      isActiveTier
+                        ? "rounded-lg border border-primary bg-primary/10 px-1.5 py-1.5"
+                        : "rounded-lg border border-border/80 bg-secondary/55 px-1.5 py-1.5"
+                    }
+                  >
+                    <span
                       className={
                         isActiveTier
-                          ? "rounded-lg border border-primary bg-primary/10 px-1.5 py-1.5"
-                          : "rounded-lg border border-border/80 bg-secondary/55 px-1.5 py-1.5"
+                          ? "block text-xs font-bold text-primary"
+                          : "block text-xs font-medium text-muted-foreground"
                       }
                     >
-                      <span
-                        className={
-                          isActiveTier
-                            ? "block text-xs font-bold text-primary"
-                            : "block text-xs font-medium text-muted-foreground"
-                        }
-                      >
-                        {OCCUPANCY_SHORT_LABELS[tierKey]}
+                      {OCCUPANCY_SHORT_LABELS[tierKey]}
+                    </span>
+                    {formatted.isBookable ? (
+                      <span className="font-mono text-[11px] font-bold text-foreground tabular-nums">
+                        {formatted.label}
                       </span>
-                      {formatted.isBookable ? (
-                        <span className="font-mono text-xs font-bold text-foreground tabular-nums">
-                          {formatted.label}
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold text-gold-text">
-                          On Request
-                        </span>
-                      )}
-                    </div>
-                  )
-                }
-              )}
+                    ) : (
+                      <span className="text-[11px] font-semibold text-gold-text">
+                        On Request
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           ) : null}
         </div>
@@ -768,7 +793,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
 
       {/* Dynamic Active Occupancy Price & Dual Action Footer */}
       <div className="flex flex-col gap-3 border-t border-border bg-secondary/45 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col">
+        <div className="flex flex-col gap-0.5">
           <span className="text-xs font-medium text-muted-foreground">
             {OCCUPANCY_LABELS[activeOccupancy]} Per Pilgrim
           </span>
@@ -781,17 +806,29 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
               On Request
             </span>
           )}
-          <span className="text-xs text-muted-foreground">
-            Infant:{" "}
-            {infantFormatted.isBookable ? (
-              <span className="font-mono font-semibold text-foreground tabular-nums">
-                {infantFormatted.label}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            <span>
+              Infant:{" "}
+              {infantFormatted.isBookable ? (
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {infantFormatted.label}
+                </span>
+              ) : (
+                <span className="font-semibold text-gold-text">
+                  On Request
+                </span>
+              )}{" "}
+              (0 bed, 0 seat)
+            </span>
+            {childNoBedRate !== null ? (
+              <span>
+                Child (No Bed):{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {formatPkr(childNoBedRate)}
+                </span>
               </span>
-            ) : (
-              <span className="font-semibold text-gold-text">On Request</span>
-            )}{" "}
-            (0 bed · 0 seat)
-          </span>
+            ) : null}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -820,13 +857,18 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
             </>
           ) : (
             <>
-              <Link
-                href={detailHref}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:flex-initial"
+              <Button
+                nativeButton={false}
+                render={<Link href={detailHref} />}
+                className="min-h-11 flex-1 bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:flex-initial"
               >
                 <span>{detailLabel}</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
+                <ArrowRight
+                  data-icon="inline-end"
+                  className="size-3.5"
+                  aria-hidden="true"
+                />
+              </Button>
               {onQuickReserve ? (
                 <Button
                   type="button"
@@ -837,12 +879,14 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                   {quickReserveLabel}
                 </Button>
               ) : (
-                <Link
-                  href={`${detailHref}#reserve-seats`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  render={<Link href={`${detailHref}#reserve-seats`} />}
+                  className="min-h-11 border-border bg-background px-3.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                 >
                   {quickReserveLabel}
-                </Link>
+                </Button>
               )}
             </>
           )}

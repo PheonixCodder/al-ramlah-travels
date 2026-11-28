@@ -2,79 +2,52 @@
 
 import crypto from "node:crypto"
 import { revalidatePath } from "next/cache"
-import { asc, desc, eq, gte, inArray, lte, and, sql } from "drizzle-orm"
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm"
 import { z } from "zod"
-import { auth as triggerAuth, tasks } from "@trigger.dev/sdk"
 
-import { db, withTransaction } from "@/db"
+import {
+  ensureApplicationDocumentPortalUnlockedTx,
+  type EnsureDocumentPortalTokenResult,
+} from "@/app/actions/pilgrim-documents"
+import { db, withTransaction, type DbOrTx } from "@/db"
 import * as schema from "@/db/schema"
-import type {
-  ExtendedApplicationStatus,
-  ExtendedPaymentStatus,
+import {
+  DEPOSIT_PAID_PAYMENT_STATUS,
+  type ExtendedApplicationStatus,
+  type ExtendedPaymentStatus,
 } from "@/db/schema/applications"
 import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
 import { getCompanyInfo } from "@/lib/company-info"
 import { logger } from "@/lib/logger"
-import { formatWhatsAppPhone, toWaMeUrl } from "@/lib/phone"
-import { getCanonicalSiteUrl } from "@/lib/seo/metadata"
-import {
-  renderAndUploadLuxuryQuotationPdf,
-  resolveSignedQuotationPdfUrl,
-  type LuxuryQuotationPdfInput,
-  type QuotationPdfHotelStayLeg,
-  type QuotationPdfTransportLeg,
-} from "@/lib/posters/render-quotation-pdf"
 import {
   sendPilgrimDocumentPortalEmail,
   sendQuotationEmail,
 } from "@/lib/security/mailer"
-import {
-  ensureApplicationDocumentPortalUnlockedTx,
-  type EnsureDocumentPortalTokenResult,
-} from "@/app/actions/pilgrim-documents"
+import { getCanonicalSiteUrl } from "@/lib/seo/metadata"
 import { extractStorageKeyFromUrlOrKey } from "@/lib/storage/r2"
 import {
   APPLICATION_PIPELINE_STATUSES,
   applicationStatusUpdateSchema,
-  quoteUpdateSchema,
   recordApplicationPaymentSchema,
-  type QuoteUpdateInputRaw,
+  saveDirectBookingPricingSchema,
+  verifyApplicationPaymentSchema,
+  type SaveDirectBookingPricingInputRaw,
 } from "@/lib/validations/quote"
-import {
-  isTriggerCloudConfigured,
-  triggerByIdAndAwaitOrInline,
-} from "@/trigger/dispatch"
-import type {
-  RenderGotenbergAssetPayload,
-  RenderGotenbergAssetTaskResult,
-} from "@/trigger/render-gotenberg-asset.task"
 
-export type SaveQuoteInput = QuoteUpdateInputRaw & {
-  targetStatus?: (typeof APPLICATION_PIPELINE_STATUSES)[number]
-  grandTotalOverridePkr?: number
-}
+export type SaveDirectBookingPricingInput = SaveDirectBookingPricingInputRaw
 
 type DrizzleAppStatusInsert = typeof schema.applications.$inferInsert["status"]
 type DrizzlePaymentStatusInsert =
-  typeof schema.applicationQuotes.$inferInsert["paymentStatus"]
-
-const saveQuoteEnvelopeSchema = z.object({
-  targetStatus: z.enum(APPLICATION_PIPELINE_STATUSES).optional(),
-  grandTotalOverridePkr: z.coerce.number().int().min(0).optional(),
-})
+  typeof schema.applications.$inferInsert["paymentStatus"]
 
 const issueVoucherTokenSchema = z.object({
   applicationId: z.string().uuid("Invalid application ID"),
 })
 
-const sendQuotationEmailActionSchema = z.object({
+const sendBookingSummaryEmailSchema = z.object({
   applicationId: z.string().uuid("Invalid application ID"),
   recipientEmail: z.string().trim().email("Invalid recipient email").optional(),
-})
-
-const dispatchQuotationWhatsappSchema = z.object({
-  applicationId: z.string().uuid("Invalid application ID"),
 })
 
 const exportApplicationsCsvSchema = z
@@ -137,11 +110,11 @@ function canTransitionStatus(
 
 function computeDeterministicPaymentStatus(params: {
   amountPaidPkr: number
-  grandTotalPkr: number
+  agreedTotalPkr: number
   depositRequiredPkr: number
 }): ExtendedPaymentStatus {
   const paid = Math.max(0, Math.floor(params.amountPaidPkr))
-  const total = Math.max(0, Math.floor(params.grandTotalPkr))
+  const total = Math.max(0, Math.floor(params.agreedTotalPkr))
   const deposit = Math.max(0, Math.floor(params.depositRequiredPkr))
 
   if (paid <= 0 || total <= 0) {
@@ -153,22 +126,25 @@ function computeDeterministicPaymentStatus(params: {
   if (deposit > 0 && paid < deposit) {
     return "partially_paid"
   }
-  return "deposit_paid"
+  return DEPOSIT_PAID_PAYMENT_STATUS as unknown as ExtendedPaymentStatus
 }
 
 function isVoucherEligible(
   status: string,
   paymentStatus: string,
   amountPaidPkr: number,
-  grandTotalPkr: number
+  agreedTotalPkr: number
 ): boolean {
-  if (status !== "approved" || grandTotalPkr <= 0 || amountPaidPkr <= 0) {
+  if (status !== "approved" || agreedTotalPkr <= 0 || amountPaidPkr <= 0) {
     return false
   }
-  return paymentStatus === "deposit_paid" || paymentStatus === "paid_in_full"
+  return (
+    paymentStatus === "paid_in_full" ||
+    paymentStatus === String(DEPOSIT_PAID_PAYMENT_STATUS)
+  )
 }
 
-function computeDepartureBatchStatus(
+function computeInventoryBatchStatus(
   bookedSeats: number,
   totalSeats: number,
   currentStatus: "open" | "filling_fast" | "sold_out" | "closed",
@@ -177,10 +153,11 @@ function computeDepartureBatchStatus(
   if (preserveClosed && currentStatus === "closed") {
     return "closed"
   }
-  if (totalSeats <= 0 || bookedSeats >= totalSeats) {
+  const remaining = totalSeats - bookedSeats
+  if (totalSeats <= 0 || remaining <= 0) {
     return "sold_out"
   }
-  if (bookedSeats / totalSeats >= 0.75) {
+  if (remaining <= 5) {
     return "filling_fast"
   }
   return "open"
@@ -205,7 +182,7 @@ function revalidateDeskAndApplicationPaths(
     try {
       revalidatePath(p)
     } catch {
-      // Safe no-op outside Next.js request/static generation store
+      // Safe no-op outside Next.js request store
     }
   }
 }
@@ -278,393 +255,394 @@ function formatPktTimestamp(dateInput: Date | string): string {
   return `${formatted} PKT`
 }
 
-function computeGroupFallbackTotalPkr(params: {
-  adults: number
-  children: number
-  infants: number
-  selectedRoomType?: "sharing" | "quad" | "triple" | "double" | null
-  groupPackage: {
-    sharingPricePkr: number
-    quadPricePkr: number
-    triplePricePkr: number
-    doublePricePkr: number
-    infantPricePkr: number
-  } | null
-  groupDeparture: {
-    sharingPriceOverridePkr: number | null
-    quadPriceOverridePkr: number | null
-    triplePriceOverridePkr: number | null
-    doublePriceOverridePkr: number | null
-  } | null
-}): number {
-  if (!params.groupPackage) return 0
-  const bedSeats = Math.max(
-    0,
-    Math.floor(params.adults) + Math.floor(params.children)
-  )
-  const infants = Math.max(0, Math.floor(params.infants))
-  const tier = params.selectedRoomType ?? "sharing"
-  let adultRate = 0
-  if (tier === "double") {
-    adultRate =
-      params.groupDeparture?.doublePriceOverridePkr ??
-      params.groupPackage.doublePricePkr ??
-      0
-  } else if (tier === "triple") {
-    adultRate =
-      params.groupDeparture?.triplePriceOverridePkr ??
-      params.groupPackage.triplePricePkr ??
-      0
-  } else if (tier === "quad") {
-    adultRate =
-      params.groupDeparture?.quadPriceOverridePkr ??
-      params.groupPackage.quadPricePkr ??
-      0
-  } else {
-    adultRate =
-      params.groupDeparture?.sharingPriceOverridePkr ??
-      params.groupPackage.sharingPricePkr ??
-      params.groupDeparture?.quadPriceOverridePkr ??
-      params.groupPackage.quadPricePkr ??
-      0
+async function queryVerifiedPaidSumPkr(
+  tx: DbOrTx,
+  applicationId: string
+): Promise<number> {
+  const [paidSumRow] = await tx
+    .select({
+      verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+    })
+    .from(schema.applicationPayments)
+    .where(
+      and(
+        eq(schema.applicationPayments.applicationId, applicationId),
+        sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
+      )
+    )
+  return Math.max(0, Math.floor(Number(paidSumRow?.verifiedTotal ?? 0)))
+}
+
+type SeatInventoryOutcome =
+  | { ok: true }
+  | {
+      ok: false
+      code:
+        | "PACKAGE_INACTIVE"
+        | "BATCH_NOT_FOUND"
+        | "BATCH_CLOSED"
+        | "TICKET_NOT_FOUND"
+        | "TICKET_INACTIVE"
+        | "TICKET_CLOSED"
+        | "INSUFFICIENT_SEATS"
+      error: string
+    }
+
+/**
+ * Atomically reserves or releases `adults + children` seats under PostgreSQL `FOR UPDATE`
+ * row locks across BOTH `group_departures` and `group_tickets` (`CONST-DOM-07`).
+ */
+async function adjustSeatInventoryOnTransitionTx(
+  tx: DbOrTx,
+  params: {
+    groupPackageId: string | null
+    groupDepartureId: string | null
+    groupTicketId: string | null
+    seatsCount: number
+    prevStatus: ExtendedApplicationStatus
+    nextStatus: ExtendedApplicationStatus
+    now: Date
   }
-  const infantRate = params.groupPackage.infantPricePkr ?? 0
-  return Math.max(0, bedSeats * adultRate + infants * infantRate)
+): Promise<SeatInventoryOutcome> {
+  const {
+    groupPackageId,
+    groupDepartureId,
+    groupTicketId,
+    seatsCount,
+    prevStatus,
+    nextStatus,
+    now,
+  } = params
+
+  const isReserving = prevStatus !== "approved" && nextStatus === "approved"
+  const isReleasing =
+    prevStatus === "approved" &&
+    (nextStatus === "cancelled" || nextStatus === "rejected") &&
+    seatsCount > 0
+
+  if (groupDepartureId && isReserving) {
+    if (groupPackageId) {
+      const [pkgCheck] = await tx
+        .select({ isActive: schema.groupPackages.isActive })
+        .from(schema.groupPackages)
+        .where(eq(schema.groupPackages.id, groupPackageId))
+        .limit(1)
+      if (!pkgCheck || !pkgCheck.isActive) {
+        return {
+          ok: false,
+          code: "PACKAGE_INACTIVE",
+          error: "Cannot approve booking: parent group package is inactive.",
+        }
+      }
+    }
+
+    const depLockRes = await tx.execute(
+      sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${groupDepartureId} FOR UPDATE`
+    )
+    const depRow = (
+      depLockRes as unknown as {
+        rows?: Array<{
+          id: string
+          total_seats: number
+          booked_seats: number
+          status: "open" | "filling_fast" | "sold_out" | "closed"
+        }>
+      }
+    ).rows?.[0]
+
+    if (!depRow) {
+      return {
+        ok: false,
+        code: "BATCH_NOT_FOUND",
+        error: "Group departure batch not found.",
+      }
+    }
+    if (depRow.status === "closed") {
+      return {
+        ok: false,
+        code: "BATCH_CLOSED",
+        error: "Cannot approve booking: departure batch is closed.",
+      }
+    }
+    if (depRow.booked_seats + seatsCount > depRow.total_seats) {
+      const remaining = Math.max(0, depRow.total_seats - depRow.booked_seats)
+      return {
+        ok: false,
+        code: "INSUFFICIENT_SEATS",
+        error: `Insufficient seats in departure batch: ${remaining} available, ${seatsCount} required (adults + children).`,
+      }
+    }
+
+    const newBooked = depRow.booked_seats + seatsCount
+    const newBatchStatus = computeInventoryBatchStatus(
+      newBooked,
+      depRow.total_seats,
+      depRow.status,
+      false
+    )
+    await tx
+      .update(schema.groupDepartures)
+      .set({
+        bookedSeats: newBooked,
+        status: newBatchStatus,
+        updatedAt: now,
+      })
+      .where(eq(schema.groupDepartures.id, depRow.id))
+  } else if (groupDepartureId && isReleasing) {
+    const depLockRes = await tx.execute(
+      sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${groupDepartureId} FOR UPDATE`
+    )
+    const depRow = (
+      depLockRes as unknown as {
+        rows?: Array<{
+          id: string
+          total_seats: number
+          booked_seats: number
+          status: "open" | "filling_fast" | "sold_out" | "closed"
+        }>
+      }
+    ).rows?.[0]
+
+    if (depRow) {
+      const newBooked = Math.max(0, depRow.booked_seats - seatsCount)
+      const newBatchStatus = computeInventoryBatchStatus(
+        newBooked,
+        depRow.total_seats,
+        depRow.status,
+        true
+      )
+      await tx
+        .update(schema.groupDepartures)
+        .set({
+          bookedSeats: newBooked,
+          status: newBatchStatus,
+          updatedAt: now,
+        })
+        .where(eq(schema.groupDepartures.id, depRow.id))
+    }
+  }
+
+  if (groupTicketId && isReserving) {
+    const ticketLockRes = await tx.execute(
+      sql`SELECT id, is_active, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${groupTicketId} FOR UPDATE`
+    )
+    const ticketRow = (
+      ticketLockRes as unknown as {
+        rows?: Array<{
+          id: string
+          is_active: boolean
+          total_seats: number
+          booked_seats: number
+          status: "open" | "filling_fast" | "sold_out" | "closed"
+        }>
+      }
+    ).rows?.[0]
+
+    if (!ticketRow) {
+      return {
+        ok: false,
+        code: "TICKET_NOT_FOUND",
+        error: "Group ticket allocation not found.",
+      }
+    }
+    if (!ticketRow.is_active) {
+      return {
+        ok: false,
+        code: "TICKET_INACTIVE",
+        error: "Cannot approve booking: group ticket batch is inactive.",
+      }
+    }
+    if (ticketRow.status === "closed") {
+      return {
+        ok: false,
+        code: "TICKET_CLOSED",
+        error: "Cannot approve booking: group ticket allocation is closed.",
+      }
+    }
+    if (ticketRow.booked_seats + seatsCount > ticketRow.total_seats) {
+      const remaining = Math.max(
+        0,
+        ticketRow.total_seats - ticketRow.booked_seats
+      )
+      return {
+        ok: false,
+        code: "INSUFFICIENT_SEATS",
+        error: `Insufficient seats remaining on group ticket batch: ${remaining} available, ${seatsCount} required (adults + children).`,
+      }
+    }
+
+    const newBooked = ticketRow.booked_seats + seatsCount
+    const newTicketStatus = computeInventoryBatchStatus(
+      newBooked,
+      ticketRow.total_seats,
+      ticketRow.status,
+      false
+    )
+    await tx
+      .update(schema.groupTickets)
+      .set({
+        bookedSeats: newBooked,
+        status: newTicketStatus,
+        updatedAt: now,
+      })
+      .where(eq(schema.groupTickets.id, ticketRow.id))
+  } else if (groupTicketId && isReleasing) {
+    const ticketLockRes = await tx.execute(
+      sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${groupTicketId} FOR UPDATE`
+    )
+    const ticketRow = (
+      ticketLockRes as unknown as {
+        rows?: Array<{
+          id: string
+          total_seats: number
+          booked_seats: number
+          status: "open" | "filling_fast" | "sold_out" | "closed"
+        }>
+      }
+    ).rows?.[0]
+
+    if (ticketRow) {
+      const newBooked = Math.max(0, ticketRow.booked_seats - seatsCount)
+      const newTicketStatus = computeInventoryBatchStatus(
+        newBooked,
+        ticketRow.total_seats,
+        ticketRow.status,
+        true
+      )
+      await tx
+        .update(schema.groupTickets)
+        .set({
+          bookedSeats: newBooked,
+          status: newTicketStatus,
+          updatedAt: now,
+        })
+        .where(eq(schema.groupTickets.id, ticketRow.id))
+    }
+  }
+
+  return { ok: true }
 }
 
 /**
- * Saves an append-only quotation revision (`version = prevVersion + 1`),
- * preserves `group_booking` package totals when pillar fields are unitemized,
- * enforces `expectedVersion` optimistic concurrency & net-cost floor,
- * atomically reserves/releases `group_departures.booked_seats` (`adults + children`),
- * and writes a transactional `audit_logs` entry (`T-022`, `T-023`, `T-058`, `T-059`).
+ * Updates direct booking financials & status on `applications` (`OD-12`),
+ * enforces `super_admin`-only wholesale net cost / margin / internal notes guards (`T-061`),
+ * recalculates `paymentStatus` against verified `application_payments` ledger rows,
+ * atomically reserves/releases seats (`group_departures` & `group_tickets`),
+ * and writes an immutable `audit_logs` record.
  */
-export async function saveApplicationQuote(rawInput: unknown) {
+export async function saveDirectBookingPricingAction(rawInput: unknown) {
   const session = await requireAdmin()
+  const isSuperAdmin = session.user.role === "super_admin"
 
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
     return {
       success: false as const,
       code: "VALIDATION_ERROR" as const,
-      error: "Invalid quotation payload",
+      error: "Invalid booking pricing payload.",
     }
   }
 
-  const inputRecord = rawInput as Record<string, unknown>
-  const appIdCheck = z.string().uuid().safeParse(inputRecord.applicationId)
-  if (!appIdCheck.success) {
-    return {
-      success: false as const,
-      code: "VALIDATION_ERROR" as const,
-      error: "Invalid application ID",
-    }
-  }
-
-  const envelopeCheck = saveQuoteEnvelopeSchema.safeParse({
-    targetStatus: inputRecord.targetStatus,
-    grandTotalOverridePkr: inputRecord.grandTotalOverridePkr,
-  })
-  if (!envelopeCheck.success) {
+  const parsed = saveDirectBookingPricingSchema.safeParse(rawInput)
+  if (!parsed.success) {
     return {
       success: false as const,
       code: "VALIDATION_ERROR" as const,
       error:
-        envelopeCheck.error.issues[0]?.message ||
-        "Invalid status transition target",
+        parsed.error.issues[0]?.message ||
+        "Invalid direct booking pricing values.",
     }
   }
 
-  const applicationId = appIdCheck.data
-  const requestedTargetStatus = envelopeCheck.data.targetStatus
+  const input = parsed.data
+  const requestedTargetStatus = input.targetStatus as
+    | ExtendedApplicationStatus
+    | undefined
 
   try {
     const txOutcome = await withTransaction(async (tx) => {
-      // 1. Lock the application row FOR UPDATE to serialize concurrent edits & approvals
       const lockedAppResult = await tx.execute(
-        sql`SELECT id, reference_number, source, status::text AS status, adults, children, infants, include_visa, include_flights, include_hotels, calculated_visa_total_pkr, selected_room_type, group_package_id, group_departure_id, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+        sql`SELECT id, reference_number, source::text AS source, status::text AS status, adults, children, infants, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, supplier_id, supplier_net_cost_pkr, commission_pkr, customer_price_notes, internal_admin_notes, group_package_id, group_departure_id, group_ticket_id, quote_sent_at, approved_at, voucher_token FROM applications WHERE id = ${input.applicationId} FOR UPDATE`
       )
-      const lockedAppRow = (
+      const appRow = (
         lockedAppResult as unknown as {
           rows?: Array<{
             id: string
             reference_number: string
-            source: "custom_builder" | "group_booking" | "hajj_inquiry"
+            source: string
             status: ExtendedApplicationStatus
             adults: number
             children: number
             infants: number
-            include_visa: boolean
-            include_flights: boolean
-            include_hotels: boolean
-            calculated_visa_total_pkr: number | null
-            selected_room_type: "sharing" | "quad" | "triple" | "double" | null
+            agreed_total_pkr: number
+            deposit_required_pkr: number
+            amount_paid_pkr: number
+            payment_status: string
+            supplier_id: string | null
+            supplier_net_cost_pkr: number
+            commission_pkr: number
+            customer_price_notes: string | null
+            internal_admin_notes: string | null
             group_package_id: string | null
             group_departure_id: string | null
+            group_ticket_id: string | null
+            quote_sent_at: Date | string | null
+            approved_at: Date | string | null
             voucher_token: string | null
           }>
         }
       ).rows?.[0]
 
-      if (!lockedAppRow) {
+      if (!appRow) {
         return {
           success: false as const,
           code: "NOT_FOUND" as const,
-          error: "Application not found.",
+          error: "Application dossier not found.",
         }
       }
 
-      // 2. Fetch latest existing quote version
-      const [latestQuote] = await tx
-        .select()
-        .from(schema.applicationQuotes)
-        .where(eq(schema.applicationQuotes.applicationId, applicationId))
-        .orderBy(desc(schema.applicationQuotes.version))
-        .limit(1)
-
-      const currentVersion = latestQuote?.version ?? 0
-      const rawExpectedVersion = inputRecord.expectedVersion
-      if (
-        rawExpectedVersion !== undefined &&
-        rawExpectedVersion !== null &&
-        Number(rawExpectedVersion) !== currentVersion
-      ) {
-        return {
-          success: false as const,
-          code: "VERSION_CONFLICT" as const,
-          error: `Quotation version conflict: expected v${String(rawExpectedVersion)}, but database is at v${currentVersion}. Reload the worksheet to view the latest revision.`,
-        }
-      }
-
-      // 3. Preserve `group_booking` package total if caller/form submits 0 across all 6 itemized pillars (`T-022`)
-      const hydratedInput: Record<string, unknown> = { ...inputRecord }
-      if (hydratedInput.expectedVersion === 0) {
-        delete hydratedInput.expectedVersion
-      }
-
-      // Preserve super_admin-managed wholesale net cost, commission, and supplier on `staff` saves (`T-061`)
-      if (session.user.role !== "super_admin") {
-        if (hydratedInput.supplierId === undefined) {
-          hydratedInput.supplierId = latestQuote?.supplierId ?? undefined
-        }
-        hydratedInput.commissionPkr = latestQuote?.commissionPkr ?? 25000
-        const submittedNetCostRaw = Number(hydratedInput.supplierNetCostPkr)
-        const submittedNetCost =
-          Number.isFinite(submittedNetCostRaw) && submittedNetCostRaw > 0
-            ? Math.floor(submittedNetCostRaw)
-            : 0
-        hydratedInput.supplierNetCostPkr = latestQuote
-          ? Math.max(submittedNetCost, latestQuote.supplierNetCostPkr ?? 0)
-          : submittedNetCost
-      }
-      const rawPillarSum =
-        (Number(hydratedInput.visaTotalPkr) || 0) +
-        (Number(hydratedInput.flightsTotalPkr) || 0) +
-        (Number(hydratedInput.makkahHotelTotalPkr) || 0) +
-        (Number(hydratedInput.madinahHotelTotalPkr) || 0) +
-        (Number(hydratedInput.transportTotalPkr) || 0) +
-        (Number(hydratedInput.ziyaratTotalPkr) || 0)
-
-      if (lockedAppRow.source === "group_booking" && rawPillarSum === 0) {
-        let baseGroupSubtotal =
-          envelopeCheck.data.grandTotalOverridePkr &&
-          envelopeCheck.data.grandTotalOverridePkr > 0
-            ? envelopeCheck.data.grandTotalOverridePkr +
-              (Number(hydratedInput.discountPkr) || 0)
-            : latestQuote && latestQuote.grandTotalPkr > 0
-              ? latestQuote.grandTotalPkr + (latestQuote.discountPkr || 0)
-              : 0
-
-        if (baseGroupSubtotal <= 0 && lockedAppRow.group_package_id) {
-          const [pkgRow] = await tx
-            .select({
-              sharingPricePkr: schema.groupPackages.sharingPricePkr,
-              quadPricePkr: schema.groupPackages.quadPricePkr,
-              triplePricePkr: schema.groupPackages.triplePricePkr,
-              doublePricePkr: schema.groupPackages.doublePricePkr,
-              infantPricePkr: schema.groupPackages.infantPricePkr,
-            })
-            .from(schema.groupPackages)
-            .where(eq(schema.groupPackages.id, lockedAppRow.group_package_id))
-            .limit(1)
-
-          const [depRow] = lockedAppRow.group_departure_id
-            ? await tx
-                .select({
-                  sharingPriceOverridePkr:
-                    schema.groupDepartures.sharingPriceOverridePkr,
-                  quadPriceOverridePkr:
-                    schema.groupDepartures.quadPriceOverridePkr,
-                  triplePriceOverridePkr:
-                    schema.groupDepartures.triplePriceOverridePkr,
-                  doublePriceOverridePkr:
-                    schema.groupDepartures.doublePriceOverridePkr,
-                })
-                .from(schema.groupDepartures)
-                .where(
-                  eq(
-                    schema.groupDepartures.id,
-                    lockedAppRow.group_departure_id
-                  )
-                )
-                .limit(1)
-            : [undefined]
-
-          baseGroupSubtotal = computeGroupFallbackTotalPkr({
-            adults: lockedAppRow.adults,
-            children: lockedAppRow.children,
-            infants: lockedAppRow.infants,
-            selectedRoomType: lockedAppRow.selected_room_type,
-            groupPackage: pkgRow ?? null,
-            groupDeparture: depRow ?? null,
-          })
-        }
-
-        if (baseGroupSubtotal > 0) {
-          const calcVisa = Math.max(
-            0,
-            Math.min(
-              baseGroupSubtotal,
-              lockedAppRow.include_visa
-                ? lockedAppRow.calculated_visa_total_pkr ?? 0
-                : 0
-            )
-          )
-          const remainingPackageAmount = Math.max(
-            0,
-            baseGroupSubtotal - calcVisa
-          )
-          hydratedInput.visaTotalPkr = calcVisa
-          if (lockedAppRow.include_flights) {
-            hydratedInput.flightsTotalPkr = remainingPackageAmount
-          } else {
-            hydratedInput.makkahHotelTotalPkr = remainingPackageAmount
-          }
-        }
-      }
-
-      // Reconcile paymentStatus consistently with amountPaidPkr & post-hydration grandTotal
-      const postHydrationSubtotal =
-        (Number(hydratedInput.visaTotalPkr) || 0) +
-        (Number(hydratedInput.flightsTotalPkr) || 0) +
-        (Number(hydratedInput.makkahHotelTotalPkr) || 0) +
-        (Number(hydratedInput.madinahHotelTotalPkr) || 0) +
-        (Number(hydratedInput.transportTotalPkr) || 0) +
-        (Number(hydratedInput.ziyaratTotalPkr) || 0)
-      const postHydrationDiscount = Number(hydratedInput.discountPkr) || 0
-      const postHydrationGrandTotal = Math.max(
+      const agreedTotalPkr = Math.max(0, Math.floor(input.agreedTotalPkr))
+      const depositRequiredPkr = Math.max(
         0,
-        postHydrationSubtotal - postHydrationDiscount
+        Math.floor(input.depositRequiredPkr ?? 0)
       )
-      const submittedPaid = Number(hydratedInput.amountPaidPkr) || 0
-      const submittedDeposit = Number(hydratedInput.depositRequiredPkr) || 0
 
-      if (
-        hydratedInput.paymentStatus === undefined ||
-        (hydratedInput.paymentStatus === "paid_in_full" &&
-          submittedPaid < postHydrationGrandTotal) ||
-        (submittedPaid > 0 &&
-          submittedPaid >= postHydrationGrandTotal &&
-          hydratedInput.paymentStatus !== "paid_in_full")
-      ) {
-        hydratedInput.paymentStatus = computeDeterministicPaymentStatus({
-          amountPaidPkr: submittedPaid,
-          grandTotalPkr: postHydrationGrandTotal,
-          depositRequiredPkr: submittedDeposit,
-        })
-      }
+      const effectiveSupplierId = isSuperAdmin
+        ? input.supplierId?.trim() || null
+        : appRow.supplier_id
+      const effectiveNetCostPkr = isSuperAdmin
+        ? Math.max(0, Math.floor(input.supplierNetCostPkr ?? 0))
+        : Math.max(0, Math.floor(Number(appRow.supplier_net_cost_pkr ?? 0)))
+      const effectiveInternalNotes = isSuperAdmin
+        ? (input.internalAdminNotes ?? "").trim() || null
+        : appRow.internal_admin_notes
 
-      // Check role authorization BEFORE superRefine if allowBelowNetCost is passed by non-super_admin
-      const candidateNetCost = Number(hydratedInput.supplierNetCostPkr) || 0
-      if (
-        candidateNetCost > 0 &&
-        postHydrationGrandTotal < candidateNetCost &&
-        session.user.role !== "super_admin"
-      ) {
-        return {
-          success: false as const,
-          code: "BELOW_NET_COST_FORBIDDEN" as const,
-          error:
-            "Selling below supplier net payable requires super_admin authorization with explicit allowBelowNetCost override.",
-        }
-      }
-
-      // 4. Validate against canonical `quoteUpdateSchema`
-      const parsed = quoteUpdateSchema.safeParse(hydratedInput)
-      if (!parsed.success) {
-        return {
-          success: false as const,
-          code: "VALIDATION_ERROR" as const,
-          error:
-            parsed.error.issues[0]?.message ||
-            "Invalid quotation figures submitted.",
-        }
-      }
-
-      const validated = parsed.data
-      const netCostPkr =
-        session.user.role === "super_admin"
-          ? (validated.supplierNetCostPkr ?? 0)
-          : Math.max(
-              validated.supplierNetCostPkr ?? 0,
-              latestQuote?.supplierNetCostPkr ?? 0
-            )
-      const commissionPkr =
-        session.user.role === "super_admin"
-          ? (validated.commissionPkr ?? 25000)
-          : (latestQuote?.commissionPkr ?? 25000)
-      const depositRequiredPkr = validated.depositRequiredPkr ?? 0
-
-      const subtotalPkr =
-        validated.visaTotalPkr +
-        validated.flightsTotalPkr +
-        validated.makkahHotelTotalPkr +
-        validated.madinahHotelTotalPkr +
-        validated.transportTotalPkr +
-        validated.ziyaratTotalPkr
-      const grandTotalPkr = Math.max(0, subtotalPkr - validated.discountPkr)
-
-      if (netCostPkr > 0 && grandTotalPkr < netCostPkr) {
-        if (!validated.allowBelowNetCost || session.user.role !== "super_admin") {
+      if (effectiveNetCostPkr > 0 && agreedTotalPkr < effectiveNetCostPkr) {
+        if (!isSuperAdmin || !input.allowBelowNetCost) {
           return {
             success: false as const,
             code: "BELOW_NET_COST_FORBIDDEN" as const,
             error:
-              "Selling below supplier net payable requires super_admin authorization with explicit allowBelowNetCost override.",
+              "Selling below supplier net cost requires super_admin authorization with explicit allowBelowNetCost override.",
           }
         }
       }
 
-      // 5. Inspect verified payment ledger (`application_payments`)
-      const [paymentSumRow] = await tx
-        .select({
-          verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
-        })
-        .from(schema.applicationPayments)
-        .where(
-          and(
-            eq(schema.applicationPayments.applicationId, applicationId),
-            sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-          )
-        )
+      const commissionPkr =
+        effectiveNetCostPkr > 0
+          ? Math.max(0, agreedTotalPkr - effectiveNetCostPkr)
+          : 0
 
-      const existingVerifiedPaidPkr = Number(paymentSumRow?.verifiedTotal ?? 0)
-      const now = new Date()
-      const deltaToRecordPkr = Math.max(
-        0,
-        validated.amountPaidPkr - existingVerifiedPaidPkr
-      )
-      const effectivePaidPkr = Math.min(
-        grandTotalPkr,
-        Math.max(existingVerifiedPaidPkr + deltaToRecordPkr, validated.amountPaidPkr)
+      const verifiedPaidPkr = await queryVerifiedPaidSumPkr(
+        tx,
+        input.applicationId
       )
       const effectivePaymentStatus = computeDeterministicPaymentStatus({
-        amountPaidPkr: effectivePaidPkr,
-        grandTotalPkr,
+        amountPaidPkr: verifiedPaidPkr,
+        agreedTotalPkr,
         depositRequiredPkr,
       })
 
-      // 6. Status machine & atomic `group_departures.booked_seats` reservation (`T-022`)
-      const prevStatus = lockedAppRow.status
+      const prevStatus = appRow.status
       const nextStatus: ExtendedApplicationStatus =
         requestedTargetStatus ?? prevStatus
 
@@ -672,241 +650,83 @@ export async function saveApplicationQuote(rawInput: unknown) {
         return {
           success: false as const,
           code: "INVALID_STATUS_TRANSITION" as const,
-          error: `Transition from "${prevStatus}" to "${nextStatus}" is not permitted. Reopen cancelled/rejected applications to "pending_quote" first.`,
+          error: `Transition from "${prevStatus}" to "${nextStatus}" is not permitted.`,
         }
       }
 
       if (
         (nextStatus === "quoted" || nextStatus === "approved") &&
-        grandTotalPkr <= 0
+        agreedTotalPkr <= 0
       ) {
         return {
           success: false as const,
           code: "ZERO_TOTAL_FORBIDDEN" as const,
-          error: `Cannot mark application as "${nextStatus}" with PKR 0 grand total.`,
+          error: `Cannot mark application as "${nextStatus}" with PKR 0 agreed total.`,
         }
       }
 
+      const now = new Date()
       const seatsCount = Math.max(
         0,
-        Math.floor(lockedAppRow.adults) + Math.floor(lockedAppRow.children)
+        Math.floor(appRow.adults) + Math.floor(appRow.children)
       )
 
-      if (
-        lockedAppRow.group_departure_id &&
-        prevStatus !== "approved" &&
-        nextStatus === "approved"
-      ) {
-        if (lockedAppRow.group_package_id) {
-          const [pkgCheck] = await tx
-            .select({ isActive: schema.groupPackages.isActive })
-            .from(schema.groupPackages)
-            .where(eq(schema.groupPackages.id, lockedAppRow.group_package_id))
-            .limit(1)
-          if (!pkgCheck || !pkgCheck.isActive) {
-            return {
-              success: false as const,
-              code: "PACKAGE_INACTIVE" as const,
-              error:
-                "Cannot approve booking: parent group package is inactive.",
-            }
-          }
-        }
+      const inventoryCheck = await adjustSeatInventoryOnTransitionTx(tx, {
+        groupPackageId: appRow.group_package_id,
+        groupDepartureId: appRow.group_departure_id,
+        groupTicketId: appRow.group_ticket_id,
+        seatsCount,
+        prevStatus,
+        nextStatus,
+        now,
+      })
 
-        const depLockRes = await tx.execute(
-          sql`SELECT id, total_seats, booked_seats, status FROM group_departures WHERE id = ${lockedAppRow.group_departure_id} FOR UPDATE`
-        )
-        const depRow = (
-          depLockRes as unknown as {
-            rows?: Array<{
-              id: string
-              total_seats: number
-              booked_seats: number
-              status: "open" | "filling_fast" | "sold_out" | "closed"
-            }>
-          }
-        ).rows?.[0]
-
-        if (!depRow) {
-          return {
-            success: false as const,
-            code: "BATCH_NOT_FOUND" as const,
-            error: "Group departure batch not found.",
-          }
-        }
-        if (depRow.status === "closed") {
-          return {
-            success: false as const,
-            code: "BATCH_CLOSED" as const,
-            error: "Cannot approve booking: departure batch is closed.",
-          }
-        }
-        if (depRow.booked_seats + seatsCount > depRow.total_seats) {
-          const remaining = Math.max(0, depRow.total_seats - depRow.booked_seats)
-          return {
-            success: false as const,
-            code: "INSUFFICIENT_SEATS" as const,
-            error: `Insufficient seats in departure batch: ${remaining} available, ${seatsCount} required (adults + children).`,
-          }
-        }
-
-        const newBooked = depRow.booked_seats + seatsCount
-        const newBatchStatus = computeDepartureBatchStatus(
-          newBooked,
-          depRow.total_seats,
-          depRow.status,
-          false
-        )
-        await tx
-          .update(schema.groupDepartures)
-          .set({
-            bookedSeats: newBooked,
-            status: newBatchStatus,
-            updatedAt: now,
-          })
-          .where(eq(schema.groupDepartures.id, depRow.id))
-      } else if (
-        lockedAppRow.group_departure_id &&
-        prevStatus === "approved" &&
-        (nextStatus === "cancelled" || nextStatus === "rejected") &&
-        seatsCount > 0
-      ) {
-        const depLockRes = await tx.execute(
-          sql`SELECT id, total_seats, booked_seats, status FROM group_departures WHERE id = ${lockedAppRow.group_departure_id} FOR UPDATE`
-        )
-        const depRow = (
-          depLockRes as unknown as {
-            rows?: Array<{
-              id: string
-              total_seats: number
-              booked_seats: number
-              status: "open" | "filling_fast" | "sold_out" | "closed"
-            }>
-          }
-        ).rows?.[0]
-
-        if (depRow) {
-          const newBooked = Math.max(0, depRow.booked_seats - seatsCount)
-          const newBatchStatus = computeDepartureBatchStatus(
-            newBooked,
-            depRow.total_seats,
-            depRow.status,
-            true
-          )
-          await tx
-            .update(schema.groupDepartures)
-            .set({
-              bookedSeats: newBooked,
-              status: newBatchStatus,
-              updatedAt: now,
-            })
-            .where(eq(schema.groupDepartures.id, depRow.id))
+      if (!inventoryCheck.ok) {
+        return {
+          success: false as const,
+          code: inventoryCheck.code,
+          error: inventoryCheck.error,
         }
       }
 
-      // 7. Determine whether existing PDF stays valid or must be invalidated (`T-058`)
-      const customerFieldsUnchanged =
-        Boolean(latestQuote?.quotationPdfUrl) &&
-        latestQuote?.visaTotalPkr === validated.visaTotalPkr &&
-        latestQuote?.flightsTotalPkr === validated.flightsTotalPkr &&
-        latestQuote?.makkahHotelTotalPkr === validated.makkahHotelTotalPkr &&
-        latestQuote?.madinahHotelTotalPkr === validated.madinahHotelTotalPkr &&
-        latestQuote?.transportTotalPkr === validated.transportTotalPkr &&
-        latestQuote?.ziyaratTotalPkr === validated.ziyaratTotalPkr &&
-        latestQuote?.discountPkr === validated.discountPkr &&
-        latestQuote?.grandTotalPkr === grandTotalPkr &&
-        latestQuote?.depositRequiredPkr === depositRequiredPkr &&
-        latestQuote?.amountPaidPkr === effectivePaidPkr &&
-        (latestQuote?.quoteNotesCustomer || null) ===
-          (validated.quoteNotesCustomer || null)
-
-      const nextVersion = currentVersion + 1
-      const validUntilDate = new Date(
-        now.getTime() + validated.validUntilDays * 24 * 60 * 60 * 1000
-      )
-
-      // 8. Append-only insert into `application_quotes` (`OD-02`, `T-059`)
-      const [insertedQuote] = await tx
-        .insert(schema.applicationQuotes)
-        .values({
-          applicationId,
-          version: nextVersion,
-          visaTotalPkr: validated.visaTotalPkr,
-          flightsTotalPkr: validated.flightsTotalPkr,
-          makkahHotelTotalPkr: validated.makkahHotelTotalPkr,
-          madinahHotelTotalPkr: validated.madinahHotelTotalPkr,
-          transportTotalPkr: validated.transportTotalPkr,
-          ziyaratTotalPkr: validated.ziyaratTotalPkr,
-          discountPkr: validated.discountPkr,
-          grandTotalPkr,
-          depositRequiredPkr,
-          amountPaidPkr: effectivePaidPkr,
-          paymentStatus:
-            effectivePaymentStatus as unknown as DrizzlePaymentStatusInsert,
-          supplierId: validated.supplierId || null,
-          supplierNetCostPkr: netCostPkr,
-          commissionPkr,
-          quoteNotesCustomer: validated.quoteNotesCustomer || null,
-          internalNotesAdmin: validated.internalNotesAdmin || null,
-          quotationPdfUrl: customerFieldsUnchanged
-            ? latestQuote?.quotationPdfUrl ?? null
-            : null,
-          quotationPdfGeneratedAt: customerFieldsUnchanged
-            ? latestQuote?.quotationPdfGeneratedAt ?? null
-            : null,
-          validUntil: validUntilDate,
-          quotedByUserId: session.user.id,
-          quotedAt:
-            nextStatus === "quoted" || nextStatus === "approved"
-              ? now
-              : latestQuote?.quotedAt ?? null,
-          approvedAt:
-            nextStatus === "approved" ? now : latestQuote?.approvedAt ?? null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({
-          id: schema.applicationQuotes.id,
-          version: schema.applicationQuotes.version,
-        })
-
-      // 8b. Append payment delta row to `application_payments` when amountPaidPkr increased (`OD-03`)
-      if (deltaToRecordPkr > 0) {
-        await tx.insert(schema.applicationPayments).values({
-          applicationId,
-          quoteId: insertedQuote.id,
-          amountPkr: deltaToRecordPkr,
-          paymentMethod: "bank_transfer",
-          notes: "Recorded via Admin Quote Worksheet",
-          recordedById: session.user.id,
-          verifiedById: session.user.id,
-          verifiedAt: now,
-        })
-      }
-
-      // 9. Update application status & voucher token (`T-023`, `OD-04`)
-      let nextVoucherToken = lockedAppRow.voucher_token
+      let nextVoucherToken = appRow.voucher_token
       if (nextStatus === "cancelled" || nextStatus === "rejected") {
         nextVoucherToken = null
       } else if (
         isVoucherEligible(
           nextStatus,
           effectivePaymentStatus,
-          effectivePaidPkr,
-          grandTotalPkr
+          verifiedPaidPkr,
+          agreedTotalPkr
         ) &&
         !nextVoucherToken
       ) {
         nextVoucherToken = crypto.randomBytes(24).toString("base64url")
       }
 
+      const cleanCustomerNotes = (input.customerPriceNotes ?? "").trim() || null
+
       await tx
         .update(schema.applications)
         .set({
+          agreedTotalPkr,
+          depositRequiredPkr,
+          amountPaidPkr: verifiedPaidPkr,
+          paymentStatus:
+            effectivePaymentStatus as unknown as DrizzlePaymentStatusInsert,
+          supplierId: effectiveSupplierId,
+          supplierNetCostPkr: effectiveNetCostPkr,
+          commissionPkr,
+          customerPriceNotes: cleanCustomerNotes,
+          internalAdminNotes: effectiveInternalNotes,
           status: nextStatus as unknown as DrizzleAppStatusInsert,
-          supplierId: validated.supplierId || null,
           voucherToken: nextVoucherToken,
-          ...(nextStatus === "quoted" ? { quoteSentAt: now } : {}),
+          ...(nextStatus === "quoted" || nextStatus === "approved"
+            ? { quoteSentAt: appRow.quote_sent_at ? new Date(appRow.quote_sent_at) : now }
+            : {}),
+          ...(nextStatus === "approved" && prevStatus !== "approved"
+            ? { approvedAt: now }
+            : {}),
           ...(nextStatus === "approved" ||
           nextStatus === "rejected" ||
           nextStatus === "cancelled"
@@ -914,27 +734,34 @@ export async function saveApplicationQuote(rawInput: unknown) {
             : {}),
           updatedAt: now,
         })
-        .where(eq(schema.applications.id, applicationId))
+        .where(eq(schema.applications.id, input.applicationId))
 
       await recordAuditLog(
         {
           actorId: session.user.id,
           actorRole: session.user.role,
-          action: "application.quote.save",
+          action: "application.pricing.save",
           entityType: "application",
-          entityId: applicationId,
+          entityId: input.applicationId,
           before: {
             status: prevStatus,
-            quoteVersion: currentVersion,
-            grandTotalPkr: latestQuote?.grandTotalPkr ?? 0,
-            paymentStatus: latestQuote?.paymentStatus ?? "unpaid",
+            agreedTotalPkr: Number(appRow.agreed_total_pkr ?? 0),
+            depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+            amountPaidPkr: Number(appRow.amount_paid_pkr ?? 0),
+            paymentStatus: appRow.payment_status,
+            supplierId: appRow.supplier_id,
+            supplierNetCostPkr: Number(appRow.supplier_net_cost_pkr ?? 0),
+            commissionPkr: Number(appRow.commission_pkr ?? 0),
           },
           after: {
             status: nextStatus,
-            quoteVersion: nextVersion,
-            grandTotalPkr,
+            agreedTotalPkr,
+            depositRequiredPkr,
+            amountPaidPkr: verifiedPaidPkr,
             paymentStatus: effectivePaymentStatus,
-            amountPaidPkr: effectivePaidPkr,
+            supplierId: effectiveSupplierId,
+            supplierNetCostPkr: effectiveNetCostPkr,
+            commissionPkr,
           },
         },
         tx
@@ -942,22 +769,28 @@ export async function saveApplicationQuote(rawInput: unknown) {
 
       const portalUnlock = await ensureApplicationDocumentPortalUnlockedTx(
         tx,
-        applicationId
+        input.applicationId
       )
 
       return {
         success: true as const,
-        quoteId: insertedQuote.id,
-        version: insertedQuote.version,
-        grandTotalPkr,
+        agreedTotalPkr,
+        depositRequiredPkr,
+        amountPaidPkr: verifiedPaidPkr,
         paymentStatus: effectivePaymentStatus,
-        amountPaidPkr: effectivePaidPkr,
         status: nextStatus,
+        ...(isSuperAdmin
+          ? {
+              supplierId: effectiveSupplierId,
+              supplierNetCostPkr: effectiveNetCostPkr,
+              commissionPkr,
+            }
+          : {}),
         voucherToken: isVoucherEligible(
           nextStatus,
           effectivePaymentStatus,
-          effectivePaidPkr,
-          grandTotalPkr
+          verifiedPaidPkr,
+          agreedTotalPkr
         )
           ? nextVoucherToken
           : null,
@@ -971,12 +804,12 @@ export async function saveApplicationQuote(rawInput: unknown) {
 
     await dispatchPortalUnlockedEmailNonFatal(txOutcome.portalUnlock)
     revalidateDeskAndApplicationPaths(
-      applicationId,
+      input.applicationId,
       txOutcome.portalUnlock.portalPath
     )
-    const { portalUnlock: _unusedPortalUnlock, ...quoteResult } = txOutcome
+    const { portalUnlock: _unusedPortalUnlock, ...result } = txOutcome
     void _unusedPortalUnlock
-    return quoteResult
+    return result
   } catch (err: unknown) {
     return {
       success: false as const,
@@ -984,7 +817,7 @@ export async function saveApplicationQuote(rawInput: unknown) {
       error:
         err instanceof Error
           ? err.message
-          : "Unexpected error while saving quotation.",
+          : "Unexpected error while saving booking pricing.",
     }
   }
 }
@@ -992,7 +825,8 @@ export async function saveApplicationQuote(rawInput: unknown) {
 /**
  * Transitions an application's status atomically (`SELECT ... FOR UPDATE`),
  * enforcing allowed state transitions, reserving `adults + children` seats on
- * `approved`, and releasing seats once on `approved -> cancelled | rejected` (`T-022`).
+ * `approved` across `group_departures` AND `group_tickets`, and releasing seats once on
+ * `approved -> cancelled | rejected` (`T-022`, `CONST-DOM-07`).
  */
 export async function updateApplicationStatus(rawInput: unknown) {
   const session = await requireAdmin()
@@ -1020,7 +854,7 @@ export async function updateApplicationStatus(rawInput: unknown) {
   try {
     const txRes = await withTransaction(async (tx) => {
       const lockedAppResult = await tx.execute(
-        sql`SELECT id, status::text AS status, adults, children, infants, group_package_id, group_departure_id, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+        sql`SELECT id, status::text AS status, adults, children, infants, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, group_package_id, group_departure_id, group_ticket_id, quote_sent_at, approved_at, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
       )
       const appRow = (
         lockedAppResult as unknown as {
@@ -1030,8 +864,15 @@ export async function updateApplicationStatus(rawInput: unknown) {
             adults: number
             children: number
             infants: number
+            agreed_total_pkr: number
+            deposit_required_pkr: number
+            amount_paid_pkr: number
+            payment_status: string
             group_package_id: string | null
             group_departure_id: string | null
+            group_ticket_id: string | null
+            quote_sent_at: Date | string | null
+            approved_at: Date | string | null
             voucher_token: string | null
           }>
         }
@@ -1054,34 +895,25 @@ export async function updateApplicationStatus(rawInput: unknown) {
         }
       }
 
-      const [latestQuote] = await tx
-        .select()
-        .from(schema.applicationQuotes)
-        .where(eq(schema.applicationQuotes.applicationId, applicationId))
-        .orderBy(desc(schema.applicationQuotes.version))
-        .limit(1)
-
-      if (
-        targetStatus === "approved" &&
-        (!latestQuote || latestQuote.grandTotalPkr <= 0)
-      ) {
+      const agreedTotalPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+      )
+      if (targetStatus === "approved" && agreedTotalPkr <= 0) {
         return {
           success: false as const,
           code: "QUOTE_REQUIRED" as const,
           error:
-            "Cannot approve booking without a positive PKR quotation on file.",
+            "Cannot approve booking without a positive agreed PKR total on file.",
         }
       }
 
-      if (
-        targetStatus === "quoted" &&
-        (!latestQuote || latestQuote.grandTotalPkr <= 0)
-      ) {
+      if (targetStatus === "quoted" && agreedTotalPkr <= 0) {
         return {
           success: false as const,
           code: "QUOTE_REQUIRED" as const,
           error:
-            "Cannot mark application as quoted before saving a positive PKR quotation.",
+            "Cannot mark application as quoted before saving a positive agreed PKR total.",
         }
       }
 
@@ -1091,128 +923,47 @@ export async function updateApplicationStatus(rawInput: unknown) {
         Math.floor(appRow.adults) + Math.floor(appRow.children)
       )
 
-      if (
-        appRow.group_departure_id &&
-        prevStatus !== "approved" &&
-        targetStatus === "approved"
-      ) {
-        if (appRow.group_package_id) {
-          const [pkgCheck] = await tx
-            .select({ isActive: schema.groupPackages.isActive })
-            .from(schema.groupPackages)
-            .where(eq(schema.groupPackages.id, appRow.group_package_id))
-            .limit(1)
-          if (!pkgCheck || !pkgCheck.isActive) {
-            return {
-              success: false as const,
-              code: "PACKAGE_INACTIVE" as const,
-              error:
-                "Cannot approve booking: parent group package is inactive.",
-            }
-          }
-        }
+      const inventoryCheck = await adjustSeatInventoryOnTransitionTx(tx, {
+        groupPackageId: appRow.group_package_id,
+        groupDepartureId: appRow.group_departure_id,
+        groupTicketId: appRow.group_ticket_id,
+        seatsCount,
+        prevStatus,
+        nextStatus: targetStatus,
+        now,
+      })
 
-        const depLockRes = await tx.execute(
-          sql`SELECT id, total_seats, booked_seats, status FROM group_departures WHERE id = ${appRow.group_departure_id} FOR UPDATE`
-        )
-        const depRow = (
-          depLockRes as unknown as {
-            rows?: Array<{
-              id: string
-              total_seats: number
-              booked_seats: number
-              status: "open" | "filling_fast" | "sold_out" | "closed"
-            }>
-          }
-        ).rows?.[0]
-
-        if (!depRow) {
-          return {
-            success: false as const,
-            code: "BATCH_NOT_FOUND" as const,
-            error: "Group departure batch not found.",
-          }
-        }
-        if (depRow.status === "closed") {
-          return {
-            success: false as const,
-            code: "BATCH_CLOSED" as const,
-            error: "Cannot approve booking: departure batch is closed.",
-          }
-        }
-        if (depRow.booked_seats + seatsCount > depRow.total_seats) {
-          const remaining = Math.max(0, depRow.total_seats - depRow.booked_seats)
-          return {
-            success: false as const,
-            code: "INSUFFICIENT_SEATS" as const,
-            error: `Insufficient seats in departure batch: ${remaining} available, ${seatsCount} required (adults + children).`,
-          }
-        }
-
-        const newBooked = depRow.booked_seats + seatsCount
-        const newBatchStatus = computeDepartureBatchStatus(
-          newBooked,
-          depRow.total_seats,
-          depRow.status,
-          false
-        )
-        await tx
-          .update(schema.groupDepartures)
-          .set({
-            bookedSeats: newBooked,
-            status: newBatchStatus,
-            updatedAt: now,
-          })
-          .where(eq(schema.groupDepartures.id, depRow.id))
-      } else if (
-        appRow.group_departure_id &&
-        prevStatus === "approved" &&
-        (targetStatus === "cancelled" || targetStatus === "rejected") &&
-        seatsCount > 0
-      ) {
-        const depLockRes = await tx.execute(
-          sql`SELECT id, total_seats, booked_seats, status FROM group_departures WHERE id = ${appRow.group_departure_id} FOR UPDATE`
-        )
-        const depRow = (
-          depLockRes as unknown as {
-            rows?: Array<{
-              id: string
-              total_seats: number
-              booked_seats: number
-              status: "open" | "filling_fast" | "sold_out" | "closed"
-            }>
-          }
-        ).rows?.[0]
-
-        if (depRow) {
-          const newBooked = Math.max(0, depRow.booked_seats - seatsCount)
-          const newBatchStatus = computeDepartureBatchStatus(
-            newBooked,
-            depRow.total_seats,
-            depRow.status,
-            true
-          )
-          await tx
-            .update(schema.groupDepartures)
-            .set({
-              bookedSeats: newBooked,
-              status: newBatchStatus,
-              updatedAt: now,
-            })
-            .where(eq(schema.groupDepartures.id, depRow.id))
+      if (!inventoryCheck.ok) {
+        return {
+          success: false as const,
+          code: inventoryCheck.code,
+          error: inventoryCheck.error,
         }
       }
+
+      const verifiedPaidPkr = await queryVerifiedPaidSumPkr(tx, applicationId)
+      const effectivePaidPkr = Math.max(
+        verifiedPaidPkr,
+        Math.max(0, Math.floor(Number(appRow.amount_paid_pkr ?? 0)))
+      )
+      const effectivePaymentStatus =
+        verifiedPaidPkr > 0
+          ? computeDeterministicPaymentStatus({
+              amountPaidPkr: verifiedPaidPkr,
+              agreedTotalPkr,
+              depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+            })
+          : appRow.payment_status
 
       let nextVoucherToken = appRow.voucher_token
       if (targetStatus === "cancelled" || targetStatus === "rejected") {
         nextVoucherToken = null
       } else if (
-        latestQuote &&
         isVoucherEligible(
           targetStatus,
-          latestQuote.paymentStatus,
-          latestQuote.amountPaidPkr,
-          latestQuote.grandTotalPkr
+          effectivePaymentStatus,
+          effectivePaidPkr,
+          agreedTotalPkr
         ) &&
         !nextVoucherToken
       ) {
@@ -1227,7 +978,12 @@ export async function updateApplicationStatus(rawInput: unknown) {
           ...(assignedStaffUserId !== undefined
             ? { assignedStaffUserId: assignedStaffUserId || null }
             : {}),
-          ...(targetStatus === "quoted" ? { quoteSentAt: now } : {}),
+          ...(targetStatus === "quoted"
+            ? { quoteSentAt: appRow.quote_sent_at ? new Date(appRow.quote_sent_at) : now }
+            : {}),
+          ...(targetStatus === "approved" && prevStatus !== "approved"
+            ? { approvedAt: now }
+            : {}),
           ...(targetStatus === "approved" ||
           targetStatus === "rejected" ||
           targetStatus === "cancelled"
@@ -1291,8 +1047,9 @@ export async function updateApplicationStatus(rawInput: unknown) {
 }
 
 /**
- * Records a verified manual payment in the append-only `application_payments` ledger (`OD-03`, `T-022`),
- * enforces private `receipts/` R2 proof key prefix, and updates `amountPaidPkr` + `paymentStatus`.
+ * Records a verified manual payment directly against `applications.id` in the append-only
+ * `application_payments` ledger (`OD-03`, `OD-12`), enforces private `receipts/` proof prefix,
+ * prevents overpayment, and updates `applications.amountPaidPkr` + `applications.paymentStatus`.
  */
 export async function recordApplicationPaymentAction(rawInput: unknown) {
   const session = await requireAdmin()
@@ -1306,17 +1063,24 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
   }
 
   const rawObj = rawInput as Record<string, unknown>
-  const appIdCheck = z.string().uuid().safeParse(rawObj.applicationId)
-  if (!appIdCheck.success) {
+  const parsed = recordApplicationPaymentSchema.safeParse(rawObj)
+  if (!parsed.success) {
     return {
       success: false as const,
       code: "VALIDATION_ERROR" as const,
-      error: "Invalid application ID.",
+      error: parsed.error.issues[0]?.message || "Invalid payment record input.",
     }
   }
 
-  const rawReceiptKey =
-    typeof rawObj.receiptR2Key === "string" ? rawObj.receiptR2Key : undefined
+  const {
+    applicationId,
+    amountPkr,
+    paymentMethod,
+    bankReference,
+    receiptR2Key: rawReceiptKey,
+    notes,
+  } = parsed.data
+
   let normalizedReceiptKey: string | null = null
   if (rawReceiptKey && rawReceiptKey.trim().length > 0) {
     const extracted = extractStorageKeyFromUrlOrKey(rawReceiptKey)
@@ -1331,18 +1095,20 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
     normalizedReceiptKey = extracted
   }
 
-  const applicationId = appIdCheck.data
-
   try {
     const txRes = await withTransaction(async (tx) => {
       const lockedAppResult = await tx.execute(
-        sql`SELECT id, status::text AS status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+        sql`SELECT id, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
       )
       const appRow = (
         lockedAppResult as unknown as {
           rows?: Array<{
             id: string
             status: ExtendedApplicationStatus
+            agreed_total_pkr: number
+            deposit_required_pkr: number
+            amount_paid_pkr: number
+            payment_status: string
             voucher_token: string | null
           }>
         }
@@ -1356,87 +1122,24 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
         }
       }
 
-      const [latestQuote] = await tx
-        .select()
-        .from(schema.applicationQuotes)
-        .where(eq(schema.applicationQuotes.applicationId, applicationId))
-        .orderBy(desc(schema.applicationQuotes.version))
-        .limit(1)
-
-      if (!latestQuote || latestQuote.grandTotalPkr <= 0) {
+      const agreedTotalPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+      )
+      if (agreedTotalPkr <= 0) {
         return {
           success: false as const,
           code: "QUOTE_REQUIRED" as const,
           error:
-            "Cannot record payment before a positive PKR quotation is saved.",
+            "Cannot record payment before saving a positive agreed PKR booking total.",
         }
       }
 
-      const parsed = recordApplicationPaymentSchema.safeParse({
-        ...rawObj,
-        quoteId:
-          typeof rawObj.quoteId === "string" && rawObj.quoteId.trim().length > 0
-            ? rawObj.quoteId
-            : latestQuote.id,
-      })
-      if (!parsed.success) {
-        return {
-          success: false as const,
-          code: "VALIDATION_ERROR" as const,
-          error:
-            parsed.error.issues[0]?.message || "Invalid payment record input.",
-        }
-      }
+      const verifiedSumPkr = await queryVerifiedPaidSumPkr(tx, applicationId)
+      const nextTotalPaid = verifiedSumPkr + amountPkr
 
-      const {
-        quoteId,
-        amountPkr,
-        paymentMethod,
-        bankReference,
-        notes,
-      } = parsed.data
-
-      // Ensure quoteId belongs to this application
-      const [matchingQuote] = await tx
-        .select({ id: schema.applicationQuotes.id })
-        .from(schema.applicationQuotes)
-        .where(
-          and(
-            eq(schema.applicationQuotes.id, quoteId),
-            eq(schema.applicationQuotes.applicationId, applicationId)
-          )
-        )
-        .limit(1)
-
-      if (!matchingQuote) {
-        return {
-          success: false as const,
-          code: "QUOTE_NOT_FOUND" as const,
-          error: "Specified quote does not belong to this application.",
-        }
-      }
-
-      const [existingSumRow] = await tx
-        .select({
-          verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
-        })
-        .from(schema.applicationPayments)
-        .where(
-          and(
-            eq(schema.applicationPayments.applicationId, applicationId),
-            sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-          )
-        )
-
-      const existingLedgerPaid = Number(existingSumRow?.verifiedTotal ?? 0)
-      const baselinePaid = Math.max(
-        existingLedgerPaid,
-        latestQuote.amountPaidPkr
-      )
-      const nextTotalPaid = baselinePaid + amountPkr
-
-      if (nextTotalPaid > latestQuote.grandTotalPkr) {
-        const remaining = Math.max(0, latestQuote.grandTotalPkr - baselinePaid)
+      if (nextTotalPaid > agreedTotalPkr) {
+        const remaining = Math.max(0, agreedTotalPkr - verifiedSumPkr)
         return {
           success: false as const,
           code: "OVERPAYMENT_REJECTED" as const,
@@ -1449,7 +1152,6 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
         .insert(schema.applicationPayments)
         .values({
           applicationId,
-          quoteId: matchingQuote.id,
           amountPkr,
           paymentMethod,
           bankReference: bankReference || null,
@@ -1464,21 +1166,9 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
 
       const nextPaymentStatus = computeDeterministicPaymentStatus({
         amountPaidPkr: nextTotalPaid,
-        grandTotalPkr: latestQuote.grandTotalPkr,
-        depositRequiredPkr: latestQuote.depositRequiredPkr,
+        agreedTotalPkr,
+        depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
       })
-
-      await tx
-        .update(schema.applicationQuotes)
-        .set({
-          amountPaidPkr: nextTotalPaid,
-          paymentStatus:
-            nextPaymentStatus as unknown as DrizzlePaymentStatusInsert,
-          quotationPdfUrl: null,
-          quotationPdfGeneratedAt: null,
-          updatedAt: now,
-        })
-        .where(eq(schema.applicationQuotes.id, latestQuote.id))
 
       let nextVoucherToken = appRow.voucher_token
       if (
@@ -1486,19 +1176,23 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
           appRow.status,
           nextPaymentStatus,
           nextTotalPaid,
-          latestQuote.grandTotalPkr
+          agreedTotalPkr
         ) &&
         !nextVoucherToken
       ) {
         nextVoucherToken = crypto.randomBytes(24).toString("base64url")
-        await tx
-          .update(schema.applications)
-          .set({
-            voucherToken: nextVoucherToken,
-            updatedAt: now,
-          })
-          .where(eq(schema.applications.id, applicationId))
       }
+
+      await tx
+        .update(schema.applications)
+        .set({
+          amountPaidPkr: nextTotalPaid,
+          paymentStatus:
+            nextPaymentStatus as unknown as DrizzlePaymentStatusInsert,
+          voucherToken: nextVoucherToken,
+          updatedAt: now,
+        })
+        .where(eq(schema.applications.id, applicationId))
 
       await recordAuditLog(
         {
@@ -1508,8 +1202,8 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
           entityType: "application_payment",
           entityId: insertedPayment.id,
           before: {
-            amountPaidPkr: baselinePaid,
-            paymentStatus: latestQuote.paymentStatus,
+            amountPaidPkr: Number(appRow.amount_paid_pkr ?? 0),
+            paymentStatus: appRow.payment_status,
           },
           after: {
             applicationId,
@@ -1532,13 +1226,13 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
         success: true as const,
         paymentId: insertedPayment.id,
         amountPaidPkr: nextTotalPaid,
-        balanceDuePkr: Math.max(0, latestQuote.grandTotalPkr - nextTotalPaid),
+        balanceDuePkr: Math.max(0, agreedTotalPkr - nextTotalPaid),
         paymentStatus: nextPaymentStatus,
         voucherToken: isVoucherEligible(
           appRow.status,
           nextPaymentStatus,
           nextTotalPaid,
-          latestQuote.grandTotalPkr
+          agreedTotalPkr
         )
           ? nextVoucherToken
           : null,
@@ -1571,8 +1265,217 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
 }
 
 /**
+ * Verifies an unverified `application_payments` entry under row lock and updates
+ * the application's cumulative `amountPaidPkr` and `paymentStatus` (`OD-12`).
+ */
+export async function verifyApplicationPaymentAction(rawInput: unknown) {
+  const session = await requireAdmin()
+
+  const parsed = verifyApplicationPaymentSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      code: "VALIDATION_ERROR" as const,
+      error:
+        parsed.error.issues[0]?.message ||
+        "Invalid payment verification payload.",
+    }
+  }
+
+  const { paymentId, applicationId } = parsed.data
+
+  try {
+    const txRes = await withTransaction(async (tx) => {
+      const lockedAppResult = await tx.execute(
+        sql`SELECT id, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      )
+      const appRow = (
+        lockedAppResult as unknown as {
+          rows?: Array<{
+            id: string
+            status: ExtendedApplicationStatus
+            agreed_total_pkr: number
+            deposit_required_pkr: number
+            amount_paid_pkr: number
+            payment_status: string
+            voucher_token: string | null
+          }>
+        }
+      ).rows?.[0]
+
+      if (!appRow) {
+        return {
+          success: false as const,
+          code: "NOT_FOUND" as const,
+          error: "Application not found.",
+        }
+      }
+
+      const [paymentRow] = await tx
+        .select()
+        .from(schema.applicationPayments)
+        .where(
+          and(
+            eq(schema.applicationPayments.id, paymentId),
+            eq(schema.applicationPayments.applicationId, applicationId)
+          )
+        )
+        .limit(1)
+
+      if (!paymentRow) {
+        return {
+          success: false as const,
+          code: "PAYMENT_NOT_FOUND" as const,
+          error: "Payment ledger entry was not found for this application.",
+        }
+      }
+
+      const agreedTotalPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+      )
+      if (agreedTotalPkr <= 0) {
+        return {
+          success: false as const,
+          code: "QUOTE_REQUIRED" as const,
+          error:
+            "Save a positive agreed PKR booking total before verifying payments.",
+        }
+      }
+
+      const now = new Date()
+      const existingVerifiedSum = await queryVerifiedPaidSumPkr(
+        tx,
+        applicationId
+      )
+
+      let verifiedSumAfter = existingVerifiedSum
+      if (!paymentRow.verifiedAt) {
+        const candidateSum = existingVerifiedSum + paymentRow.amountPkr
+        if (candidateSum > agreedTotalPkr) {
+          const remaining = Math.max(0, agreedTotalPkr - existingVerifiedSum)
+          return {
+            success: false as const,
+            code: "OVERPAYMENT_REJECTED" as const,
+            error: `Verifying this payment (PKR ${paymentRow.amountPkr.toLocaleString()}) exceeds remaining balance due (PKR ${remaining.toLocaleString()}).`,
+          }
+        }
+
+        await tx
+          .update(schema.applicationPayments)
+          .set({
+            verifiedById: session.user.id,
+            verifiedAt: now,
+          })
+          .where(eq(schema.applicationPayments.id, paymentRow.id))
+
+        verifiedSumAfter = candidateSum
+      }
+
+      const nextPaymentStatus = computeDeterministicPaymentStatus({
+        amountPaidPkr: verifiedSumAfter,
+        agreedTotalPkr,
+        depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+      })
+
+      let nextVoucherToken = appRow.voucher_token
+      if (
+        isVoucherEligible(
+          appRow.status,
+          nextPaymentStatus,
+          verifiedSumAfter,
+          agreedTotalPkr
+        ) &&
+        !nextVoucherToken
+      ) {
+        nextVoucherToken = crypto.randomBytes(24).toString("base64url")
+      }
+
+      await tx
+        .update(schema.applications)
+        .set({
+          amountPaidPkr: verifiedSumAfter,
+          paymentStatus:
+            nextPaymentStatus as unknown as DrizzlePaymentStatusInsert,
+          voucherToken: nextVoucherToken,
+          updatedAt: now,
+        })
+        .where(eq(schema.applications.id, applicationId))
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "application.payment.verify",
+          entityType: "application_payment",
+          entityId: paymentRow.id,
+          before: {
+            verifiedAt: paymentRow.verifiedAt
+              ? paymentRow.verifiedAt.toISOString()
+              : null,
+            amountPaidPkr: Number(appRow.amount_paid_pkr ?? 0),
+            paymentStatus: appRow.payment_status,
+          },
+          after: {
+            applicationId,
+            verifiedAt: (paymentRow.verifiedAt ?? now).toISOString(),
+            amountPaidPkr: verifiedSumAfter,
+            paymentStatus: nextPaymentStatus,
+          },
+        },
+        tx
+      )
+
+      const portalUnlock = await ensureApplicationDocumentPortalUnlockedTx(
+        tx,
+        applicationId
+      )
+
+      return {
+        success: true as const,
+        paymentId: paymentRow.id,
+        amountPaidPkr: verifiedSumAfter,
+        balanceDuePkr: Math.max(0, agreedTotalPkr - verifiedSumAfter),
+        paymentStatus: nextPaymentStatus,
+        voucherToken: isVoucherEligible(
+          appRow.status,
+          nextPaymentStatus,
+          verifiedSumAfter,
+          agreedTotalPkr
+        )
+          ? nextVoucherToken
+          : null,
+        portalUnlock,
+      }
+    })
+
+    if (!txRes.success) {
+      return txRes
+    }
+
+    await dispatchPortalUnlockedEmailNonFatal(txRes.portalUnlock)
+    revalidateDeskAndApplicationPaths(
+      applicationId,
+      txRes.portalUnlock.portalPath
+    )
+    const { portalUnlock: _unusedPortalUnlock, ...verifyResult } = txRes
+    void _unusedPortalUnlock
+    return verifyResult
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      code: "INTERNAL_ERROR" as const,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to verify application payment.",
+    }
+  }
+}
+
+/**
  * Strictly gates public capability voucher-token issuance on:
- * `application.status === "approved"` AND `paymentStatus IN ("deposit_paid", "paid_in_full")` (`T-023`, `OD-04`).
+ * `application.status === "approved"` AND `paymentStatus IN ("deposit_paid", "paid_in_full")` (`T-023`, `OD-04`, `OD-12`).
  */
 export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
   const session = await requireAdmin()
@@ -1592,13 +1495,17 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
 
   const txRes = await withTransaction(async (tx) => {
     const lockedAppResult = await tx.execute(
-      sql`SELECT id, status::text AS status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      sql`SELECT id, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
     )
     const appRow = (
       lockedAppResult as unknown as {
         rows?: Array<{
           id: string
           status: ExtendedApplicationStatus
+          agreed_total_pkr: number
+          deposit_required_pkr: number
+          amount_paid_pkr: number
+          payment_status: string
           voucher_token: string | null
         }>
       }
@@ -1620,58 +1527,39 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
       }
     }
 
-    const [latestQuote] = await tx
-      .select({
-        id: schema.applicationQuotes.id,
-        grandTotalPkr: schema.applicationQuotes.grandTotalPkr,
-        depositRequiredPkr: schema.applicationQuotes.depositRequiredPkr,
-        amountPaidPkr: schema.applicationQuotes.amountPaidPkr,
-        paymentStatus: sql<string>`${schema.applicationQuotes.paymentStatus}::text`,
-      })
-      .from(schema.applicationQuotes)
-      .where(eq(schema.applicationQuotes.applicationId, applicationId))
-      .orderBy(desc(schema.applicationQuotes.version))
-      .limit(1)
-
-    if (!latestQuote || latestQuote.grandTotalPkr <= 0) {
+    const agreedTotalPkr = Math.max(
+      0,
+      Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+    )
+    if (agreedTotalPkr <= 0) {
       return {
         success: false as const,
         code: "VOUCHER_LOCKED_UNQUOTED" as const,
         error:
-          "Confirmation voucher cannot be issued without a verified positive PKR quote.",
+          "Confirmation voucher cannot be issued without a positive agreed PKR booking total.",
       }
     }
 
-    const [verifiedSumRow] = await tx
-      .select({
-        verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
-      })
-      .from(schema.applicationPayments)
-      .where(
-        and(
-          eq(schema.applicationPayments.applicationId, applicationId),
-          sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-        )
-      )
-
-    const verifiedLedgerSum = Number(verifiedSumRow?.verifiedTotal ?? 0)
+    const verifiedLedgerSum = await queryVerifiedPaidSumPkr(tx, applicationId)
     const effectivePaid =
-      verifiedLedgerSum > 0 ? verifiedLedgerSum : latestQuote.amountPaidPkr
+      verifiedLedgerSum > 0
+        ? verifiedLedgerSum
+        : Math.max(0, Math.floor(Number(appRow.amount_paid_pkr ?? 0)))
     const effectivePaymentStatus =
       verifiedLedgerSum > 0
         ? computeDeterministicPaymentStatus({
             amountPaidPkr: verifiedLedgerSum,
-            grandTotalPkr: latestQuote.grandTotalPkr,
-            depositRequiredPkr: latestQuote.depositRequiredPkr,
+            agreedTotalPkr,
+            depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
           })
-        : latestQuote.paymentStatus
+        : appRow.payment_status
 
     if (
       !isVoucherEligible(
         appRow.status,
         effectivePaymentStatus,
         effectivePaid,
-        latestQuote.grandTotalPkr
+        agreedTotalPkr
       )
     ) {
       return {
@@ -1683,12 +1571,20 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
     }
 
     let voucherToken = appRow.voucher_token
-    if (!voucherToken) {
-      voucherToken = crypto.randomBytes(24).toString("base64url")
+    const shouldSyncAppPayment =
+      verifiedLedgerSum > 0 &&
+      (verifiedLedgerSum !== Number(appRow.amount_paid_pkr ?? 0) ||
+        effectivePaymentStatus !== appRow.payment_status)
+
+    if (!voucherToken || shouldSyncAppPayment) {
+      voucherToken = voucherToken || crypto.randomBytes(24).toString("base64url")
       await tx
         .update(schema.applications)
         .set({
           voucherToken,
+          amountPaidPkr: effectivePaid,
+          paymentStatus:
+            effectivePaymentStatus as unknown as DrizzlePaymentStatusInsert,
           updatedAt: new Date(),
         })
         .where(eq(schema.applications.id, applicationId))
@@ -1709,7 +1605,7 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
       )
     }
 
-    const balanceDuePkr = Math.max(0, latestQuote.grandTotalPkr - effectivePaid)
+    const balanceDuePkr = Math.max(0, agreedTotalPkr - effectivePaid)
     const paymentBanner =
       effectivePaymentStatus === "paid_in_full" && balanceDuePkr === 0
         ? ("PAID IN FULL" as const)
@@ -1731,470 +1627,14 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
   return txRes
 }
 
-async function buildQuotationPdfPayloadFromDb(applicationId: string): Promise<
-  | {
-      ok: true
-      app: {
-        id: string
-        referenceNumber: string
-        customerName: string
-        customerEmail: string | null
-        customerWhatsapp: string
-        customerPhone: string
-      }
-      latestQuote: typeof schema.applicationQuotes.$inferSelect | undefined
-      pdfPayload: LuxuryQuotationPdfInput
-    }
-  | { ok: false; error: string }
-> {
-  const [app, settingsRows, paymentRows] = await Promise.all([
-    db.query.applications.findFirst({
-      where: eq(schema.applications.id, applicationId),
-      with: {
-        quotes: {
-          orderBy: [desc(schema.applicationQuotes.version)],
-        },
-        hotelStays: {
-          orderBy: [asc(schema.applicationHotelStays.stayOrder)],
-          with: { hotel: true },
-        },
-        transportSegments: {
-          orderBy: [asc(schema.applicationTransportSegments.segmentOrder)],
-          with: { sector: true, vehicle: true },
-        },
-        departureCity: true,
-        preferredAirline: true,
-        ziyaratVehicle: true,
-        groupPackage: {
-          with: {
-            makkahHotel: true,
-            madinahHotel: true,
-            airline: true,
-          },
-        },
-        groupDeparture: true,
-      },
-    }),
-    db.select().from(schema.agencySettings).limit(1),
-    db
-      .select({
-        verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
-      })
-      .from(schema.applicationPayments)
-      .where(
-        and(
-          eq(schema.applicationPayments.applicationId, applicationId),
-          sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-        )
-      ),
-  ])
-
-  if (!app) {
-    return { ok: false, error: "Application not found" }
-  }
-
-  const ziyaratPlaces =
-    app.selectedZiyaratPlaceIds && app.selectedZiyaratPlaceIds.length > 0
-      ? await db.query.ziyaratPlaces
-          .findMany({
-            where: inArray(
-              schema.ziyaratPlaces.id,
-              app.selectedZiyaratPlaceIds
-            ),
-          })
-          .catch(() => [])
-      : []
-
-  const companyInfo = getCompanyInfo(settingsRows[0] ?? null)
-  const latestQuote = app.quotes[0]
-  const verifiedLedgerSum = Number(paymentRows[0]?.verifiedTotal ?? 0)
-  const effectivePaidPkr =
-    verifiedLedgerSum > 0 ? verifiedLedgerSum : latestQuote?.amountPaidPkr ?? 0
-
-  const orderedHotelLegs: QuotationPdfHotelStayLeg[] =
-    app.hotelStays.length > 0
-      ? app.hotelStays.map((stay) => {
-          const priv = stay.privateRoomAllocation
-          const privParts: string[] = []
-          if (priv?.double) privParts.push(`${priv.double} Double`)
-          if (priv?.triple) privParts.push(`${priv.triple} Triple`)
-          if (priv?.quad) privParts.push(`${priv.quad} Quad`)
-
-          const roomSummary =
-            stay.roomCategory === "private"
-              ? privParts.length > 0
-                ? `Private (${privParts.join(", ")})`
-                : "Private Family Suite"
-              : stay.sharedRoomType
-                ? `Sharing (${stay.sharedRoomType})`
-                : "Shared Pilgrim Accommodation"
-
-          return {
-            stayOrder: stay.stayOrder,
-            city: stay.city,
-            hotelName: stay.hotel.name,
-            starRating: stay.hotel.starRating,
-            distanceLabel: stay.hotel.distanceLabel,
-            checkInDate: stay.checkInDate,
-            checkOutDate: stay.checkOutDate,
-            nights: stay.nights,
-            roomSummary,
-            mealPlan: stay.mealPlan,
-          }
-        })
-      : app.groupPackage
-        ? [
-            ...(app.groupPackage.makkahNights > 0
-              ? [
-                  {
-                    stayOrder: 1,
-                    city: "makkah",
-                    hotelName:
-                      app.groupPackage.makkahHotel?.name ||
-                      "Confirmed Makkah Hotel",
-                    starRating: app.groupPackage.makkahHotel?.starRating ?? 4,
-                    distanceLabel:
-                      app.groupPackage.makkahHotel?.distanceLabel ||
-                      "Haramain Zone",
-                    nights: app.groupPackage.makkahNights,
-                    roomSummary: `${app.bedAndSeatCount} Beds Allocated`,
-                  },
-                ]
-              : []),
-            ...(app.groupPackage.madinahNights > 0
-              ? [
-                  {
-                    stayOrder: 2,
-                    city: "madinah",
-                    hotelName:
-                      app.groupPackage.madinahHotel?.name ||
-                      "Confirmed Madinah Hotel",
-                    starRating: app.groupPackage.madinahHotel?.starRating ?? 4,
-                    distanceLabel:
-                      app.groupPackage.madinahHotel?.distanceLabel ||
-                      "Markazia Zone",
-                    nights: app.groupPackage.madinahNights,
-                    roomSummary: `${app.bedAndSeatCount} Beds Allocated`,
-                  },
-                ]
-              : []),
-          ]
-        : []
-
-  const transportLegs: QuotationPdfTransportLeg[] = app.transportSegments.map(
-    (seg) => ({
-      segmentOrder: seg.segmentOrder,
-      label: seg.sector.label,
-      vehicleName: seg.vehicle.name,
-      serviceType: seg.serviceType,
-      vehicleQuantity: seg.vehicleQuantity,
-      scheduledDate: seg.scheduledDate,
-      pickupTime: seg.pickupTime,
-    })
-  )
-
-  const firstMakkahLeg = orderedHotelLegs.find(
-    (l) => l.city.toLowerCase() === "makkah"
-  )
-  const firstMadinahLeg = orderedHotelLegs.find(
-    (l) => l.city.toLowerCase() === "madinah"
-  )
-
-  const airlineName =
-    app.preferredAirline?.name ||
-    app.groupPackage?.airline?.name ||
-    "Confirmed Carrier"
-  const depAirport = app.departureCity?.airportCode || "LHE"
-  const entryAirport = app.entryAirport || "JED"
-  const exitAirport = app.exitAirport || "JED"
-
-  const ziyaratNames = ziyaratPlaces.map((p) => p.name).filter(Boolean)
-
-  const pdfPayload: LuxuryQuotationPdfInput = {
-    applicationId: app.id,
-    quoteVersion: latestQuote?.version ?? 1,
-    source: app.source,
-    referenceNumber: app.referenceNumber,
-    customerName: app.customerName,
-    customerPhone: app.customerPhone,
-    customerCity: app.customerCity,
-    customerEmail: app.customerEmail || undefined,
-    adults: app.adults,
-    children: app.children,
-    infants: app.infants,
-    travelWindowLabel:
-      app.ksaArrivalDate && app.ksaDepartureDate
-        ? `${app.ksaArrivalDate} to ${app.ksaDepartureDate}`
-        : app.groupDeparture
-          ? `${app.groupDeparture.departureDate} to ${app.groupDeparture.returnDate}`
-          : "Flexible Travel Window",
-    totalDays:
-      app.totalKsaDays ||
-      app.groupPackage?.durationDays ||
-      orderedHotelLegs.reduce((acc, s) => acc + s.nights, 0) + 1,
-    routeSummary: `${depAirport} → ${entryAirport} | ${exitAirport} → ${depAirport}`,
-    airlineName,
-    outboundFlightSummary:
-      app.groupDeparture?.outboundFlightNumber ||
-      `${depAirport} → ${entryAirport} (${app.flightRouteType || "Direct"} • ${app.cabinClass || "Economy"})`,
-    returnFlightSummary:
-      app.groupDeparture?.returnFlightNumber ||
-      `${exitAirport} → ${depAirport} (${app.flightRouteType || "Direct"} • ${app.cabinClass || "Economy"})`,
-    baggageSummary:
-      app.groupDeparture?.baggageAllowance ||
-      "Standard Check-in + 7 Kg Hand Carry + 5 Ltr Zamzam",
-    includeVisa: app.includeVisa,
-    includeFlights: app.includeFlights,
-    includeHotels: app.includeHotels,
-    includeTransport: app.includeTransport,
-    includeZiyarat: app.includeZiyarat,
-    makkahHotelName: firstMakkahLeg?.hotelName || "Makkah Accommodation",
-    makkahHotelStars: firstMakkahLeg?.starRating ?? 5,
-    makkahDistanceLabel: firstMakkahLeg?.distanceLabel || "Haramain Zone",
-    makkahNights: orderedHotelLegs
-      .filter((l) => l.city.toLowerCase() === "makkah")
-      .reduce((acc, l) => acc + l.nights, 0),
-    makkahRoomSummary: firstMakkahLeg?.roomSummary || undefined,
-    madinahHotelName: firstMadinahLeg?.hotelName || "Madinah Accommodation",
-    madinahHotelStars: firstMadinahLeg?.starRating ?? 5,
-    madinahDistanceLabel: firstMadinahLeg?.distanceLabel || "Markazia Zone",
-    madinahNights: orderedHotelLegs
-      .filter((l) => l.city.toLowerCase() === "madinah")
-      .reduce((acc, l) => acc + l.nights, 0),
-    madinahRoomSummary: firstMadinahLeg?.roomSummary || undefined,
-    hotelStays: orderedHotelLegs,
-    transportSegments: transportLegs,
-    transportVehicleName:
-      transportLegs[0]?.vehicleName ||
-      app.ziyaratVehicle?.name ||
-      "Air-Conditioned Haramain Transfer",
-    ziyaratIncluded: app.includeZiyarat,
-    ziyaratSummary:
-      ziyaratNames.length > 0
-        ? `Guided visits to ${ziyaratNames.join(", ")}.`
-        : undefined,
-    visaTotalPkr: latestQuote?.visaTotalPkr ?? app.calculatedVisaTotalPkr ?? 0,
-    flightsTotalPkr: latestQuote?.flightsTotalPkr ?? 0,
-    makkahHotelTotalPkr: latestQuote?.makkahHotelTotalPkr ?? 0,
-    madinahHotelTotalPkr: latestQuote?.madinahHotelTotalPkr ?? 0,
-    transportTotalPkr: latestQuote?.transportTotalPkr ?? 0,
-    ziyaratTotalPkr: latestQuote?.ziyaratTotalPkr ?? 0,
-    discountPkr: latestQuote?.discountPkr ?? 0,
-    grandTotalPkr:
-      latestQuote?.grandTotalPkr ?? app.calculatedVisaTotalPkr ?? 0,
-    depositRequiredPkr: latestQuote?.depositRequiredPkr ?? 0,
-    amountPaidPkr: effectivePaidPkr,
-    notesCustomer: latestQuote?.quoteNotesCustomer || undefined,
-    specialRequests: app.specialRequests || undefined,
-    companyInfo,
-  }
-
-  return {
-    ok: true,
-    app: {
-      id: app.id,
-      referenceNumber: app.referenceNumber,
-      customerName: app.customerName,
-      customerEmail: app.customerEmail,
-      customerWhatsapp: app.customerWhatsapp,
-      customerPhone: app.customerPhone,
-    },
-    latestQuote,
-    pdfPayload,
-  }
-}
-
-export async function generateApplicationLuxuryPdf(
-  applicationId: string
-): Promise<
-  | { success: true; pdfUrl: string; error?: undefined }
-  | { success: false; error: string; pdfUrl?: undefined }
-> {
-  await requireAdmin()
-
-  const idCheck = z.string().uuid().safeParse(applicationId)
-  if (!idCheck.success) {
-    return { success: false, error: "Invalid application ID" }
-  }
-
-  try {
-    const built = await buildQuotationPdfPayloadFromDb(idCheck.data)
-    if (!built.ok) {
-      return { success: false, error: built.error }
-    }
-
-    const renderRes = await triggerByIdAndAwaitOrInline<
-      RenderGotenbergAssetPayload,
-      RenderGotenbergAssetTaskResult
-    >({
-      taskId: "render-gotenberg-asset",
-      payload: {
-        kind: "quotation_pdf",
-        applicationQuoteId: built.latestQuote?.id,
-        data: built.pdfPayload,
-      },
-      inlineRunner: async (p) => {
-        const inlineOut = await renderAndUploadLuxuryQuotationPdf(
-          (p as Extract<RenderGotenbergAssetPayload, { kind: "quotation_pdf" }>)
-            .data
-        )
-        return {
-          success: true,
-          kind: "quotation_pdf",
-          pdfUrl: inlineOut.pdfUrl,
-        }
-      },
-      options: {
-        tags: [`quotation-pdf:${built.app.referenceNumber}`],
-      },
-    })
-
-    if (!renderRes.success || !renderRes.output?.pdfUrl) {
-      return {
-        success: false,
-        error:
-          renderRes.error ||
-          renderRes.output?.error ||
-          "Failed to generate 3-Page Luxury PDF",
-      }
-    }
-
-    const signedUrl =
-      resolveSignedQuotationPdfUrl(renderRes.output.pdfUrl) ||
-      renderRes.output.pdfUrl
-
-    if (built.latestQuote) {
-      await db
-        .update(schema.applicationQuotes)
-        .set({
-          quotationPdfUrl: signedUrl,
-          quotationPdfGeneratedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.applicationQuotes.id, built.latestQuote.id))
-    }
-
-    revalidateDeskAndApplicationPaths(idCheck.data)
-
-    return {
-      success: true,
-      pdfUrl: signedUrl,
-    }
-  } catch (err: unknown) {
-    return {
-      success: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Failed to generate 3-Page Luxury PDF",
-    }
-  }
-}
-
-export async function startApplicationLuxuryPdfRunAction(
-  applicationId: string
-): Promise<{
-  success: boolean
-  mode: "cloud" | "inline"
-  runId: string
-  publicAccessToken?: string
-  pdfUrl?: string
-  error?: string
-}> {
-  await requireAdmin()
-
-  const idCheck = z.string().uuid().safeParse(applicationId)
-  if (!idCheck.success) {
-    return {
-      success: false,
-      mode: "inline",
-      runId: "",
-      error: "Invalid application ID",
-    }
-  }
-
-  try {
-    const built = await buildQuotationPdfPayloadFromDb(idCheck.data)
-    if (!built.ok) {
-      return {
-        success: false,
-        mode: "inline",
-        runId: "",
-        error: built.error,
-      }
-    }
-
-    if (isTriggerCloudConfigured()) {
-      try {
-        const handle = await tasks.trigger(
-          "render-gotenberg-asset",
-          {
-            kind: "quotation_pdf",
-            applicationQuoteId: built.latestQuote?.id,
-            data: built.pdfPayload,
-          },
-          {
-            tags: [`quotation-pdf:${built.app.referenceNumber}`],
-          }
-        )
-
-        const publicAccessToken = await triggerAuth.createPublicToken({
-          scopes: { read: { runs: [handle.id] } },
-          expirationTime: "1h",
-        })
-
-        return {
-          success: true,
-          mode: "cloud",
-          runId: handle.id,
-          publicAccessToken,
-        }
-      } catch {
-        // Fall through to inline Gotenberg execution when Cloud dispatch fails
-      }
-    }
-
-    const inlineOut = await renderAndUploadLuxuryQuotationPdf(built.pdfPayload)
-    const now = new Date()
-    if (built.latestQuote && inlineOut.pdfUrl) {
-      await db
-        .update(schema.applicationQuotes)
-        .set({
-          quotationPdfUrl: inlineOut.pdfUrl,
-          quotationPdfGeneratedAt: now,
-          updatedAt: now,
-        })
-        .where(eq(schema.applicationQuotes.id, built.latestQuote.id))
-    }
-
-    revalidateDeskAndApplicationPaths(idCheck.data)
-
-    return {
-      success: true,
-      mode: "inline",
-      runId: `inline_pdf_${Date.now()}`,
-      pdfUrl: inlineOut.pdfUrl,
-    }
-  } catch (err: unknown) {
-    return {
-      success: false,
-      mode: "inline",
-      runId: "",
-      error:
-        err instanceof Error
-          ? err.message
-          : "Failed to initiate 3-Page Luxury PDF render",
-    }
-  }
-}
-
 /**
- * Dispatches an official quotation email via `lib/security/mailer.ts` (`OD-02`, `T-059`).
+ * Dispatches a direct booking summary email via Resend (`lib/security/mailer.ts`)
+ * using `applications.agreedTotalPkr` and status tracker link (`OD-02`, `OD-12`).
  */
-export async function sendApplicationQuotationEmailAction(rawInput: unknown) {
+export async function sendBookingSummaryEmailAction(rawInput: unknown) {
   const session = await requireAdmin()
 
-  const parsed = sendQuotationEmailActionSchema.safeParse(rawInput)
+  const parsed = sendBookingSummaryEmailSchema.safeParse(rawInput)
   if (!parsed.success) {
     return {
       success: false as const,
@@ -2203,14 +1643,29 @@ export async function sendApplicationQuotationEmailAction(rawInput: unknown) {
     }
   }
 
-  const built = await buildQuotationPdfPayloadFromDb(parsed.data.applicationId)
-  if (!built.ok) {
-    return { success: false as const, error: built.error }
+  const [app] = await db
+    .select({
+      id: schema.applications.id,
+      referenceNumber: schema.applications.referenceNumber,
+      customerName: schema.applications.customerName,
+      customerEmail: schema.applications.customerEmail,
+      agreedTotalPkr: schema.applications.agreedTotalPkr,
+    })
+    .from(schema.applications)
+    .where(eq(schema.applications.id, parsed.data.applicationId))
+    .limit(1)
+
+  if (!app) {
+    return {
+      success: false as const,
+      code: "NOT_FOUND" as const,
+      error: "Application not found.",
+    }
   }
 
   const targetEmail = (
     parsed.data.recipientEmail ||
-    built.app.customerEmail ||
+    app.customerEmail ||
     ""
   ).trim()
   if (!targetEmail) {
@@ -2221,35 +1676,38 @@ export async function sendApplicationQuotationEmailAction(rawInput: unknown) {
     }
   }
 
-  const grandTotalPkr = built.pdfPayload.grandTotalPkr
-  if (grandTotalPkr <= 0) {
+  const agreedTotalPkr = Math.max(
+    0,
+    Math.floor(Number(app.agreedTotalPkr ?? 0))
+  )
+  if (agreedTotalPkr <= 0) {
     return {
       success: false as const,
       code: "ZERO_TOTAL_FORBIDDEN" as const,
-      error: "Save a positive PKR quotation before emailing the pilgrim.",
+      error: "Save a positive agreed PKR total before emailing the pilgrim.",
     }
   }
 
   const baseAppUrl = getCanonicalSiteUrl().origin
-  const portalUrl = `${baseAppUrl}/?trackRef=${encodeURIComponent(built.app.referenceNumber)}#track-status`
+  const portalUrl = `${baseAppUrl}/?trackRef=${encodeURIComponent(app.referenceNumber)}#track-status`
 
   const mailRes = await sendQuotationEmail({
     to: targetEmail,
-    customerName: built.app.customerName,
-    referenceNumber: built.app.referenceNumber,
-    grandTotalPkr,
+    customerName: app.customerName,
+    referenceNumber: app.referenceNumber,
+    grandTotalPkr: agreedTotalPkr,
     portalUrl,
   })
 
   await recordAuditLog({
     actorId: session.user.id,
     actorRole: session.user.role,
-    action: "application.quote.email_sent",
+    action: "application.booking_summary.email_sent",
     entityType: "application",
-    entityId: built.app.id,
+    entityId: app.id,
     after: {
       recipientEmail: targetEmail,
-      grandTotalPkr,
+      agreedTotalPkr,
       providerMessageId: mailRes.providerMessageId,
       dryRun: mailRes.dryRun,
     },
@@ -2263,103 +1721,10 @@ export async function sendApplicationQuotationEmailAction(rawInput: unknown) {
   }
 }
 
-/**
- * Checks the Meta WhatsApp Cloud API 24-hour customer service window before
- * dispatching freeform quotation PDFs (`T-059`).
- */
-export async function dispatchApplicationQuotationWhatsappAction(
-  rawInput: unknown
-) {
-  const session = await requireAdmin()
-
-  const parsed = dispatchQuotationWhatsappSchema.safeParse(rawInput)
-  if (!parsed.success) {
-    return {
-      success: false as const,
-      code: "VALIDATION_ERROR" as const,
-      error:
-        parsed.error.issues[0]?.message || "Invalid WhatsApp dispatch request.",
-    }
-  }
-
-  const built = await buildQuotationPdfPayloadFromDb(parsed.data.applicationId)
-  if (!built.ok) {
-    return {
-      success: false as const,
-      code: "NOT_FOUND" as const,
-      error: built.error,
-    }
-  }
-
-  const cleanPhone = formatWhatsAppPhone(
-    built.app.customerWhatsapp || built.app.customerPhone
-  )
-  if (!cleanPhone) {
-    return {
-      success: false as const,
-      code: "INVALID_PHONE" as const,
-      error: "No valid WhatsApp phone number is recorded on this dossier.",
-    }
-  }
-
-  const fallbackText = `Assalam-o-Alaikum ${built.app.customerName}, your official Al Ramlah Travels quotation (Ref: ${built.app.referenceNumber}) for PKR ${built.pdfPayload.grandTotalPkr.toLocaleString("en-PK")} is ready.`
-  const waFallbackUrl = toWaMeUrl(cleanPhone, fallbackText)
-
-  // Check active conversation 24h inbound window (`lastCustomerMessageAt`)
-  const candidatePhones = [cleanPhone, `+${cleanPhone}`]
-  const matchingConvs = await db
-    .select({
-      id: schema.whatsappConversations.id,
-      lastCustomerMessageAt:
-        schema.whatsappConversations.lastCustomerMessageAt,
-    })
-    .from(schema.whatsappConversations)
-    .where(inArray(schema.whatsappConversations.contactPhone, candidatePhones))
-    .orderBy(desc(schema.whatsappConversations.lastMessageAt))
-    .limit(5)
-
-  const nowMs = Date.now()
-  const WINDOW_24H_MS = 24 * 60 * 60 * 1000
-  const openConv = matchingConvs.find((c) => {
-    if (!c.lastCustomerMessageAt) return false
-    const ts = new Date(c.lastCustomerMessageAt).getTime()
-    return Number.isFinite(ts) && nowMs - ts < WINDOW_24H_MS
-  })
-
-  if (!openConv) {
-    return {
-      success: false as const,
-      code: "META_24H_WINDOW_CLOSED" as const,
-      windowOpen: false as const,
-      waFallbackUrl,
-      error:
-        "Meta 24-hour customer service window is closed (no pilgrim reply in the last 24 hours). Send an approved Utility Template first or open direct WhatsApp Click-to-Chat.",
-    }
-  }
-
-  await recordAuditLog({
-    actorId: session.user.id,
-    actorRole: session.user.role,
-    action: "application.quote.whatsapp_window_verified",
-    entityType: "application",
-    entityId: built.app.id,
-    after: {
-      conversationId: openConv.id,
-      windowOpen: true,
-    },
-  })
-
-  return {
-    success: true as const,
-    windowOpen: true as const,
-    conversationId: openConv.id,
-    waFallbackUrl,
-    pdfUrl: resolveSignedQuotationPdfUrl(built.latestQuote?.quotationPdfUrl),
-  }
-}
+export const sendApplicationQuotationEmailAction = sendBookingSummaryEmailAction
 
 /**
- * Exports PKT-bounded application records as sanitized CSV (`T-060`, `T-086`, `OD-07`):
+ * Exports PKT-bounded application records directly from `applications` as sanitized CSV (`T-060`, `T-086`, `OD-07`, `OD-12`):
  * - Restricted to `super_admin` (`requireSuperAdmin()`)
  * - Audited via `recordAuditLog()`
  * - Neutralizes CSV formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`, `|`)
@@ -2399,17 +1764,34 @@ export async function exportApplicationsCsvAction(rawInput?: unknown) {
     )
   }
 
-  const rows = await db.query.applications.findMany({
-    where: conditions.length > 0 ? and(...conditions) : undefined,
-    orderBy: [desc(schema.applications.createdAt)],
-    limit: 5000,
-    with: {
-      quotes: {
-        orderBy: [desc(schema.applicationQuotes.version)],
-        limit: 1,
-      },
-    },
-  })
+  const rows = await db
+    .select({
+      referenceNumber: schema.applications.referenceNumber,
+      customerName: schema.applications.customerName,
+      customerPhone: schema.applications.customerPhone,
+      customerCity: schema.applications.customerCity,
+      source: schema.applications.source,
+      status: schema.applications.status,
+      ksaArrivalDate: schema.applications.ksaArrivalDate,
+      ksaDepartureDate: schema.applications.ksaDepartureDate,
+      totalPassportCount: schema.applications.totalPassportCount,
+      agreedTotalPkr: schema.applications.agreedTotalPkr,
+      calculatedVisaTotalPkr: schema.applications.calculatedVisaTotalPkr,
+      amountPaidPkr: schema.applications.amountPaidPkr,
+      paymentStatus: schema.applications.paymentStatus,
+      createdAt: schema.applications.createdAt,
+      utmSource: schema.applications.utmSource,
+      utmMedium: schema.applications.utmMedium,
+      utmCampaign: schema.applications.utmCampaign,
+      utmContent: schema.applications.utmContent,
+      utmTerm: schema.applications.utmTerm,
+      landingPage: schema.applications.landingPage,
+      httpReferrer: schema.applications.httpReferrer,
+    })
+    .from(schema.applications)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(schema.applications.createdAt))
+    .limit(5000)
 
   const headers = [
     "Reference Number",
@@ -2420,7 +1802,7 @@ export async function exportApplicationsCsvAction(rawInput?: unknown) {
     "Status",
     "Travel Dates",
     "Total Pilgrims",
-    "Grand Total (PKR)",
+    "Agreed Total (PKR)",
     "Amount Paid (PKR)",
     "Payment Status",
     "Submission Date (PKT)",
@@ -2438,15 +1820,16 @@ export async function exportApplicationsCsvAction(rawInput?: unknown) {
   ]
 
   for (const app of rows) {
-    const latestQuote = app.quotes[0]
     const travelDates =
       app.ksaArrivalDate && app.ksaDepartureDate
         ? `${app.ksaArrivalDate} to ${app.ksaDepartureDate}`
         : "Flexible"
     const grandTotal =
-      latestQuote?.grandTotalPkr ?? app.calculatedVisaTotalPkr ?? 0
-    const amountPaid = latestQuote?.amountPaidPkr ?? 0
-    const paymentStatus = latestQuote?.paymentStatus ?? "unpaid"
+      app.agreedTotalPkr > 0
+        ? app.agreedTotalPkr
+        : (app.calculatedVisaTotalPkr ?? 0)
+    const amountPaid = app.amountPaidPkr ?? 0
+    const paymentStatus = app.paymentStatus ?? "unpaid"
 
     csvLines.push(
       [

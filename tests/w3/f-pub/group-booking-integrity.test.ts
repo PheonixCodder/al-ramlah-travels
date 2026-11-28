@@ -16,9 +16,6 @@ describe("F-PUB T-019 (OD-09d): Group Booking Cross-Package Guard, Seat/Status V
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }

@@ -95,17 +95,6 @@ async function verifyCloudRunAccess(
     }
   }
 
-  if (
-    run.taskIdentifier === "send-whatsapp-broadcast" &&
-    session.user.role !== "super_admin"
-  ) {
-    return {
-      ok: false,
-      error:
-        "Forbidden: Super Administrator privilege required for broadcast runs",
-    }
-  }
-
   const runTags = Array.isArray(run.tags) ? run.tags : []
   const entityTags = runTags.filter(
     (t) => !t.startsWith("platform:") && !t.startsWith("pacing:")
@@ -189,19 +178,6 @@ export async function mintRealtimeRunPublicTokenAction(
         mode: "local",
         runId,
         error: "Run not found in scoped local progress store",
-      }
-    }
-
-    if (
-      snapshot.taskType === "send-whatsapp-broadcast" &&
-      session.user.role !== "super_admin"
-    ) {
-      return {
-        success: false,
-        mode: "local",
-        runId,
-        error:
-          "Forbidden: Super Administrator privilege required for broadcast runs",
       }
     }
 
@@ -377,23 +353,6 @@ export async function getTaskRunProgressAction(
         isSuccess: false,
         isFailed: true,
         error: "Run not found in scoped local progress store",
-      }
-    }
-
-    if (
-      snapshot.taskType === "send-whatsapp-broadcast" &&
-      session.user.role !== "super_admin"
-    ) {
-      return {
-        success: false,
-        mode: "local",
-        runId,
-        snapshot: null,
-        isCompleted: false,
-        isSuccess: false,
-        isFailed: true,
-        error:
-          "Forbidden: Super Administrator privilege required for broadcast runs",
       }
     }
 

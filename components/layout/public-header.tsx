@@ -28,6 +28,7 @@ import {
   HelpCircle,
   ArrowRight,
   Clock,
+  Ticket,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -54,6 +55,7 @@ import { cn } from "@/lib/utils"
 
 export const HEADER_NAV_LINKS = [
   { title: "Umrah Packages", href: "/umrah-packages", icon: Package },
+  { title: "Group Tickets", href: "/group-tickets", icon: Ticket },
   { title: "Umrah Visa", href: "/umrah-visa", icon: FileCheck },
   { title: "Hajj 2027", href: "/hajj-2027", icon: Layers },
   { title: "Makkah Hotels", href: "/hotels/makkah", icon: Building2 },
@@ -292,7 +294,7 @@ export function PublicHeader({
                   href={link.href}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "group relative inline-flex min-h-9 items-center rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none",
+                    "group relative inline-flex min-h-9 items-center rounded-lg px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none",
                     isActive
                       ? "font-semibold text-primary"
                       : "text-foreground/80 hover:bg-secondary/60 hover:text-primary"

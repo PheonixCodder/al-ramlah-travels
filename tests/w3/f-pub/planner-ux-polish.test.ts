@@ -29,9 +29,6 @@ describe("F-PUB T-083 (OD-09a/c): Single-City + Visa, Visa-Only Dates, Self-Tran
           inArray(schema.applicationTransportSegments.applicationId, createdAppIds)
         )
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }
@@ -135,6 +132,8 @@ describe("F-PUB T-083 (OD-09a/c): Single-City + Visa, Visa-Only Dates, Self-Tran
         sectorId: "sec-jed-mak",
         vehicleId: "veh-gmc",
         serviceType: "private" as const,
+        pickupTime: "",
+        scheduledDate: "2027-01-10",
         enabled: true,
       },
       {
@@ -143,6 +142,8 @@ describe("F-PUB T-083 (OD-09a/c): Single-City + Visa, Visa-Only Dates, Self-Tran
         sectorId: "sec-mak-trn",
         vehicleId: "veh-gmc",
         serviceType: "private" as const,
+        pickupTime: "",
+        scheduledDate: "2027-01-12",
         enabled: true,
       },
       {
@@ -151,6 +152,8 @@ describe("F-PUB T-083 (OD-09a/c): Single-City + Visa, Visa-Only Dates, Self-Tran
         sectorId: "sec-mak-med",
         vehicleId: "veh-gmc", // Switched away from train to GMC SUV!
         serviceType: "private" as const,
+        pickupTime: "",
+        scheduledDate: "2027-01-15",
         enabled: true,
       },
       {
@@ -159,6 +162,8 @@ describe("F-PUB T-083 (OD-09a/c): Single-City + Visa, Visa-Only Dates, Self-Tran
         sectorId: "sec-med-trn",
         vehicleId: "veh-gmc",
         serviceType: "private" as const,
+        pickupTime: "",
+        scheduledDate: "2027-01-17",
         enabled: true,
       },
     ]

@@ -17,11 +17,14 @@ import {
   Edit2,
   Loader2,
   Sparkles,
+  Server,
+  ShieldAlert,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Dialog,
@@ -65,8 +68,8 @@ import type {
   TestimonialData,
   FaqData,
 } from "@/components/admin/catalog/content-dialogs"
-import { upsertSupplier } from "@/app/actions/marketing-ops"
-import { buildWhatsappUrl } from "@/lib/company-info"
+import { upsertSupplier } from "@/app/actions/catalog"
+import { toWaMeUrl } from "@/lib/phone"
 import { cn } from "@/lib/utils"
 
 export interface SupplierRecord {
@@ -74,9 +77,13 @@ export interface SupplierRecord {
   name: string
   slug: string
   codePrefix: string
-  category: "group_packages" | "custom_packages" | "both"
-  defaultCommissionMode: "included_in_flyer" | "net_plus_markup"
-  defaultCommissionPkr: number
+  vendorAdapter: "manual" | "upsky_mcp" | "saer_mcp" | "tfc_mcp"
+  umrahMarkupMode: "fixed_pkr" | "percent"
+  umrahMarkupValue: number
+  ticketMarkupMode: "fixed_pkr" | "percent"
+  ticketMarkupValue: number
+  upskyCommissionDeductionPkr: number
+  autoUpdatePublishedOnSync: boolean
   contactPerson: string | null
   whatsappNumber: string | null
   phone: string | null
@@ -156,6 +163,14 @@ export interface CatalogHubClientProps {
   faqs: FaqData[]
   contactMessages?: ContactMessageData[]
   canManageCms?: boolean
+  isSuperAdmin?: boolean
+}
+
+const ADAPTER_LABELS: Record<SupplierRecord["vendorAdapter"], string> = {
+  manual: "Manual Inventory",
+  upsky_mcp: "UpSky MCP (:8788)",
+  saer_mcp: "SAER.PK MCP (:8789)",
+  tfc_mcp: "TFC Tours MCP (:8790)",
 }
 
 const TAB_CONFIG: Array<{
@@ -211,7 +226,7 @@ const TAB_CONFIG: Array<{
     label: "B2B Suppliers",
     icon: Coins,
     description:
-      "Wholesale flight & group inventory partners, commission margins & contact lines",
+      "MCP vendor adapters, Umrah & Group Ticket markup rules, and UpSky deductions",
   },
   {
     key: "cms",
@@ -247,6 +262,7 @@ export function CatalogHubClient({
   faqs,
   contactMessages = [],
   canManageCms = true,
+  isSuperAdmin = canManageCms,
 }: CatalogHubClientProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -273,7 +289,6 @@ export function CatalogHubClient({
     [contactMessages]
   )
 
-  // Calculate live item counts for tab badges
   const tabCounts: Record<CatalogTabKey, number> = {
     hotels: hotels.length,
     visa: visaRates.length || 2,
@@ -302,8 +317,8 @@ export function CatalogHubClient({
             <p className="mt-1 max-w-3xl text-xs text-muted-foreground sm:text-sm">
               Unified administrative workspace for master tariffs, vehicle
               fleets, holy ziyarat sites, flight schedules, Indicative 2027 Hajj
-              pre-registration tiers, B2B wholesale suppliers, public CMS
-              content, and web inquiries.
+              pre-registration tiers, B2B MCP suppliers, public CMS content, and
+              web inquiries.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <Badge
@@ -314,27 +329,41 @@ export function CatalogHubClient({
               </Badge>
               <Badge
                 variant="outline"
-                className="border-primary/25 bg-primary/5 font-mono text-[11px] text-primary tabular-nums"
+                className="border-primary/25 bg-primary/5 text-[11px] text-primary"
               >
-                {hotels.length} Hotels
+                <span className="font-mono font-semibold tabular-nums">
+                  {hotels.length}
+                </span>{" "}
+                Hotels
               </Badge>
               <Badge
                 variant="outline"
-                className="border-primary/25 bg-primary/5 font-mono text-[11px] text-primary tabular-nums"
+                className="border-primary/25 bg-primary/5 text-[11px] text-primary"
               >
-                {hajjPackages.length} Hajj Tiers
+                <span className="font-mono font-semibold tabular-nums">
+                  {hajjPackages.length}
+                </span>{" "}
+                Hajj Tiers
               </Badge>
+              {isSuperAdmin && (
+                <Badge
+                  variant="outline"
+                  className="border-primary/25 bg-primary/5 text-[11px] text-primary"
+                >
+                  <span className="font-mono font-semibold tabular-nums">
+                    {initialSuppliers.length}
+                  </span>{" "}
+                  Suppliers
+                </Badge>
+              )}
               <Badge
                 variant="outline"
-                className="border-primary/25 bg-primary/5 font-mono text-[11px] text-primary tabular-nums"
+                className="border-primary/25 bg-primary/5 text-[11px] text-primary"
               >
-                {initialSuppliers.length} Suppliers
-              </Badge>
-              <Badge
-                variant="outline"
-                className="border-primary/25 bg-primary/5 font-mono text-[11px] text-primary tabular-nums"
-              >
-                {airlines.length} Airlines
+                <span className="font-mono font-semibold tabular-nums">
+                  {airlines.length}
+                </span>{" "}
+                Airlines
               </Badge>
             </div>
           </div>
@@ -345,7 +374,9 @@ export function CatalogHubClient({
           tabIndex={0}
           className="mt-3 no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border/80 bg-muted/40 p-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          {TAB_CONFIG.map((tab) => {
+          {TAB_CONFIG.filter(
+            (tab) => tab.key !== "suppliers" || isSuperAdmin
+          ).map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.key
             const count = tabCounts[tab.key]
@@ -438,9 +469,24 @@ export function CatalogHubClient({
 
         {activeTab === "hajj" && <HajjClient initialPackages={hajjPackages} />}
 
-        {activeTab === "suppliers" && (
-          <B2BSuppliersTab initialSuppliers={initialSuppliers} />
-        )}
+        {activeTab === "suppliers" &&
+          (isSuperAdmin ? (
+            <B2BSuppliersTab initialSuppliers={initialSuppliers} />
+          ) : (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-10 text-center">
+              <ShieldAlert
+                className="size-8 text-status-warning"
+                aria-hidden="true"
+              />
+              <h2 className="text-sm font-bold text-foreground">
+                Super Administrator Access Required
+              </h2>
+              <p className="max-w-md text-xs text-muted-foreground">
+                B2B supplier wholesale markup rules and MCP feed adapters are
+                restricted to Super Administrators.
+              </p>
+            </div>
+          ))}
 
         {activeTab === "cms" && (
           <ContentClient
@@ -465,6 +511,393 @@ export function CatalogHubClient({
 // B2B SUPPLIERS MANAGER TAB
 // ==========================================
 
+function SupplierFormBody({
+  supplier,
+  onCancel,
+  onSaved,
+}: {
+  supplier: SupplierRecord | null
+  onCancel: () => void
+  onSaved: () => void
+}) {
+  const [name, setName] = React.useState(supplier?.name ?? "")
+  const [slug, setSlug] = React.useState(supplier?.slug ?? "")
+  const [codePrefix, setCodePrefix] = React.useState(supplier?.codePrefix ?? "")
+  const [vendorAdapter, setVendorAdapter] = React.useState<
+    SupplierRecord["vendorAdapter"]
+  >(supplier?.vendorAdapter ?? "manual")
+  const [umrahMarkupMode, setUmrahMarkupMode] = React.useState<
+    "fixed_pkr" | "percent"
+  >(supplier?.umrahMarkupMode ?? "fixed_pkr")
+  const [umrahMarkupValue, setUmrahMarkupValue] = React.useState(
+    supplier?.umrahMarkupValue ?? 20000
+  )
+  const [ticketMarkupMode, setTicketMarkupMode] = React.useState<
+    "fixed_pkr" | "percent"
+  >(supplier?.ticketMarkupMode ?? "fixed_pkr")
+  const [ticketMarkupValue, setTicketMarkupValue] = React.useState(
+    supplier?.ticketMarkupValue ?? 4000
+  )
+  const [upskyCommissionDeductionPkr, setUpskyCommissionDeductionPkr] =
+    React.useState(supplier?.upskyCommissionDeductionPkr ?? 22000)
+  const [autoUpdatePublishedOnSync, setAutoUpdatePublishedOnSync] =
+    React.useState(supplier?.autoUpdatePublishedOnSync ?? true)
+  const [contactPerson, setContactPerson] = React.useState(
+    supplier?.contactPerson ?? ""
+  )
+  const [whatsappNumber, setWhatsappNumber] = React.useState(
+    supplier?.whatsappNumber ?? ""
+  )
+  const [phone, setPhone] = React.useState(supplier?.phone ?? "")
+  const [notes, setNotes] = React.useState(supplier?.notes ?? "")
+  const [isActive, setIsActive] = React.useState(supplier?.isActive ?? true)
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const [formError, setFormError] = React.useState<string | null>(null)
+
+  const handleNameChange = (val: string) => {
+    setName(val)
+    if (!supplier) {
+      const derivedSlug = val
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+      setSlug(derivedSlug)
+
+      const parts = val.trim().split(/\s+/)
+      const derivedPrefix =
+        parts.length > 1 && parts[0]?.[0] && parts[1]?.[0]
+          ? (parts[0][0] + parts[1][0]).toUpperCase()
+          : val.slice(0, 3).toUpperCase()
+      setCodePrefix(derivedPrefix.slice(0, 4))
+    }
+  }
+
+  const handleSaveSupplier = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim() || !slug.trim() || !codePrefix.trim()) {
+      setFormError("Supplier Name, Slug, and Code Prefix are required.")
+      return
+    }
+
+    setIsSubmitting(true)
+    setFormError(null)
+
+    try {
+      const res = await upsertSupplier({
+        id: supplier?.id,
+        name: name.trim(),
+        slug: slug.trim(),
+        codePrefix: codePrefix.trim().toUpperCase(),
+        vendorAdapter,
+        umrahMarkupMode,
+        umrahMarkupValue: Math.max(0, umrahMarkupValue),
+        ticketMarkupMode,
+        ticketMarkupValue: Math.max(0, ticketMarkupValue),
+        upskyCommissionDeductionPkr: Math.max(0, upskyCommissionDeductionPkr),
+        autoUpdatePublishedOnSync,
+        contactPerson: contactPerson.trim() || null,
+        whatsappNumber: whatsappNumber.trim() || null,
+        phone: phone.trim() || null,
+        notes: notes.trim() || null,
+        isActive,
+      })
+
+      if (res.success && res.supplier) {
+        onSaved()
+      } else {
+        setFormError(res.error || "Failed to save supplier.")
+      }
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Error saving supplier")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSaveSupplier}>
+      <DialogHeader>
+        <DialogTitle>
+          {supplier ? `Edit ${supplier.name}` : "Add New B2B Supplier"}
+        </DialogTitle>
+        <DialogDescription>
+          Configure MCP vendor adapter, Umrah and Group Ticket retail markup
+          rules, and supplier desk contacts.
+        </DialogDescription>
+      </DialogHeader>
+
+      {formError && (
+        <div className="mt-3 rounded-md border border-status-danger-border bg-status-danger-bg p-2.5 text-xs font-medium text-status-danger">
+          {formError}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 py-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <Label htmlFor="sup-name" className="text-xs font-semibold">
+            Supplier Name *
+          </Label>
+          <Input
+            id="sup-name"
+            value={name}
+            onChange={(e) => handleNameChange(e.target.value)}
+            placeholder="e.g. UpSky Group of Travels"
+            className="mt-1 h-8 text-xs"
+            required
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="sup-slug" className="text-xs font-semibold">
+            Slug *
+          </Label>
+          <Input
+            id="sup-slug"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            placeholder="upsky"
+            className="mt-1 h-8 font-mono text-xs"
+            required
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="sup-prefix" className="text-xs font-semibold">
+            Code Prefix (1-12 chars) *
+          </Label>
+          <Input
+            id="sup-prefix"
+            value={codePrefix}
+            onChange={(e) => setCodePrefix(e.target.value.toUpperCase())}
+            placeholder="UPK"
+            maxLength={12}
+            className="mt-1 h-8 font-mono text-xs font-bold"
+            required
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <Label htmlFor="sup-adapter" className="text-xs font-semibold">
+            Vendor MCP Feed Adapter
+          </Label>
+          <select
+            id="sup-adapter"
+            value={vendorAdapter}
+            onChange={(e) =>
+              setVendorAdapter(
+                e.target.value as SupplierRecord["vendorAdapter"]
+              )
+            }
+            className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <option value="manual">Manual Inventory</option>
+            <option value="upsky_mcp">UpSky MCP (:8788)</option>
+            <option value="saer_mcp">SAER.PK MCP (:8789)</option>
+            <option value="tfc_mcp">TFC Tours MCP (:8790)</option>
+          </select>
+        </div>
+
+        <div>
+          <Label htmlFor="sup-umrah-mode" className="text-xs font-semibold">
+            Umrah Markup Mode
+          </Label>
+          <select
+            id="sup-umrah-mode"
+            value={umrahMarkupMode}
+            onChange={(e) =>
+              setUmrahMarkupMode(e.target.value as "fixed_pkr" | "percent")
+            }
+            className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <option value="fixed_pkr">Fixed PKR / Pax</option>
+            <option value="percent">Percent (%)</option>
+          </select>
+        </div>
+
+        <div>
+          <Label htmlFor="sup-umrah-val" className="text-xs font-semibold">
+            Umrah Markup Value ({umrahMarkupMode === "percent" ? "%" : "PKR"})
+          </Label>
+          <Input
+            id="sup-umrah-val"
+            type="number"
+            min={0}
+            value={umrahMarkupValue}
+            onChange={(e) =>
+              setUmrahMarkupValue(Math.max(0, Number(e.target.value) || 0))
+            }
+            className="mt-1 h-8 font-mono text-xs tabular-nums"
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="sup-ticket-mode" className="text-xs font-semibold">
+            Ticket Markup Mode
+          </Label>
+          <select
+            id="sup-ticket-mode"
+            value={ticketMarkupMode}
+            onChange={(e) =>
+              setTicketMarkupMode(e.target.value as "fixed_pkr" | "percent")
+            }
+            className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <option value="fixed_pkr">Fixed PKR / Seat</option>
+            <option value="percent">Percent (%)</option>
+          </select>
+        </div>
+
+        <div>
+          <Label htmlFor="sup-ticket-val" className="text-xs font-semibold">
+            Ticket Markup Value ({ticketMarkupMode === "percent" ? "%" : "PKR"})
+          </Label>
+          <Input
+            id="sup-ticket-val"
+            type="number"
+            min={0}
+            value={ticketMarkupValue}
+            onChange={(e) =>
+              setTicketMarkupValue(Math.max(0, Number(e.target.value) || 0))
+            }
+            className="mt-1 h-8 font-mono text-xs tabular-nums"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <Label htmlFor="sup-upsky-ded" className="text-xs font-semibold">
+            UpSky Commission Deduction Reference (PKR)
+          </Label>
+          <Input
+            id="sup-upsky-ded"
+            type="number"
+            min={0}
+            value={upskyCommissionDeductionPkr}
+            onChange={(e) =>
+              setUpskyCommissionDeductionPkr(
+                Math.max(0, Number(e.target.value) || 0)
+              )
+            }
+            className="mt-1 h-8 font-mono text-xs tabular-nums"
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="sup-contact" className="text-xs font-semibold">
+            Contact Person
+          </Label>
+          <Input
+            id="sup-contact"
+            value={contactPerson}
+            onChange={(e) => setContactPerson(e.target.value)}
+            placeholder="e.g. Sheikh Zahoor"
+            className="mt-1 h-8 text-xs"
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="sup-wa" className="text-xs font-semibold">
+            WhatsApp Number
+          </Label>
+          <Input
+            id="sup-wa"
+            value={whatsappNumber}
+            onChange={(e) => setWhatsappNumber(e.target.value)}
+            placeholder="+923214567890"
+            className="mt-1 h-8 font-mono text-xs"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <Label htmlFor="sup-phone" className="text-xs font-semibold">
+            Desk Landline / Phone
+          </Label>
+          <Input
+            id="sup-phone"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+924235761234"
+            className="mt-1 h-8 font-mono text-xs"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <Label htmlFor="sup-notes" className="text-xs font-semibold">
+            Notes / Office Address
+          </Label>
+          <Textarea
+            id="sup-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Wholesale ticketing desk notes, payment terms, or bank accounts…"
+            className="mt-1 min-h-[60px] text-xs"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1 sm:col-span-2">
+          <div className="flex items-center justify-between rounded-lg bg-secondary/50 px-3 py-2">
+            <Label
+              htmlFor="sup-auto-update"
+              className="cursor-pointer text-xs font-medium"
+            >
+              Auto-update published retail prices &amp; seats on vendor sync
+            </Label>
+            <Switch
+              id="sup-auto-update"
+              checked={autoUpdatePublishedOnSync}
+              onCheckedChange={setAutoUpdatePublishedOnSync}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg bg-secondary/50 px-3 py-2">
+            <Label
+              htmlFor="supplier-active"
+              className="cursor-pointer text-xs font-medium"
+            >
+              Supplier is active
+            </Label>
+            <Switch
+              id="supplier-active"
+              checked={isActive}
+              onCheckedChange={setIsActive}
+            />
+          </div>
+        </div>
+      </div>
+
+      <DialogFooter className="pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onCancel}
+          disabled={isSubmitting}
+          className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={isSubmitting}
+          className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2
+                className="size-3.5 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              <span>Saving…</span>
+            </>
+          ) : (
+            <span>{supplier ? "Update Supplier" : "Create Supplier"}</span>
+          )}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
 interface B2BSuppliersTabProps {
   initialSuppliers: SupplierRecord[]
 }
@@ -480,36 +913,19 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
     setSuppliersList(initialSuppliers)
   }
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [categoryFilter, setCategoryFilter] = React.useState<string>("all")
+  const [adapterFilter, setAdapterFilter] = React.useState<string>("all")
   const [statusFilter, setStatusFilter] = React.useState<string>("all")
   const [bannerError, setBannerError] = React.useState<string | null>(null)
 
-  // Add / Edit Dialog state
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [editingSupplier, setEditingSupplier] =
     React.useState<SupplierRecord | null>(null)
-  const [name, setName] = React.useState("")
-  const [slug, setSlug] = React.useState("")
-  const [codePrefix, setCodePrefix] = React.useState("")
-  const [category, setCategory] = React.useState<
-    "group_packages" | "custom_packages" | "both"
-  >("group_packages")
-  const [defaultCommissionMode, setDefaultCommissionMode] = React.useState<
-    "included_in_flyer" | "net_plus_markup"
-  >("included_in_flyer")
-  const [defaultCommissionPkr, setDefaultCommissionPkr] = React.useState(22000)
-  const [contactPerson, setContactPerson] = React.useState("")
-  const [whatsappNumber, setWhatsappNumber] = React.useState("")
-  const [phone, setPhone] = React.useState("")
-  const [notes, setNotes] = React.useState("")
-  const [isActive, setIsActive] = React.useState(true)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
-  const [formError, setFormError] = React.useState<string | null>(null)
+  const [dialogSession, setDialogSession] = React.useState(0)
 
   const filteredSuppliers = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return suppliersList.filter((s) => {
-      if (categoryFilter !== "all" && s.category !== categoryFilter)
+      if (adapterFilter !== "all" && s.vendorAdapter !== adapterFilter)
         return false
       if (statusFilter === "active" && !s.isActive) return false
       if (statusFilter === "inactive" && s.isActive) return false
@@ -523,105 +939,18 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
         (s.whatsappNumber && s.whatsappNumber.includes(q))
       )
     })
-  }, [suppliersList, searchQuery, categoryFilter, statusFilter])
+  }, [suppliersList, searchQuery, adapterFilter, statusFilter])
 
   const openAddDialog = () => {
     setEditingSupplier(null)
-    setName("")
-    setSlug("")
-    setCodePrefix("")
-    setCategory("group_packages")
-    setDefaultCommissionMode("included_in_flyer")
-    setDefaultCommissionPkr(22000)
-    setContactPerson("")
-    setWhatsappNumber("")
-    setPhone("")
-    setNotes("")
-    setIsActive(true)
-    setFormError(null)
+    setDialogSession((n) => n + 1)
     setDialogOpen(true)
   }
 
   const openEditDialog = (s: SupplierRecord) => {
     setEditingSupplier(s)
-    setName(s.name)
-    setSlug(s.slug)
-    setCodePrefix(s.codePrefix)
-    setCategory(s.category)
-    setDefaultCommissionMode(s.defaultCommissionMode)
-    setDefaultCommissionPkr(s.defaultCommissionPkr)
-    setContactPerson(s.contactPerson || "")
-    setWhatsappNumber(s.whatsappNumber || "")
-    setPhone(s.phone || "")
-    setNotes(s.notes || "")
-    setIsActive(s.isActive)
-    setFormError(null)
+    setDialogSession((n) => n + 1)
     setDialogOpen(true)
-  }
-
-  const handleNameChange = (val: string) => {
-    setName(val)
-    if (!editingSupplier) {
-      const derivedSlug = val
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-      setSlug(derivedSlug)
-
-      const parts = val.trim().split(/\s+/)
-      const derivedPrefix =
-        parts.length > 1 && parts[0]?.[0] && parts[1]?.[0]
-          ? (parts[0][0] + parts[1][0]).toUpperCase()
-          : val.slice(0, 2).toUpperCase()
-      setCodePrefix(derivedPrefix.slice(0, 4))
-    }
-  }
-
-  const handleSaveSupplier = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) {
-      setFormError("Supplier Name is required.")
-      return
-    }
-    if (!slug.trim()) {
-      setFormError("Supplier Slug is required.")
-      return
-    }
-    if (!codePrefix.trim()) {
-      setFormError("Code Prefix (e.g. 'UP', 'AM') is required.")
-      return
-    }
-
-    setIsSubmitting(true)
-    setFormError(null)
-
-    try {
-      const res = await upsertSupplier({
-        id: editingSupplier?.id,
-        name: name.trim(),
-        slug: slug.trim(),
-        codePrefix: codePrefix.trim().toUpperCase(),
-        category,
-        defaultCommissionMode,
-        defaultCommissionPkr: Math.max(0, defaultCommissionPkr),
-        contactPerson: contactPerson.trim() || null,
-        whatsappNumber: whatsappNumber.trim() || null,
-        phone: phone.trim() || null,
-        notes: notes.trim() || null,
-        isActive,
-      })
-
-      if (res.success && res.supplier) {
-        setDialogOpen(false)
-        router.refresh()
-      } else {
-        setFormError(res.error || "Failed to save supplier.")
-      }
-    } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Error saving supplier")
-    } finally {
-      setIsSubmitting(false)
-    }
   }
 
   const handleToggleActive = async (s: SupplierRecord) => {
@@ -639,9 +968,13 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
         name: s.name,
         slug: s.slug,
         codePrefix: s.codePrefix,
-        category: s.category,
-        defaultCommissionMode: s.defaultCommissionMode,
-        defaultCommissionPkr: s.defaultCommissionPkr,
+        vendorAdapter: s.vendorAdapter,
+        umrahMarkupMode: s.umrahMarkupMode,
+        umrahMarkupValue: s.umrahMarkupValue,
+        ticketMarkupMode: s.ticketMarkupMode,
+        ticketMarkupValue: s.ticketMarkupValue,
+        upskyCommissionDeductionPkr: s.upskyCommissionDeductionPkr,
+        autoUpdatePublishedOnSync: s.autoUpdatePublishedOnSync,
         contactPerson: s.contactPerson,
         whatsappNumber: s.whatsappNumber,
         phone: s.phone,
@@ -673,7 +1006,7 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
   return (
     <div className="flex flex-col gap-5">
       {bannerError && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs font-medium text-destructive">
+        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg px-4 py-2.5 text-xs font-medium text-status-danger">
           {bannerError}
         </div>
       )}
@@ -697,19 +1030,22 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            value={adapterFilter}
+            onChange={(e) => setAdapterFilter(e.target.value)}
+            aria-label="Filter by MCP adapter"
             className="h-9 cursor-pointer rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <option value="all">All Categories</option>
-            <option value="group_packages">Group Packages</option>
-            <option value="custom_packages">Custom Packages</option>
-            <option value="both">Both</option>
+            <option value="all">All Adapters</option>
+            <option value="manual">Manual</option>
+            <option value="upsky_mcp">UpSky MCP</option>
+            <option value="saer_mcp">SAER.PK MCP</option>
+            <option value="tfc_mcp">TFC Tours MCP</option>
           </select>
 
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
             className="h-9 cursor-pointer rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <option value="all">All Status</option>
@@ -729,120 +1065,156 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
 
       {/* Supplier Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {filteredSuppliers.map((s) => (
-          <div
-            key={s.id}
-            className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-xs transition-colors hover:border-gold-border hover:shadow-sm motion-reduce:transition-none"
-          >
-            <div>
-              {/* Card Header */}
-              <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-accent/60 font-mono text-sm font-bold text-gold-text">
-                    {s.codePrefix}
+        {filteredSuppliers.map((s) => {
+          const waHref = toWaMeUrl(s.whatsappNumber)
+          return (
+            <div
+              key={s.id}
+              className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-xs transition-colors hover:border-gold-border hover:shadow-sm motion-reduce:transition-none"
+            >
+              <div>
+                {/* Card Header */}
+                <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-9 items-center justify-center rounded-lg bg-accent/60 font-mono text-sm font-bold text-gold-text">
+                      {s.codePrefix}
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {s.name}
+                      </h3>
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        @{s.slug}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {s.name}
-                    </h3>
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      @{s.slug}
-                    </p>
-                  </div>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleToggleActive(s)}
-                  title="Click to toggle active status"
-                  className={cn(
-                    "cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                    s.isActive
-                      ? "border-status-success-border bg-status-success-bg text-status-success hover:bg-status-success-bg/80"
-                      : "border-border bg-muted text-muted-foreground hover:bg-muted/80"
-                  )}
-                >
-                  {s.isActive ? "Active" : "Inactive"}
-                </button>
-              </div>
-
-              {/* Commission & Details */}
-              <div className="space-y-2 py-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Category:</span>
-                  <Badge
-                    variant="outline"
-                    className="text-[11px] font-medium capitalize"
+                  <button
+                    type="button"
+                    onClick={() => handleToggleActive(s)}
+                    title="Click to toggle active status"
+                    className={cn(
+                      "cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                      s.isActive
+                        ? "border-status-success-border bg-status-success-bg text-status-success hover:bg-status-success-bg/80"
+                        : "border-border bg-muted text-muted-foreground hover:bg-muted/80"
+                    )}
                   >
-                    {s.category.replace(/_/g, " ")}
-                  </Badge>
+                    {s.isActive ? "Active" : "Inactive"}
+                  </button>
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    Commission Mode:
-                  </span>
-                  <span className="text-[11px] font-semibold text-foreground">
-                    {s.defaultCommissionMode === "included_in_flyer"
-                      ? "Included in Flyer"
-                      : "Net + Fixed Markup"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Default Margin:</span>
-                  <span className="font-mono text-xs font-bold text-gold-text tabular-nums">
-                    PKR {s.defaultCommissionPkr.toLocaleString()} / pax
-                  </span>
-                </div>
-
-                {s.contactPerson && (
+                {/* Adapter & Markup Rules */}
+                <div className="space-y-2 py-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Contact:</span>
-                    <span className="font-medium text-foreground">
-                      {s.contactPerson}
-                    </span>
-                  </div>
-                )}
-
-                {s.whatsappNumber && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">WhatsApp:</span>
-                    <a
-                      href={buildWhatsappUrl(s.whatsappNumber)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-status-success hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    <span className="text-muted-foreground">Adapter:</span>
+                    <Badge
+                      variant="outline"
+                      className="gap-1 text-[11px] font-medium"
                     >
-                      <MessageCircle
-                        className="size-3 text-status-success"
+                      <Server
+                        className="size-3 text-gold-text"
                         aria-hidden="true"
                       />
-                      <span>{s.whatsappNumber}</span>
-                    </a>
+                      <span>{ADAPTER_LABELS[s.vendorAdapter]}</span>
+                    </Badge>
                   </div>
-                )}
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Umrah Markup:</span>
+                    <span className="font-mono text-xs font-bold text-gold-text tabular-nums">
+                      {s.umrahMarkupMode === "percent"
+                        ? `+${s.umrahMarkupValue}%`
+                        : `+PKR ${s.umrahMarkupValue.toLocaleString("en-PK")}`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">
+                      Ticket Markup:
+                    </span>
+                    <span className="font-mono text-xs font-bold text-foreground tabular-nums">
+                      {s.ticketMarkupMode === "percent"
+                        ? `+${s.ticketMarkupValue}%`
+                        : `+PKR ${s.ticketMarkupValue.toLocaleString("en-PK")}`}
+                    </span>
+                  </div>
+
+                  {(s.vendorAdapter === "upsky_mcp" ||
+                    s.upskyCommissionDeductionPkr > 0) && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">
+                        UpSky Deduction:
+                      </span>
+                      <span className="text-[11px] font-semibold text-muted-foreground">
+                        PKR{" "}
+                        <span className="font-mono tabular-nums">
+                          {s.upskyCommissionDeductionPkr.toLocaleString(
+                            "en-PK"
+                          )}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Auto-Update:</span>
+                    <span className="text-[11px] font-semibold text-foreground">
+                      {s.autoUpdatePublishedOnSync ? "Enabled" : "Manual Only"}
+                    </span>
+                  </div>
+
+                  {s.contactPerson && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">Contact:</span>
+                      <span className="font-medium text-foreground">
+                        {s.contactPerson}
+                      </span>
+                    </div>
+                  )}
+
+                  {waHref && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">WhatsApp:</span>
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-status-success hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <MessageCircle
+                          className="size-3 text-status-success"
+                          aria-hidden="true"
+                        />
+                        <span>{s.whatsappNumber}</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Card Footer Actions */}
+              <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-3">
+                <span className="text-[11px] text-muted-foreground">
+                  Updated{" "}
+                  <span className="font-mono tabular-nums">
+                    {new Date(s.updatedAt).toLocaleDateString()}
+                  </span>
+                </span>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openEditDialog(s)}
+                  className="cursor-pointer gap-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Edit2 className="size-3.5" aria-hidden="true" />
+                  <span>Edit</span>
+                </Button>
               </div>
             </div>
-
-            {/* Card Footer Actions */}
-            <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-3">
-              <span className="text-[11px] text-muted-foreground tabular-nums">
-                Updated {new Date(s.updatedAt).toLocaleDateString()}
-              </span>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openEditDialog(s)}
-                className="cursor-pointer gap-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <Edit2 className="size-3.5" aria-hidden="true" />
-                <span>Edit</span>
-              </Button>
-            </div>
-          </div>
-        ))}
+          )
+        })}
 
         {filteredSuppliers.length === 0 && (
           <div className="col-span-full py-12 text-center text-sm text-muted-foreground">
@@ -858,198 +1230,18 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
         )}
       </div>
 
-      {/* Add / Edit Supplier Modal */}
+      {/* Add / Edit Supplier Modal (keyed inner body inside unkeyed Dialog) */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="rounded-2xl border border-gold-border bg-card shadow-md sm:max-w-md">
-          <form onSubmit={handleSaveSupplier}>
-            <DialogHeader>
-              <DialogTitle>
-                {editingSupplier
-                  ? `Edit ${editingSupplier.name}`
-                  : "Add New B2B Supplier"}
-              </DialogTitle>
-              <DialogDescription>
-                Configure wholesale inventory partner credentials, code prefix,
-                and default margins.
-              </DialogDescription>
-            </DialogHeader>
-
-            {formError && (
-              <div className="mt-3 rounded-md border border-status-danger-border bg-status-danger-bg p-2.5 text-xs font-medium text-status-danger">
-                {formError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 py-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Label className="text-xs font-semibold">Supplier Name *</Label>
-                <Input
-                  value={name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder="e.g. Upsky Travels"
-                  className="mt-1 h-8 text-xs"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold">Slug *</Label>
-                <Input
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                  placeholder="upsky-travels"
-                  className="mt-1 h-8 font-mono text-xs"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold">
-                  Code Prefix (1-8 chars) *
-                </Label>
-                <Input
-                  value={codePrefix}
-                  onChange={(e) => setCodePrefix(e.target.value.toUpperCase())}
-                  placeholder="UP"
-                  maxLength={8}
-                  className="mt-1 h-8 font-mono text-xs font-bold"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold">Category</Label>
-                <select
-                  value={category}
-                  onChange={(e) =>
-                    setCategory(
-                      e.target.value as
-                        "group_packages" | "custom_packages" | "both"
-                    )
-                  }
-                  className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <option value="group_packages">Group Packages</option>
-                  <option value="custom_packages">Custom Packages</option>
-                  <option value="both">Both</option>
-                </select>
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold">Commission Mode</Label>
-                <select
-                  value={defaultCommissionMode}
-                  onChange={(e) =>
-                    setDefaultCommissionMode(
-                      e.target.value as "included_in_flyer" | "net_plus_markup"
-                    )
-                  }
-                  className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <option value="included_in_flyer">Included in Flyer</option>
-                  <option value="net_plus_markup">Net + Markup</option>
-                </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <Label className="text-xs font-semibold">
-                  Default Commission (PKR / pax)
-                </Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  value={defaultCommissionPkr}
-                  onChange={(e) =>
-                    setDefaultCommissionPkr(parseInt(e.target.value, 10) || 0)
-                  }
-                  className="mt-1 h-8 font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold">Contact Person</Label>
-                <Input
-                  value={contactPerson}
-                  onChange={(e) => setContactPerson(e.target.value)}
-                  placeholder="e.g. Sheikh Zahoor"
-                  className="mt-1 h-8 text-xs"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold">WhatsApp Number</Label>
-                <Input
-                  value={whatsappNumber}
-                  onChange={(e) => setWhatsappNumber(e.target.value)}
-                  placeholder="+923214567890"
-                  className="mt-1 h-8 font-mono text-xs"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <Label className="text-xs font-semibold">
-                  Notes / Office Address
-                </Label>
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Wholesale ticketing desk notes, payment terms, or bank accounts…"
-                  className="mt-1 min-h-[60px] text-xs"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1 sm:col-span-2">
-                <input
-                  type="checkbox"
-                  id="supplier-active"
-                  checked={isActive}
-                  onChange={(e) => setIsActive(e.target.checked)}
-                  className="size-4 cursor-pointer rounded border-border text-primary accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                />
-                <Label
-                  htmlFor="supplier-active"
-                  className="cursor-pointer text-xs font-medium"
-                >
-                  Supplier is active and available for flyer extraction &amp;
-                  reverse lookups
-                </Label>
-              </div>
-            </div>
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setDialogOpen(false)}
-                disabled={isSubmitting}
-                className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={isSubmitting}
-                className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2
-                      className="size-3.5 animate-spin motion-reduce:animate-none"
-                      aria-hidden="true"
-                    />
-                    <span>Saving…</span>
-                  </>
-                ) : (
-                  <span>
-                    {editingSupplier ? "Update Supplier" : "Create Supplier"}
-                  </span>
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border border-gold-border bg-card shadow-md sm:max-w-lg">
+          <SupplierFormBody
+            key={`${editingSupplier?.id ?? "new"}-${dialogSession}`}
+            supplier={editingSupplier}
+            onCancel={() => setDialogOpen(false)}
+            onSaved={() => {
+              setDialogOpen(false)
+              router.refresh()
+            }}
+          />
         </DialogContent>
       </Dialog>
     </div>

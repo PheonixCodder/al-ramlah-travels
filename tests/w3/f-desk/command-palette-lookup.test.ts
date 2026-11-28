@@ -71,7 +71,9 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     page: "/admin/(dashboard)/desk/page",
     route: "/admin/desk",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -82,6 +84,12 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -103,11 +111,10 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
   )
 }
 
-describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & Unpublished/Expired Guards", () => {
+describe("F-DESK T-024 & OD-12: Cmd+K Lookup 1-Click Conversion Passenger Invariants, Wholesale Redaction & Active Batch Guards", () => {
   const tag = crypto.randomBytes(4).toString("hex")
   const createdUserIds: string[] = []
   const createdAppIds: string[] = []
-  const createdFlyerIds: string[] = []
   const createdSupplierIds: string[] = []
   const createdDepartureIds: string[] = []
   const createdPackageIds: string[] = []
@@ -116,21 +123,8 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
-      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
-    }
-    if (createdFlyerIds.length > 0) {
-      await db
-        .delete(schema.supplierFlyers)
-        .where(inArray(schema.supplierFlyers.id, createdFlyerIds))
-    }
-    if (createdSupplierIds.length > 0) {
-      await db
-        .delete(schema.suppliers)
-        .where(inArray(schema.suppliers.id, createdSupplierIds))
     }
     if (createdDepartureIds.length > 0) {
       await db
@@ -141,6 +135,11 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
       await db
         .delete(schema.groupPackages)
         .where(inArray(schema.groupPackages.id, createdPackageIds))
+    }
+    if (createdSupplierIds.length > 0) {
+      await db
+        .delete(schema.suppliers)
+        .where(inArray(schema.suppliers.id, createdSupplierIds))
     }
     if (createdCityIds.length > 0) {
       await db
@@ -161,7 +160,7 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
     await closeDatabasePool()
   })
 
-  it("preserves adults, children & infants (beds = adults+children, visas/passports = adults+children+infants) and blocks archived/draft/expired/unpriced packages", async () => {
+  it("preserves adults, children & infants (beds = adults+children, visas/passports = adults+children+infants) and blocks inactive/expired/unpriced packages", async () => {
     const email = `fdesk.t024.${tag}@audit.local`
     const password = `LookupPass!${tag}77`
     const staff = await provisionStaffAccountInternal({
@@ -179,89 +178,73 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
         name: `T024 Supplier ${tag}`,
         slug: `t024-sup-${tag}`,
         codePrefix: `T24${tag.slice(0, 3).toUpperCase()}`,
+        vendorAdapter: "upsky_mcp",
         isActive: true,
       })
       .returning()
     createdSupplierIds.push(supplier.id)
 
-    const [verifiedFlyer] = await db
-      .insert(schema.supplierFlyers)
+    const [city] = await db
+      .insert(schema.departureCities)
       .values({
-        supplierId: supplier.id,
-        title: `Verified Flyer ${tag}`,
-        rawFlyerImageUrl: "https://cdn.example.com/flyer.jpg",
-        airlineName: "Saudia",
-        durationDays: 15,
-        status: "verified",
-        receivedDate: "2026-11-10",
+        cityName: `Lahore ${tag}`,
+        airportCode: `K${tag.slice(0, 2).toUpperCase()}`,
+        airportName: `Allama Iqbal Intl ${tag}`,
+        isActive: true,
       })
       .returning()
-    createdFlyerIds.push(verifiedFlyer.id)
+    createdCityIds.push(city.id)
 
-    // Linked group package for custom infant rate (PKR 70,000)
     const [groupPkg] = await db
       .insert(schema.groupPackages)
       .values({
         title: `T024 Linked Group ${tag}`,
         slug: `t024-linked-${tag}`,
         tier: "silver",
+        packageMode: "with_flight",
         durationDays: 15,
         makkahNights: 8,
         madinahNights: 7,
+        makkahHotelNameSnapshot: "Swissotel Makkah",
+        madinahHotelNameSnapshot: "Anwar Al Madinah",
+        supplierId: supplier.id,
+        netSharingPkr: 260000,
+        netQuadPkr: 280000,
+        netTriplePkr: 310000,
+        netDoublePkr: 0,
+        sharingPricePkr: 280000,
         quadPricePkr: 300000,
         triplePricePkr: 330000,
         doublePricePkr: 0,
-        sharingPricePkr: 280000,
         infantPricePkr: 70000,
         isActive: true,
       })
       .returning()
     createdPackageIds.push(groupPkg.id)
 
-    const [activeCard] = await db
-      .insert(schema.supplierFlyerPackages)
+    const activeBatchCode = `ART-T24-${tag.toUpperCase()}`
+    const [activeDep] = await db
+      .insert(schema.groupDepartures)
       .values({
-        flyerId: verifiedFlyer.id,
-        supplierId: supplier.id,
-        cardNumber: "01",
-        postCode: `ART-T24-${tag.toUpperCase()}`,
-        outboundFlightNo: "SV-739",
-        outboundDateLabel: "20 DEC 2027",
-        outboundRoute: "LHE - JED",
-        outboundDepTime: "10:00",
-        outboundArrTime: "14:00",
-        returnFlightNo: "SV-738",
-        returnDateLabel: "04 JAN 2028",
-        returnRoute: "MED - LHE",
-        returnDepTime: "18:00",
-        returnArrTime: "01:00",
-        makkahNights: "8",
-        makkahHotelName: "Swissotel Makkah",
-        makkahDistanceLabel: "0m Shuttle",
-        madinahNights: "7",
-        madinahHotelName: "Anwar Al Madinah",
-        madinahDistanceLabel: "50m Haram",
-        rawSharingPkr: 260000,
-        rawQuadPkr: 280000,
-        rawTriplePkr: 310000,
-        rawDoublePkr: 0,
-        netSharingPkr: 260000,
-        netQuadPkr: 280000,
-        netTriplePkr: 310000,
-        netDoublePkr: 0,
-        commissionPkr: 20000,
-        retailSharingPkr: 280000,
-        retailQuadPkr: 300000,
-        retailTriplePkr: 330000,
-        retailDoublePkr: 0,
-        publishedGroupPackageId: groupPkg.id,
+        packageId: groupPkg.id,
+        batchCode: activeBatchCode,
+        departureCityId: city.id,
+        departureDate: "2027-12-20",
+        returnDate: "2028-01-04",
+        outboundFlightNumber: "SV-739",
+        returnFlightNumber: "SV-738",
+        totalSeats: 40,
+        bookedSeats: 0,
+        status: "open",
       })
       .returning()
+    createdDepartureIds.push(activeDep.id)
 
     // 1. Reject unpriced tier (double = 0)
     const unpricedRes = await runAs(cookie, () =>
       convertCommandLookupToApplicationAction({
-        packageItemId: activeCard.id,
+        packageItemId: activeDep.id,
+        sourceKind: "group_departure",
         customerName: "Tariq Mehmood",
         customerPhone: "03001234567",
         customerCity: "Lahore",
@@ -289,10 +272,10 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
     const superCookie = await signInAndExtractCookie(superEmail, superPass)
 
     const staffLookupRows = await runAs(cookie, () =>
-      searchPostPackagesCommandAction(activeCard.postCode)
+      searchPostPackagesCommandAction(activeBatchCode)
     )
-    const staffCardHit = staffLookupRows.find((r) => r.id === activeCard.id)
-    assert.ok(staffCardHit, "staff must find active card via Cmd+K search")
+    const staffCardHit = staffLookupRows.find((r) => r.id === activeDep.id)
+    assert.ok(staffCardHit, "staff must find active batch via Cmd+K search")
     assert.equal(
       staffCardHit.netSharingPkr,
       0,
@@ -305,17 +288,18 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
     )
 
     const superLookupRows = await runAs(superCookie, () =>
-      searchPostPackagesCommandAction(activeCard.postCode)
+      searchPostPackagesCommandAction(activeBatchCode)
     )
-    const superCardHit = superLookupRows.find((r) => r.id === activeCard.id)
-    assert.ok(superCardHit, "super_admin must find active card via Cmd+K search")
+    const superCardHit = superLookupRows.find((r) => r.id === activeDep.id)
+    assert.ok(superCardHit, "super_admin must find active batch via Cmd+K search")
     assert.equal(superCardHit.netSharingPkr, 260000)
     assert.equal(superCardHit.commissionPkr, 20000)
 
     // 2. Convert 2 adults + 2 children + 1 infant on Quad (PKR 300,000 * 4 beds + PKR 70,000 * 1 infant = 1,270,000)
     const convRes = await runAs(cookie, () =>
       convertCommandLookupToApplicationAction({
-        packageItemId: activeCard.id,
+        packageItemId: activeDep.id,
+        sourceKind: "group_departure",
         customerName: "Tariq Mehmood",
         customerPhone: "03001234567",
         customerCity: "Lahore",
@@ -346,144 +330,29 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
       assert.equal(savedApp.infants, 1)
       assert.equal(savedApp.bedAndSeatCount, 4)
       assert.equal(savedApp.totalPassportCount, 5)
-
-      // W4 T-061 regression: 4-pillar quote itemization sums to grandTotalPkr without dumping 100% into flightsTotalPkr
-      const [savedQuote] = await db
-        .select()
-        .from(schema.applicationQuotes)
-        .where(eq(schema.applicationQuotes.applicationId, convRes.applicationId))
-      assert.ok(savedQuote, "converted dossier must create version 1 application_quotes row")
-      assert.ok(savedQuote.visaTotalPkr > 0, "visaTotalPkr must be itemized (> 0)")
-      assert.ok(savedQuote.flightsTotalPkr > 0, "flightsTotalPkr must be itemized (> 0)")
-      assert.ok(
-        savedQuote.makkahHotelTotalPkr > 0,
-        "makkahHotelTotalPkr must be itemized (> 0)"
-      )
-      assert.ok(
-        savedQuote.madinahHotelTotalPkr > 0,
-        "madinahHotelTotalPkr must be itemized (> 0)"
-      )
-      assert.equal(
-        savedQuote.visaTotalPkr +
-          savedQuote.flightsTotalPkr +
-          savedQuote.makkahHotelTotalPkr +
-          savedQuote.madinahHotelTotalPkr,
-        savedQuote.grandTotalPkr,
-        "4-pillar breakdown must sum identically to grandTotalPkr"
-      )
+      assert.equal(savedApp.agreedTotalPkr, 1270000)
     }
 
-    // 3. Block draft_extracted (unpublished) flyer card
-    const [draftFlyer] = await db
-      .insert(schema.supplierFlyers)
+    // 3. Block expired departure batch (`departureDate < todayPkt`)
+    const [expiredDep] = await db
+      .insert(schema.groupDepartures)
       .values({
-        supplierId: supplier.id,
-        title: `Draft Flyer ${tag}`,
-        rawFlyerImageUrl: "https://cdn.example.com/draft.jpg",
-        airlineName: "PIA",
-        durationDays: 14,
-        status: "draft_extracted",
-        receivedDate: "2026-11-10",
+        packageId: groupPkg.id,
+        batchCode: `ART-EXP-${tag.toUpperCase()}`,
+        departureCityId: city.id,
+        departureDate: "2024-01-10",
+        returnDate: "2024-01-24",
+        totalSeats: 30,
+        bookedSeats: 0,
+        status: "open",
       })
       .returning()
-    createdFlyerIds.push(draftFlyer.id)
-
-    const [draftCard] = await db
-      .insert(schema.supplierFlyerPackages)
-      .values({
-        flyerId: draftFlyer.id,
-        supplierId: supplier.id,
-        cardNumber: "01",
-        postCode: `ART-DRF-${tag.toUpperCase()}`,
-        outboundFlightNo: "PK-741",
-        outboundDateLabel: "25 DEC 2027",
-        outboundRoute: "ISB - JED",
-        outboundDepTime: "09:00",
-        outboundArrTime: "13:00",
-        returnFlightNo: "PK-742",
-        returnDateLabel: "08 JAN 2028",
-        returnRoute: "JED - ISB",
-        returnDepTime: "15:00",
-        returnArrTime: "22:00",
-        makkahNights: "7",
-        makkahHotelName: "Emaar Grand",
-        makkahDistanceLabel: "300m",
-        madinahNights: "7",
-        madinahHotelName: "Saja Al Madinah",
-        madinahDistanceLabel: "200m",
-        rawSharingPkr: 240000,
-        rawQuadPkr: 255000,
-        rawTriplePkr: 275000,
-        rawDoublePkr: 300000,
-        netSharingPkr: 240000,
-        netQuadPkr: 255000,
-        netTriplePkr: 275000,
-        netDoublePkr: 300000,
-        retailSharingPkr: 260000,
-        retailQuadPkr: 275000,
-        retailTriplePkr: 295000,
-        retailDoublePkr: 320000,
-      })
-      .returning()
-
-    const draftAttempt = await runAs(cookie, () =>
-      convertCommandLookupToApplicationAction({
-        packageItemId: draftCard.id,
-        customerName: "Draft Caller",
-        customerPhone: "03009998877",
-        selectedRoomType: "quad",
-        adults: 2,
-        children: 0,
-        infants: 0,
-      })
-    )
-    assert.equal(draftAttempt.success, false)
-    if (!draftAttempt.success) {
-      assert.equal(draftAttempt.code, "FLYER_UNPUBLISHED_OR_ARCHIVED")
-    }
-
-    // 4. Block expired flyer date ("10 JAN 2024")
-    const [expiredCard] = await db
-      .insert(schema.supplierFlyerPackages)
-      .values({
-        flyerId: verifiedFlyer.id,
-        supplierId: supplier.id,
-        cardNumber: "02",
-        postCode: `ART-EXP-${tag.toUpperCase()}`,
-        outboundFlightNo: "SV-701",
-        outboundDateLabel: "10 JAN 2024",
-        outboundRoute: "LHE - JED",
-        outboundDepTime: "10:00",
-        outboundArrTime: "14:00",
-        returnFlightNo: "SV-702",
-        returnDateLabel: "24 JAN 2024",
-        returnRoute: "JED - LHE",
-        returnDepTime: "16:00",
-        returnArrTime: "23:00",
-        makkahNights: "7",
-        makkahHotelName: "Makkah Hotel",
-        makkahDistanceLabel: "100m",
-        madinahNights: "7",
-        madinahHotelName: "Madinah Hotel",
-        madinahDistanceLabel: "100m",
-        rawSharingPkr: 250000,
-        rawQuadPkr: 260000,
-        rawTriplePkr: 270000,
-        rawDoublePkr: 290000,
-        netSharingPkr: 250000,
-        netQuadPkr: 260000,
-        netTriplePkr: 270000,
-        netDoublePkr: 290000,
-        retailSharingPkr: 270000,
-        retailQuadPkr: 280000,
-        retailTriplePkr: 290000,
-        retailDoublePkr: 310000,
-      })
-      .returning()
+    createdDepartureIds.push(expiredDep.id)
 
     const expiredAttempt = await runAs(cookie, () =>
       convertCommandLookupToApplicationAction({
-        packageItemId: expiredCard.id,
+        packageItemId: expiredDep.id,
+        sourceKind: "group_departure",
         customerName: "Past Date Caller",
         customerPhone: "03005556677",
         selectedRoomType: "quad",
@@ -494,19 +363,20 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
     )
     assert.equal(expiredAttempt.success, false)
     if (!expiredAttempt.success) {
-      assert.equal(expiredAttempt.code, "PACKAGE_EXPIRED")
+      assert.equal(expiredAttempt.code, "PACKAGE_EXPIRED_OR_CLOSED")
     }
 
-    // 5. Block archived flyer
+    // 4. Block inactive package (`groupPackages.isActive = false`)
     await db
-      .update(schema.supplierFlyers)
-      .set({ status: "archived" })
-      .where(eq(schema.supplierFlyers.id, verifiedFlyer.id))
+      .update(schema.groupPackages)
+      .set({ isActive: false })
+      .where(eq(schema.groupPackages.id, groupPkg.id))
 
-    const archivedAttempt = await runAs(cookie, () =>
+    const inactiveAttempt = await runAs(cookie, () =>
       convertCommandLookupToApplicationAction({
-        packageItemId: activeCard.id,
-        customerName: "Archived Caller",
+        packageItemId: activeDep.id,
+        sourceKind: "group_departure",
+        customerName: "Inactive Package Caller",
         customerPhone: "03005556677",
         selectedRoomType: "quad",
         adults: 1,
@@ -514,9 +384,9 @@ describe("F-DESK T-024: Cmd+K Lookup 1-Click Conversion Passenger Invariants & U
         infants: 0,
       })
     )
-    assert.equal(archivedAttempt.success, false)
-    if (!archivedAttempt.success) {
-      assert.equal(archivedAttempt.code, "FLYER_UNPUBLISHED_OR_ARCHIVED")
+    assert.equal(inactiveAttempt.success, false)
+    if (!inactiveAttempt.success) {
+      assert.equal(inactiveAttempt.code, "PACKAGE_INACTIVE")
     }
   })
 })

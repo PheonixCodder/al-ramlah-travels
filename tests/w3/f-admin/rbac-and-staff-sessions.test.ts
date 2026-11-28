@@ -24,7 +24,6 @@ import { POST as authPostHandler } from "../../../app/api/auth/[...all]/route"
 import {
   createStaffUser,
   resetStaffPassword,
-  saveSettingsWhatsappAccountAction,
   toggleUserActive,
   updateAgencySettings,
   updateSarToPkrRate,
@@ -101,7 +100,9 @@ async function runServerActionAs<T>(
     page: "/admin/(dashboard)/settings/page",
     route: "/admin/settings",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -112,6 +113,12 @@ async function runServerActionAs<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -196,16 +203,13 @@ describe("F-ADMIN T-075 & OD-07: Super-Admin RBAC, Audit Logging, Zero Set-Cooki
             city: "makkah",
             starRating: 5,
             distanceMeters: 200,
-            distanceBand: "near",
-            walkingMinutes: 4,
-            isShuttleRequired: false,
-            doubleRoomPriceSar: 500,
-            tripleRoomPriceSar: 600,
-            quadRoomPriceSar: 700,
-            sharingBedPriceSar: 200,
-            breakfastPriceSar: 50,
-            halfBoardPriceSar: 90,
-            fullBoardPriceSar: 130,
+            distanceLabel: "200m Haram Courtyard",
+            accessType: "walking",
+            imageUrl: "https://alramlahtravels.com/images/makkah.jpg",
+            doublePriceSar: 500,
+            triplePriceSar: 600,
+            quadPriceSar: 700,
+            sharingPriceSar: 200,
             amenities: [],
             galleryUrls: [],
             isFeatured: false,
@@ -227,8 +231,10 @@ describe("F-ADMIN T-075 & OD-07: Super-Admin RBAC, Audit Logging, Zero Set-Cooki
           upsertHeroSlide({
             title: "Unauthorized Slide",
             subtitle: "Should reject",
-            ctaLabel: "Explore",
-            ctaHref: "/group-umrah",
+            imageUrl: "https://alramlahtravels.com/images/hero-default.jpg",
+            videoUrl: null,
+            primaryCtaLabel: "Explore",
+            primaryCtaUrl: "/umrah-packages",
             isActive: true,
             sortOrder: 0,
           }),
@@ -265,16 +271,6 @@ describe("F-ADMIN T-075 & OD-07: Super-Admin RBAC, Audit Logging, Zero Set-Cooki
         label: "updateUserRole",
         run: () => updateUserRole(staffAccount.id, "super_admin"),
       },
-      {
-        label: "saveSettingsWhatsappAccountAction",
-        run: () =>
-          saveSettingsWhatsappAccountAction({
-            name: "Illegal WABA",
-            phoneNumberId: "12345",
-            wabaId: "67890",
-            displayPhoneNumber: "+923274029701",
-          }),
-      },
     ]
 
     for (const item of forbiddenChecks) {
@@ -302,12 +298,13 @@ describe("F-ADMIN T-075 & OD-07: Super-Admin RBAC, Audit Logging, Zero Set-Cooki
       triageTestIp
     )
     assert.equal(publicSubmit.success, true)
-    if (!publicSubmit.success) return
-    createdMessageIds.push(publicSubmit.id)
+    if (!publicSubmit.success || !publicSubmit.id) return
+    const publicMessageId = publicSubmit.id
+    createdMessageIds.push(publicMessageId)
 
     const { result: triageRes } = await runServerActionAs(staffCookie, () =>
       updateContactMessageStatus({
-        id: publicSubmit.id,
+        id: publicMessageId,
         status: "read",
         adminNotes: "Contacted via WhatsApp desk.",
       })
@@ -328,7 +325,7 @@ describe("F-ADMIN T-075 & OD-07: Super-Admin RBAC, Audit Logging, Zero Set-Cooki
     assert.equal(triageAudit.length, 1)
 
     await assert.rejects(
-      () => runServerActionAs(staffCookie, () => deleteContactMessage(publicSubmit.id)),
+      () => runServerActionAs(staffCookie, () => deleteContactMessage(publicMessageId)),
       /Forbidden: Super Administrator privilege required/
     )
   })

@@ -1,0 +1,192 @@
+import { relations, sql } from "drizzle-orm"
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core"
+import { applications } from "./applications"
+import { groupDepartures, groupPackages, groupTickets } from "./packages"
+
+// ==========================================
+// 1. SUPPLIER & VENDOR SYNC ENUMS (`OD-12`)
+// ==========================================
+
+export const vendorAdapterEnum = pgEnum("vendor_adapter", [
+  "manual",
+  "upsky_mcp",
+  "saer_mcp",
+  "tfc_mcp",
+])
+
+export const markupModeEnum = pgEnum("markup_mode", ["fixed_pkr", "percent"])
+
+export const vendorSyncKindEnum = pgEnum("vendor_sync_kind", [
+  "umrah_package",
+  "group_ticket",
+])
+
+export const vendorSyncStatusEnum = pgEnum("vendor_sync_status", [
+  "staged",
+  "published",
+  "dismissed",
+])
+
+export type VendorAdapter = (typeof vendorAdapterEnum.enumValues)[number]
+export type MarkupMode = (typeof markupModeEnum.enumValues)[number]
+export type VendorSyncKind = (typeof vendorSyncKindEnum.enumValues)[number]
+export type VendorSyncStatus = (typeof vendorSyncStatusEnum.enumValues)[number]
+
+// ==========================================
+// 2. B2B SUPPLIERS & VENDOR MARKUP RULES
+// ==========================================
+
+export const suppliers = pgTable(
+  "suppliers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    slug: varchar("slug", { length: 64 }).notNull().unique(),
+    codePrefix: varchar("code_prefix", { length: 12 }).notNull(),
+    vendorAdapter: vendorAdapterEnum("vendor_adapter")
+      .notNull()
+      .default("manual"),
+    umrahMarkupMode: markupModeEnum("umrah_markup_mode")
+      .notNull()
+      .default("fixed_pkr"),
+    umrahMarkupValue: integer("umrah_markup_value").notNull().default(20000),
+    ticketMarkupMode: markupModeEnum("ticket_markup_mode")
+      .notNull()
+      .default("fixed_pkr"),
+    ticketMarkupValue: integer("ticket_markup_value").notNull().default(4000),
+    upskyCommissionDeductionPkr: integer("upsky_commission_deduction_pkr")
+      .notNull()
+      .default(22000),
+    autoUpdatePublishedOnSync: boolean("auto_update_published_on_sync")
+      .notNull()
+      .default(true),
+    contactPerson: text("contact_person"),
+    whatsappNumber: varchar("whatsapp_number", { length: 32 }),
+    phone: varchar("phone", { length: 32 }),
+    notes: text("notes"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("idx_supplier_active").on(table.isActive),
+    check(
+      "chk_suppliers_markups_non_negative",
+      sql`${table.umrahMarkupValue} >= 0 AND ${table.ticketMarkupValue} >= 0 AND ${table.upskyCommissionDeductionPkr} >= 0`
+    ),
+  ]
+)
+
+// ==========================================
+// 3. STAGED VENDOR SYNC ITEMS (`Spec 0032`)
+// ==========================================
+
+export const vendorSyncItems = pgTable(
+  "vendor_sync_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    itemKind: vendorSyncKindEnum("item_kind").notNull(),
+    vendorExternalRef: varchar("vendor_external_ref", {
+      length: 160,
+    }).notNull(),
+    flightGroupKey: varchar("flight_group_key", { length: 160 }),
+    upstreamSource: varchar("upstream_source", { length: 64 }),
+    payloadJson: jsonb("payload_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    status: vendorSyncStatusEnum("status").notNull().default("staged"),
+    publishedPackageId: uuid("published_package_id").references(
+      () => groupPackages.id,
+      { onDelete: "set null" }
+    ),
+    publishedDepartureId: uuid("published_departure_id").references(
+      () => groupDepartures.id,
+      { onDelete: "set null" }
+    ),
+    publishedTicketId: uuid("published_ticket_id").references(
+      () => groupTickets.id,
+      { onDelete: "set null" }
+    ),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("uq_vendor_sync_supplier_ref").on(
+      table.supplierId,
+      table.vendorExternalRef
+    ),
+    index("idx_vendor_sync_status_kind_group").on(
+      table.status,
+      table.itemKind,
+      table.flightGroupKey
+    ),
+  ]
+)
+
+// ==========================================
+// 4. DRIZZLE RELATIONS & INFERENCES
+// ==========================================
+
+export const suppliersRelations = relations(suppliers, ({ many }) => ({
+  syncItems: many(vendorSyncItems),
+  packages: many(groupPackages),
+  tickets: many(groupTickets),
+  applications: many(applications),
+}))
+
+export const vendorSyncItemsRelations = relations(
+  vendorSyncItems,
+  ({ one }) => ({
+    supplier: one(suppliers, {
+      fields: [vendorSyncItems.supplierId],
+      references: [suppliers.id],
+    }),
+    publishedPackage: one(groupPackages, {
+      fields: [vendorSyncItems.publishedPackageId],
+      references: [groupPackages.id],
+    }),
+    publishedDeparture: one(groupDepartures, {
+      fields: [vendorSyncItems.publishedDepartureId],
+      references: [groupDepartures.id],
+    }),
+    publishedTicket: one(groupTickets, {
+      fields: [vendorSyncItems.publishedTicketId],
+      references: [groupTickets.id],
+    }),
+  })
+)
+
+export type Supplier = typeof suppliers.$inferSelect
+export type NewSupplier = typeof suppliers.$inferInsert
+
+export type VendorSyncItem = typeof vendorSyncItems.$inferSelect
+export type NewVendorSyncItem = typeof vendorSyncItems.$inferInsert

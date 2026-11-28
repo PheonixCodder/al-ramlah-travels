@@ -426,6 +426,12 @@ export function UmrahCityGatewayView({
               All Group Umrah Packages
             </Link>
             <Link
+              href="/group-tickets"
+              className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Confirmed Group Air Tickets
+            </Link>
+            <Link
               href="/umrah-visa"
               className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
             >

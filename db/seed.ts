@@ -1885,6 +1885,78 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     "Gifted Madinah Ziyarat",
   ]
 
+  // ==========================================
+  // 9b. B2B SUPPLIERS & VENDOR MCP ADAPTERS (`OD-12`)
+  // ==========================================
+  console.log("🤝 Seeding B2B vendors & MCP adapters...")
+  const vendorsData: Array<typeof schema.suppliers.$inferInsert> = [
+    {
+      name: "UpSky Group of Travels",
+      slug: "upsky",
+      codePrefix: "UPK",
+      vendorAdapter: "upsky_mcp",
+      umrahMarkupMode: "fixed_pkr",
+      umrahMarkupValue: 20000,
+      ticketMarkupMode: "fixed_pkr",
+      ticketMarkupValue: 4000,
+      upskyCommissionDeductionPkr: 22000,
+      autoUpdatePublishedOnSync: true,
+      notes: "Connected via upsky-mcp vendor feed.",
+      isActive: true,
+    },
+    {
+      name: "SAER.PK",
+      slug: "saer",
+      codePrefix: "SAR",
+      vendorAdapter: "saer_mcp",
+      umrahMarkupMode: "fixed_pkr",
+      umrahMarkupValue: 20000,
+      ticketMarkupMode: "fixed_pkr",
+      ticketMarkupValue: 4000,
+      upskyCommissionDeductionPkr: 0,
+      autoUpdatePublishedOnSync: true,
+      notes: "Connected via saer-mcp vendor feed.",
+      isActive: true,
+    },
+    {
+      name: "The Flight Centre",
+      slug: "tfc",
+      codePrefix: "TFC",
+      vendorAdapter: "tfc_mcp",
+      umrahMarkupMode: "fixed_pkr",
+      umrahMarkupValue: 20000,
+      ticketMarkupMode: "fixed_pkr",
+      ticketMarkupValue: 4000,
+      upskyCommissionDeductionPkr: 0,
+      autoUpdatePublishedOnSync: true,
+      notes: "Connected via tfctours-mcp vendor feed.",
+      isActive: true,
+    },
+  ]
+
+  for (const vendor of vendorsData) {
+    await db
+      .insert(schema.suppliers)
+      .values(vendor)
+      .onConflictDoUpdate({
+        target: schema.suppliers.slug,
+        set: {
+          name: vendor.name,
+          codePrefix: vendor.codePrefix,
+          vendorAdapter: vendor.vendorAdapter,
+          umrahMarkupMode: vendor.umrahMarkupMode,
+          umrahMarkupValue: vendor.umrahMarkupValue,
+          ticketMarkupMode: vendor.ticketMarkupMode,
+          ticketMarkupValue: vendor.ticketMarkupValue,
+          upskyCommissionDeductionPkr: vendor.upskyCommissionDeductionPkr,
+          autoUpdatePublishedOnSync: vendor.autoUpdatePublishedOnSync,
+          isActive: vendor.isActive,
+          updatedAt: new Date(),
+        },
+      })
+  }
+  console.log("   ✅ 3 MCP suppliers seeded (UpSky, SAER.PK, The Flight Centre).")
+
   // Package 1: Royal VIP
   const pkg1Slug = "royal-ramadan-15-day-luxury-umrah"
   let pkg1 = await db.query.groupPackages.findFirst({
@@ -1898,12 +1970,22 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         title: "Royal Ramadan 15-Day Luxury Umrah",
         slug: pkg1Slug,
         tier: "vip_5star",
+        packageMode: "with_flight",
         durationDays: 15,
         makkahNights: 8,
         madinahNights: 7,
         airlineId: saudia?.id,
         makkahHotelId: fairmont?.id,
         madinahHotelId: oberoi?.id,
+        makkahHotelNameSnapshot:
+          fairmont?.name ?? "Fairmont Makkah Clock Royal Tower",
+        makkahDistanceMeters: fairmont?.distanceMeters ?? 0,
+        makkahStars: fairmont?.starRating ?? 5,
+        makkahIsShuttle: false,
+        madinahHotelNameSnapshot: oberoi?.name ?? "The Oberoi Madina",
+        madinahDistanceMeters: oberoi?.distanceMeters ?? 50,
+        madinahStars: oberoi?.starRating ?? 5,
+        madinahIsShuttle: false,
         includesVisa: true,
         includesTransport: true,
         includesZiyarat: true,
@@ -1911,6 +1993,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         triplePricePkr: 545000,
         doublePricePkr: 635000,
         sharingPricePkr: 419999,
+        quintPricePkr: 452000,
+        childWithoutBedPricePkr: 195000,
         infantPricePkr: 65000,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
@@ -1921,10 +2005,6 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           "Private GMC Yukon Ziyarat Transport",
           "VIP Executive Haram Lounge Access",
         ],
-        bannerUrl:
-          "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=1200",
-        coverImageUrl:
-          "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=1200",
         isFeatured: true,
         sortOrder: 1,
       })
@@ -1934,14 +2014,22 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     await db
       .update(schema.groupPackages)
       .set({
+        packageMode: "with_flight",
         sharingPricePkr: 419999,
+        quintPricePkr: 452000,
+        childWithoutBedPricePkr: 195000,
         infantPricePkr: 65000,
+        makkahHotelNameSnapshot:
+          fairmont?.name ?? "Fairmont Makkah Clock Royal Tower",
+        makkahDistanceMeters: fairmont?.distanceMeters ?? 0,
+        makkahStars: fairmont?.starRating ?? 5,
+        makkahIsShuttle: false,
+        madinahHotelNameSnapshot: oberoi?.name ?? "The Oberoi Madina",
+        madinahDistanceMeters: oberoi?.distanceMeters ?? 50,
+        madinahStars: oberoi?.starRating ?? 5,
+        madinahIsShuttle: false,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
-        coverImageUrl:
-          pkg1.coverImageUrl ??
-          pkg1.bannerUrl ??
-          "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=1200",
         highlights: [
           "Direct Haram Courtyard Clock Tower Accommodations",
           "Unobstructed Green Dome Oberoi Suite Stays",
@@ -1966,12 +2054,22 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         title: "Executive Gold 14-Day Umrah",
         slug: pkg2Slug,
         tier: "gold",
+        packageMode: "with_flight",
         durationDays: 14,
         makkahNights: 7,
         madinahNights: 7,
         airlineId: saudia?.id,
         makkahHotelId: hyatt?.id,
         madinahHotelId: hilton?.id,
+        makkahHotelNameSnapshot:
+          hyatt?.name ?? "Jabal Omar Hyatt Regency Makkah",
+        makkahDistanceMeters: hyatt?.distanceMeters ?? 100,
+        makkahStars: hyatt?.starRating ?? 5,
+        makkahIsShuttle: false,
+        madinahHotelNameSnapshot: hilton?.name ?? "Madinah Hilton Hotel",
+        madinahDistanceMeters: hilton?.distanceMeters ?? 100,
+        madinahStars: hilton?.starRating ?? 5,
+        madinahIsShuttle: false,
         includesVisa: true,
         includesTransport: true,
         includesZiyarat: true,
@@ -1979,6 +2077,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         triplePricePkr: 425000,
         doublePricePkr: 485000,
         sharingPricePkr: 345000,
+        quintPricePkr: 365000,
+        childWithoutBedPricePkr: 175000,
         infantPricePkr: 65000,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
@@ -1988,10 +2088,6 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           "Complete Airport & Intercity Transport Included",
           "Guided Ziyarat Tour with Certified Scholar",
         ],
-        bannerUrl:
-          "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=1200",
-        coverImageUrl:
-          "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=1200",
         isFeatured: true,
         sortOrder: 2,
       })
@@ -2001,14 +2097,22 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     await db
       .update(schema.groupPackages)
       .set({
+        packageMode: "with_flight",
         sharingPricePkr: 345000,
+        quintPricePkr: 365000,
+        childWithoutBedPricePkr: 175000,
         infantPricePkr: 65000,
+        makkahHotelNameSnapshot:
+          hyatt?.name ?? "Jabal Omar Hyatt Regency Makkah",
+        makkahDistanceMeters: hyatt?.distanceMeters ?? 100,
+        makkahStars: hyatt?.starRating ?? 5,
+        makkahIsShuttle: false,
+        madinahHotelNameSnapshot: hilton?.name ?? "Madinah Hilton Hotel",
+        madinahDistanceMeters: hilton?.distanceMeters ?? 100,
+        madinahStars: hilton?.starRating ?? 5,
+        madinahIsShuttle: false,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
-        coverImageUrl:
-          pkg2.coverImageUrl ??
-          pkg2.bannerUrl ??
-          "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=1200",
       })
       .where(eq(schema.groupPackages.id, pkg2.id))
   }
@@ -2026,12 +2130,22 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         title: "Classic Silver 14-Day Family Umrah",
         slug: pkg3Slug,
         tier: "silver",
+        packageMode: "with_flight",
         durationDays: 14,
         makkahNights: 7,
         madinahNights: 7,
         airlineId: pia?.id,
         makkahHotelId: movenpick?.id,
         madinahHotelId: crowne?.id,
+        makkahHotelNameSnapshot:
+          movenpick?.name ?? "Mövenpick Hotel & Residences Hajar Tower Makkah",
+        makkahDistanceMeters: movenpick?.distanceMeters ?? 80,
+        makkahStars: movenpick?.starRating ?? 4,
+        makkahIsShuttle: false,
+        madinahHotelNameSnapshot: crowne?.name ?? "Crowne Plaza Madinah",
+        madinahDistanceMeters: crowne?.distanceMeters ?? 200,
+        madinahStars: crowne?.starRating ?? 4,
+        madinahIsShuttle: false,
         includesVisa: true,
         includesTransport: true,
         includesZiyarat: true,
@@ -2039,6 +2153,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         triplePricePkr: 345000,
         doublePricePkr: 395000,
         sharingPricePkr: 289999,
+        quintPricePkr: 299999,
+        childWithoutBedPricePkr: 165000,
         infantPricePkr: 65000,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
@@ -2048,10 +2164,6 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           "Airblue / PIA Direct Flights Preference",
           "Full Air Conditioned Group Coach Transport",
         ],
-        bannerUrl:
-          "https://images.unsplash.com/photo-1566665797739-1674de7a421a?w=1200",
-        coverImageUrl:
-          "https://images.unsplash.com/photo-1566665797739-1674de7a421a?w=1200",
         isFeatured: false,
         sortOrder: 3,
       })
@@ -2061,14 +2173,22 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     await db
       .update(schema.groupPackages)
       .set({
+        packageMode: "with_flight",
         sharingPricePkr: 289999,
+        quintPricePkr: 299999,
+        childWithoutBedPricePkr: 165000,
         infantPricePkr: 65000,
+        makkahHotelNameSnapshot:
+          movenpick?.name ?? "Mövenpick Hotel & Residences Hajar Tower Makkah",
+        makkahDistanceMeters: movenpick?.distanceMeters ?? 80,
+        makkahStars: movenpick?.starRating ?? 4,
+        makkahIsShuttle: false,
+        madinahHotelNameSnapshot: crowne?.name ?? "Crowne Plaza Madinah",
+        madinahDistanceMeters: crowne?.distanceMeters ?? 200,
+        madinahStars: crowne?.starRating ?? 4,
+        madinahIsShuttle: false,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
-        coverImageUrl:
-          pkg3.coverImageUrl ??
-          pkg3.bannerUrl ??
-          "https://images.unsplash.com/photo-1566665797739-1674de7a421a?w=1200",
       })
       .where(eq(schema.groupPackages.id, pkg3.id))
   }
@@ -2086,12 +2206,22 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         title: "Economy Bronze 21-Day Long Stay",
         slug: pkg4Slug,
         tier: "bronze",
+        packageMode: "with_flight",
         durationDays: 21,
         makkahNights: 11,
         madinahNights: 10,
         airlineId: pia?.id,
         makkahHotelId: kiswah?.id,
         madinahHotelId: emaar?.id,
+        makkahHotelNameSnapshot: kiswah?.name ?? "Al Kiswah Towers Hotel",
+        makkahDistanceMeters: kiswah?.distanceMeters ?? 1500,
+        makkahStars: kiswah?.starRating ?? 2,
+        makkahIsShuttle: true,
+        madinahHotelNameSnapshot:
+          emaar?.name ?? "Emaar Elite Hotel Madinah",
+        madinahDistanceMeters: emaar?.distanceMeters ?? 450,
+        madinahStars: emaar?.starRating ?? 3,
+        madinahIsShuttle: false,
         includesVisa: true,
         includesTransport: true,
         includesZiyarat: true,
@@ -2099,6 +2229,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         triplePricePkr: 268399,
         doublePricePkr: 280999,
         sharingPricePkr: 258299,
+        quintPricePkr: 260000,
+        childWithoutBedPricePkr: 155000,
         infantPricePkr: 65000,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
@@ -2108,10 +2240,6 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           "Includes 4 Gifted Ziyarat Excursions (Taif, Makkah, Madinah)",
           "Comprehensive Saudi Visa & Health Insurance",
         ],
-        bannerUrl:
-          "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=1200",
-        coverImageUrl:
-          "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=1200",
         isFeatured: false,
         sortOrder: 4,
       })
@@ -2121,17 +2249,25 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     await db
       .update(schema.groupPackages)
       .set({
+        packageMode: "with_flight",
         quadPricePkr: 262099,
         triplePricePkr: 268399,
         doublePricePkr: 280999,
         sharingPricePkr: 258299,
+        quintPricePkr: 260000,
+        childWithoutBedPricePkr: 155000,
         infantPricePkr: 65000,
+        makkahHotelNameSnapshot: kiswah?.name ?? "Al Kiswah Towers Hotel",
+        makkahDistanceMeters: kiswah?.distanceMeters ?? 1500,
+        makkahStars: kiswah?.starRating ?? 2,
+        makkahIsShuttle: true,
+        madinahHotelNameSnapshot:
+          emaar?.name ?? "Emaar Elite Hotel Madinah",
+        madinahDistanceMeters: emaar?.distanceMeters ?? 450,
+        madinahStars: emaar?.starRating ?? 3,
+        madinahIsShuttle: false,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
-        coverImageUrl:
-          pkg4.coverImageUrl ??
-          pkg4.bannerUrl ??
-          "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=1200",
       })
       .where(eq(schema.groupPackages.id, pkg4.id))
   }
@@ -2388,6 +2524,144 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       })
   }
   console.log("   ✅ 4 group packages and 12 rolling PKT departure batches seeded across LHE, KHI & ISB.")
+
+  // ==========================================
+  // 10b. STANDALONE GROUP TICKETS (`Spec 0032`)
+  // ==========================================
+  console.log("🎫 Seeding standalone group tickets...")
+  const airblue = await db.query.airlines.findFirst({
+    where: eq(schema.airlines.iataCode, "PA"),
+  })
+
+  const groupTicketsData: Array<typeof schema.groupTickets.$inferInsert> = [
+    {
+      slug: "lahore-jeddah-saudia-14d-umrah-group-ticket",
+      ticketCode: "ART-TKT-LHE-JED-01",
+      category: "umrah",
+      isRoundTrip: true,
+      departureCityId: lheCity?.id ?? null,
+      originCode: "LHE",
+      destinationCode: "JED",
+      sector: "LHE-JED / MED-LHE",
+      airlineId: saudia?.id ?? null,
+      airlineNameSnapshot: saudia?.name ?? "Saudia (Saudi Arabian Airlines)",
+      outboundFlightNumber: "SV-739",
+      outboundDate: addPktDaysIso(todayPktIso, 28),
+      outboundTime: "04:10",
+      returnFlightNumber: "SV-738",
+      returnDate: addPktDaysIso(todayPktIso, 42),
+      returnTime: "18:20",
+      baggageAllowance: "23 KG x 2 + 5L Zamzam",
+      mealIncluded: true,
+      totalSeats: 40,
+      bookedSeats: 8,
+      status: "open",
+      adultPricePkr: 158000,
+      childPricePkr: 132000,
+      infantPricePkr: 38000,
+      isFeatured: true,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      slug: "karachi-madinah-pia-one-way-ksa-ticket",
+      ticketCode: "ART-TKT-KHI-MED-01",
+      category: "ksa_one_way",
+      isRoundTrip: false,
+      departureCityId: khiCity?.id ?? null,
+      originCode: "KHI",
+      destinationCode: "MED",
+      sector: "KHI-MED",
+      airlineId: pia?.id ?? null,
+      airlineNameSnapshot:
+        pia?.name ?? "Pakistan International Airlines (PIA)",
+      outboundFlightNumber: "PK-743",
+      outboundDate: addPktDaysIso(todayPktIso, 21),
+      outboundTime: "07:45",
+      returnFlightNumber: null,
+      returnDate: null,
+      returnTime: null,
+      baggageAllowance: "30 KG + 7 KG Hand Carry",
+      mealIncluded: true,
+      totalSeats: 30,
+      bookedSeats: 5,
+      status: "open",
+      adultPricePkr: 94000,
+      childPricePkr: 78000,
+      infantPricePkr: 24000,
+      isFeatured: false,
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      slug: "lahore-dubai-airblue-one-way-uae-ticket",
+      ticketCode: "ART-TKT-LHE-DXB-01",
+      category: "uae_one_way",
+      isRoundTrip: false,
+      departureCityId: lheCity?.id ?? null,
+      originCode: "LHE",
+      destinationCode: "DXB",
+      sector: "LHE-DXB",
+      airlineId: airblue?.id ?? null,
+      airlineNameSnapshot: airblue?.name ?? "Airblue",
+      outboundFlightNumber: "PA-410",
+      outboundDate: addPktDaysIso(todayPktIso, 18),
+      outboundTime: "10:15",
+      returnFlightNumber: null,
+      returnDate: null,
+      returnTime: null,
+      baggageAllowance: "30 KG Checked + 7 KG Cabin",
+      mealIncluded: false,
+      totalSeats: 32,
+      bookedSeats: 6,
+      status: "open",
+      adultPricePkr: 64500,
+      childPricePkr: 54500,
+      infantPricePkr: 16500,
+      isFeatured: false,
+      isActive: true,
+      sortOrder: 3,
+    },
+  ]
+
+  for (const tkt of groupTicketsData) {
+    await db
+      .insert(schema.groupTickets)
+      .values(tkt)
+      .onConflictDoUpdate({
+        target: schema.groupTickets.ticketCode,
+        set: {
+          slug: tkt.slug,
+          category: tkt.category,
+          isRoundTrip: tkt.isRoundTrip,
+          departureCityId: tkt.departureCityId,
+          originCode: tkt.originCode,
+          destinationCode: tkt.destinationCode,
+          sector: tkt.sector,
+          airlineId: tkt.airlineId,
+          airlineNameSnapshot: tkt.airlineNameSnapshot,
+          outboundFlightNumber: tkt.outboundFlightNumber,
+          outboundDate: tkt.outboundDate,
+          outboundTime: tkt.outboundTime,
+          returnFlightNumber: tkt.returnFlightNumber,
+          returnDate: tkt.returnDate,
+          returnTime: tkt.returnTime,
+          baggageAllowance: tkt.baggageAllowance,
+          mealIncluded: tkt.mealIncluded,
+          totalSeats: tkt.totalSeats,
+          bookedSeats: tkt.bookedSeats,
+          status: tkt.status,
+          adultPricePkr: tkt.adultPricePkr,
+          childPricePkr: tkt.childPricePkr,
+          infantPricePkr: tkt.infantPricePkr,
+          isFeatured: tkt.isFeatured,
+          isActive: tkt.isActive,
+          sortOrder: tkt.sortOrder,
+          updatedAt: new Date(),
+        },
+      })
+  }
+  console.log("   ✅ 3 standalone group tickets seeded (LHE-JED, KHI-MED, LHE-DXB).")
 
   // ==========================================
   // 11. PUBLIC CMS (HERO, TESTIMONIALS, FAQS)

@@ -16,8 +16,10 @@ import {
   airlineSchema,
   groupDepartureSchema,
   groupPackageSchema,
+  groupTicketSchema,
   hajjPackageSchema,
   hotelSchema,
+  supplierSchema,
   transportSectorSchema,
   vehicleSchema,
   visaRateSchema,
@@ -29,17 +31,11 @@ import {
   testimonialSchema,
 } from "../../../lib/validations/cms"
 import {
-  logDistributionSchema,
-  marketingChannelSchema,
-  outreachContactSchema,
-  supplierFlyerUpsertSchema,
-} from "../../../lib/validations/marketing"
-import {
   APPLICATION_PIPELINE_STATUSES,
   QUOTE_PAYMENT_STATUSES,
   applicationStatusUpdateSchema,
-  quoteUpdateSchema,
   recordApplicationPaymentSchema,
+  saveDirectBookingPricingSchema,
 } from "../../../lib/validations/quote"
 import {
   hasDangerousUriScheme,
@@ -48,7 +44,7 @@ import {
 } from "../../../lib/validations/url-guards"
 
 const APP_ID = "550e8400-e29b-41d4-a716-446655440000"
-const QUOTE_ID = "550e8400-e29b-41d4-a716-446655440001"
+const SUPPLIER_ID = "550e8400-e29b-41d4-a716-446655440001"
 
 describe("T-050 & OD-10: Canonical Lahore HQ Brand Constants SSoT", () => {
   it("exports verified Askari 10 Lahore HQ constants, unverified regulatory nulls, and Haramain palette", () => {
@@ -73,50 +69,50 @@ describe("T-050 & OD-10: Canonical Lahore HQ Brand Constants SSoT", () => {
   })
 })
 
-describe("T-050: Quote ledger invariants, supplier net-cost floor & .extend() compatibility", () => {
-  const baseQuote = {
+describe("T-050 & OD-12: Direct booking pricing invariants, supplier net-cost floor & .extend() compatibility", () => {
+  const basePricing = {
     applicationId: APP_ID,
-    visaTotalPkr: 80_000,
-    flightsTotalPkr: 320_000,
-    makkahHotelTotalPkr: 150_000,
-    madinahHotelTotalPkr: 100_000,
-    transportTotalPkr: 40_000,
-    ziyaratTotalPkr: 10_000,
-    discountPkr: 0,
-    paymentStatus: "unpaid" as const,
-    amountPaidPkr: 0,
+    agreedTotalPkr: 700_000,
+    depositRequiredPkr: 150_000,
+    supplierId: SUPPLIER_ID,
   }
 
-  it("rejects discountPkr exceeding itemized subtotalPkr", () => {
-    const res = quoteUpdateSchema.safeParse({
-      ...baseQuote,
-      discountPkr: 700_001, // subtotal is 700,000
+  it("blocks depositRequiredPkr exceeding agreedTotalPkr", () => {
+    const res = saveDirectBookingPricingSchema.safeParse({
+      ...basePricing,
+      depositRequiredPkr: 700_001,
     })
     assert.equal(res.success, false)
-    assert.ok(res.error.issues.some((i) => i.path.includes("discountPkr")))
+    assert.ok(
+      res.error.issues.some((i: z.core.$ZodIssue) =>
+        i.path.includes("depositRequiredPkr")
+      )
+    )
   })
 
-  it("blocks quoting below supplierNetCostPkr unless allowBelowNetCost=true", () => {
-    const blocked = quoteUpdateSchema.safeParse({
-      ...baseQuote,
-      discountPkr: 50_000, // grandTotal = 650,000
+  it("blocks pricing below supplierNetCostPkr unless allowBelowNetCost=true", () => {
+    const blocked = saveDirectBookingPricingSchema.safeParse({
+      ...basePricing,
+      agreedTotalPkr: 650_000,
       supplierNetCostPkr: 660_000,
     })
     assert.equal(blocked.success, false)
     assert.ok(
-      blocked.error.issues.some((i) => i.path.includes("supplierNetCostPkr"))
+      blocked.error.issues.some((i: z.core.$ZodIssue) =>
+        i.path.includes("supplierNetCostPkr")
+      )
     )
 
-    const overridden = quoteUpdateSchema.safeParse({
-      ...baseQuote,
-      discountPkr: 50_000,
+    const overridden = saveDirectBookingPricingSchema.safeParse({
+      ...basePricing,
+      agreedTotalPkr: 650_000,
       supplierNetCostPkr: 660_000,
       allowBelowNetCost: true,
     })
     assert.equal(overridden.success, true)
   })
 
-  it("validates all 5 paymentStatus enum values and amountPaidPkr ledger invariants", () => {
+  it("exposes all 5 canonical paymentStatus values and preserves .extend() compatibility", () => {
     assert.deepEqual(QUOTE_PAYMENT_STATUSES, [
       "unpaid",
       "deposit_paid",
@@ -125,87 +121,20 @@ describe("T-050: Quote ledger invariants, supplier net-cost floor & .extend() co
       "refunded",
     ])
 
-    // unpaid with amountPaidPkr > 0 -> rejected
-    assert.equal(
-      quoteUpdateSchema.safeParse({
-        ...baseQuote,
-        paymentStatus: "unpaid",
-        amountPaidPkr: 10_000,
-      }).success,
-      false
-    )
-
-    // deposit_paid with 0 paid -> rejected; with 100,000 paid -> accepted
-    assert.equal(
-      quoteUpdateSchema.safeParse({
-        ...baseQuote,
-        paymentStatus: "deposit_paid",
-        amountPaidPkr: 0,
-      }).success,
-      false
-    )
-    assert.equal(
-      quoteUpdateSchema.safeParse({
-        ...baseQuote,
-        paymentStatus: "deposit_paid",
-        amountPaidPkr: 100_000,
-      }).success,
-      true
-    )
-
-    // partially_paid >= grandTotalPkr -> rejected
-    assert.equal(
-      quoteUpdateSchema.safeParse({
-        ...baseQuote,
-        paymentStatus: "partially_paid",
-        amountPaidPkr: 700_000,
-      }).success,
-      false
-    )
-
-    // paid_in_full must match grandTotalPkr (700,000)
-    assert.equal(
-      quoteUpdateSchema.safeParse({
-        ...baseQuote,
-        paymentStatus: "paid_in_full",
-        amountPaidPkr: 699_999,
-      }).success,
-      false
-    )
-    assert.equal(
-      quoteUpdateSchema.safeParse({
-        ...baseQuote,
-        paymentStatus: "paid_in_full",
-        amountPaidPkr: 700_000,
-      }).success,
-      true
-    )
-
-    // refunded accepted
-    assert.equal(
-      quoteUpdateSchema.safeParse({
-        ...baseQuote,
-        paymentStatus: "refunded",
-        amountPaidPkr: 0,
-      }).success,
-      true
-    )
-  })
-
-  it("preserves .extend() compatibility (used by app/actions/quotes.ts) while keeping superRefine rules active", () => {
-    const dispatchSchema = quoteUpdateSchema.extend({
+    const dispatchSchema = saveDirectBookingPricingSchema.extend({
       sendEmail: z.boolean().default(true),
     })
 
-    const badDiscount = dispatchSchema.safeParse({
-      ...baseQuote,
-      discountPkr: 900_000,
+    const badNet = dispatchSchema.safeParse({
+      ...basePricing,
+      agreedTotalPkr: 500_000,
+      supplierNetCostPkr: 600_000,
       sendEmail: true,
     })
-    assert.equal(badDiscount.success, false)
+    assert.equal(badNet.success, false)
 
     const validDispatch = dispatchSchema.safeParse({
-      ...baseQuote,
+      ...basePricing,
       sendEmail: false,
     })
     assert.equal(validDispatch.success, true)
@@ -226,7 +155,6 @@ describe("T-050: Quote ledger invariants, supplier net-cost floor & .extend() co
     assert.equal(
       recordApplicationPaymentSchema.safeParse({
         applicationId: APP_ID,
-        quoteId: QUOTE_ID,
         amountPkr: 0,
       }).success,
       false
@@ -234,7 +162,6 @@ describe("T-050: Quote ledger invariants, supplier net-cost floor & .extend() co
     assert.equal(
       recordApplicationPaymentSchema.safeParse({
         applicationId: APP_ID,
-        quoteId: QUOTE_ID,
         amountPkr: 150_000,
         paymentMethod: "bank_transfer",
         bankReference: "MBL-TX-99182",
@@ -348,16 +275,7 @@ describe("T-050: Dangerous URI scheme blocking & Catalog / CMS / Marketing range
           quadPricePkr: 270_000,
           triplePricePkr: 290_000,
           doublePricePkr: 330_000,
-          bannerUrl: uri,
-        }).success,
-        false
-      )
-
-      assert.equal(
-        marketingChannelSchema.safeParse({
-          name: "Lahore Umrah VIP Group",
-          platform: "whatsapp_group",
-          inviteLinkOrUrl: uri,
+          ctaHref: uri,
         }).success,
         false
       )
@@ -436,7 +354,7 @@ describe("T-050: Dangerous URI scheme blocking & Catalog / CMS / Marketing range
     const baseDep = {
       packageId: APP_ID,
       batchCode: "NOV-2026-B1",
-      departureCityId: QUOTE_ID,
+      departureCityId: SUPPLIER_ID,
       departureDate: "2026-11-10",
       returnDate: "2026-11-25",
       totalSeats: 40,
@@ -543,32 +461,54 @@ describe("T-050: Dangerous URI scheme blocking & Catalog / CMS / Marketing range
       false
     )
 
-    // Marketing flyer / distribution / outreach validations
+    // Supplier & GroupTicket Spec 0032 validations (text-only Umrah Quint + ticket seat bounds)
     assert.equal(
-      logDistributionSchema.safeParse({
-        scheduledDate: "2026-02-29", // invalid non-leap date
-        channelIds: [APP_ID],
-        postAssetId: QUOTE_ID,
+      supplierSchema.safeParse({
+        name: "UpSky Travels",
+        slug: "upsky-travels",
+        codePrefix: "UPS",
+        vendorAdapter: "upsky_mcp",
+        umrahMarkupMode: "fixed_pkr",
+        umrahMarkupValue: 20_000,
+        ticketMarkupMode: "fixed_pkr",
+        ticketMarkupValue: 4_000,
+      }).success,
+      true
+    )
+    assert.equal(
+      groupTicketSchema.safeParse({
+        ticketCode: "SV-LHE-JED-101",
+        category: "umrah",
+        originCode: "LHE",
+        destinationCode: "JED",
+        sector: "LHE-JED-LHE",
+        airlineNameSnapshot: "Saudia",
+        outboundFlightNumber: "SV-739",
+        outboundDate: "2026-12-01",
+        returnDate: "2026-11-20",
+        totalSeats: 40,
+        bookedSeats: 10,
+        adultPricePkr: 168_000,
       }).success,
       false
     )
     assert.equal(
-      outreachContactSchema.safeParse({
-        fullName: "Bilal Sheikh",
-        whatsappNumber: "-------",
+      groupPackageSchema.safeParse({
+        title: "15 Days Gold Quint Umrah",
+        slug: "15-days-gold-quint-umrah",
+        tier: "gold",
+        packageMode: "land_only",
+        durationDays: 15,
+        makkahNights: 7,
+        madinahNights: 7,
+        quintPricePkr: 145_000,
+        quadPricePkr: 165_000,
+        triplePricePkr: 190_000,
+        doublePricePkr: 230_000,
+        sharingPricePkr: 135_000,
+        childWithoutBedPricePkr: 55_000,
       }).success,
-      false
-    )
-    assert.equal(
-      supplierFlyerUpsertSchema.safeParse({
-        supplierId: APP_ID,
-        title: "November Flyer",
-        rawFlyerImageUrl: "javascript:alert(1)",
-        airlineName: "Saudia",
-        receivedDate: "2026-11-10",
-        cards: [],
-      }).success,
-      false
+      true
     )
 
     // hajjPackageSchema defaults indicative 2027 disclaimer cleanly

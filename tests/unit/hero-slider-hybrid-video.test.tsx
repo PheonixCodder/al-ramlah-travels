@@ -198,6 +198,12 @@ describe("Spec 0030: Hybrid Hero Video, Upload RBAC, Range Streaming & Role-Awar
         starRating: 5,
         distanceMeters: 0,
         distanceLabel: "0m Courtyard",
+        accessType: "walking" as const,
+        allowsSharedRooms: true,
+        allowsPrivateRooms: true,
+        availableRoomTypes: ["double", "triple", "quad"] as Array<
+          "double" | "triple" | "quad"
+        >,
         imageUrl:
           "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=800",
         galleryUrls: [

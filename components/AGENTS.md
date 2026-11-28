@@ -13,7 +13,7 @@ Shared design system primitives (`ui/` on `shadcn` `base-nova`), shells and stat
 | [motion/public-motion-provider.tsx](./motion/public-motion-provider.tsx) & [motion/haramain-reveal.tsx](./motion/haramain-reveal.tsx) | `<PublicMotionProvider>` (`Lenis` + `gsap.ticker` + `MotionConfig`), `shouldPreventLenisScroll`, `<HaramainSectionReveal>`, `<MotionPillIndicator>` |
 | [globals.css](../app/globals.css) | Tailwind v4 `@theme inline` tokens & `.never-dark` guard |
 | [public/arabic-text.tsx](./public/arabic-text.tsx), [public/public-page-hero.tsx](./public/public-page-hero.tsx) & [public/hero-slider.tsx](./public/hero-slider.tsx) | `<ArabicText>` (`lang="ar"`, `dir="rtl"`), `PublicPageHero`, & hybrid poster/video `HeroSlider` |
-| [public/umrah-package-card.tsx](./public/umrah-package-card.tsx) & [public/umrah-packages-explorer.tsx](./public/umrah-packages-explorer.tsx) | Shared editorial `UmrahPackageCard` (`coverImageUrl ?? hotel.imageUrl`, zero flyers) & filterable `UmrahPackagesExplorer` |
+| [public/umrah-package-card.tsx](./public/umrah-package-card.tsx) & [public/umrah-packages-explorer.tsx](./public/umrah-packages-explorer.tsx) | Shared editorial `UmrahPackageCard` (`hotel.imageUrl` / editorial imagery) & filterable `UmrahPackagesExplorer` |
 | [layout/status-badge.tsx](./layout/status-badge.tsx) | `StatusBadge`, `AdminSlaProvider`, `<TabularPrice />` |
 | [planner/planner-context.tsx](./planner/planner-context.tsx) | Builder state, `sessionStorage` draft, `<Suspense><PlannerUrlHydrator /></Suspense>` |
 | [planner/custom-journey-builder.tsx](./planner/custom-journey-builder.tsx) | Multi-step Umrah Journey Builder wizard & submission flow |
@@ -31,7 +31,7 @@ Shared design system primitives (`ui/` on `shadcn` `base-nova`), shells and stat
 
 ## Gotchas
 
-- **Journey Builder `OD-09b` Pricing Rule**: Only `visa_only` mode displays an immediate calculated PKR total in [live-summary-card.tsx](./planner/live-summary-card.tsx); volatile pillars (`Flights`, `Hotels`, `Transport`, `Ziyarat`) display `"Live Rate — Confirmed upon submission"`, and `0`-priced Mode B tiers display `"On Request"`.
+- **Journey Builder `OD-09b` Pricing Rule**: Only `visa_only` mode displays an immediate calculated PKR total in [live-summary-card.tsx](./planner/live-summary-card.tsx); volatile pillars (`Flights`, `Hotels`, `Transport`, `Ziyarat`) display `"Live Rate — Confirmed upon submission"`, and `0`-priced vendor occupancy tiers display `"On Request"`.
 - **Journey Builder `OD-09c` Visa & Makkah Locks**: Visa duration tier (`short_term` <=30d vs `long_term` 31–90d, plus Masar SAR bracket) computes automatically from KSA Arrival & Departure dates ([visa-calc.ts](../lib/domain/visa-calc.ts)) — never add a manual tier selector. Makkah has no airport: Makkah-first `citySequence` locks `entryAirport` to `JED` and chains `checkOut[i] === checkIn[i+1]` ([date-chaining.ts](../lib/domain/date-chaining.ts)).
 - **Beds & Vehicle Seats Rule**: Hotel bed counts ([room-splitter.ts](../lib/domain/room-splitter.ts)) and vehicle capacities ([vehicle-capacity.ts](../lib/domain/vehicle-capacity.ts)) count `Adults + Children` only; `Infants (<2 yrs)` take `0` beds and `0` seats. Keep `sessionStorage` drafts (`PLANNER_DRAFT_STORAGE_KEY`) strictly free of PII.
 
@@ -52,5 +52,6 @@ Shared design system primitives (`ui/` on `shadcn` `base-nova`), shells and stat
 - [Spec 0028 — Admin 4 Hub Operate Surface and Shell Alignment](../docs/specs/0028-admin-operate-surface-alignment/index.md)
 - [Spec 0030 · Hybrid Hero Video and Admin Media Uploader](../docs/specs/0030-hybrid-hero-video-and-uploader/index.md)
 - [Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign](../docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/index.md)
+- [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

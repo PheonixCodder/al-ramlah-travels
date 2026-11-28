@@ -10,12 +10,10 @@ export type TaskRunStage =
   | "normalizing_jpegs"
   | "saving_records"
   | "persisting_db"
-  | "rendering_gotenberg"
   | "uploading_r2"
   | "publishing_targets"
   | "waiting_step2_delay"
   | "publishing_step2"
-  | "sending_broadcast"
   | "completed"
   | "failed"
   | (string & {})

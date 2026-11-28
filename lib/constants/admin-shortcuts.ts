@@ -11,29 +11,31 @@ export interface CommandHubShortcut {
 export const ADMIN_HUB_SHORTCUTS: CommandHubShortcut[] = [
   {
     id: "hub-studio",
-    title: "Package & Poster Studio",
+    title: "Packages, Tickets & Sync",
     category: "Operational Hubs",
     href: "/admin/studio",
     icon: "Sparkles",
-    description: "Multimodal flyer extraction, 4K poster vault & group packages",
+    description:
+      "5-tier Umrah packages, group tickets & B2B vendor sync inbox",
     badge: "Studio",
   },
   {
     id: "hub-campaigns",
-    title: "Campaigns & Outreach",
+    title: "Social Campaigns",
     category: "Operational Hubs",
     href: "/admin/campaigns",
     icon: "Share2",
-    description: "Social media calendar, WhatsApp groups & 14-day VIP outreach",
+    description: "Core 5 social media scheduler, media uploads & live analytics",
     badge: "Campaigns",
   },
   {
     id: "hub-desk",
-    title: "Pilgrim Inbox & Quote Desk",
+    title: "Bookings & Pilgrim Desk",
     category: "Operational Hubs",
     href: "/admin/desk",
     icon: "Inbox",
-    description: "Shared WhatsApp team inbox & 5-column Kanban quoting pipeline",
+    description:
+      "Kanban booking pipeline, direct pricing ledger & wa.me concierge links",
     badge: "Desk",
   },
   {
@@ -52,7 +54,7 @@ export const ADMIN_HUB_SHORTCUTS: CommandHubShortcut[] = [
     category: "System",
     href: "/admin/settings",
     icon: "Settings",
-    description: "Meta WABA, social accounts, Gotenberg PDF engine & staff access",
+    description: "Social accounts, agency branding, staff access & health",
     badge: "Settings",
   },
 ]

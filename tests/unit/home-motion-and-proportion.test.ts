@@ -325,16 +325,22 @@ describe("Spec 0026: Home Page Redesign, Single-RAF Motion & Proportion Invarian
 
   // covers: AC-2, AC-4
   it("renders HaramainSectionReveal semantic tags and aria-hidden MotionPillIndicator at full SSR visibility", () => {
+    const RevealComponent = HaramainSectionReveal as React.ComponentType<
+      Omit<React.ComponentProps<typeof HaramainSectionReveal>, "children">
+    >
     const sectionHtml = renderToStaticMarkup(
       React.createElement(
-        HaramainSectionReveal,
-        { as: "section", className: "haramain-block" },
+        RevealComponent,
+        {
+          as: "section",
+          className: "haramain-block",
+        },
         React.createElement("h2", null, "Sacred Sanctuary")
       )
     )
     const articleHtml = renderToStaticMarkup(
       React.createElement(
-        HaramainSectionReveal,
+        RevealComponent,
         { as: "article" },
         React.createElement("p", null, "Courtyard proximity")
       )

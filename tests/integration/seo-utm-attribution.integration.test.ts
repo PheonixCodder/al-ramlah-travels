@@ -86,7 +86,9 @@ async function runInActionContext<T>(
     page: "/(public)/page",
     route: pathname,
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -97,6 +99,12 @@ async function runInActionContext<T>(
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -235,11 +243,6 @@ describe("SEO-026 / GB-07: Real PostgreSQL 7-Column Attribution Persistence & Fo
             schema.applicationTransportSegments.applicationId,
             createdApplicationIds
           )
-        )
-      await db
-        .delete(schema.applicationQuotes)
-        .where(
-          inArray(schema.applicationQuotes.applicationId, createdApplicationIds)
         )
       await db
         .delete(schema.applications)
@@ -438,7 +441,7 @@ describe("SEO-026 / GB-07: Real PostgreSQL 7-Column Attribution Persistence & Fo
     )
 
     expect(contactDirectRes.success).toBe(true)
-    if (contactDirectRes.success) {
+    if (contactDirectRes.success && contactDirectRes.id) {
       createdContactIds.push(contactDirectRes.id)
       const [savedContact] = await db
         .select()
@@ -480,7 +483,7 @@ describe("SEO-026 / GB-07: Real PostgreSQL 7-Column Attribution Persistence & Fo
     )
 
     expect(contactDelegatedRes.success).toBe(true)
-    if (contactDelegatedRes.success) {
+    if (contactDelegatedRes.success && contactDelegatedRes.id) {
       createdContactIds.push(contactDelegatedRes.id)
       const [savedDelegated] = await db
         .select()

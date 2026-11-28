@@ -12,7 +12,7 @@ const CONTROL_CHARS_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
 
 /**
  * Escapes untrusted text before interpolating into HTML element bodies
- * (e.g., Gotenberg quotation PDFs, poster templates, and transactional emails).
+ * (e.g., printable vouchers and transactional emails).
  */
 export function escapeHtml(value: unknown): string {
   if (value === null || value === undefined) {

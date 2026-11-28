@@ -43,8 +43,8 @@ describe("Trigger.dev Server-Action Dispatch Wiring", () => {
     })
 
     const res = await triggerByIdAndAwaitOrInline({
-      taskId: "render-gotenberg-asset",
-      payload: { kind: "quotation_pdf" },
+      taskId: "publish-social-post",
+      payload: { scheduledPostId: "post_prod_001" },
       inlineRunner: async () => {
         inlineCalled = true
         return { pdfUrl: "inline.pdf" }
@@ -118,8 +118,8 @@ describe("Trigger.dev Server-Action Dispatch Wiring", () => {
     delete process.env.TRIGGER_SECRET_KEY
 
     const res = await triggerByIdAndAwaitOrInline({
-      taskId: "extract-packages",
-      payload: { mode: "multimodal" },
+      taskId: "publish-social-post",
+      payload: { scheduledPostId: "post_inline_001" },
       inlineRunner: async () => ({ extractedCount: 4 }),
     })
 

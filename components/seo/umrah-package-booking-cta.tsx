@@ -92,6 +92,7 @@ function normalizeModalTierPrice(price: number | null | undefined): number {
 function getLowestPositiveOptionPrice(opt: BookingModalHotelOption): number {
   const positives = [
     opt.sharingPricePkr,
+    opt.quintPricePkr ?? 0,
     opt.quadPricePkr,
     opt.triplePricePkr,
     opt.doublePricePkr,
@@ -111,6 +112,7 @@ export function prepareGroupModalPackage(
     .map((opt) => ({
       ...opt,
       sharingPricePkr: normalizeModalTierPrice(opt.sharingPricePkr),
+      quintPricePkr: normalizeModalTierPrice(opt.quintPricePkr),
       quadPricePkr: normalizeModalTierPrice(opt.quadPricePkr),
       triplePricePkr: normalizeModalTierPrice(opt.triplePricePkr),
       doublePricePkr: normalizeModalTierPrice(opt.doublePricePkr),
@@ -118,6 +120,7 @@ export function prepareGroupModalPackage(
     .filter(
       (opt) =>
         opt.sharingPricePkr > 0 ||
+        opt.quintPricePkr > 0 ||
         opt.quadPricePkr > 0 ||
         opt.triplePricePkr > 0 ||
         opt.doublePricePkr > 0
@@ -126,6 +129,7 @@ export function prepareGroupModalPackage(
   return {
     ...pkg,
     sharingPricePkr: normalizeModalTierPrice(pkg.sharingPricePkr),
+    quintPricePkr: normalizeModalTierPrice(pkg.quintPricePkr),
     quadPricePkr: normalizeModalTierPrice(pkg.quadPricePkr),
     triplePricePkr: normalizeModalTierPrice(pkg.triplePricePkr),
     doublePricePkr: normalizeModalTierPrice(pkg.doublePricePkr),
@@ -176,6 +180,7 @@ export function UmrahPackageBookingCta({
 
     const matchedTier: OccupancyKey | undefined =
       rawTier === "sharing" ||
+      rawTier === "quint" ||
       rawTier === "quad" ||
       rawTier === "triple" ||
       rawTier === "double"
@@ -261,6 +266,7 @@ export function UmrahPackageBookingCta({
     }
   }, [openFutureBatches])
 
+  const isLandOnly = pkg.packageMode === "land_only"
   const activeBatchId =
     userBatchId && openFutureBatches.some((b) => b.id === userBatchId)
       ? userBatchId
@@ -306,6 +312,12 @@ export function UmrahPackageBookingCta({
           : pkg.quadPricePkr
   )
 
+  const quintTierRate = normalizeModalTierPrice(
+    matchedHotelOption
+      ? matchedHotelOption.quintPricePkr
+      : (activeBatch?.quintPriceOverridePkr ?? pkg.quintPricePkr)
+  )
+
   const quadTierRate = normalizeModalTierPrice(
     matchedHotelOption
       ? matchedHotelOption.quadPricePkr
@@ -338,6 +350,12 @@ export function UmrahPackageBookingCta({
         rawPrice: sharingTierRate,
       },
       {
+        key: "quint",
+        label: "Quint (5-Bed)",
+        shortLabel: "Quint",
+        rawPrice: quintTierRate,
+      },
+      {
         key: "quad",
         label: "Quad (4-Bed)",
         shortLabel: "Quad",
@@ -360,11 +378,18 @@ export function UmrahPackageBookingCta({
       ...entry,
       formatted: formatTierPriceOrOnRequest(entry.rawPrice),
     }))
-  }, [sharingTierRate, quadTierRate, tripleTierRate, doubleTierRate])
+  }, [
+    sharingTierRate,
+    quintTierRate,
+    quadTierRate,
+    tripleTierRate,
+    doubleTierRate,
+  ])
 
   const resolvedRoomTier = resolveAvailableGroupRoomType(
     {
       sharing: sharingTierRate,
+      quint: quintTierRate,
       quad: quadTierRate,
       triple: tripleTierRate,
       double: doubleTierRate,
@@ -382,13 +407,17 @@ export function UmrahPackageBookingCta({
 
   const effectiveInfantUnitPkr = normalizeModalTierPrice(pkg.infantPricePkr)
   const infantFormatted = formatTierPriceOrOnRequest(effectiveInfantUnitPkr)
+  const effectiveChildNoBedUnitPkr = normalizeModalTierPrice(
+    pkg.childWithoutBedPricePkr
+  )
   const bedsSubtotalPkr =
     activeTierRate > 0 ? partySeatCount * activeTierRate : 0
   const infantSubtotalPkr = infants * effectiveInfantUnitPkr
   const estimatedTotalPkr =
     activeTierRate > 0 ? bedsSubtotalPkr + infantSubtotalPkr : 0
 
-  const canSubmitBooking = openFutureBatches.length > 0 && activeTierRate > 0
+  const canSubmitBooking =
+    (isLandOnly || openFutureBatches.length > 0) && activeTierRate > 0
 
   const whatsappHref = useMemo(() => {
     const tierNote = activeTierCard?.formatted.isBookable
@@ -462,7 +491,12 @@ export function UmrahPackageBookingCta({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (loading || isOverCapacity || !activeBatch || activeTierRate <= 0) {
+    if (
+      loading ||
+      isOverCapacity ||
+      (!isLandOnly && !activeBatch) ||
+      activeTierRate <= 0
+    ) {
       return
     }
     setLoading(true)
@@ -475,7 +509,7 @@ export function UmrahPackageBookingCta({
         honeypot,
         attribution: readStoredAttribution(),
         groupPackageId: pkg.id,
-        groupDepartureId: activeBatch.id,
+        groupDepartureId: activeBatch?.id || undefined,
         roomOccupancyTier: activeTierCard?.key ?? resolvedRoomTier,
         selectedHotelOptionCode: selectedHotelOptionCode || undefined,
         passengers: { adults, children, infants },
@@ -712,6 +746,14 @@ export function UmrahPackageBookingCta({
                       </button>
                     )
                   })}
+                </div>
+              ) : isLandOnly ? (
+                <div className="rounded-xl bg-secondary/70 p-3.5 text-xs leading-relaxed text-muted-foreground">
+                  <strong className="block font-semibold text-primary">
+                    Land-Only Umrah Package (Flights Excluded)
+                  </strong>
+                  Flexible arrival dates covering your Saudi visa, Makkah &amp;
+                  Madinah hotels, and ground transfers.
                 </div>
               ) : (
                 <div className="rounded-xl bg-secondary/70 p-3.5 text-xs leading-relaxed text-muted-foreground">
@@ -1052,6 +1094,15 @@ export function UmrahPackageBookingCta({
                 </div>
               )}
 
+              {effectiveChildNoBedUnitPkr > 0 ? (
+                <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                  <span>Child (Without Bed) Reference Rate</span>
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
+                    {formatPkr(effectiveChildNoBedUnitPkr)}
+                  </span>
+                </div>
+              ) : null}
+
               <div className="flex items-baseline justify-between gap-2 border-t border-border pt-2.5">
                 <span className="text-sm font-bold text-foreground">
                   Estimated Family Total
@@ -1267,7 +1318,7 @@ export function UmrahPackageBookingCta({
                       disabled={
                         loading ||
                         isOverCapacity ||
-                        !activeBatch ||
+                        (!isLandOnly && !activeBatch) ||
                         activeTierRate <= 0
                       }
                       className="min-h-11 w-full rounded-xl bg-primary text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-55 motion-reduce:transition-none sm:text-sm"

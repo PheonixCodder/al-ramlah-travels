@@ -17,23 +17,16 @@ import { db } from "@/db"
 import {
   applicationDocuments,
   applicationPayments,
-  applicationQuotes,
   applications,
   applicationTravellers,
 } from "@/db/schema/applications"
-import { groupDepartures } from "@/db/schema/packages"
 import {
   session as sessionTable,
   user as userTable,
   verification as verificationTable,
 } from "@/db/schema/auth"
+import { groupDepartures, groupTickets } from "@/db/schema/packages"
 import { agencySettings } from "@/db/schema/settings"
-import {
-  scrubWhatsappRawPayload,
-  whatsappConversations,
-  whatsappLinkedDeviceSessions,
-  whatsappMessages,
-} from "@/db/schema/whatsapp-crm"
 import { resolveAnchorReturnDateIso } from "@/lib/domain/pilgrim-documents"
 import { sendTransactionalEmail } from "@/lib/security/mailer"
 import { syncAllPublishedPostsAnalytics } from "@/lib/social/analytics"
@@ -47,17 +40,8 @@ import {
   runSweepDueSocialPosts,
   sweepDueSocialPostsSchedule,
 } from "./publish-social-post.task"
-import {
-  runSweepDueWhatsappBroadcasts,
-  sweepDueWhatsappBroadcastsSchedule,
-} from "./send-whatsapp-broadcast.task"
 
-export {
-  runSweepDueSocialPosts,
-  sweepDueSocialPostsSchedule,
-  runSweepDueWhatsappBroadcasts,
-  sweepDueWhatsappBroadcastsSchedule,
-}
+export { runSweepDueSocialPosts, sweepDueSocialPostsSchedule }
 
 export interface ProactiveTokenRefreshItemResult {
   integrationId: string
@@ -96,7 +80,7 @@ export interface ProactiveTokenRefreshSummary {
 /**
  * Delegates proactive OAuth token renewal across Core 5 Social Integrations (`instagram`,
  * `facebook`, `tiktok`, `youtube`, `gmb`) to the single canonical `lib/social/token-refresh.ts`
- * engine (`T-074`, `A18-010`) — eliminating duplicated refresh logic.
+ * engine (`T-074`, `A18-010`).
  */
 export async function runProactiveSocialTokenRefresh(options?: {
   withinHours?: number
@@ -181,8 +165,7 @@ export const runProactiveSocialTokenRefreshInline =
 
 /**
  * Scheduled Cron #1: Proactive Social OAuth Token Refresh (`T-074`, `OD-07`).
- * Runs every 6 hours in `Asia/Karachi` (`PRODUCTION` only, `concurrencyLimit: 1`) so Neon
- * can scale-to-zero between sweeps while keeping TikTok 24h & Google 1h refresh tokens healthy.
+ * Runs every 6 hours in `Asia/Karachi` (`PRODUCTION` only, `concurrencyLimit: 1`).
  */
 export const proactiveSocialTokenRefreshSchedule = schedules.task({
   id: "proactive-social-token-refresh",
@@ -225,8 +208,7 @@ export const proactiveSocialTokenRefreshSchedule = schedules.task({
 
 /**
  * Scheduled Cron #2: Cross-Channel Social Analytics Sync (`T-074`, `OD-07`).
- * Runs 3 times daily during PKT business windows (`10:20`, `16:20`, `22:20` PKT, `PRODUCTION` only)
- * instead of every 2h 24/7 so Neon sleeps overnight.
+ * Runs 3 times daily during PKT business windows (`10:20`, `16:20`, `22:20` PKT, `PRODUCTION` only).
  */
 export const syncRecentSocialAnalyticsSchedule = schedules.task({
   id: "sync-recent-social-analytics",
@@ -295,14 +277,9 @@ export interface SlaOverdueQuoteMonitorSummary {
 export type SlaMonitorSummary = SlaOverdueQuoteMonitorSummary
 
 /**
- * Evaluates unquoted Umrah/Hajj dossiers (`new` + `pending_quote` across BOTH web custom/group
- * builders and WhatsApp intake leads) that have exceeded `agency_settings.slaOverdueHours` (`T-074`).
- *
- * Key invariants (`A00-010`, `A08-011`, `A18-008`):
- * 1. Reads `agency_settings.slaOverdueHours` dynamically (default `24` hours).
- * 2. Selects leads where `quoteSentAt IS NULL` and NO `application_quotes` row has `quotedAt IS NOT NULL`
- *    (so web leads with an unsent v1 draft quote row `quotedAt = NULL` are NEVER skipped!).
- * 3. Stamps `applications.slaEscalatedAt = now` with **ZERO mutation to pilgrim-visible `specialRequests`**!
+ * Evaluates unquoted leads (`new` + `pending_quote`) whose direct `agreedTotalPkr <= 0` and
+ * `quoteSentAt IS NULL` exceed `agency_settings.slaOverdueHours` (`T-074`, `OD-12`).
+ * Stamps `applications.slaEscalatedAt = now` with zero mutation to `specialRequests`.
  */
 export async function runSlaOverdueQuoteMonitor(
   options?: SlaMonitorOptions
@@ -345,12 +322,7 @@ export async function runSlaOverdueQuoteMonitor(
     sql`${applications.status}::text IN ('new', 'pending_quote')`,
     lte(applications.createdAt, cutoffDate),
     isNull(applications.quoteSentAt),
-    sql`NOT EXISTS (
-      SELECT 1
-      FROM ${applicationQuotes} aq
-      WHERE aq.application_id = ${applications.id}
-        AND aq.quoted_at IS NOT NULL
-    )`,
+    lte(applications.agreedTotalPkr, 0),
   ]
 
   if (options?.applicationIdsFilter && options.applicationIdsFilter.length > 0) {
@@ -465,8 +437,7 @@ export const runSlaOverdueQuoteMonitorInline = runSlaOverdueQuoteMonitor
 
 /**
  * Scheduled Cron #3: SLA Overdue Quote Escalation Monitor (`T-074`, `OD-07`).
- * Runs hourly during PKT business hours (`09:05–23:05 PKT`, `PRODUCTION` only, `concurrencyLimit: 1`)
- * so Neon scales to zero overnight while ensuring prompt daytime SLA escalations.
+ * Runs hourly during PKT business hours (`09:05–23:05 PKT`, `PRODUCTION` only, `concurrencyLimit: 1`).
  */
 export const slaOverdueQuoteMonitorSchedule = schedules.task({
   id: "sla-overdue-quote-monitor",
@@ -508,28 +479,26 @@ export interface PiiRetentionPurgeOptions {
    */
   scopedOnly?: boolean
   scopedApplicationIds?: string[]
-  scopedMessageIds?: string[]
   scopedSessionIds?: string[]
   scopedVerificationIds?: string[]
-  scopedLinkedDeviceIds?: string[]
   deleteStorageObjects?: (
     keys: string[]
   ) => Promise<
     | DeleteR2ObjectsResult
-    | { deletedCount: number; errors: Array<string | { key: string; message: string }> }
+    | {
+        deletedCount: number
+        errors: Array<string | { key: string; message: string }>
+      }
   >
 }
 
 export interface PiiRetentionPurgeSummary {
   executedAt: string
   passportMediaObjectsPurged: number
-  whatsappMediaObjectsPurged: number
   deletedR2Keys: string[]
   unbookedLeadsRedacted: number
-  rawPayloadsScrubbed: number
   expiredSessionsDeleted: number
   expiredVerificationsDeleted: number
-  staleLinkedDevicesScrubbed: number
   r2DeleteErrors: string[]
 }
 
@@ -537,12 +506,10 @@ export type PiiAndMediaRetentionPurgeSummary = PiiRetentionPurgeSummary
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const PASSPORT_POST_RETURN_TTL_DAYS = 60
-const UNBOOKED_LEAD_AND_WA_MEDIA_TTL_DAYS = 730 // 24 months per OD-06
-const RAW_WEBHOOK_PAYLOAD_TTL_DAYS = 90
-const STALE_DISCONNECTED_DEVICE_TTL_DAYS = 30
+const UNBOOKED_LEAD_TTL_DAYS = 730 // 24 months per OD-06
 
 /**
- * Extracts a normalized Cloudflare R2 object key (`passports/...` or `whatsapp-media/...`)
+ * Extracts a normalized Cloudflare R2 object key (`passports/...`)
  * from either a full HTTPS URL, `/api/media/...` proxy path, local `/uploads/r2-local/...` path, or bare key.
  */
 export function extractRetentionR2Key(
@@ -570,14 +537,12 @@ export function extractRetentionR2Key(
     candidate = trimmed.replace(/^\/+/, "")
   }
 
-  for (const prefix of ["passports/", "whatsapp-media/"]) {
-    const idx = candidate.indexOf(prefix)
-    if (idx === 0) {
-      return candidate
-    }
-    if (idx > 0 && candidate[idx - 1] === "/") {
-      return candidate.slice(idx)
-    }
+  const idx = candidate.indexOf("passports/")
+  if (idx === 0) {
+    return candidate
+  }
+  if (idx > 0 && candidate[idx - 1] === "/") {
+    return candidate.slice(idx)
   }
 
   return null
@@ -627,7 +592,10 @@ function scrubPassportUrlsInJson(value: unknown): unknown {
 function normalizeDeleteStorageResult(
   raw:
     | DeleteR2ObjectsResult
-    | { deletedCount: number; errors: Array<string | { key: string; message: string }> }
+    | {
+        deletedCount: number
+        errors: Array<string | { key: string; message: string }>
+      }
 ): { count: number; errorMessages: string[] } {
   const count = "deleted" in raw ? raw.deleted.length : raw.deletedCount
   const errorMessages = raw.errors.map((e) =>
@@ -697,18 +665,14 @@ function analyzePortalDeleteResult(
 }
 
 /**
- * Enforces Owner Decision **`OD-06` Option A** PII & Media Retention Schedule (`T-074`, `A25-008`):
+ * Enforces Owner Decision **`OD-06` Option A** (updated per `OD-12`) PII & Media Retention Schedule:
  *
- * 1. **`60 days` post-return** (`ksaDepartureDate <= now - 60d` or `passports/` media `>= 60d`):
- *    Deletes `passports/` R2 objects via `deleteR2Objects()` and clears stored URLs.
- * 2. **`24 months` (`730 days`) unbooked leads & `whatsapp-media/`**:
- *    Deletes expired `whatsapp-media/` R2 objects via `deleteR2Objects()` and anonymizes PII on
- *    unbooked applications (`status != 'approved'` and zero `application_payments`), while
- *    **strictly preserving `6 years` (`2190 days`)** booked `approved` dossiers, quotes, and
- *    `application_payments` tax/accounting ledgers.
- * 3. **`90 days` `whatsapp_messages.rawPayload` scrubbing**:
- *    Redacts PII via `scrubWhatsappRawPayload()` and stamps `payloadRedactedAt`.
- * 4. **Expired `session`, `verification`, and stale disconnected `whatsapp_linked_device_sessions` cleanup**.
+ * 1. **`60 days` post-return** (`ksaDepartureDate`, `group_departures.returnDate`, or `group_tickets.returnDate`/`outboundDate`):
+ *    Deletes `passports/` R2 objects via `deleteR2Objects()` and scrubs `application_travellers` & `application_documents`.
+ * 2. **`24 months` (`730 days`) unbooked leads**:
+ *    Anonymizes PII on unbooked applications (`status != 'approved'`, `payment_status = 'unpaid'`, `amount_paid_pkr <= 0`, zero `application_payments`),
+ *    while preserving booked `approved` dossiers and `application_payments` tax ledgers for 6 years.
+ * 3. **Expired `session` and `verification` row cleanup**.
  */
 export async function runPiiAndMediaRetentionPurge(
   options?: PiiRetentionPurgeOptions
@@ -724,18 +688,13 @@ export async function runPiiAndMediaRetentionPurge(
     .toISOString()
     .slice(0, 10)
   const unbookedCutoffDate = new Date(
-    now.getTime() - UNBOOKED_LEAD_AND_WA_MEDIA_TTL_DAYS * DAY_MS
-  )
-  const rawPayloadCutoffDate = new Date(
-    now.getTime() - RAW_WEBHOOK_PAYLOAD_TTL_DAYS * DAY_MS
-  )
-  const staleDeviceCutoffDate = new Date(
-    now.getTime() - STALE_DISCONNECTED_DEVICE_TTL_DAYS * DAY_MS
+    now.getTime() - UNBOOKED_LEAD_TTL_DAYS * DAY_MS
   )
 
   const passportKeysToDelete = new Set<string>()
-  const waMediaKeysToDelete = new Set<string>()
   const r2DeleteErrors: string[] = []
+  let passportMediaObjectsPurged = 0
+  const allR2Keys: string[] = []
 
   // ---------------------------------------------------------------------------
   // 1. 60-day post-return `passports/` R2 cleanup (`OD-06`)
@@ -780,124 +739,19 @@ export async function runPiiAndMediaRetentionPurge(
           })
           .where(eq(applications.id, app.id))
       }
-
-      const linkedMsgRows = await db
-        .select({
-          id: whatsappMessages.id,
-          mediaUrl: whatsappMessages.mediaUrl,
-        })
-        .from(whatsappMessages)
-        .innerJoin(
-          whatsappConversations,
-          eq(whatsappMessages.conversationId, whatsappConversations.id)
-        )
-        .where(
-          and(
-            eq(whatsappConversations.applicationId, app.id),
-            isNotNull(whatsappMessages.mediaUrl)
-          )
-        )
-
-      for (const msg of linkedMsgRows) {
-        const key = extractRetentionR2Key(msg.mediaUrl)
-        if (key && key.startsWith("passports/")) {
-          passportKeysToDelete.add(key)
-          await db
-            .update(whatsappMessages)
-            .set({ mediaUrl: null })
-            .where(eq(whatsappMessages.id, msg.id))
-        }
-      }
     }
   }
-
-  const canQueryMessages =
-    !scopedOnly || (options?.scopedMessageIds?.length ?? 0) > 0
-
-  if (canQueryMessages) {
-    const expiredPassportMsgConditions = [
-      isNotNull(whatsappMessages.mediaUrl),
-      lte(whatsappMessages.createdAt, passportReturnCutoffDate),
-    ]
-    if (options?.scopedMessageIds?.length) {
-      expiredPassportMsgConditions.push(
-        inArray(whatsappMessages.id, options.scopedMessageIds)
-      )
-    }
-
-    const candidatePassportMsgs = await db
-      .select({
-        id: whatsappMessages.id,
-        mediaUrl: whatsappMessages.mediaUrl,
-      })
-      .from(whatsappMessages)
-      .where(and(...expiredPassportMsgConditions))
-      .limit(500)
-
-    for (const msg of candidatePassportMsgs) {
-      const key = extractRetentionR2Key(msg.mediaUrl)
-      if (key && key.startsWith("passports/")) {
-        passportKeysToDelete.add(key)
-        await db
-          .update(whatsappMessages)
-          .set({ mediaUrl: null })
-          .where(eq(whatsappMessages.id, msg.id))
-      }
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // 2. 24-month (`730d`) `whatsapp-media/` R2 cleanup & unbooked lead PII redaction (`OD-06`)
-  // ---------------------------------------------------------------------------
-  if (canQueryMessages) {
-    const oldMediaConditions = [
-      isNotNull(whatsappMessages.mediaUrl),
-      lte(whatsappMessages.createdAt, unbookedCutoffDate),
-    ]
-    if (options?.scopedMessageIds?.length) {
-      oldMediaConditions.push(
-        inArray(whatsappMessages.id, options.scopedMessageIds)
-      )
-    }
-
-    const oldMediaMsgs = await db
-      .select({
-        id: whatsappMessages.id,
-        mediaUrl: whatsappMessages.mediaUrl,
-      })
-      .from(whatsappMessages)
-      .where(and(...oldMediaConditions))
-      .limit(500)
-
-    for (const msg of oldMediaMsgs) {
-      const key = extractRetentionR2Key(msg.mediaUrl)
-      if (key && key.startsWith("whatsapp-media/")) {
-        waMediaKeysToDelete.add(key)
-        await db
-          .update(whatsappMessages)
-          .set({ mediaUrl: null })
-          .where(eq(whatsappMessages.id, msg.id))
-      }
-    }
-  }
-
-  let passportMediaObjectsPurged = 0
-  let whatsappMediaObjectsPurged = 0
-  const allR2Keys = [
-    ...Array.from(passportKeysToDelete),
-    ...Array.from(waMediaKeysToDelete),
-  ]
 
   if (passportKeysToDelete.size > 0) {
-    const res = normalizeDeleteStorageResult(
-      await deleteStorage(Array.from(passportKeysToDelete))
-    )
-    passportMediaObjectsPurged = res.count
+    const keys = Array.from(passportKeysToDelete)
+    const res = normalizeDeleteStorageResult(await deleteStorage(keys))
+    passportMediaObjectsPurged += res.count
+    allR2Keys.push(...keys)
     r2DeleteErrors.push(...res.errorMessages)
   }
 
   // ---------------------------------------------------------------------------
-  // 1b. Spec 0029: 60-day post-return `application_travellers` & `application_documents` purge (`AC-9`)
+  // 1b. Spec 0029 + OD-12: 60-day post-return `application_travellers` & `application_documents` purge
   // ---------------------------------------------------------------------------
   if (canQueryApps) {
     const decisionFallbackCutoffDate = new Date(now.getTime() - 150 * DAY_MS)
@@ -927,12 +781,29 @@ export async function runPiiAndMediaRetentionPurge(
         and(
           isNull(applications.ksaDepartureDate),
           isNull(groupDepartures.returnDate),
+          isNotNull(groupTickets.returnDate),
+          lte(groupTickets.returnDate, passportReturnCutoffIso)
+        ),
+        and(
+          isNull(applications.ksaDepartureDate),
+          isNull(groupDepartures.returnDate),
+          isNull(groupTickets.returnDate),
+          isNotNull(groupTickets.outboundDate),
+          lte(groupTickets.outboundDate, passportReturnCutoffIso)
+        ),
+        and(
+          isNull(applications.ksaDepartureDate),
+          isNull(groupDepartures.returnDate),
+          isNull(groupTickets.returnDate),
+          isNull(groupTickets.outboundDate),
           isNotNull(applications.ksaArrivalDate),
           lte(applications.ksaArrivalDate, passportReturnCutoffIso)
         ),
         and(
           isNull(applications.ksaDepartureDate),
           isNull(groupDepartures.returnDate),
+          isNull(groupTickets.returnDate),
+          isNull(groupTickets.outboundDate),
           isNull(applications.ksaArrivalDate),
           sql`${applications.status}::text = 'approved'`,
           isNotNull(applications.decisionAt),
@@ -955,12 +826,15 @@ export async function runPiiAndMediaRetentionPurge(
         ksaDepartureDate: applications.ksaDepartureDate,
         totalKsaDays: applications.totalKsaDays,
         groupReturnDate: groupDepartures.returnDate,
+        ticketReturnDate: groupTickets.returnDate,
+        ticketOutboundDate: groupTickets.outboundDate,
       })
       .from(applications)
       .leftJoin(
         groupDepartures,
         eq(applications.groupDepartureId, groupDepartures.id)
       )
+      .leftJoin(groupTickets, eq(applications.groupTicketId, groupTickets.id))
       .where(and(...portalPurgeConditions))
       .orderBy(asc(applications.ksaDepartureDate), asc(applications.createdAt))
       .limit(500)
@@ -969,7 +843,11 @@ export async function runPiiAndMediaRetentionPurge(
     for (const app of candidatePortalApps) {
       const anchorReturnDateIso = resolveAnchorReturnDateIso({
         ksaDepartureDate: app.ksaDepartureDate,
-        groupReturnDate: app.groupReturnDate,
+        groupReturnDate:
+          app.groupReturnDate ??
+          app.ticketReturnDate ??
+          app.ticketOutboundDate ??
+          null,
         ksaArrivalDate: app.ksaArrivalDate,
         totalKsaDays: app.totalKsaDays,
       })
@@ -1036,7 +914,6 @@ export async function runPiiAndMediaRetentionPurge(
         }
       }
 
-      // Only scrub DB document rows whose R2 key was absent or deleted cleanly (`AC-9`)
       const scrubbableDocIds = unpurgedDocs
         .filter((d) => {
           const cleanKey = d.storageKey?.trim() ?? ""
@@ -1100,30 +977,21 @@ export async function runPiiAndMediaRetentionPurge(
     }
   }
 
-  if (waMediaKeysToDelete.size > 0) {
-    const res = normalizeDeleteStorageResult(
-      await deleteStorage(Array.from(waMediaKeysToDelete))
-    )
-    whatsappMediaObjectsPurged = res.count
-    r2DeleteErrors.push(...res.errorMessages)
-  }
-
+  // ---------------------------------------------------------------------------
+  // 2. 24-month (`730d`) unbooked lead PII redaction (`OD-06`, `OD-12`)
+  // ---------------------------------------------------------------------------
   let unbookedLeadsRedacted = 0
   if (canQueryApps) {
     const unbookedConditions = [
       lte(applications.createdAt, unbookedCutoffDate),
       sql`${applications.status}::text NOT IN ('approved')`,
+      eq(applications.paymentStatus, "unpaid"),
+      lte(applications.amountPaidPkr, 0),
       ne(applications.customerName, "[REDACTED EXPIRED LEAD]"),
       sql`NOT EXISTS (
         SELECT 1
         FROM ${applicationPayments} ap
         WHERE ap.application_id = ${applications.id}
-      )`,
-      sql`NOT EXISTS (
-        SELECT 1
-        FROM ${applicationQuotes} aq
-        WHERE aq.application_id = ${applications.id}
-          AND (aq.payment_status::text != 'unpaid' OR aq.amount_paid_pkr > 0)
       )`,
     ]
     if (options?.scopedApplicationIds?.length) {
@@ -1160,45 +1028,7 @@ export async function runPiiAndMediaRetentionPurge(
   }
 
   // ---------------------------------------------------------------------------
-  // 3. 90-day `whatsapp_messages.rawPayload` PII scrubbing (`OD-06`, `T-080`)
-  // ---------------------------------------------------------------------------
-  let rawPayloadsScrubbed = 0
-  if (canQueryMessages) {
-    const rawPayloadConditions = [
-      isNotNull(whatsappMessages.rawPayload),
-      isNull(whatsappMessages.payloadRedactedAt),
-      lte(whatsappMessages.createdAt, rawPayloadCutoffDate),
-    ]
-    if (options?.scopedMessageIds?.length) {
-      rawPayloadConditions.push(
-        inArray(whatsappMessages.id, options.scopedMessageIds)
-      )
-    }
-
-    const unredactedMsgs = await db
-      .select({
-        id: whatsappMessages.id,
-        rawPayload: whatsappMessages.rawPayload,
-      })
-      .from(whatsappMessages)
-      .where(and(...rawPayloadConditions))
-      .limit(500)
-
-    for (const row of unredactedMsgs) {
-      const scrubbed = scrubWhatsappRawPayload(row.rawPayload)
-      await db
-        .update(whatsappMessages)
-        .set({
-          rawPayload: scrubbed,
-          payloadRedactedAt: now,
-        })
-        .where(eq(whatsappMessages.id, row.id))
-      rawPayloadsScrubbed++
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // 4. Expired `session`, `verification` & stale disconnected device credentials (`OD-06`)
+  // 3. Expired `session` and `verification` cleanup (`OD-06`)
   // ---------------------------------------------------------------------------
   let expiredSessionsDeleted = 0
   const canPurgeSessions =
@@ -1234,43 +1064,13 @@ export async function runPiiAndMediaRetentionPurge(
     expiredVerificationsDeleted = deletedVerifications.length
   }
 
-  let staleLinkedDevicesScrubbed = 0
-  const canPurgeDevices =
-    !scopedOnly || (options?.scopedLinkedDeviceIds?.length ?? 0) > 0
-  if (canPurgeDevices) {
-    const deviceConditions = [
-      eq(whatsappLinkedDeviceSessions.status, "disconnected"),
-      lte(whatsappLinkedDeviceSessions.updatedAt, staleDeviceCutoffDate),
-    ]
-    if (options?.scopedLinkedDeviceIds?.length) {
-      deviceConditions.push(
-        inArray(whatsappLinkedDeviceSessions.id, options.scopedLinkedDeviceIds)
-      )
-    }
-    const scrubbedDevices = await db
-      .update(whatsappLinkedDeviceSessions)
-      .set({
-        qrDataUrl: null,
-        pairingCode: null,
-        encryptedAuthCreds: null,
-        encryptedAuthKeys: null,
-        updatedAt: now,
-      })
-      .where(and(...deviceConditions))
-      .returning({ id: whatsappLinkedDeviceSessions.id })
-    staleLinkedDevicesScrubbed = scrubbedDevices.length
-  }
-
   return {
     executedAt: now.toISOString(),
     passportMediaObjectsPurged,
-    whatsappMediaObjectsPurged,
     deletedR2Keys: allR2Keys,
     unbookedLeadsRedacted,
-    rawPayloadsScrubbed,
     expiredSessionsDeleted,
     expiredVerificationsDeleted,
-    staleLinkedDevicesScrubbed,
     r2DeleteErrors,
   }
 }
@@ -1295,9 +1095,7 @@ export const piiAndMediaRetentionPurgeSchedule = schedules.task({
       const summary = await runPiiAndMediaRetentionPurge()
       logger.info("Completed nightly PII & media retention purge (OD-06)", {
         passportMediaObjectsPurged: summary.passportMediaObjectsPurged,
-        whatsappMediaObjectsPurged: summary.whatsappMediaObjectsPurged,
         unbookedLeadsRedacted: summary.unbookedLeadsRedacted,
-        rawPayloadsScrubbed: summary.rawPayloadsScrubbed,
         expiredSessionsDeleted: summary.expiredSessionsDeleted,
         expiredVerificationsDeleted: summary.expiredVerificationsDeleted,
       })

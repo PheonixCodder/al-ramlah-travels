@@ -4,14 +4,12 @@ import assert from "node:assert/strict"
 import { eq, inArray } from "drizzle-orm"
 import { AbortTaskRunError } from "@trigger.dev/sdk"
 import { db } from "../db"
-import { applications, applicationQuotes } from "../db/schema"
+import { applications } from "../db/schema"
 import { socialIntegrations } from "../db/schema/social-scheduler"
 import { decryptToken, encryptToken } from "../lib/social/crypto"
 import { SOCIAL_PROVIDERS } from "../lib/social/providers"
-import { MetaApiError } from "../lib/whatsapp/meta-api"
 import {
-  gotenbergQueue,
-  whatsappBroadcastQueue,
+  scheduledMaintenanceQueue,
   socialPublishQueue,
 } from "../trigger/queues"
 import {
@@ -32,73 +30,26 @@ import {
   setTriggerSdkForTests,
 } from "../trigger/dispatch"
 import {
-  extractPackagesPayloadSchema,
-  extractPackagesTask,
-} from "../trigger/extract-packages.task"
-import {
   publishSocialPostPayloadSchema,
   publishSocialPostTask,
   sweepDueSocialPostsSchedule,
 } from "../trigger/publish-social-post.task"
 import {
-  sendWhatsAppBroadcastPayloadSchema,
-  sendWhatsAppBroadcastTask,
-  sweepDueWhatsappBroadcastsSchedule,
-} from "../trigger/send-whatsapp-broadcast.task"
-import {
-  renderGotenbergAssetPayloadSchema,
-  renderGotenbergAssetTask,
-} from "../trigger/render-gotenberg-asset.task"
-import {
+  piiAndMediaRetentionPurgeSchedule,
   proactiveSocialTokenRefreshSchedule,
   slaOverdueQuoteMonitorSchedule,
+  syncRecentSocialAnalyticsSchedule,
   runProactiveSocialTokenRefresh,
   runSlaOverdueQuoteMonitor,
 } from "../trigger/schedules.task"
 
-describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedules", () => {
+describe("Spec 0012 / 0032 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedules", () => {
   // =========================================================================
   // AC-1: schemaTask Payload Validation
   // =========================================================================
   describe("AC-1: schemaTask Zod Payload Validation", () => {
-    it("exposes schemaTask definitions with canonical task IDs", () => {
-      assert.equal(extractPackagesTask.id, "extract-packages")
+    it("exposes schemaTask definition with canonical task ID", () => {
       assert.equal(publishSocialPostTask.id, "publish-social-post")
-      assert.equal(sendWhatsAppBroadcastTask.id, "send-whatsapp-broadcast")
-      assert.equal(renderGotenbergAssetTask.id, "render-gotenberg-asset")
-    })
-
-    it("extractPackagesPayloadSchema accepts valid multimodal and draft payloads and rejects invalid enums/types", () => {
-      const validMultimodal = extractPackagesPayloadSchema.safeParse({
-        mode: "multimodal",
-        flyerId: "d2f8dc5c-9ec0-4332-8446-ad20768c1cf7",
-        supplierId: "a0000000-0000-4000-8000-000000000001",
-        rawFlyerUrl: "https://assets.alramlahtravels.com/flyers/sample.jpg",
-        ingestionMode: "raw_supplier_flyer",
-        commissionMode: "included_in_flyer",
-        commissionPkr: 22000,
-        renderSpotlights: true,
-      })
-      assert.equal(validMultimodal.success, true)
-
-      const validDraft = extractPackagesPayloadSchema.safeParse({
-        mode: "supplier_flyer_draft",
-        presetKey: "ammaar_airblue_21d",
-        mediaUrl: "https://assets.alramlahtravels.com/flyers/ammaar.jpg",
-      })
-      assert.equal(validDraft.success, true)
-
-      const invalidMode = extractPackagesPayloadSchema.safeParse({
-        mode: "invalid_extraction_mode",
-      })
-      assert.equal(invalidMode.success, false)
-
-      const invalidCommission = extractPackagesPayloadSchema.safeParse({
-        mode: "multimodal",
-        commissionMode: "unsupported_commission_mode",
-        commissionPkr: "not-a-number",
-      })
-      assert.equal(invalidCommission.success, false)
     })
 
     it("publishSocialPostPayloadSchema accepts non-empty scheduledPostId and rejects empty or missing values", () => {
@@ -114,121 +65,6 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
 
       const invalidMissing = publishSocialPostPayloadSchema.safeParse({})
       assert.equal(invalidMissing.success, false)
-    })
-
-    it("sendWhatsAppBroadcastPayloadSchema validates broadcastId and optional paceMs bounds (0..10000)", () => {
-      const validDefault = sendWhatsAppBroadcastPayloadSchema.safeParse({
-        broadcastId: "bc_12345",
-      })
-      assert.equal(validDefault.success, true)
-
-      const validWithPace = sendWhatsAppBroadcastPayloadSchema.safeParse({
-        broadcastId: "bc_12345",
-        paceMs: 250,
-      })
-      assert.equal(validWithPace.success, true)
-
-      const invalidEmptyId = sendWhatsAppBroadcastPayloadSchema.safeParse({
-        broadcastId: "",
-      })
-      assert.equal(invalidEmptyId.success, false)
-
-      const invalidNegativePace = sendWhatsAppBroadcastPayloadSchema.safeParse({
-        broadcastId: "bc_12345",
-        paceMs: -50,
-      })
-      assert.equal(invalidNegativePace.success, false)
-
-      const invalidExcessivePace = sendWhatsAppBroadcastPayloadSchema.safeParse({
-        broadcastId: "bc_12345",
-        paceMs: 25000,
-      })
-      assert.equal(invalidExcessivePace.success, false)
-    })
-
-    it("renderGotenbergAssetPayloadSchema validates discriminated union kinds and rejects malformed payloads", () => {
-      const validQuotePdf = renderGotenbergAssetPayloadSchema.safeParse({
-        kind: "quotation_pdf",
-        applicationQuoteId: "quote_001",
-        data: {
-          referenceNumber: "ART-2026-0042",
-          adults: 2,
-          children: 1,
-          infants: 0,
-          airlineName: "Saudia",
-          makkahHotelName: "Swissotel Makkah",
-          makkahNights: 7,
-          madinahHotelName: "Pullman Zamzam Madinah",
-          madinahNights: 7,
-          transportVehicleName: "GMC Yukon XL VIP",
-          grandTotalPkr: 1450000,
-        },
-      })
-      assert.equal(validQuotePdf.success, true)
-
-      const validMultiPoster = renderGotenbergAssetPayloadSchema.safeParse({
-        kind: "multi_poster",
-        flyerId: "flyer_123",
-        data: {
-          postCode: "ART-AM-21D",
-          airlineName: "Airblue",
-          daysTitle: "21 DAYS UMRAH",
-          routePill: "LHE - JED - LHE",
-          packages: [{ cardNumber: "01", sharingPricePkr: 269899 }],
-        },
-      })
-      assert.equal(validMultiPoster.success, true)
-
-      const validSinglePoster = renderGotenbergAssetPayloadSchema.safeParse({
-        kind: "single_poster",
-        postAssetId: "asset_01",
-        data: {
-          cardNumber: "01",
-          daysTitle: "15 DAYS UMRAH",
-          routePill: "ISB - MED - JED - ISB",
-          airlineName: "Saudia",
-          outboundFlightNo: "SV 727",
-          outboundDateLabel: "12 NOV",
-          outboundRoute: "ISB - MED",
-          outboundDepTime: "04:15",
-          outboundArrTime: "08:05",
-          returnFlightNo: "SV 726",
-          returnDateLabel: "27 NOV",
-          returnRoute: "JED - ISB",
-          returnDepTime: "19:30",
-          returnArrTime: "02:10",
-          makkahNights: "08N",
-          makkahHotelName: "Makkah Clock Royal Tower",
-          makkahDistanceLabel: "(0M Shuttle/Clock Tower)",
-          madinahNights: "06N",
-          madinahHotelName: "Anwar Al Madinah Movenpick",
-          madinahDistanceLabel: "(50MMarkazia)",
-          sharingPricePkr: 310000,
-          quadPricePkr: 325000,
-          triplePricePkr: 355000,
-          doublePricePkr: 410000,
-        },
-      })
-      assert.equal(validSinglePoster.success, true)
-
-      const invalidUnknownKind = renderGotenbergAssetPayloadSchema.safeParse({
-        kind: "unknown_poster_kind",
-        data: {},
-      })
-      assert.equal(invalidUnknownKind.success, false)
-
-      const invalidEmptyMultiPackages =
-        renderGotenbergAssetPayloadSchema.safeParse({
-          kind: "multi_poster",
-          data: {
-            postCode: "ART-AM-21D",
-            airlineName: "Airblue",
-            daysTitle: "21 DAYS UMRAH",
-            routePill: "LHE - JED - LHE",
-            packages: [],
-          },
-        })
-      assert.equal(invalidEmptyMultiPackages.success, false)
     })
   })
 
@@ -279,7 +115,7 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       assert.equal(classification.reason, "aes_gcm_decryption_failure")
 
       assert.throws(
-        () => throwIfNonRetryable(decryptErr, "SendWhatsAppBroadcastTask.decrypt"),
+        () => throwIfNonRetryable(decryptErr, "PublishSocialPostTask.decrypt"),
         (thrown: unknown) => thrown instanceof AbortTaskRunError
       )
     })
@@ -296,8 +132,8 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
         (thrown: unknown) => thrown instanceof AbortTaskRunError
       )
 
-      const oauth190Err = new MetaApiError(
-        "Error validating access token: Session has expired",
+      const oauth190Err = Object.assign(
+        new Error("Error validating access token: Session has expired"),
         {
           code: 190,
           type: "OAuthException",
@@ -314,26 +150,6 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       )
     })
 
-    it("throws AbortTaskRunError on invalid Meta WhatsApp template code 132001", () => {
-      const metaTemplateErr = new MetaApiError(
-        "Template name does not exist in the translation",
-        {
-          code: 132001,
-          type: "OAuthException",
-          httpStatus: 404,
-        }
-      )
-      const classification = classifyTaskError(metaTemplateErr)
-      assert.equal(classification.retryable, false)
-      assert.equal(classification.reason, "meta_invalid_template_132001")
-      assert.equal(classification.errorCode, 132001)
-
-      assert.throws(
-        () => throwIfNonRetryable(metaTemplateErr, "SendWhatsAppBroadcastTask"),
-        (thrown: unknown) => thrown instanceof AbortTaskRunError
-      )
-    })
-
     it("allows transient 429 rate-limit and 503 service-unavailable errors to retry without throwing AbortTaskRunError", () => {
       const rateLimit429 = Object.assign(
         new Error("HTTP 429 Too Many Requests - rate limit exceeded"),
@@ -344,16 +160,8 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       assert.equal(isNonRetryableTaskError(rateLimit429), false)
       assert.doesNotThrow(() => throwIfNonRetryable(rateLimit429))
 
-      const metaRateLimit = new MetaApiError("Cloud API rate limit hit", {
-        code: 130429,
-        type: "OAuthException",
-        httpStatus: 429,
-      })
-      assert.equal(classifyTaskError(metaRateLimit).retryable, true)
-      assert.doesNotThrow(() => throwIfNonRetryable(metaRateLimit))
-
       const gateway503 = Object.assign(
-        new Error("Gotenberg Chromium render 503 Service Unavailable"),
+        new Error("Social publish 503 Service Unavailable"),
         { statusCode: 503 }
       )
       const class503 = classifyTaskError(gateway503)
@@ -364,7 +172,7 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
 
       // rethrowAsTaskError rethrows transient errors as normal Error (not AbortTaskRunError)
       assert.throws(
-        () => rethrowAsTaskError(gateway503, "Gotenberg"),
+        () => rethrowAsTaskError(gateway503, "SocialPublish"),
         (thrown: unknown) =>
           thrown instanceof Error && !(thrown instanceof AbortTaskRunError)
       )
@@ -375,7 +183,7 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
   // AC-3: Dedicated Concurrency Queues
   // =========================================================================
   describe("AC-3: Dedicated Concurrency Queues in web/trigger/queues.ts", () => {
-    it("configures gotenbergQueue (limit 2), whatsappBroadcastQueue (limit 1), and socialPublishQueue (limit 5)", () => {
+    it("configures socialPublishQueue (limit 5) and scheduledMaintenanceQueue (limit 1)", () => {
       const getLimit = (q: unknown) => {
         const rec = q as {
           concurrencyLimit?: number
@@ -384,14 +192,14 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
         return rec.concurrencyLimit ?? rec.options?.concurrencyLimit
       }
 
-      assert.equal(gotenbergQueue.name, "gotenberg-render-queue")
-      assert.equal(getLimit(gotenbergQueue), 2)
-
-      assert.equal(whatsappBroadcastQueue.name, "whatsapp-broadcast-queue")
-      assert.equal(getLimit(whatsappBroadcastQueue), 1)
-
       assert.equal(socialPublishQueue.name, "social-publish-queue")
       assert.equal(getLimit(socialPublishQueue), 5)
+
+      assert.equal(
+        scheduledMaintenanceQueue.name,
+        "scheduled-maintenance-queue"
+      )
+      assert.equal(getLimit(scheduledMaintenanceQueue), 1)
     })
   })
 
@@ -410,22 +218,22 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       }
     })
 
-    it("tracks stages (0%–100%), clamps bounds, and records domain counters inwithLocalRunProgressScope", async () => {
-      const runId = "inline_extract-packages_test_001"
+    it("tracks stages (0%–100%), clamps bounds, and records domain counters in withLocalRunProgressScope", async () => {
+      const runId = "inline_social_publish_test_001"
 
       await withLocalRunProgressScope(runId, async () => {
         const initSnap = updateTaskProgress({
           stage: "initializing",
           progress: -15, // should clamp to 0
-          detail: "Starting extraction",
+          detail: "Starting social dispatch",
         })
         assert.equal(initSnap.progress, 0)
         assert.equal(initSnap.stage, "initializing")
 
         const midSnap = updateTaskProgress({
-          stage: "sending_broadcast",
+          stage: "publishing_instagram",
           progress: 55,
-          detail: "Sending paced messages",
+          detail: "Publishing targets",
           sentCount: 11,
           failedCount: 1,
           totalRecipients: 20,
@@ -441,7 +249,7 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
         const doneSnap = updateTaskProgress({
           stage: "completed",
           progress: 140, // should clamp to 100
-          detail: "Completed broadcast",
+          detail: "Completed dispatch",
           sentCount: 19,
           failedCount: 1,
           totalRecipients: 20,
@@ -470,14 +278,14 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       assert.equal(stored.socialJpegUrl, "https://r2.example.com/sheet.jpg")
 
       setLocalRunProgressSnapshot("local_manual_snap", {
-        stage: "rendering_gotenberg",
+        stage: "normalizing_media",
         progress: 75,
-        label: "Rendering 4K PNG",
-        detail: "Rendering 4K PNG",
+        label: "Normalizing Social JPEG",
+        detail: "Normalizing Social JPEG",
         updatedAt: new Date().toISOString(),
       })
       const manualSnap = getLocalRunProgressSnapshot("local_manual_snap")
-      assert.equal(manualSnap?.stage, "rendering_gotenberg")
+      assert.equal(manualSnap?.stage, "normalizing_media")
       assert.equal(manualSnap?.progress, 75)
     })
 
@@ -516,7 +324,7 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       setTriggerSdkForTests(null)
 
       const inlineRes = await batchTriggerByIdOrInline({
-        taskId: "render-gotenberg-asset",
+        taskId: "publish-social-post",
         items: [
           { payload: { card: "01" } },
           { payload: { card: "02" } },
@@ -525,9 +333,9 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
           updateTaskProgress({
             stage: "completed",
             progress: 100,
-            detail: `Rendered card ${payload.card}`,
+            detail: `Published item ${payload.card}`,
           })
-          return { rendered: payload.card }
+          return { published: payload.card }
         },
       })
 
@@ -535,8 +343,8 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       assert.equal(inlineRes.success, true)
       assert.equal(inlineRes.runIds.length, 2)
       assert.deepEqual(inlineRes.outputs, [
-        { rendered: "01" },
-        { rendered: "02" },
+        { published: "01" },
+        { published: "02" },
       ])
       const firstRunSnap = getLocalRunProgressSnapshot(inlineRes.runIds[0]!)
       assert.equal(firstRunSnap?.stage, "completed")
@@ -566,18 +374,13 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
 
       if (createdApplicationIds.length > 0) {
         await db
-          .delete(applicationQuotes)
-          .where(
-            inArray(applicationQuotes.applicationId, [...createdApplicationIds])
-          )
-        await db
           .delete(applications)
           .where(inArray(applications.id, [...createdApplicationIds]))
         createdApplicationIds.length = 0
       }
     })
 
-    it("defines declarative schedules.task exports with canonical IDs", () => {
+    it("defines all 5 declarative schedules.task exports with canonical IDs", () => {
       assert.equal(
         proactiveSocialTokenRefreshSchedule.id,
         "proactive-social-token-refresh"
@@ -588,8 +391,12 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
       )
       assert.equal(sweepDueSocialPostsSchedule.id, "sweep-due-social-posts")
       assert.equal(
-        sweepDueWhatsappBroadcastsSchedule.id,
-        "sweep-due-whatsapp-broadcasts"
+        syncRecentSocialAnalyticsSchedule.id,
+        "sync-recent-social-analytics"
+      )
+      assert.equal(
+        piiAndMediaRetentionPurgeSchedule.id,
+        "pii-and-media-retention-purge"
       )
     })
 
@@ -743,7 +550,7 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
           referenceNumber: `ART-SLA3-${suffix}`,
           source: "custom_builder",
           presetMode: "complete_umrah",
-          status: "pending_quote",
+          status: "quoted",
           customerName: "Zainab Khan",
           customerPhone: "+923337778899",
           customerWhatsapp: "+923337778899",
@@ -754,26 +561,13 @@ describe("Spec 0012 — Trigger.dev v4 Hardening, Queues, Metadata & Cron Schedu
           totalPassportCount: 2,
           bedAndSeatCount: 2,
           specialRequests: null,
-          quoteSentAt: null,
+          agreedTotalPkr: 675000,
+          quoteSentAt: sixHoursAgo,
           slaEscalatedAt: null,
           createdAt: thirtyHoursAgo,
           updatedAt: thirtyHoursAgo,
         },
       ])
-
-      await db.insert(applicationQuotes).values({
-        applicationId: appAlreadyQuotedId,
-        version: 1,
-        visaTotalPkr: 90000,
-        flightsTotalPkr: 240000,
-        makkahHotelTotalPkr: 150000,
-        madinahHotelTotalPkr: 120000,
-        transportTotalPkr: 50000,
-        ziyaratTotalPkr: 25000,
-        discountPkr: 0,
-        grandTotalPkr: 675000,
-        quotedAt: sixHoursAgo,
-      })
 
       const summary = await runSlaOverdueQuoteMonitor({
         slaHours: 24,

@@ -62,17 +62,17 @@ const NAV_GROUPS: NavGroup[] = [
     groupLabel: "Daily Operational Hubs",
     items: [
       {
-        title: "Package & Poster Studio",
+        title: "Packages & Vendor Sync",
         href: "/admin/studio",
         icon: Sparkles,
       },
       {
-        title: "Campaigns & Outreach",
+        title: "Social Scheduler",
         href: "/admin/campaigns",
         icon: Share2,
       },
       {
-        title: "Pilgrim Inbox & Quote Desk",
+        title: "Bookings & Inquiries",
         href: "/admin/desk",
         icon: Inbox,
         badgeClass: "border border-gold/40 bg-gold/20 text-sidebar-foreground",
@@ -88,7 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
         icon: Boxes,
       },
       {
-        title: "Connections & Settings",
+        title: "Settings & Access",
         href: "/admin/settings",
         icon: Settings,
       },
@@ -192,23 +192,17 @@ export function AdminSidebar({
                       if (item.href === "/admin/studio") {
                         return (
                           pathname.startsWith("/admin/studio") ||
-                          pathname.startsWith("/admin/supplier-flyers") ||
                           pathname.startsWith("/admin/groups")
                         )
                       }
                       if (item.href === "/admin/campaigns") {
-                        return (
-                          pathname.startsWith("/admin/campaigns") ||
-                          pathname.startsWith("/admin/distribution") ||
-                          pathname.startsWith("/admin/outreach")
-                        )
+                        return pathname.startsWith("/admin/campaigns")
                       }
                       if (item.href === "/admin/desk") {
                         return (
                           pathname.startsWith("/admin/desk") ||
                           pathname.startsWith("/admin/applications") ||
-                          pathname.startsWith("/admin/messages") ||
-                          pathname.startsWith("/admin/post-lookup")
+                          pathname.startsWith("/admin/messages")
                         )
                       }
                       if (item.href === "/admin/catalog") {

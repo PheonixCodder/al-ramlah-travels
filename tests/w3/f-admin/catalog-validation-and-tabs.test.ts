@@ -84,7 +84,9 @@ async function runActionWithCookie<T>(cookieHeader: string, fn: () => Promise<T>
     page: "/admin/(dashboard)/catalog/page",
     route: "/admin/catalog",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -95,6 +97,12 @@ async function runActionWithCookie<T>(cookieHeader: string, fn: () => Promise<T>
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -179,8 +187,10 @@ describe("F-ADMIN T-091: Zod UUID/URL Validation, 23505 Unique Collision Handlin
       upsertHeroSlide({
         title: "XSS Slide",
         subtitle: "Dangerous CTA",
-        ctaLabel: "Click Me",
-        ctaHref: "javascript:alert(document.cookie)",
+        imageUrl: "https://alramlahtravels.com/images/hero-default.jpg",
+        videoUrl: null,
+        primaryCtaLabel: "Click Me",
+        primaryCtaUrl: "javascript:alert(document.cookie)",
         isActive: true,
         sortOrder: 0,
       })
@@ -201,16 +211,12 @@ describe("F-ADMIN T-091: Zod UUID/URL Validation, 23505 Unique Collision Handlin
         city: "makkah",
         starRating: 5,
         distanceMeters: 100,
-        distanceBand: "haram_front",
-        walkingMinutes: 2,
-        isShuttleRequired: false,
-        doubleRoomPriceSar: 500,
-        tripleRoomPriceSar: 600,
-        quadRoomPriceSar: 700,
-        sharingBedPriceSar: 200,
-        breakfastPriceSar: 50,
-        halfBoardPriceSar: 90,
-        fullBoardPriceSar: 130,
+        distanceLabel: "100m Haram Courtyard",
+        accessType: "walking",
+        doublePriceSar: 500,
+        triplePriceSar: 600,
+        quadPriceSar: 700,
+        sharingPriceSar: 200,
         imageUrl: "vbscript:msgbox(1)",
         amenities: [],
         galleryUrls: [],
@@ -327,14 +333,9 @@ describe("F-ADMIN T-091: Zod UUID/URL Validation, 23505 Unique Collision Handlin
   })
 
   it("T-091c: persists sortOrder reordering across Catalog & CMS entities and resolves Settings/Catalog URL tab aliases", async () => {
-    // Settings `?tab=` alias map (`?tab=waba|devices|social|gotenberg|users|health|agency`)
-    assert.equal(resolveSettingsTab("waba"), "whatsapp")
-    assert.equal(resolveSettingsTab("devices"), "whatsapp")
-    assert.equal(resolveSettingsTab("whatsapp"), "whatsapp")
+    // Settings `?tab=` alias map (`?tab=connections|social|users|staff|health|agency`)
     assert.equal(resolveSettingsTab("social"), "connections")
     assert.equal(resolveSettingsTab("connections"), "connections")
-    assert.equal(resolveSettingsTab("gotenberg"), "infrastructure")
-    assert.equal(resolveSettingsTab("infrastructure"), "infrastructure")
     assert.equal(resolveSettingsTab("users"), "staff")
     assert.equal(resolveSettingsTab("staff"), "staff")
     assert.equal(resolveSettingsTab("health"), "health")

@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
 import {
   Dialog,
   DialogClose,
@@ -18,44 +17,73 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { upsertGroupPackage } from "@/app/actions/groups"
-import { Baby, Gift, Loader2, Plus, Upload } from "lucide-react"
+import { Baby, Gift, Loader2, Plus } from "lucide-react"
 
 export interface GroupPackageData {
   id?: string
   title: string
   slug: string
   tier: "economy" | "bronze" | "silver" | "gold" | "vip_5star"
+  packageMode?: "with_flight" | "land_only"
   durationDays: number
   makkahNights: number
   madinahNights: number
   airlineId?: string | null
   makkahHotelId?: string | null
   madinahHotelId?: string | null
+  makkahHotelNameSnapshot?: string | null
+  makkahDistanceMeters?: number | null
+  makkahStars?: number | null
+  makkahIsShuttle?: boolean
+  madinahHotelNameSnapshot?: string | null
+  madinahDistanceMeters?: number | null
+  madinahStars?: number | null
+  madinahIsShuttle?: boolean
   includesVisa: boolean
   includesTransport: boolean
   includesZiyarat: boolean
   sharingPricePkr?: number
+  quintPricePkr?: number
   quadPricePkr: number
   triplePricePkr: number
   doublePricePkr: number
+  childWithoutBedPricePkr?: number
   infantPricePkr?: number
+  supplierId?: string | null
+  vendorExternalRef?: string | null
+  netSharingPkr?: number | null
+  netQuintPkr?: number | null
+  netQuadPkr?: number | null
+  netTriplePkr?: number | null
+  netDoublePkr?: number | null
+  netChildWithoutBedPkr?: number | null
+  netInfantPkr?: number | null
+  markupMode?: "fixed_pkr" | "percent" | null
+  markupValue?: number | null
+  lastSyncedAt?: Date | string | null
   giftedInclusions?: string[]
   multiHotelOptions?: Array<{
     pkgCode: string
     label: string
     makkahHotelName: string
     makkahDistance: string
+    makkahShuttle?: boolean
     madinahHotelName: string
     madinahDistance: string
+    madinahShuttle?: boolean
     sharingPricePkr: number
+    quintPricePkr?: number
     quadPricePkr: number
     triplePricePkr: number
     doublePricePkr: number
+    vendorExternalRef?: string
+    netSharingPkr?: number | null
+    netQuintPkr?: number | null
+    netQuadPkr?: number | null
+    netTriplePkr?: number | null
+    netDoublePkr?: number | null
   }>
   highlights: string[]
-  bannerUrl?: string | null
-  coverImageUrl?: string | null
-  internalPosterUrl?: string | null
   isFeatured: boolean
   isActive: boolean
   sortOrder: number
@@ -88,6 +116,9 @@ function GroupPackageFormBody({
   const [tier, setTier] = useState<
     "economy" | "bronze" | "silver" | "gold" | "vip_5star"
   >(pkg?.tier ?? "vip_5star")
+  const [packageMode, setPackageMode] = useState<"with_flight" | "land_only">(
+    pkg?.packageMode ?? "with_flight"
+  )
   const [durationDays, setDurationDays] = useState(pkg?.durationDays ?? 14)
   const [makkahNights, setMakkahNights] = useState(pkg?.makkahNights ?? 8)
   const [madinahNights, setMadinahNights] = useState(pkg?.madinahNights ?? 6)
@@ -95,6 +126,12 @@ function GroupPackageFormBody({
   const [makkahHotelId, setMakkahHotelId] = useState(pkg?.makkahHotelId ?? "")
   const [madinahHotelId, setMadinahHotelId] = useState(
     pkg?.madinahHotelId ?? ""
+  )
+  const [makkahHotelNameSnapshot, setMakkahHotelNameSnapshot] = useState(
+    pkg?.makkahHotelNameSnapshot ?? ""
+  )
+  const [madinahHotelNameSnapshot, setMadinahHotelNameSnapshot] = useState(
+    pkg?.madinahHotelNameSnapshot ?? ""
   )
   const [includesVisa, setIncludesVisa] = useState(pkg?.includesVisa ?? true)
   const [includesTransport, setIncludesTransport] = useState(
@@ -107,6 +144,9 @@ function GroupPackageFormBody({
   const [sharingPricePkr, setSharingPricePkr] = useState<number>(
     pkg?.sharingPricePkr ?? 258299
   )
+  const [quintPricePkr, setQuintPricePkr] = useState<number>(
+    pkg?.quintPricePkr ?? 0
+  )
   const [quadPricePkr, setQuadPricePkr] = useState<number>(
     pkg?.quadPricePkr ?? 385000
   )
@@ -116,6 +156,8 @@ function GroupPackageFormBody({
   const [doublePricePkr, setDoublePricePkr] = useState<number>(
     pkg?.doublePricePkr ?? 495000
   )
+  const [childWithoutBedPricePkr, setChildWithoutBedPricePkr] =
+    useState<number>(pkg?.childWithoutBedPricePkr ?? 0)
   const [infantPricePkr, setInfantPricePkr] = useState<number>(
     pkg?.infantPricePkr ?? 65000
   )
@@ -131,67 +173,10 @@ function GroupPackageFormBody({
       ? pkg.highlights.join(", ")
       : "Direct Saudi Airlines, 50m Clock Tower Hotel, Dedicated Scholar Guide, Private Ziyarat Coach"
   )
-  const [bannerUrl, setBannerUrl] = useState(
-    pkg?.coverImageUrl ?? pkg?.bannerUrl ?? ""
-  )
-  const [uploadingImage, setUploadingImage] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState<string | null>(null)
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   const [isFeatured, setIsFeatured] = useState(pkg?.isFeatured ?? true)
   const [isActive, setIsActive] = useState(pkg?.isActive ?? true)
   const [sortOrder, setSortOrder] = useState(pkg?.sortOrder ?? 0)
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setUploadingImage(true)
-    setUploadProgress("Preparing upload signature…")
-    try {
-      const presignRes = await fetch("/api/uploads/presign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type || "application/octet-stream",
-          folder: "posters/banners",
-          sizeBytes: file.size,
-        }),
-      })
-
-      if (!presignRes.ok) {
-        throw new Error("Failed to get presigned upload URL")
-      }
-
-      const { uploadUrl, publicUrl } = (await presignRes.json()) as {
-        uploadUrl: string
-        publicUrl: string
-      }
-      setUploadProgress(
-        `Uploading ${(file.size / (1024 * 1024)).toFixed(1)}MB direct to storage…`
-      )
-
-      const uploadRes = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": file.type || "application/octet-stream" },
-        body: file,
-      })
-
-      if (!uploadRes.ok) {
-        throw new Error("Direct upload to storage failed")
-      }
-
-      setBannerUrl(publicUrl)
-      setUploadProgress(null)
-    } catch (err: unknown) {
-      setUploadProgress(null)
-      setError(err instanceof Error ? err.message : "Failed to upload image")
-    } finally {
-      setUploadingImage(false)
-      if (fileInputRef.current) fileInputRef.current.value = ""
-    }
-  }
 
   function handleTitleChange(val: string) {
     setTitle(val)
@@ -226,25 +211,28 @@ function GroupPackageFormBody({
         title,
         slug,
         tier,
+        packageMode,
         durationDays,
         makkahNights,
         madinahNights,
         airlineId: airlineId || undefined,
         makkahHotelId: makkahHotelId || undefined,
         madinahHotelId: madinahHotelId || undefined,
+        makkahHotelNameSnapshot: makkahHotelNameSnapshot.trim() || null,
+        madinahHotelNameSnapshot: madinahHotelNameSnapshot.trim() || null,
         includesVisa,
         includesTransport,
         includesZiyarat,
         sharingPricePkr,
+        quintPricePkr,
         quadPricePkr,
         triplePricePkr,
         doublePricePkr,
+        childWithoutBedPricePkr,
         infantPricePkr,
         giftedInclusions,
         multiHotelOptions: pkg?.multiHotelOptions ?? [],
         highlights,
-        coverImageUrl: bannerUrl.trim() || null,
-        bannerUrl: bannerUrl.trim() || null,
         isFeatured,
         isActive,
         sortOrder,
@@ -280,8 +268,8 @@ function GroupPackageFormBody({
           {pkg ? `Edit ${pkg.title}` : "Create Group Package"}
         </DialogTitle>
         <DialogDescription>
-          Configure package tier, hotel stays, airline partner, room sharing
-          price matrix, and gifted inclusions.
+          Configure package mode, tier, hotel stays, airline partner, 5-tier
+          room matrix, and gifted inclusions.
         </DialogDescription>
       </DialogHeader>
 
@@ -316,7 +304,21 @@ function GroupPackageFormBody({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="gp-mode">Mode</Label>
+            <select
+              id="gp-mode"
+              value={packageMode}
+              onChange={(e) =>
+                setPackageMode(e.target.value as "with_flight" | "land_only")
+              }
+              className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <option value="with_flight">With Flight</option>
+              <option value="land_only">Land Only</option>
+            </select>
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="gp-tier">Tier</Label>
             <select
@@ -342,9 +344,10 @@ function GroupPackageFormBody({
             <Input
               id="gp-duration"
               type="number"
-              min={3}
+              min={1}
               value={durationDays}
               onChange={(e) => setDurationDays(Number(e.target.value))}
+              className="font-mono tabular-nums"
               required
             />
           </div>
@@ -356,6 +359,7 @@ function GroupPackageFormBody({
               min={0}
               value={makkahNights}
               onChange={(e) => setMakkahNights(Number(e.target.value))}
+              className="font-mono tabular-nums"
               required
             />
           </div>
@@ -367,6 +371,7 @@ function GroupPackageFormBody({
               min={0}
               value={madinahNights}
               onChange={(e) => setMadinahNights(Number(e.target.value))}
+              className="font-mono tabular-nums"
               required
             />
           </div>
@@ -397,7 +402,7 @@ function GroupPackageFormBody({
               onChange={(e) => setMakkahHotelId(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <option value="">Select Makkah Property…</option>
+              <option value="">Select or use snapshot…</option>
               {makkahHotels.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.name} ({h.starRating}★)
@@ -413,7 +418,7 @@ function GroupPackageFormBody({
               onChange={(e) => setMadinahHotelId(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <option value="">Select Madinah Property…</option>
+              <option value="">Select or use snapshot…</option>
               {madinahHotels.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.name} ({h.starRating}★)
@@ -423,14 +428,42 @@ function GroupPackageFormBody({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="gp-makkah-snap" className="text-xs">
+              Makkah Hotel Snapshot (if not linked)
+            </Label>
+            <Input
+              id="gp-makkah-snap"
+              value={makkahHotelNameSnapshot}
+              onChange={(e) => setMakkahHotelNameSnapshot(e.target.value)}
+              placeholder="e.g. Voco Makkah by IHG"
+              className="text-xs"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="gp-madinah-snap" className="text-xs">
+              Madinah Hotel Snapshot (if not linked)
+            </Label>
+            <Input
+              id="gp-madinah-snap"
+              value={madinahHotelNameSnapshot}
+              onChange={(e) => setMadinahHotelNameSnapshot(e.target.value)}
+              placeholder="e.g. Saja Al Madinah"
+              className="text-xs"
+            />
+          </div>
+        </div>
+
         <div className="space-y-3 rounded-xl bg-secondary/55 p-4">
           <span className="text-xs font-semibold text-foreground">
-            Rate per Pilgrim by Room Category (PKR)
+            Rate per Pilgrim by Room Category (PKR — 0 shows &ldquo;On
+            Request&rdquo;)
           </span>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div className="space-y-1">
               <Label htmlFor="gp-sharing" className="text-xs font-medium">
-                Sharing (PKR)
+                Sharing
               </Label>
               <Input
                 id="gp-sharing"
@@ -438,6 +471,20 @@ function GroupPackageFormBody({
                 min={0}
                 value={sharingPricePkr}
                 onChange={(e) => setSharingPricePkr(Number(e.target.value))}
+                className="font-mono text-sm font-semibold tabular-nums"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="gp-quint" className="text-xs font-medium">
+                Quint (5 Beds)
+              </Label>
+              <Input
+                id="gp-quint"
+                type="number"
+                min={0}
+                value={quintPricePkr}
+                onChange={(e) => setQuintPricePkr(Number(e.target.value))}
                 className="font-mono text-sm font-semibold tabular-nums"
                 required
               />
@@ -486,8 +533,24 @@ function GroupPackageFormBody({
             </div>
           </div>
 
-          <div className="border-t border-border/60 pt-2">
-            <div className="w-full space-y-1 sm:w-1/2">
+          <div className="grid grid-cols-1 gap-3 border-t border-border/60 pt-2 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="gp-child-nobed" className="text-xs font-medium">
+                Child Without Bed (PKR)
+              </Label>
+              <Input
+                id="gp-child-nobed"
+                type="number"
+                min={0}
+                value={childWithoutBedPricePkr}
+                onChange={(e) =>
+                  setChildWithoutBedPricePkr(Number(e.target.value))
+                }
+                className="font-mono text-sm tabular-nums"
+                required
+              />
+            </div>
+            <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                 <Baby className="size-3.5 text-gold-text" aria-hidden="true" />
                 <Label htmlFor="gp-infant">
@@ -518,7 +581,7 @@ function GroupPackageFormBody({
             id="gp-gifted"
             value={giftedInclusionsStr}
             onChange={(e) => setGiftedInclusionsStr(e.target.value)}
-            placeholder="e.g. 5L Zamzam Water, Luxury Pilgrim Kit & Ihram, Haramain High-Speed Train"
+            placeholder="e.g. 5L Zamzam Water, Luxury Pilgrim Kit & Ihram"
           />
         </div>
 
@@ -562,73 +625,6 @@ function GroupPackageFormBody({
           />
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="gp-banner">Banner Image</Label>
-            <div className="flex items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleFileUpload}
-                disabled={uploadingImage}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={uploadingImage}
-                onClick={() => fileInputRef.current?.click()}
-                className="h-7 cursor-pointer gap-1.5 border-gold-border px-2.5 text-xs font-semibold hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                {uploadingImage ? (
-                  <Loader2
-                    className="size-3 animate-spin text-gold-text motion-reduce:animate-none"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Upload
-                    className="size-3 text-gold-text"
-                    aria-hidden="true"
-                  />
-                )}
-                <span>
-                  {uploadingImage ? "Uploading…" : "Upload from Disk"}
-                </span>
-              </Button>
-            </div>
-          </div>
-
-          <Input
-            id="gp-banner"
-            value={bannerUrl}
-            onChange={(e) => setBannerUrl(e.target.value)}
-            placeholder="https://cdn.example.com/posters/banners/umrah.jpg"
-          />
-
-          {uploadProgress && (
-            <p className="animate-pulse text-[11px] font-medium text-status-warning motion-reduce:animate-none">
-              {uploadProgress}
-            </p>
-          )}
-
-          {bannerUrl && (
-            <div className="relative h-28 w-full overflow-hidden rounded-lg border border-border bg-muted/40">
-              <Image
-                src={bannerUrl}
-                alt="Package Banner Preview"
-                fill
-                unoptimized
-                className="object-cover object-top"
-              />
-              <span className="absolute right-2 bottom-1 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">
-                Banner Preview
-              </span>
-            </div>
-          )}
-        </div>
-
         <div className="flex items-center justify-between border-t border-border pt-3">
           <div className="flex items-center gap-4">
             <label className="flex cursor-pointer items-center gap-2 text-xs">
@@ -659,7 +655,7 @@ function GroupPackageFormBody({
               type="number"
               value={sortOrder}
               onChange={(e) => setSortOrder(Number(e.target.value))}
-              className="h-7 w-14 font-mono text-xs"
+              className="h-7 w-14 font-mono text-xs tabular-nums"
             />
           </div>
         </div>

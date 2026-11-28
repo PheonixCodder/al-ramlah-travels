@@ -74,7 +74,7 @@ export type KanbanApplicationStatus =
 export interface KanbanApplicationItem {
   id: string
   referenceNumber: string
-  source: "custom_builder" | "group_booking" | "hajj_inquiry"
+  source: "custom_builder" | "group_booking" | "hajj_inquiry" | "group_ticket"
   status: KanbanApplicationStatus
   presetMode?: string
   customerName: string
@@ -91,7 +91,9 @@ export interface KanbanApplicationItem {
   includeHotels?: boolean
   includeTransport?: boolean
   includeZiyarat?: boolean
-  sourcePostCode?: string | null
+  agreedTotalPkr?: number
+  amountPaidPkr?: number
+  paymentStatus?: string
   createdAt: Date | string
   quotes?: {
     id: string
@@ -105,6 +107,10 @@ export interface KanbanApplicationItem {
   } | null
   groupPackage?: {
     title: string
+  } | null
+  groupTicket?: {
+    ticketCode: string
+    sector: string
   } | null
 }
 
@@ -639,8 +645,11 @@ export function ApplicationsKanbanBoard({
                 .filter((a): a is KanbanApplicationItem => Boolean(a))
 
               const columnTotalPkr = columnApps.reduce((acc, app) => {
-                const quote = app.quotes?.[0]
-                return acc + (quote?.grandTotalPkr || 0)
+                const total =
+                  app.agreedTotalPkr && app.agreedTotalPkr > 0
+                    ? app.agreedTotalPkr
+                    : (app.quotes?.[0]?.grandTotalPkr ?? 0)
+                return acc + total
               }, 0)
 
               return (
@@ -852,8 +861,12 @@ function KanbanCardItem({
   onSelectStatusChange?: (appId: string, targetCol: KanbanColumnId) => void
 }) {
   const latestQuote = card.quotes?.[0]
-  const grandTotal = latestQuote?.grandTotalPkr ?? 0
-  const paymentStatus = latestQuote?.paymentStatus ?? "unpaid"
+  const grandTotal =
+    card.agreedTotalPkr && card.agreedTotalPkr > 0
+      ? card.agreedTotalPkr
+      : (latestQuote?.grandTotalPkr ?? 0)
+  const paymentStatus =
+    card.paymentStatus ?? latestQuote?.paymentStatus ?? "unpaid"
 
   const voucherReady =
     card.status === "approved" &&
@@ -875,10 +888,6 @@ function KanbanCardItem({
   const isOverdue =
     card.status === "pending_quote" &&
     elapsedMs > slaHours * 60 * 60 * 1000
-
-  const isWhatsAppIntake = card.referenceNumber
-    .toUpperCase()
-    .startsWith("ART-WA-")
 
   const cleanPhone = formatWhatsAppPhone(
     card.customerWhatsapp || card.customerPhone
@@ -933,21 +942,7 @@ function KanbanCardItem({
             </Badge>
           )}
 
-          {isWhatsAppIntake ? (
-            <Badge
-              variant="outline"
-              className="h-4 border-status-success-border bg-status-success-bg px-1.5 py-0 text-[11px] text-status-success"
-            >
-              WA Intake
-            </Badge>
-          ) : card.sourcePostCode ? (
-            <Badge
-              variant="outline"
-              className="h-4 border-gold-border bg-accent px-1.5 py-0 text-[11px] text-gold-text"
-            >
-              Post Ref
-            </Badge>
-          ) : card.source === "custom_builder" ? (
+          {card.source === "custom_builder" ? (
             <Badge
               variant="outline"
               className="h-4 border-status-success-border bg-secondary px-1.5 py-0 text-[11px] text-primary"
@@ -960,6 +955,13 @@ function KanbanCardItem({
               className="h-4 border-status-info-border bg-status-info-bg px-1.5 py-0 text-[11px] text-status-info"
             >
               Group
+            </Badge>
+          ) : card.source === "group_ticket" ? (
+            <Badge
+              variant="outline"
+              className="h-4 border-status-info-border bg-status-info-bg px-1.5 py-0 text-[11px] text-status-info"
+            >
+              Ticket
             </Badge>
           ) : (
             <Badge
@@ -1130,13 +1132,13 @@ function KanbanCardItem({
             render={
               <Link
                 href={`/admin/applications/${card.id}`}
-                title="Open Quoting Worksheet"
+                title="Open Booking Dossier"
               />
             }
             nativeButton={false}
           >
             <FileEdit className="size-3" aria-hidden="true" />
-            <span>Worksheet</span>
+            <span>Dossier</span>
           </Button>
         </div>
       </div>

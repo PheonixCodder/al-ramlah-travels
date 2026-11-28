@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { db } from "@/db"
@@ -124,6 +124,7 @@ export async function PUT(
       id: true,
       status: true,
       source: true,
+      paymentStatus: true,
       documentPortalTokenHash: true,
     },
   })
@@ -145,32 +146,22 @@ export async function PUT(
     )
   }
 
-  const [[latestQuote], [paidSumRow]] = await Promise.all([
-    db
-      .select({
-        paymentStatus: sql<string>`${schema.applicationQuotes.paymentStatus}::text`,
-      })
-      .from(schema.applicationQuotes)
-      .where(eq(schema.applicationQuotes.applicationId, app.id))
-      .orderBy(desc(schema.applicationQuotes.version))
-      .limit(1),
-    db
-      .select({
-        verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
-      })
-      .from(schema.applicationPayments)
-      .where(
-        and(
-          eq(schema.applicationPayments.applicationId, app.id),
-          sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-        )
-      ),
-  ])
+  const [paidSumRow] = await db
+    .select({
+      verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+    })
+    .from(schema.applicationPayments)
+    .where(
+      and(
+        eq(schema.applicationPayments.applicationId, app.id),
+        sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
+      )
+    )
 
   const unlock = evaluateDocumentPortalUnlockGate({
     status: app.status,
     source: app.source,
-    latestQuotePaymentStatus: latestQuote?.paymentStatus ?? null,
+    latestQuotePaymentStatus: app.paymentStatus ?? null,
     verifiedPaidSumPkr: Number(paidSumRow?.verifiedTotal ?? 0),
   })
 

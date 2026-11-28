@@ -40,9 +40,10 @@ export const roomCategoryEnum = pgEnum("room_category", ["shared", "private"])
 
 export const roomTypeEnum = pgEnum("room_type", [
   "sharing",
-  "double",
-  "triple",
+  "quint",
   "quad",
+  "triple",
+  "double",
 ])
 
 export const vehicleCategoryEnum = pgEnum("vehicle_category", [

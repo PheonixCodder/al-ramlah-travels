@@ -67,7 +67,7 @@ export default async function PublicVoucherPage({
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href="/#track-status"
-          className="text-xs sm:text-sm font-semibold text-[#0A3622] hover:underline"
+          className="text-xs sm:text-sm font-semibold text-primary hover:underline"
         >
           &larr; Return to Application Status Tracker
         </Link>
@@ -75,41 +75,45 @@ export default async function PublicVoucherPage({
       </div>
 
       {/* Main Luxury Haramain Confirmation Voucher */}
-      <article className="overflow-hidden rounded-3xl border-2 border-[#C5A059]/60 bg-white shadow-xl print:rounded-none print:border print:shadow-none">
+      <article className="overflow-hidden rounded-3xl border-2 border-gold-border/60 bg-card shadow-xl print:rounded-none print:border print:shadow-none">
         {/* Sacred Bismillah Header */}
-        <header className="bg-gradient-to-r from-[#062417] via-[#0A3622] to-[#062417] px-6 py-7 text-white sm:px-10 border-b-4 border-[#C5A059]">
-          <div className="text-center pb-4 border-b border-white/15">
-            <ArabicText className="text-xl sm:text-2xl text-[#C5A059]">
+        <header className="bg-gradient-to-r from-sidebar via-primary to-sidebar px-6 py-7 text-primary-foreground sm:px-10 border-b-4 border-gold">
+          <div className="text-center pb-4 border-b border-primary-foreground/15">
+            <ArabicText className="text-xl sm:text-2xl text-gold">
               بِسْمِ ٱللَّٰهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
             </ArabicText>
           </div>
 
           <div className="mt-5 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C5A059]/20 border border-[#C5A059]/50 px-3 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[#FAF7F0]">
-                <ShieldCheck className="size-3.5 text-[#C5A059]" />
-                Official Haramain Service Voucher
-              </span>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <div className="flex flex-col gap-1.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-primary-foreground">
                 {resolved.legalEntityName}
               </h1>
-              <p className="text-xs text-white/80 max-w-md">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gold/20 border border-gold-border/50 px-3 py-0.5 text-xs font-semibold text-primary-foreground">
+                  <ShieldCheck className="size-3.5 text-gold" />
+                  Official Haramain Service Voucher
+                </span>
+              </div>
+              <p className="text-xs text-primary-foreground/80 max-w-md">
                 {companyInfo.officeAddress}
               </p>
-              <p className="text-xs text-[#C5A059] font-mono tabular-nums">
-                Hotline: {companyInfo.hotlineDisplay} · {companyInfo.supportEmail}
+              <p className="text-xs text-gold tabular-nums">
+                Hotline:{" "}
+                <span className="font-mono">{companyInfo.hotlineDisplay}</span> ·{" "}
+                {companyInfo.supportEmail}
               </p>
             </div>
 
             {/* Cryptographic QR Verification Card */}
-            <div className="flex items-center gap-4 self-start md:self-auto rounded-2xl border border-[#C5A059]/50 bg-[#FAF7F0] p-3 text-[#0A3622] shadow-md">
+            <div className="flex items-center gap-4 self-start md:self-auto rounded-2xl border border-gold-border/50 bg-background p-3 text-primary shadow-md">
               <svg
                 viewBox={`0 0 ${qrSpec.viewBoxSize} ${qrSpec.viewBoxSize}`}
                 width={88}
                 height={88}
                 role="img"
                 aria-label={`Verification QR code for voucher ${app.referenceNumber}`}
-                className="shrink-0 rounded-lg border border-[#E6DEC8] bg-[#FAF7F0]"
+                className="shrink-0 rounded-lg border border-border bg-background"
               >
                 <rect
                   width={qrSpec.viewBoxSize}
@@ -118,14 +122,14 @@ export default async function PublicVoucherPage({
                 />
                 <path d={qrSpec.pathData} fill="#0A3622" />
               </svg>
-              <div className="space-y-1 pr-1">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-[#7A5C1E]">
+              <div className="flex flex-col gap-1 pr-1">
+                <span className="block text-xs font-semibold text-gold-text">
                   Booking Reference
                 </span>
-                <span className="block font-mono text-base sm:text-lg font-black text-[#0A3622] tabular-nums">
+                <span className="block font-mono text-base sm:text-lg font-black text-primary tabular-nums">
                   {app.referenceNumber}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#065F46]">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-status-success">
                   <CheckCircle2 className="size-3" />
                   QR Capability Signed
                 </span>
@@ -138,19 +142,19 @@ export default async function PublicVoucherPage({
         <div
           className={
             isPaidFull
-              ? "bg-[#D1FAE5] border-b border-[#059669]/30 px-6 py-3.5 sm:px-10 flex flex-wrap items-center justify-between gap-2 text-[#065F46]"
-              : "bg-[#FEF3C7] border-b border-[#D97706]/30 px-6 py-3.5 sm:px-10 flex flex-wrap items-center justify-between gap-2 text-[#92400E]"
+              ? "bg-status-success-bg border-b border-status-success-border px-6 py-3.5 sm:px-10 flex flex-wrap items-center justify-between gap-2 text-status-success"
+              : "bg-status-warning-bg border-b border-status-warning-border px-6 py-3.5 sm:px-10 flex flex-wrap items-center justify-between gap-2 text-status-warning"
           }
         >
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold tracking-wide">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
             <CheckCircle2 className="size-4 shrink-0" />
             <span>{resolved.paymentBanner}</span>
           </div>
           <div className="font-mono text-xs sm:text-sm font-bold tabular-nums">
             {isPaidFull ? (
               <span>
-                Total Settled: PKR {resolved.grandTotalPkr.toLocaleString()} (Quote #
-                {resolved.quoteNumber})
+                Total Settled: PKR {resolved.grandTotalPkr.toLocaleString()} (Paid
+                in Full)
               </span>
             ) : (
               <span>
@@ -162,38 +166,39 @@ export default async function PublicVoucherPage({
         </div>
 
         {/* Voucher Body */}
-        <div className="p-6 sm:p-10 space-y-8">
+        <div className="p-6 sm:p-10 flex flex-col gap-8">
           {/* Pilgrim & Travel Overview */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-2xl border border-[#E6DEC8] bg-[#FAF7F0] p-5">
-            <div className="space-y-1">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A5C1E]">
-                <Users className="size-3.5 text-[#C5A059]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-2xl border border-border bg-background p-5">
+            <div className="flex flex-col gap-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-gold-text">
+                <Users className="size-3.5 text-gold" />
                 Lead Pilgrim &amp; Party
               </span>
-              <p className="text-base font-bold text-[#0A3622]">
+              <p className="text-base font-bold text-primary">
                 {app.customerName}
               </p>
-              <p className="text-xs text-[#686E65]">
-                City: {app.customerCity} · {app.adults} Adult(s)
+              <p className="text-xs text-muted-foreground">
+                City: {app.customerCity}
+              </p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {app.adults} Adult(s)
                 {app.children > 0 ? `, ${app.children} Child(ren)` : ""}
-                {app.infants > 0 ? `, ${app.infants} Infant(s)` : ""} (
-                <span className="tabular-nums">
-                  {app.totalPassportCount} Passports · {app.bedAndSeatCount} Beds/Seats
-                </span>
-                )
+                {app.infants > 0 ? `, ${app.infants} Infant(s)` : ""} ·{" "}
+                {app.totalPassportCount} Passports, {app.bedAndSeatCount}{" "}
+                Beds/Seats
               </p>
             </div>
 
-            <div className="space-y-1">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A5C1E]">
-                <Calendar className="size-3.5 text-[#C5A059]" />
+            <div className="flex flex-col gap-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-gold-text">
+                <Calendar className="size-3.5 text-gold" />
                 Kingdom Travel Window
               </span>
-              <p className="text-base font-bold text-[#0A3622] tabular-nums">
+              <p className="text-base font-bold text-primary tabular-nums">
                 {app.ksaArrivalDate ?? "Scheduled"} &rarr;{" "}
                 {app.ksaDepartureDate ?? "Scheduled"}
               </p>
-              <p className="text-xs text-[#686E65]">
+              <p className="text-xs text-muted-foreground">
                 {app.groupPackageTitle
                   ? `${app.groupPackageTitle}${
                       app.groupDepartureCode
@@ -208,79 +213,114 @@ export default async function PublicVoucherPage({
                         : null,
                     ]
                       .filter(Boolean)
-                      .join(" · ") || "Custom Haramain Dossier"}
+                      .join(", ") || "Custom Haramain Dossier"}
               </p>
             </div>
           </div>
 
           {/* Flight Routing (if included) */}
           {app.includeFlights && (
-            <section className="space-y-2.5">
-              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0A3622]">
-                <Plane className="size-4 text-[#C5A059]" />
+            <section className="flex flex-col gap-2.5">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-primary">
+                <Plane className="size-4 text-gold" />
                 Confirmed Flight Routing Parameters
               </h2>
-              <div className="rounded-2xl border border-[#E6DEC8] bg-white p-4 text-xs sm:text-sm text-[#1A1D1A] flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="font-semibold text-[#0A3622]">
-                    Origin Gateway:
-                  </span>{" "}
-                  {app.departureCityLabel ?? "Pakistan International Gateway"}
+              {app.groupTicket ? (
+                <div className="rounded-2xl border border-border bg-popover p-4 text-xs sm:text-sm text-foreground grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <span className="font-semibold text-primary block">
+                      Carrier &amp; Sector
+                    </span>
+                    <span>
+                      {app.groupTicket.airlineName} · {app.groupTicket.sector}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-primary block">
+                      Outbound Flight
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {app.groupTicket.outboundFlightNumber} ·{" "}
+                      {app.groupTicket.outboundDate}
+                      {app.groupTicket.outboundTime
+                        ? ` (${app.groupTicket.outboundTime})`
+                        : ""}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-primary block">
+                      {app.groupTicket.returnDate ? "Return Flight" : "Baggage"}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {app.groupTicket.returnDate
+                        ? `${app.groupTicket.returnFlightNumber ?? ""} · ${app.groupTicket.returnDate}`
+                        : app.groupTicket.baggageAllowance ?? "Airline Standard"}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="font-semibold text-[#0A3622]">
-                    KSA Sectors:
-                  </span>{" "}
-                  {app.entryAirport ?? "JED"} / {app.exitAirport ?? "MED"}
+              ) : (
+                <div className="rounded-2xl border border-border bg-popover p-4 text-xs sm:text-sm text-foreground flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="font-semibold text-primary">
+                      Origin Gateway:
+                    </span>{" "}
+                    {app.departureCityLabel ?? "Pakistan International Gateway"}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-primary">
+                      KSA Sectors:
+                    </span>{" "}
+                    {app.entryAirport ?? "JED"} / {app.exitAirport ?? "MED"}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-primary">Carrier:</span>{" "}
+                    {app.airlineLabel ?? "Agency Confirmed Allocation"}
+                  </div>
                 </div>
-                <div>
-                  <span className="font-semibold text-[#0A3622]">Carrier:</span>{" "}
-                  {app.airlineLabel ?? "Agency Confirmed Allocation"}
-                </div>
-              </div>
+              )}
             </section>
           )}
 
           {/* Hotel Stays */}
           {app.includeHotels && app.hotelStays.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0A3622]">
-                <Building2 className="size-4 text-[#C5A059]" />
+            <section className="flex flex-col gap-3">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-primary">
+                <Building2 className="size-4 text-gold" />
                 Haramain Accommodation Schedule
               </h2>
               <div className="grid grid-cols-1 gap-3">
                 {app.hotelStays.map((stay) => (
                   <div
                     key={stay.stayOrder}
-                    className="rounded-2xl border border-[#E6DEC8] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="rounded-2xl border border-border bg-popover p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="space-y-1">
+                    <div className="flex flex-col gap-1">
                       <div className="flex items-center gap-2">
-                        <span className="rounded-md bg-[#0A3622] px-2 py-0.5 text-[10px] font-bold text-white uppercase">
+                        <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
                           Stay {stay.stayOrder} ·{" "}
                           {stay.city === "makkah" ? "Makkah" : "Madinah"}
                         </span>
                         {stay.starRating && (
-                          <span className="text-[11px] font-semibold text-[#7A5C1E]">
+                          <span className="text-xs font-semibold text-gold-text">
                             {stay.starRating}-Star
                           </span>
                         )}
                       </div>
-                      <h3 className="text-sm sm:text-base font-bold text-[#0A3622]">
+                      <h3 className="text-sm sm:text-base font-bold text-primary">
                         {stay.hotelName}
                       </h3>
                       {stay.distanceLabel && (
-                        <p className="text-xs text-[#686E65]">
+                        <p className="text-xs text-muted-foreground">
                           {stay.distanceLabel}
                         </p>
                       )}
                     </div>
-                    <div className="text-left sm:text-right text-xs space-y-1 tabular-nums">
-                      <p className="font-bold text-[#1A1D1A]">
+                    <div className="text-left sm:text-right text-xs flex flex-col gap-1 tabular-nums">
+                      <p className="font-bold text-foreground">
                         {stay.checkInDate} &rarr; {stay.checkOutDate} ({stay.nights}{" "}
                         {stay.nights === 1 ? "Night" : "Nights"})
                       </p>
-                      <p className="text-[#7A5C1E] font-semibold capitalize">
+                      <p className="text-gold-text font-semibold capitalize">
                         {stay.roomCategory} Allocation ·{" "}
                         {stay.mealPlan.replace("_", " ")}
                       </p>
@@ -293,29 +333,29 @@ export default async function PublicVoucherPage({
 
           {/* Ground Transport */}
           {app.includeTransport && app.transportSegments.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0A3622]">
-                <Car className="size-4 text-[#C5A059]" />
+            <section className="flex flex-col gap-3">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-primary">
+                <Car className="size-4 text-gold" />
                 Kingdom Ground Fleet &amp; Transfers
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {app.transportSegments.map((seg) => (
                   <div
                     key={seg.segmentOrder}
-                    className="rounded-2xl border border-[#E6DEC8] bg-white p-3.5 text-xs space-y-1"
+                    className="rounded-2xl border border-border bg-popover p-3.5 text-xs flex flex-col gap-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#0A3622]">
+                      <span className="font-bold text-primary">
                         Leg {seg.segmentOrder}: {seg.sectorLabel}
                       </span>
-                      <span className="rounded-full bg-[#FAF7F0] border border-[#C5A059]/40 px-2 py-0.5 text-[10px] font-bold text-[#7A5C1E] uppercase">
+                      <span className="rounded-full bg-background border border-gold-border/40 px-2 py-0.5 text-xs font-semibold text-gold-text capitalize">
                         {seg.serviceType}
                       </span>
                     </div>
-                    <p className="text-[#686E65] tabular-nums">
+                    <p className="text-muted-foreground tabular-nums">
                       {seg.vehicleQuantity} &times; {seg.vehicleName}
-                      {seg.scheduledDate ? ` · ${seg.scheduledDate}` : ""}
-                      {seg.pickupTime ? ` · ${seg.pickupTime}` : ""}
+                      {seg.scheduledDate ? `, ${seg.scheduledDate}` : ""}
+                      {seg.pickupTime ? `, ${seg.pickupTime}` : ""}
                     </p>
                   </div>
                 ))}
@@ -325,16 +365,16 @@ export default async function PublicVoucherPage({
 
           {/* Ziyarat */}
           {app.includeZiyarat && app.ziyaratPlaceNames.length > 0 && (
-            <section className="space-y-2.5">
-              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0A3622]">
-                <Compass className="size-4 text-[#C5A059]" />
+            <section className="flex flex-col gap-2.5">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-primary">
+                <Compass className="size-4 text-gold" />
                 Guided Sacred Ziyarat Sanctuaries
               </h2>
-              <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#E6DEC8] bg-[#FAF7F0]/50 p-4">
+              <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-background/50 p-4">
                 {app.ziyaratPlaceNames.map((name) => (
                   <span
                     key={name}
-                    className="rounded-full border border-[#E6DEC8] bg-white px-3 py-1 text-xs font-medium text-[#0A3622]"
+                    className="rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium text-primary"
                   >
                     {name}
                   </span>
@@ -344,9 +384,9 @@ export default async function PublicVoucherPage({
           )}
 
           {/* Verified Regulatory Credentials & Emergency Footer */}
-          <footer className="border-t border-[#E6DEC8] pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[11px] text-[#686E65]">
-            <div className="space-y-1">
-              <p className="font-semibold text-[#0A3622]">
+          <footer className="border-t border-border pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-muted-foreground">
+            <div className="flex flex-col gap-1">
+              <p className="font-semibold text-primary">
                 24/7 Haramain Pilgrim Assistance: {companyInfo.hotlineDisplay}
               </p>
               <p>
@@ -360,22 +400,22 @@ export default async function PublicVoucherPage({
               resolved.licenses.ntnNumber) && (
               <div className="flex flex-wrap gap-2">
                 {resolved.licenses.dtsLicense && (
-                  <span className="rounded-md border border-[#E6DEC8] bg-[#FAF7F0] px-2 py-1 font-mono text-[10px] font-semibold text-[#0A3622]">
+                  <span className="rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-primary">
                     DTS: {resolved.licenses.dtsLicense}
                   </span>
                 )}
                 {resolved.licenses.moraLicense && (
-                  <span className="rounded-md border border-[#E6DEC8] bg-[#FAF7F0] px-2 py-1 font-mono text-[10px] font-semibold text-[#0A3622]">
+                  <span className="rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-primary">
                     MoRA: {resolved.licenses.moraLicense}
                   </span>
                 )}
                 {resolved.licenses.iataCode && (
-                  <span className="rounded-md border border-[#E6DEC8] bg-[#FAF7F0] px-2 py-1 font-mono text-[10px] font-semibold text-[#0A3622]">
+                  <span className="rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-primary">
                     IATA: {resolved.licenses.iataCode}
                   </span>
                 )}
                 {resolved.licenses.ntnNumber && (
-                  <span className="rounded-md border border-[#E6DEC8] bg-[#FAF7F0] px-2 py-1 font-mono text-[10px] font-semibold text-[#0A3622]">
+                  <span className="rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-primary">
                     NTN: {resolved.licenses.ntnNumber}
                   </span>
                 )}

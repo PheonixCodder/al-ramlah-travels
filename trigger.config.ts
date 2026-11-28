@@ -5,8 +5,7 @@ import { assertTriggerWorkerEnv } from "./lib/trigger/env"
 /**
  * Trigger.dev Cloud v4 configuration for Al Ramlah Travels (`T-072`).
  *
- * - Bundles `public/logo*` via `additionalFiles` so Gotenberg poster & quotation PDF
- *   renderers always embed the Haramain emblem inside ephemeral Cloud containers (`A18-003`).
+ * - Bundles `public/logo*` via `additionalFiles` for scheduled social & email assets inside Cloud containers.
  * - Verifies required worker environment variables on Cloud run initialization (`A18-004`).
  */
 export default defineConfig({

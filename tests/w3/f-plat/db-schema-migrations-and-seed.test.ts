@@ -6,10 +6,6 @@ import { PgTable } from "drizzle-orm/pg-core"
 import { closeDatabasePool, db, withTransaction } from "../../../db"
 import * as schema from "../../../db/schema"
 import {
-  normalizeWhatsappMessageType,
-  scrubWhatsappRawPayload,
-} from "../../../db/schema/whatsapp-crm"
-import {
   parseMultiHotelOptionsJsonb,
   parsePrivateRoomAllocationJsonb,
 } from "../../../db/schema/jsonb-parsers"
@@ -49,7 +45,7 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
     await closeDatabasePool()
   })
 
-  it("T-006 & T-079: verifies all 48 Drizzle tables exist in Postgres with zero duplicate single-column indexes", async () => {
+  it("T-006 & T-079: verifies all 35 Drizzle tables exist in Postgres with zero duplicate single-column indexes", async () => {
     const schemaTableNames = new Set<string>()
     for (const val of Object.values(schema)) {
       if (val && is(val, PgTable)) {
@@ -57,8 +53,8 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
       }
     }
     assert.ok(
-      schemaTableNames.size >= 48,
-      `Expected >=48 Drizzle tables, found ${schemaTableNames.size}`
+      schemaTableNames.size >= 35,
+      `Expected >=35 Drizzle tables, found ${schemaTableNames.size}`
     )
 
     const dbTablesRes = await db.execute(sql`
@@ -263,7 +259,7 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
     )
   })
 
-  it("T-041 & T-042: enforces BIGINT >2.14B PKR totals, application_payments ledger, UNIQUE(application_id, version), CHECK constraints, and RESTRICT FKs", async () => {
+  it("T-041 & T-042: enforces BIGINT >2.14B PKR totals on applications, application_payments ledger, CHECK constraints, and RESTRICT FKs", async () => {
     const refNumber = `ART-LEDGER-${crypto.randomBytes(4).toString("hex").toUpperCase()}`
 
     // CHECK constraint: adults >= 1 must reject 0 adults
@@ -286,6 +282,7 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
       /chk_applications_traveller_invariants/
     )
 
+    // BIGINT test: PKR 3,200,000,000 exceeds INT4 max (2,147,483,647) without 22003 overflow!
     const [appRow] = await db
       .insert(schema.applications)
       .values({
@@ -303,36 +300,25 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
         bedAndSeatCount: 25,
         ksaArrivalDate: "2027-05-10",
         ksaDepartureDate: "2027-05-30",
+        agreedTotalPkr: 3_200_000_000,
+        depositRequiredPkr: 800_000_000,
       })
-      .returning({ id: schema.applications.id })
+      .returning({
+        id: schema.applications.id,
+        agreedTotalPkr: schema.applications.agreedTotalPkr,
+      })
 
     try {
-      // BIGINT test: PKR 3,200,000,000 exceeds INT4 max (2,147,483,647) without 22003 overflow!
-      const [quoteRow] = await db
-        .insert(schema.applicationQuotes)
-        .values({
-          applicationId: appRow!.id,
-          version: 1,
-          visaTotalPkr: 200_000_000,
-          flightsTotalPkr: 1_000_000_000,
-          makkahHotelTotalPkr: 1_200_000_000,
-          madinahHotelTotalPkr: 800_000_000,
-          grandTotalPkr: 3_200_000_000,
-          depositRequiredPkr: 800_000_000,
-        })
-        .returning({ id: schema.applicationQuotes.id, grandTotalPkr: schema.applicationQuotes.grandTotalPkr })
+      assert.equal(appRow!.agreedTotalPkr, 3_200_000_000)
 
-      assert.equal(quoteRow!.grandTotalPkr, 3_200_000_000)
-
-      // UNIQUE(application_id, version) must reject duplicate quote version 1
+      // CHECK constraint: negative direct booking financials rejected
       await expectPgError(
         () =>
-          db.insert(schema.applicationQuotes).values({
-            applicationId: appRow!.id,
-            version: 1,
-            grandTotalPkr: 500_000,
-          }),
-        /idx_quote_app_version|duplicate key/
+          db
+            .update(schema.applications)
+            .set({ agreedTotalPkr: -100 })
+            .where(eq(schema.applications.id, appRow!.id)),
+        /chk_applications_financials_non_negative/
       )
 
       // application_payments CHECK constraint must reject amount_pkr <= 0
@@ -340,7 +326,6 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
         () =>
           db.insert(schema.applicationPayments).values({
             applicationId: appRow!.id,
-            quoteId: quoteRow!.id,
             amountPkr: 0,
             paymentMethod: "bank_transfer",
           }),
@@ -351,7 +336,6 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
         .insert(schema.applicationPayments)
         .values({
           applicationId: appRow!.id,
-          quoteId: quoteRow!.id,
           amountPkr: 800_000_000,
           paymentMethod: "bank_transfer",
           bankReference: "MEEZAN-TXN-998877",
@@ -489,29 +473,12 @@ describe("F-PLAT: Transactional DB, Schema Constraints, Audit/RateLimit & Seed I
       /append-only and immutable/
     )
 
-    // 5. JSONB parsers & WhatsApp message type / raw payload scrubber
+    // 5. JSONB parsers recover gracefully from corrupted or null values
     assert.deepEqual(parsePrivateRoomAllocationJsonb(null), {
       double: 0,
       triple: 0,
       quad: 0,
     })
     assert.deepEqual(parseMultiHotelOptionsJsonb("corrupted"), [])
-    assert.equal(normalizeWhatsappMessageType("IMAGE"), "image")
-    assert.equal(normalizeWhatsappMessageType("unknown_type"), "text")
-    assert.deepEqual(
-      scrubWhatsappRawPayload({
-        id: "wamid.123",
-        type: "text",
-        timestamp: "1700000000",
-        contacts: [{ wa_id: "923001234567", profile: { name: "Secret Name" } }],
-        text: { body: "Passport number AB1234567" },
-      }),
-      {
-        id: "wamid.123",
-        type: "text",
-        timestamp: "1700000000",
-        redacted: true,
-      }
-    )
   })
 })

@@ -56,10 +56,11 @@ export function computeLowestPositivePackagePrice(
   pkg: Pick<
     PublicGroupPackageDto,
     "sharingPricePkr" | "quadPricePkr" | "triplePricePkr" | "doublePricePkr"
-  >
+  > & { quintPricePkr?: number | null }
 ): number | null {
   const candidates = [
     pkg.sharingPricePkr,
+    pkg.quintPricePkr,
     pkg.quadPricePkr,
     pkg.triplePricePkr,
     pkg.doublePricePkr,
@@ -112,7 +113,7 @@ export function buildUmrahHubMetadata(): Metadata {
     path: "/umrah-packages",
     title: "Group Umrah Packages 2026–2027 in PKR | Al Ramlah Travels",
     description:
-      "Compare fixed-departure Umrah packages from Pakistan with Sharing, Quad, Triple & Double PKR rates, steps-from-Haram hotels, and guided Ziyarat tours.",
+      "Compare fixed-departure Umrah packages from Pakistan with Sharing, Quint, Quad, Triple & Double PKR rates, steps-from-Haram hotels & Ziyarat tours.",
   })
 }
 

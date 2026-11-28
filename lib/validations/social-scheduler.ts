@@ -64,7 +64,6 @@ export const engagementPlugConfigSchema = z.object({
 
 export const followUpPostSchema = z.object({
   caption: z.string().min(1, "Follow-up post caption is required").max(63206),
-  postAssetId: z.string().uuid().optional(),
   mediaUrls: z.array(z.string().url()).default([]),
   postType: socialPostTypeSchema.default("carousel"),
   postFormat: socialPostFormatSchema.default("FEED"),
@@ -73,7 +72,6 @@ export const followUpPostSchema = z.object({
 })
 
 export const createScheduledPostSchema = z.object({
-  postAssetId: z.string().uuid().optional(),
   caption: z.string().min(1, "Post caption is required").max(63206),
   postType: socialPostTypeSchema.default("single_image"),
   postFormat: socialPostFormatSchema.default("FEED"),
@@ -146,7 +144,6 @@ export const refreshSocialIntegrationTokenSchema = z.object({
 })
 
 export const generateArtFirstCommentSchema = z.object({
-  postAssetId: z.string().uuid().optional(),
   postCode: z.string().min(1).optional(),
   title: z.string().optional(),
   quadPricePkr: z.number().int().nonnegative().optional().nullable(),

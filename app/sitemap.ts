@@ -11,6 +11,7 @@ const FALLBACK_LAST_MODIFIED = new Date("2026-11-15T00:00:00.000Z")
 interface SitemapFreshnessSnapshot {
   agencyUpdatedAt: Date
   umrahUpdatedAt: Date
+  groupTicketsUpdatedAt: Date
   hajjUpdatedAt: Date
   visaUpdatedAt: Date
   makkahHotelsUpdatedAt: Date
@@ -50,6 +51,7 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
   try {
     const [
       agencyRows,
+      groupTicketsMaxRows,
       hajjMaxRows,
       visaMaxRows,
       hotelMaxRows,
@@ -63,6 +65,12 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
         .from(schema.agencySettings)
         .where(eq(schema.agencySettings.id, "default"))
         .limit(1),
+      db
+        .select({
+          latest: sql<Date | null>`MAX(${schema.groupTickets.updatedAt})`,
+        })
+        .from(schema.groupTickets)
+        .where(eq(schema.groupTickets.isActive, true)),
       db
         .select({
           latest: sql<Date | null>`MAX(${schema.hajjPackages.updatedAt})`,
@@ -145,6 +153,10 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
     return {
       agencyUpdatedAt,
       umrahUpdatedAt,
+      groupTicketsUpdatedAt: toSafeDate(
+        groupTicketsMaxRows[0]?.latest,
+        agencyUpdatedAt
+      ),
       hajjUpdatedAt: toSafeDate(hajjMaxRows[0]?.latest, agencyUpdatedAt),
       visaUpdatedAt: toSafeDate(visaMaxRows[0]?.latest, agencyUpdatedAt),
       makkahHotelsUpdatedAt: toSafeDate(
@@ -163,6 +175,7 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
     return {
       agencyUpdatedAt: FALLBACK_LAST_MODIFIED,
       umrahUpdatedAt: FALLBACK_LAST_MODIFIED,
+      groupTicketsUpdatedAt: FALLBACK_LAST_MODIFIED,
       hajjUpdatedAt: FALLBACK_LAST_MODIFIED,
       visaUpdatedAt: FALLBACK_LAST_MODIFIED,
       makkahHotelsUpdatedAt: FALLBACK_LAST_MODIFIED,
@@ -179,6 +192,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const homeLastMod = maxDate(
     snap.agencyUpdatedAt,
     snap.umrahUpdatedAt,
+    snap.groupTicketsUpdatedAt,
     snap.hajjUpdatedAt,
     snap.visaUpdatedAt
   )
@@ -213,6 +227,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: snap.umrahUpdatedAt,
       changeFrequency: "daily",
       priority: 0.9,
+    },
+    {
+      url: `${CANONICAL_ORIGIN}/group-tickets`,
+      lastModified: snap.groupTicketsUpdatedAt,
+      changeFrequency: "daily",
+      priority: 0.92,
     },
     {
       url: `${CANONICAL_ORIGIN}/hajj-2027`,

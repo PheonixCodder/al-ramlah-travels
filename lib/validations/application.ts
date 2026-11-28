@@ -201,7 +201,6 @@ export const customJourneyApplicationSchema = z
     // Optional anti-abuse, idempotency, attribution & Makkah ground-transfer acknowledgement fields (`OD-09c`, `T-055`, `T-084`, `SEO-004`)
     acknowledgeMakkahSelfTransfer: z.boolean().optional(),
     clientSubmissionId: z.string().trim().min(8).max(64).optional(),
-    sourcePostCode: z.string().trim().max(64).optional().nullable(),
     honeypot: z.string().max(0, "Automated submission rejected").optional(),
     attribution: strictAttributionSchema.optional(),
   })
@@ -489,7 +488,7 @@ export const customUmrahApplicationSchema = customJourneyApplicationSchema
 export const groupBookingSchema = z.object({
   groupPackageId: z.string().uuid(),
   groupDepartureId: z.string().uuid(),
-  selectedRoomType: z.enum(["sharing", "double", "triple", "quad"]),
+  selectedRoomType: z.enum(["sharing", "quint", "double", "triple", "quad"]),
   selectedMultiHotelOptionCode: z.string().trim().max(64).optional(),
   passengers: passengerCountsSchema,
   contact: customerContactSchema,
@@ -502,6 +501,15 @@ export const groupBookingSchema = z.object({
  * Signature compatibility alias (`T-012`).
  */
 export const groupBookingApplicationSchema = groupBookingSchema
+
+export const groupTicketBookingSchema = z.object({
+  groupTicketId: z.string().uuid(),
+  passengers: passengerCountsSchema,
+  contact: customerContactSchema,
+  clientSubmissionId: z.string().trim().min(8).max(64).optional(),
+  honeypot: z.string().max(0, "Automated submission rejected").optional(),
+  attribution: strictAttributionSchema.optional(),
+})
 
 export const hajjInquirySchema = z.object({
   hajjConsultationType: z
@@ -574,6 +582,7 @@ export type CustomJourneyApplicationInput = z.infer<
 export type CustomUmrahApplicationInput = CustomJourneyApplicationInput
 export type GroupBookingInput = z.infer<typeof groupBookingSchema>
 export type GroupBookingApplicationInput = GroupBookingInput
+export type GroupTicketBookingInput = z.infer<typeof groupTicketBookingSchema>
 export type HajjInquiryInput = z.infer<typeof hajjInquirySchema>
 export type HajjInquiryApplicationInput = HajjInquiryInput
 export type StatusLookupInput = z.infer<typeof statusLookupSchema>

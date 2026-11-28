@@ -73,7 +73,9 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     page: "/admin/(dashboard)/applications/[id]/voucher/page",
     route: "/admin/applications/[id]/voucher",
     incrementalCache: {} as WorkStore["incrementalCache"],
-    cacheLifeProfiles: {},
+    cacheLifeProfiles: {
+      default: { stale: 300, revalidate: 900, expire: 31536000 },
+    },
     useCacheTimeout: 300_000,
     durableUseCacheEntries: false,
     staticPageGenerationTimeout: 60,
@@ -84,6 +86,12 @@ async function runAs<T>(cookieHeader: string, fn: () => Promise<T>): Promise<T> 
     refreshTagsByCacheKind: new Map(),
     shouldTrackFetchMetrics: false,
     clientComponentLoadTracker: undefined,
+    deploymentId: "test-deployment",
+    buildId: "test-build",
+    cacheComponentsEnabled: false,
+    validationLevel: "warning",
+    runInCleanSnapshot: (fn, ...args) => fn(...args),
+    reactServerErrorsByDigest: new Map(),
   }
 
   const requestStore: RequestStore = {
@@ -115,9 +123,6 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       await db
         .delete(schema.applicationPayments)
         .where(inArray(schema.applicationPayments.applicationId, createdAppIds))
-      await db
-        .delete(schema.applicationQuotes)
-        .where(inArray(schema.applicationQuotes.applicationId, createdAppIds))
       await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
@@ -246,25 +251,13 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
         includeHotels: true,
         includeTransport: true,
         includeZiyarat: false,
+        agreedTotalPkr: 900000,
+        depositRequiredPkr: 300000,
+        amountPaidPkr: 0,
+        paymentStatus: "unpaid",
       })
       .returning()
     createdAppIds.push(app.id)
-
-    await db.insert(schema.applicationQuotes).values({
-      applicationId: app.id,
-      version: 1,
-      visaTotalPkr: 150000,
-      flightsTotalPkr: 350000,
-      makkahHotelTotalPkr: 200000,
-      madinahHotelTotalPkr: 150000,
-      transportTotalPkr: 50000,
-      ziyaratTotalPkr: 0,
-      discountPkr: 0,
-      grandTotalPkr: 900000,
-      depositRequiredPkr: 300000,
-      amountPaidPkr: 0,
-      paymentStatus: "unpaid",
-    })
 
     // Blocked while `quoted`
     const blockedUnapproved = await runAs(cookie, () =>

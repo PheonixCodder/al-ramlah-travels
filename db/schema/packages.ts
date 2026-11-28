@@ -14,11 +14,12 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core"
-import { airlines, departureCities, hotels } from "./catalog"
 import { applications } from "./applications"
+import { airlines, departureCities, hotels } from "./catalog"
+import { markupModeEnum, suppliers, vendorSyncItems } from "./suppliers"
 
 // ==========================================
-// GROUP PACKAGES ENUM DEFINITIONS
+// GROUP PACKAGES & GROUP TICKETS ENUMS
 // ==========================================
 
 export const packageTierEnum = pgEnum("package_tier", [
@@ -36,6 +37,24 @@ export const groupDepartureStatusEnum = pgEnum("group_departure_status", [
   "closed",
 ])
 
+export const umrahPackageModeEnum = pgEnum("umrah_package_mode", [
+  "with_flight",
+  "land_only",
+])
+
+export const groupTicketCategoryEnum = pgEnum("group_ticket_category", [
+  "umrah",
+  "ksa_one_way",
+  "uae_one_way",
+  "gulf_other",
+  "uk_other",
+])
+
+export type PackageTier = (typeof packageTierEnum.enumValues)[number]
+export type UmrahPackageMode = (typeof umrahPackageModeEnum.enumValues)[number]
+export type GroupTicketCategory =
+  (typeof groupTicketCategoryEnum.enumValues)[number]
+
 // ==========================================
 // GROUP PACKAGES & DEPARTURE BATCHES
 // ==========================================
@@ -47,12 +66,23 @@ export const groupPackages = pgTable(
     title: text("title").notNull(),
     slug: text("slug").notNull().unique(),
     tier: packageTierEnum("tier").notNull(),
+    packageMode: umrahPackageModeEnum("package_mode")
+      .notNull()
+      .default("with_flight"),
     durationDays: integer("duration_days").notNull(),
     makkahNights: integer("makkah_nights").notNull(),
     madinahNights: integer("madinah_nights").notNull(),
     airlineId: uuid("airline_id").references(() => airlines.id),
     makkahHotelId: uuid("makkah_hotel_id").references(() => hotels.id),
     madinahHotelId: uuid("madinah_hotel_id").references(() => hotels.id),
+    makkahHotelNameSnapshot: text("makkah_hotel_name_snapshot"),
+    makkahDistanceMeters: integer("makkah_distance_meters"),
+    makkahStars: integer("makkah_stars"),
+    makkahIsShuttle: boolean("makkah_is_shuttle").notNull().default(false),
+    madinahHotelNameSnapshot: text("madinah_hotel_name_snapshot"),
+    madinahDistanceMeters: integer("madinah_distance_meters"),
+    madinahStars: integer("madinah_stars"),
+    madinahIsShuttle: boolean("madinah_is_shuttle").notNull().default(false),
     includesVisa: boolean("includes_visa").notNull().default(true),
     includesTransport: boolean("includes_transport").notNull().default(true),
     includesZiyarat: boolean("includes_ziyarat").notNull().default(true),
@@ -62,9 +92,33 @@ export const groupPackages = pgTable(
     sharingPricePkr: bigint("sharing_price_pkr", { mode: "number" })
       .notNull()
       .default(258299),
+    quintPricePkr: bigint("quint_price_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    childWithoutBedPricePkr: bigint("child_without_bed_price_pkr", {
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
     infantPricePkr: bigint("infant_price_pkr", { mode: "number" })
       .notNull()
       .default(65000),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, {
+      onDelete: "set null",
+    }),
+    vendorExternalRef: varchar("vendor_external_ref", { length: 160 }),
+    netSharingPkr: bigint("net_sharing_pkr", { mode: "number" }),
+    netQuintPkr: bigint("net_quint_pkr", { mode: "number" }),
+    netQuadPkr: bigint("net_quad_pkr", { mode: "number" }),
+    netTriplePkr: bigint("net_triple_pkr", { mode: "number" }),
+    netDoublePkr: bigint("net_double_pkr", { mode: "number" }),
+    netChildWithoutBedPkr: bigint("net_child_without_bed_pkr", {
+      mode: "number",
+    }),
+    netInfantPkr: bigint("net_infant_pkr", { mode: "number" }),
+    markupMode: markupModeEnum("markup_mode"),
+    markupValue: integer("markup_value"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     giftedInclusions: jsonb("gifted_inclusions")
       .$type<string[]>()
       .notNull()
@@ -76,20 +130,26 @@ export const groupPackages = pgTable(
           label: string
           makkahHotelName: string
           makkahDistance: string
+          makkahShuttle?: boolean
           madinahHotelName: string
           madinahDistance: string
+          madinahShuttle?: boolean
           sharingPricePkr: number
+          quintPricePkr?: number
           quadPricePkr: number
           triplePricePkr: number
           doublePricePkr: number
+          vendorExternalRef?: string
+          netSharingPkr?: number | null
+          netQuintPkr?: number | null
+          netQuadPkr?: number | null
+          netTriplePkr?: number | null
+          netDoublePkr?: number | null
         }>
       >()
       .notNull()
       .default([]),
     highlights: jsonb("highlights").$type<string[]>().notNull().default([]),
-    bannerUrl: text("banner_url"),
-    coverImageUrl: text("cover_image_url"),
-    internalPosterUrl: text("internal_poster_url"),
     isFeatured: boolean("is_featured").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -103,11 +163,13 @@ export const groupPackages = pgTable(
   },
   (table) => [
     index("idx_package_tier").on(table.tier),
+    index("idx_package_mode").on(table.packageMode),
+    index("idx_package_supplier").on(table.supplierId),
     index("idx_package_active").on(table.isActive),
     index("idx_package_featured").on(table.isFeatured),
     check(
       "chk_group_packages_durations_and_prices",
-      sql`${table.durationDays} >= 1 AND ${table.makkahNights} >= 0 AND ${table.madinahNights} >= 0 AND ${table.quadPricePkr} >= 0 AND ${table.triplePricePkr} >= 0 AND ${table.doublePricePkr} >= 0 AND ${table.sharingPricePkr} >= 0 AND ${table.infantPricePkr} >= 0`
+      sql`${table.durationDays} >= 1 AND ${table.makkahNights} >= 0 AND ${table.madinahNights} >= 0 AND ${table.quadPricePkr} >= 0 AND ${table.triplePricePkr} >= 0 AND ${table.doublePricePkr} >= 0 AND ${table.sharingPricePkr} >= 0 AND ${table.quintPricePkr} >= 0 AND ${table.childWithoutBedPricePkr} >= 0 AND ${table.infantPricePkr} >= 0`
     ),
   ]
 )
@@ -138,6 +200,11 @@ export const groupDepartures = pgTable(
     sharingPriceOverridePkr: bigint("sharing_price_override_pkr", {
       mode: "number",
     }),
+    quintPriceOverridePkr: bigint("quint_price_override_pkr", {
+      mode: "number",
+    }),
+    vendorExternalRef: varchar("vendor_external_ref", { length: 160 }),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     outboundFlightNumber: text("outbound_flight_number"),
     returnFlightNumber: text("return_flight_number"),
     flightScheduleSummary: text("flight_schedule_summary"),
@@ -160,6 +227,83 @@ export const groupDepartures = pgTable(
     check(
       "chk_group_departures_seats_and_dates",
       sql`${table.totalSeats} > 0 AND ${table.bookedSeats} >= 0 AND ${table.bookedSeats} <= ${table.totalSeats} AND ${table.returnDate} >= ${table.departureDate}`
+    ),
+  ]
+)
+
+// ==========================================
+// STANDALONE GROUP TICKETS INVENTORY (`Spec 0032`)
+// ==========================================
+
+export const groupTickets = pgTable(
+  "group_tickets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    ticketCode: varchar("ticket_code", { length: 48 }).notNull().unique(),
+    category: groupTicketCategoryEnum("category").notNull().default("umrah"),
+    isRoundTrip: boolean("is_round_trip").notNull().default(true),
+    departureCityId: uuid("departure_city_id").references(
+      () => departureCities.id
+    ),
+    originCode: varchar("origin_code", { length: 8 }).notNull(),
+    destinationCode: varchar("destination_code", { length: 8 }).notNull(),
+    sector: varchar("sector", { length: 64 }).notNull(),
+    airlineId: uuid("airline_id").references(() => airlines.id),
+    airlineNameSnapshot: text("airline_name_snapshot").notNull(),
+    outboundFlightNumber: varchar("outbound_flight_number", {
+      length: 32,
+    }).notNull(),
+    outboundDate: date("outbound_date").notNull(),
+    outboundTime: varchar("outbound_time", { length: 16 }),
+    returnFlightNumber: varchar("return_flight_number", { length: 32 }),
+    returnDate: date("return_date"),
+    returnTime: varchar("return_time", { length: 16 }),
+    baggageAllowance: text("baggage_allowance"),
+    mealIncluded: boolean("meal_included").notNull().default(false),
+    totalSeats: integer("total_seats").notNull(),
+    bookedSeats: integer("booked_seats").notNull().default(0),
+    status: groupDepartureStatusEnum("status").notNull().default("open"),
+    adultPricePkr: bigint("adult_price_pkr", { mode: "number" }).notNull(),
+    childPricePkr: bigint("child_price_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    infantPricePkr: bigint("infant_price_pkr", { mode: "number" })
+      .notNull()
+      .default(0),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, {
+      onDelete: "set null",
+    }),
+    vendorExternalRef: varchar("vendor_external_ref", { length: 160 }),
+    upstreamSource: varchar("upstream_source", { length: 64 }),
+    netAdultPkr: bigint("net_adult_pkr", { mode: "number" }),
+    netChildPkr: bigint("net_child_pkr", { mode: "number" }),
+    netInfantPkr: bigint("net_infant_pkr", { mode: "number" }),
+    markupMode: markupModeEnum("markup_mode"),
+    markupValue: integer("markup_value"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    isFeatured: boolean("is_featured").notNull().default(false),
+    isActive: boolean("is_active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("idx_group_tickets_category_active").on(
+      table.category,
+      table.isActive
+    ),
+    index("idx_group_tickets_outbound_date").on(table.outboundDate),
+    index("idx_group_tickets_status").on(table.status),
+    index("idx_group_tickets_supplier").on(table.supplierId),
+    check(
+      "chk_group_tickets_seats_and_prices",
+      sql`${table.totalSeats} > 0 AND ${table.bookedSeats} >= 0 AND ${table.bookedSeats} <= ${table.totalSeats} AND ${table.adultPricePkr} > 0 AND ${table.childPricePkr} >= 0 AND ${table.infantPricePkr} >= 0 AND (${table.returnDate} IS NULL OR ${table.returnDate} >= ${table.outboundDate})`
     ),
   ]
 )
@@ -215,6 +359,15 @@ export const hajjPackages = pgTable(
   ]
 )
 
+export type GroupPackage = typeof groupPackages.$inferSelect
+export type NewGroupPackage = typeof groupPackages.$inferInsert
+
+export type GroupDeparture = typeof groupDepartures.$inferSelect
+export type NewGroupDeparture = typeof groupDepartures.$inferInsert
+
+export type GroupTicket = typeof groupTickets.$inferSelect
+export type NewGroupTicket = typeof groupTickets.$inferInsert
+
 export type HajjPackage = typeof hajjPackages.$inferSelect
 export type NewHajjPackage = typeof hajjPackages.$inferInsert
 
@@ -237,8 +390,13 @@ export const groupPackagesRelations = relations(
       fields: [groupPackages.madinahHotelId],
       references: [hotels.id],
     }),
+    supplier: one(suppliers, {
+      fields: [groupPackages.supplierId],
+      references: [suppliers.id],
+    }),
     departures: many(groupDepartures),
     applications: many(applications),
+    syncItems: many(vendorSyncItems),
   })
 )
 
@@ -254,5 +412,26 @@ export const groupDeparturesRelations = relations(
       references: [departureCities.id],
     }),
     applications: many(applications),
+    syncItems: many(vendorSyncItems),
+  })
+)
+
+export const groupTicketsRelations = relations(
+  groupTickets,
+  ({ one, many }) => ({
+    departureCity: one(departureCities, {
+      fields: [groupTickets.departureCityId],
+      references: [departureCities.id],
+    }),
+    airline: one(airlines, {
+      fields: [groupTickets.airlineId],
+      references: [airlines.id],
+    }),
+    supplier: one(suppliers, {
+      fields: [groupTickets.supplierId],
+      references: [suppliers.id],
+    }),
+    applications: many(applications),
+    syncItems: many(vendorSyncItems),
   })
 )

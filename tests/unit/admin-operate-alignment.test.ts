@@ -5,13 +5,26 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  usePathname: () => "/admin/applications/00000000-0000-4000-8000-000000000048",
+  useSearchParams: () => new URLSearchParams(),
+}))
 import AdminDashboardLoading from "@/app/admin/(dashboard)/loading"
 import { ApplicationsKpiStrip } from "@/components/admin/applications/applications-kpi-strip"
-import { QuoteDispatchBar } from "@/components/admin/applications/quote-dispatch-bar"
+import { BookingPricingAndPaymentCard } from "@/components/admin/applications/booking-pricing-and-payment-card"
 import { SocialCalendarView } from "@/components/admin/campaigns/social-calendar-view"
 import type { ScheduledPostItem } from "@/components/admin/hubs/campaigns-hub-client"
-import { getRenderableStudioImageUrl } from "@/components/admin/hubs/studio-hub-client"
+import { resolveStudioTab } from "@/components/admin/hubs/studio-hub-client"
 import {
   COMMAND_PALETTE_OPEN_EVENTS,
   isCommandPaletteShortcut,
@@ -21,26 +34,18 @@ import {
   StatusBadge,
   TabularPrice,
 } from "@/components/layout/status-badge"
-import {
-  STUDIO_MODE_A_LABEL,
-  STUDIO_MODE_B_LABEL,
-  formatCmdkPassengerSummary,
-} from "@/lib/constants/admin-labels"
+import { formatCmdkPassengerSummary } from "@/lib/constants/admin-labels"
 
 const UNIT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const WEB_DIR = path.resolve(UNIT_DIR, "../..")
 
 const LEGACY_ADMIN_REDIRECT_STUBS = [
   "app/admin/(dashboard)/content/page.tsx",
-  "app/admin/(dashboard)/distribution/page.tsx",
   "app/admin/(dashboard)/flights/page.tsx",
   "app/admin/(dashboard)/groups/page.tsx",
   "app/admin/(dashboard)/hotels/page.tsx",
   "app/admin/(dashboard)/messages/page.tsx",
-  "app/admin/(dashboard)/outreach/page.tsx",
-  "app/admin/(dashboard)/post-lookup/page.tsx",
   "app/admin/(dashboard)/social/page.tsx",
-  "app/admin/(dashboard)/supplier-flyers/page.tsx",
   "app/admin/(dashboard)/transport/page.tsx",
   "app/admin/(dashboard)/users/page.tsx",
   "app/admin/(dashboard)/visa/page.tsx",
@@ -65,19 +70,15 @@ const IN_SCOPE_ADMIN_TARGETS = [
   "components/admin/applications/applications-filters.tsx",
   "components/admin/applications/applications-kpi-strip.tsx",
   "components/admin/applications/applications-table.tsx",
-  "components/admin/applications/quote-dispatch-bar.tsx",
-  "components/admin/applications/quote-worksheet-form.tsx",
+  "components/admin/applications/booking-pricing-and-payment-card.tsx",
   "components/admin/auth",
   "components/admin/campaigns",
   "components/admin/catalog",
   "components/admin/dashboard",
-  "components/admin/desk",
   "components/admin/hubs",
-  "components/admin/marketing",
   "components/admin/settings",
   "components/admin/shell",
   "components/admin/studio",
-  "components/admin/whatsapp",
   "components/layout/admin-sidebar.tsx",
   "components/layout/admin-topbar.tsx",
   "components/layout/command-palette.tsx",
@@ -120,8 +121,8 @@ function collectAdminSourceFiles(dirRel: string): string[] {
 
 describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
   // covers: AC-1
-  it("AC-1: preserves printable voucher gate files and all 14 legacy /admin/* server redirect stubs", () => {
-    expect(LEGACY_ADMIN_REDIRECT_STUBS).toHaveLength(14)
+  it("AC-1: preserves printable voucher gate files and all 10 legacy /admin/* server redirect stubs", () => {
+    expect(LEGACY_ADMIN_REDIRECT_STUBS).toHaveLength(10)
     for (const stubRel of LEGACY_ADMIN_REDIRECT_STUBS) {
       const stubSource = readWebFile(stubRel)
       expect(stubSource).toContain("redirect(")
@@ -163,10 +164,6 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
       }
     }
 
-    expect(STUDIO_MODE_A_LABEL).toBe("Mode A — Finished Al Ramlah 4K Poster")
-    expect(STUDIO_MODE_B_LABEL).toBe(
-      "Mode B — Raw B2B Supplier Wholesale Flyer"
-    )
     expect(formatCmdkPassengerSummary(3, 4)).toBe(
       "3 Beds/Seats (Adults + Children) • 4 Total Passports"
     )
@@ -181,7 +178,9 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
 
     const pendingOverdueHtml = renderToStaticMarkup(
       React.createElement(
-        AdminSlaProvider,
+        AdminSlaProvider as React.ComponentType<
+          Omit<React.ComponentProps<typeof AdminSlaProvider>, "children">
+        >,
         { slaOverdueHours: 2 },
         React.createElement(StatusBadge, {
           status: "pending_quote",
@@ -252,15 +251,14 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
     expect(applicationsPageSource).toContain("computeSlaOverdueCutoff")
     expect(applicationsPageSource).toContain("const PAGE_SIZE = 25")
 
-    const worksheetSource = readWebFile(
-      "components/admin/applications/quote-worksheet-form.tsx"
+    const bookingCardSource = readWebFile(
+      "components/admin/applications/booking-pricing-and-payment-card.tsx"
     )
-    expect(worksheetSource).not.toContain("suppliers[0]?.id")
-    expect(worksheetSource).toContain('id="visa-total"')
-    expect(worksheetSource).toContain('id="flights-total"')
-    expect(worksheetSource).toContain('id="makkah-hotel-total"')
-    expect(worksheetSource).toContain('id="madinah-hotel-total"')
-    expect(worksheetSource).toContain('id="customer-notes"')
+    expect(bookingCardSource).not.toContain("suppliers[0]?.id")
+    expect(bookingCardSource).toContain('id="booking-agreed-total-pkr"')
+    expect(bookingCardSource).toContain('id="booking-deposit-required-pkr"')
+    expect(bookingCardSource).toContain('id="booking-customer-price-notes"')
+    expect(bookingCardSource).toContain('id="booking-supplier-net-pkr"')
   })
 
   // covers: AC-5, AC-6, AC-7
@@ -274,14 +272,16 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
     expect(kanbanSource).toContain("tabIndex={0}")
 
     const deskSource = readWebFile("components/admin/hubs/desk-hub-client.tsx")
-    expect(deskSource).toContain("crypto.randomUUID")
-    expect(deskSource).toContain("pollInFlightRef")
-    expect(deskSource).toContain("shouldAutoScrollThreadOnUpdate")
+    expect(deskSource).toContain("resolveSimplifiedDeskTab")
+    expect(deskSource).toContain("ApplicationsKanbanBoard")
+    expect(deskSource).toContain("MessagesClient")
+    expect(deskSource).not.toContain("whatsapp-linked-device")
 
     const campaignsSource = readWebFile(
       "components/admin/hubs/campaigns-hub-client.tsx"
     )
-    expect(campaignsSource).toContain("<span>Failed</span>")
+    expect(campaignsSource).toContain("retryFailedPostTargetAction")
+    expect(campaignsSource).toContain('"partially_failed"')
     expect(campaignsSource).toContain('userRole === "super_admin"')
     expect(campaignsSource).not.toContain("whatsapp-linked-device")
 
@@ -301,10 +301,11 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
     const studioSource = readWebFile(
       "components/admin/hubs/studio-hub-client.tsx"
     )
-    expect(studioSource).toContain("STUDIO_MODE_B_LABEL")
-    expect(studioSource).toContain("net_plus_markup")
-    expect(studioSource).toContain("perTierMarkupPkr")
-    expect(studioSource).toContain("isPdfAssetPreviewUrl")
+    expect(studioSource).toContain("resolveStudioTab")
+    expect(studioSource).toContain("Umrah Packages")
+    expect(studioSource).toContain("Group Tickets")
+    expect(studioSource).toContain("Vendor Sync Inbox")
+    expect(studioSource).not.toContain("<img")
 
     const adminFiles = [
       ...collectAdminSourceFiles("app/admin"),
@@ -343,7 +344,7 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
       )
     }
 
-    expect(results.length).toBeGreaterThanOrEqual(70)
+    expect(results.length).toBeGreaterThanOrEqual(55)
     expect(totalErrors).toBe(0)
     expect(totalWarnings).toBe(0)
   }, 300_000)
@@ -389,9 +390,13 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
 
     const contextHtml = renderToStaticMarkup(
       React.createElement(
-        AdminSlaProvider,
+        AdminSlaProvider as React.ComponentType<
+          Omit<React.ComponentProps<typeof AdminSlaProvider>, "children">
+        >,
         { slaOverdueHours: 4 },
-        React.createElement(ApplicationsKpiStrip, { data: sampleData })
+        React.createElement(ApplicationsKpiStrip, {
+          data: sampleData,
+        })
       )
     )
     expect(contextHtml).toContain("(4h+)")
@@ -400,7 +405,9 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
 
     const overrideHtml = renderToStaticMarkup(
       React.createElement(
-        AdminSlaProvider,
+        AdminSlaProvider as React.ComponentType<
+          Omit<React.ComponentProps<typeof AdminSlaProvider>, "children">
+        >,
         { slaOverdueHours: 4 },
         React.createElement(ApplicationsKpiStrip, {
           data: sampleData,
@@ -413,19 +420,15 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
   })
 
   // covers: AC-5, AC-7, AC-10
-  it("AC-5, AC-7 & AC-10: enforces Studio accessible form labels, CSP-safe VectorPdfPreviewTile without <object>, and Kanban 24px target-size floor", () => {
+  it("AC-5, AC-7 & AC-10: enforces Studio tab resolution, zero <object>/<embed>, and Kanban 24px target-size floor", () => {
+    expect(resolveStudioTab("tickets")).toBe("tickets")
+    expect(resolveStudioTab("sync")).toBe("sync")
+    expect(resolveStudioTab("packages")).toBe("packages")
+    expect(resolveStudioTab("unknown")).toBe("packages")
+
     const studioSource = readWebFile(
       "components/admin/hubs/studio-hub-client.tsx"
     )
-    expect(studioSource).toContain('htmlFor="studio-wholesale-supplier"')
-    expect(studioSource).toContain('id="studio-wholesale-supplier"')
-    expect(studioSource).toContain('htmlFor="studio-commission-pkr"')
-    expect(studioSource).toContain('id="studio-commission-pkr"')
-    expect(studioSource).toContain('htmlFor="studio-departure-city"')
-    expect(studioSource).toContain('id="studio-departure-city"')
-    expect(studioSource).toContain('htmlFor="studio-poster-direct-url"')
-    expect(studioSource).toContain('id="studio-poster-direct-url"')
-    expect(studioSource).toContain("VectorPdfPreviewTile")
     expect(studioSource).not.toMatch(/<(?:object|embed)\b/i)
 
     const kanbanSource = readWebFile(
@@ -471,47 +474,13 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
     expect(topbarSource).toContain('addEventListener("open-post-lookup"')
   })
 
-  // covers: AC-6, AC-7
-  it("AC-6 & AC-7: filters Studio dynamic image preview URLs to reject empty strings, PDFs, and video extensions while trimming valid image URLs", () => {
-    expect(getRenderableStudioImageUrl(null)).toBeNull()
-    expect(getRenderableStudioImageUrl(undefined)).toBeNull()
-    expect(getRenderableStudioImageUrl("")).toBeNull()
-    expect(getRenderableStudioImageUrl("   ")).toBeNull()
-    expect(
-      getRenderableStudioImageUrl("https://cdn.example.com/flyers/sheet.pdf")
-    ).toBeNull()
-    expect(
-      getRenderableStudioImageUrl(
-        "https://cdn.example.com/flyers/SHEET.PDF?X-Amz-Signature=abc"
-      )
-    ).toBeNull()
-    expect(
-      getRenderableStudioImageUrl("https://cdn.example.com/reels/promo.mp4")
-    ).toBeNull()
-    expect(
-      getRenderableStudioImageUrl(
-        "https://cdn.example.com/reels/promo.MOV?token=1"
-      )
-    ).toBeNull()
-    expect(
-      getRenderableStudioImageUrl("https://cdn.example.com/reels/clip.webm#t=2")
-    ).toBeNull()
-    expect(
-      getRenderableStudioImageUrl("https://cdn.example.com/reels/clip.m4v")
-    ).toBeNull()
-    expect(
-      getRenderableStudioImageUrl(
-        "  https://cdn.example.com/posters/ramadan-4k.png?v=2  "
-      )
-    ).toBe("https://cdn.example.com/posters/ramadan-4k.png?v=2")
-  })
-
   // covers: AC-4, AC-6, AC-8
-  it("AC-4, AC-6 & AC-8: synchronizes QuoteDispatchBar PDF/voucher props, seeds SocialCalendarView from initialNowMs across PKT midnight, and preserves keyed *FormBody dialog resets", () => {
+  it("AC-4, AC-6 & AC-8: synchronizes BookingPricingAndPaymentCard voucher gate, seeds SocialCalendarView across PKT midnight, and preserves keyed dialogs", () => {
     const sampleApp = {
       id: "00000000-0000-4000-8000-000000000048",
       referenceNumber: "ART-20261122-0048",
-      status: "quoted",
+      source: "custom_builder" as const,
+      status: "quoted" as const,
       customerName: "Tariq Mahmood",
       customerPhone: "+923001234567",
       customerWhatsapp: "+923001234567",
@@ -520,69 +489,74 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
       ksaDepartureDate: "2026-12-20",
       totalPassportCount: 2,
       totalKsaDays: 10,
-    }
-    const baseQuote = {
-      grandTotalPkr: 640_000,
-      visaTotalPkr: 92_000,
-      flightsTotalPkr: 260_000,
-      makkahHotelTotalPkr: 160_000,
-      madinahHotelTotalPkr: 98_000,
-      transportTotalPkr: 30_000,
-      ziyaratTotalPkr: 0,
-      discountPkr: 0,
-      paymentStatus: "unpaid" as const,
+      agreedTotalPkr: 640_000,
+      depositRequiredPkr: 150_000,
       amountPaidPkr: 0,
-      quotationPdfUrl: null,
+      paymentStatus: "unpaid",
+      supplierId: null,
+      supplierNetCostPkr: 0,
+      commissionPkr: 0,
+      customerPriceNotes: "Confirmed custom Umrah itinerary.",
+      internalAdminNotes: null,
+      voucherToken: null,
+    }
+    const emptyHints = {
+      sarToPkrRate: 78,
+      visaHint: { totalSar: 0, totalPkr: 0, breakdownLabel: "" },
+      makkahHotelHint: { totalSar: 0, totalPkr: 0, breakdownLabel: "" },
+      madinahHotelHint: { totalSar: 0, totalPkr: 0, breakdownLabel: "" },
+      transportHint: { totalSar: 0, totalPkr: 0, breakdownLabel: "" },
+      ziyaratHint: { totalSar: 0, totalPkr: 0, breakdownLabel: "" },
+      estimatedGrandTotalSar: 0,
+      estimatedGrandTotalPkr: 0,
     }
 
-    const withoutPdfHtml = renderToStaticMarkup(
-      React.createElement(QuoteDispatchBar, {
+    const lockedHtml = renderToStaticMarkup(
+      React.createElement(BookingPricingAndPaymentCard, {
         application: sampleApp,
-        latestQuote: baseQuote,
+        paymentsHistory: [],
+        currentUserRole: "staff",
+        rateHints: emptyHints,
+        sarToPkrRate: 78,
+        suppliers: [],
+        portalPath: null,
       })
     )
-    expect(withoutPdfHtml).not.toContain("Open PDF")
-    expect(withoutPdfHtml).toContain("Voucher Locked")
+    expect(lockedHtml).toContain("Confirmation Voucher Locked")
+    expect(lockedHtml).not.toContain("Open &amp; Print Voucher")
+    expect(lockedHtml).not.toContain("Wholesale Supplier &amp; Margin")
 
-    const withLatestPdfHtml = renderToStaticMarkup(
-      React.createElement(QuoteDispatchBar, {
-        application: sampleApp,
-        latestQuote: {
-          ...baseQuote,
-          quotationPdfUrl: "https://cdn.example.com/quotes/v1.pdf",
-        },
-      })
-    )
-    expect(withLatestPdfHtml).toContain(
-      'href="https://cdn.example.com/quotes/v1.pdf"'
-    )
-    expect(withLatestPdfHtml).toContain("Open PDF")
-
-    const withLiveOverrideAndUnlockedVoucherHtml = renderToStaticMarkup(
-      React.createElement(QuoteDispatchBar, {
-        application: { ...sampleApp, status: "approved" },
-        latestQuote: {
-          ...baseQuote,
-          quotationPdfUrl: "https://cdn.example.com/quotes/v1.pdf",
-        },
-        liveQuote: {
-          ...baseQuote,
-          paymentStatus: "deposit_paid",
+    const unlockedHtml = renderToStaticMarkup(
+      React.createElement(BookingPricingAndPaymentCard, {
+        application: {
+          ...sampleApp,
+          status: "approved",
           amountPaidPkr: 200_000,
-          quotationPdfUrl: "https://cdn.example.com/quotes/v2.pdf",
+          paymentStatus: "deposit_paid",
         },
+        paymentsHistory: [
+          {
+            id: "pay-1",
+            amountPkr: 200_000,
+            paymentMethod: "bank_transfer",
+            bankReference: "MZN-1234",
+            receiptR2Key: null,
+            notes: null,
+            verifiedAt: new Date("2026-11-22T10:00:00.000Z"),
+            createdAt: new Date("2026-11-22T09:50:00.000Z"),
+          },
+        ],
+        currentUserRole: "super_admin",
+        rateHints: emptyHints,
+        sarToPkrRate: 78,
+        suppliers: [],
+        portalPath: "/documents/sample-token",
       })
     )
-    expect(withLiveOverrideAndUnlockedVoucherHtml).toContain(
-      'href="https://cdn.example.com/quotes/v2.pdf"'
-    )
-    expect(withLiveOverrideAndUnlockedVoucherHtml).not.toContain(
-      'href="https://cdn.example.com/quotes/v1.pdf"'
-    )
-    expect(withLiveOverrideAndUnlockedVoucherHtml).toContain("Print Voucher")
-    expect(withLiveOverrideAndUnlockedVoucherHtml).toContain(
-      `/admin/applications/${sampleApp.id}/voucher`
-    )
+    expect(unlockedHtml).toContain("DEPOSIT VERIFIED")
+    expect(unlockedHtml).toContain("Open &amp; Print Voucher")
+    expect(unlockedHtml).toContain(`/admin/applications/${sampleApp.id}/voucher`)
+    expect(unlockedHtml).toContain("Wholesale Supplier &amp; Margin")
 
     // 2026-11-30T19:30:00Z is 2026-12-01 00:30 PKT (UTC+5 midnight boundary)
     const pktMidnightBoundaryMs = Date.UTC(2026, 10, 30, 19, 30, 0)

@@ -296,8 +296,8 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
     const { db } = getE2eDb()
     const uniqueRef = `ART-20261115-E2EJ5${Date.now().toString().slice(-4)}`
 
-    // Seed an application + quote containing confidential wholesale & internal admin notes to prove zero DTO leak
-    const [seededTrackerApp] = await db
+    // Seed an application with confidential wholesale & internal admin notes to prove zero DTO leak
+    await db
       .insert(schema.applications)
       .values({
         referenceNumber: uniqueRef,
@@ -318,24 +318,18 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
         ksaDepartureDate: "2026-12-22",
         calculatedVisaTier: "short_term",
         calculatedVisaTotalPkr: 92000,
+        agreedTotalPkr: 92000,
+        depositRequiredPkr: 46000,
+        supplierNetCostPkr: 71111,
+        commissionPkr: 20889,
+        customerPriceNotes: "Standard Umrah Visa Quote.",
+        internalAdminNotes: "TOP_SECRET_INTERNAL_ADMIN_NOTE_DO_NOT_LEAK",
         customerName: "J5 Tracker Pilgrim",
         customerPhone: "+923274029701",
         customerWhatsapp: "+923274029701",
         customerCity: "Lahore",
       })
       .returning()
-
-    await db.insert(schema.applicationQuotes).values({
-      applicationId: seededTrackerApp!.id,
-      version: 1,
-      visaTotalPkr: 92000,
-      grandTotalPkr: 92000,
-      depositRequiredPkr: 46000,
-      supplierNetCostPkr: 71111,
-      commissionPkr: 20889,
-      internalNotesAdmin: "TOP_SECRET_INTERNAL_ADMIN_NOTE_DO_NOT_LEAK",
-      quoteNotesCustomer: "Standard Umrah Visa Quote.",
-    })
 
     // Emulate OS `prefers-color-scheme: dark` to verify single luxury light-theme lock (`AGENTS.md` / `GA-08`)
     const context = await browser.newContext({

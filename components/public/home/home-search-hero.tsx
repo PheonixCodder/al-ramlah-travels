@@ -1552,7 +1552,7 @@ export function HomeSearchHero({
               <TabsTrigger
                 id="hero-tab-packages"
                 value="packages"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
+                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
                 <Compass className="size-4 shrink-0" aria-hidden="true" />
                 <span>Umrah Packages</span>
@@ -1561,7 +1561,7 @@ export function HomeSearchHero({
               <TabsTrigger
                 id="hero-tab-tickets"
                 value="tickets"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
+                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
                 <Plane className="size-4 shrink-0" aria-hidden="true" />
                 <span>Group Flights</span>
@@ -1570,7 +1570,7 @@ export function HomeSearchHero({
               <TabsTrigger
                 id="hero-tab-custom"
                 value="custom"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
+                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
                 <Sparkles className="size-4 shrink-0" aria-hidden="true" />
                 <span>Custom Umrah</span>
@@ -1578,7 +1578,7 @@ export function HomeSearchHero({
             </TabsList>
 
             {/* ONE Unified White Floating Search Bar (Busbud 3-State Rest/Hover/Active + Flush CTA Cap) */}
-            <div className="w-full rounded-2xl border border-white/15 bg-card text-card-foreground shadow-2xl shadow-sidebar/40">
+            <div className="w-full rounded-2xl bg-card text-card-foreground shadow-2xl shadow-sidebar/40">
               {/* Tab 1: Umrah Packages */}
               <TabsContent value="packages" className="mt-0">
                 <form
@@ -1797,7 +1797,7 @@ export function HomeSearchHero({
                   <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
+                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
                       <Search data-icon="inline-start" aria-hidden="true" />
                       <span>Search Packages</span>
@@ -1972,7 +1972,7 @@ export function HomeSearchHero({
                   <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
+                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
                       <Search data-icon="inline-start" aria-hidden="true" />
                       <span>Search Flights</span>
@@ -2156,7 +2156,7 @@ export function HomeSearchHero({
                   <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
+                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
                       <Sparkles data-icon="inline-start" aria-hidden="true" />
                       <span>Open Builder</span>

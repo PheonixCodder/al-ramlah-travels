@@ -1,8 +1,7 @@
 import * as React from "react"
 import { redirect } from "next/navigation"
-import { eq, count, and, lt } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import { db } from "@/db"
-import { applications, contactMessages, agencySettings } from "@/db/schema"
 import { requireAdmin } from "@/lib/auth-guard"
 import { AdminShellFrame } from "@/components/admin/shell/admin-shell-frame"
 import { MandatoryPasswordChangeGate } from "@/components/admin/shell/mandatory-password-change-gate"
@@ -13,10 +12,6 @@ import {
   DEFAULT_SLA_OVERDUE_HOURS,
 } from "@/components/layout/status-badge"
 import { ThemeProvider } from "@/components/theme-provider"
-
-function getSlaThreshold(slaHours: number): Date {
-  return new Date(Date.now() - slaHours * 3600 * 1000)
-}
 
 export default async function AdminDashboardLayout({
   children,
@@ -36,45 +31,53 @@ export default async function AdminDashboardLayout({
   let unreadMessagesCount = 0
 
   try {
-    const [settings] = await db
-      .select({ slaOverdueHours: agencySettings.slaOverdueHours })
-      .from(agencySettings)
-      .where(eq(agencySettings.id, "default"))
-      .limit(1)
-
-    if (
-      typeof settings?.slaOverdueHours === "number" &&
-      Number.isFinite(settings.slaOverdueHours) &&
-      settings.slaOverdueHours > 0
-    ) {
-      slaHours = settings.slaOverdueHours
-    }
-
-    const slaThreshold = getSlaThreshold(slaHours)
-
-    const [quotesRes, overdueRes, messagesRes] = await Promise.all([
-      db
-        .select({ count: count() })
-        .from(applications)
-        .where(eq(applications.status, "pending_quote")),
-      db
-        .select({ count: count() })
-        .from(applications)
-        .where(
-          and(
-            eq(applications.status, "pending_quote"),
-            lt(applications.createdAt, slaThreshold)
+    const countsRes = await db.execute<{
+      sla_hours: number
+      pending_quote_count: number
+      overdue_count: number
+      unread_messages_count: number
+    }>(sql`
+      WITH cfg AS (
+        SELECT GREATEST(
+          1,
+          COALESCE(
+            (SELECT sla_overdue_hours FROM agency_settings WHERE id = 'default' LIMIT 1),
+            ${DEFAULT_SLA_OVERDUE_HOURS}
           )
-        ),
-      db
-        .select({ count: count() })
-        .from(contactMessages)
-        .where(eq(contactMessages.status, "unread")),
-    ])
+        )::int AS sla_hours
+      ),
+      app_counts AS (
+        SELECT
+          COUNT(*)::int AS pending_quote_count,
+          COUNT(*) FILTER (
+            WHERE created_at < NOW() - ((SELECT sla_hours FROM cfg) * INTERVAL '1 hour')
+          )::int AS overdue_count
+        FROM applications
+        WHERE status = 'pending_quote'
+      )
+      SELECT
+        cfg.sla_hours,
+        app_counts.pending_quote_count,
+        app_counts.overdue_count,
+        (
+          SELECT COUNT(*)::int
+          FROM contact_messages
+          WHERE status = 'unread'
+        ) AS unread_messages_count
+      FROM cfg, app_counts
+    `)
 
-    pendingQuoteCount = quotesRes[0]?.count ?? 0
-    overdueCount = overdueRes[0]?.count ?? 0
-    unreadMessagesCount = messagesRes[0]?.count ?? 0
+    const row = countsRes.rows[0]
+    if (
+      typeof row?.sla_hours === "number" &&
+      Number.isFinite(row.sla_hours) &&
+      row.sla_hours > 0
+    ) {
+      slaHours = row.sla_hours
+    }
+    pendingQuoteCount = Number(row?.pending_quote_count ?? 0)
+    overdueCount = Number(row?.overdue_count ?? 0)
+    unreadMessagesCount = Number(row?.unread_messages_count ?? 0)
   } catch (err) {
     console.error("Failed to load admin live badge counts:", err)
   }

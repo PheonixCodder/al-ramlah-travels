@@ -149,6 +149,8 @@ export const vendorSyncItems = pgTable(
       table.itemKind,
       table.flightGroupKey
     ),
+    index("idx_vsi_published_pkg").on(table.publishedPackageId),
+    index("idx_vsi_published_tkt").on(table.publishedTicketId),
   ]
 )
 

@@ -115,14 +115,17 @@ export async function POST(request: Request) {
       return ingestionSummary
     })
 
-    try {
-      revalidatePath("/admin/studio")
-      revalidatePath("/admin/catalog")
-      revalidatePath("/group-tickets")
-    } catch {
-      // Safe no-op outside Next.js incremental cache runtime
+    const skipRevalidate = request.headers.get("x-skip-revalidate") === "1"
+    if (!skipRevalidate) {
+      try {
+        revalidatePath("/admin/studio")
+        revalidatePath("/admin/catalog")
+        revalidatePath("/group-tickets")
+      } catch {
+        // Safe no-op outside Next.js incremental cache runtime
+      }
+      revalidatePublicSeoPaths()
     }
-    revalidatePublicSeoPaths()
 
     return NextResponse.json(
       { success: true, ...summary },

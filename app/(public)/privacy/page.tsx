@@ -19,7 +19,7 @@ import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 
-export const revalidate = 300
+export const revalidate = 86400
 
 // Spec 0025 §3 #17 (`56`c title, `153`c description, self-canonical `/privacy`)
 export const metadata: Metadata = buildPublicMetadata({
@@ -70,7 +70,7 @@ export default async function PrivacyPolicyPage() {
 
       <div className="mx-auto flex max-w-4xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <article>
-          <Card className="gap-8 rounded-3xl border border-border px-8 py-8 ring-0 shadow-xs sm:px-12 sm:py-12">
+          <Card className="gap-8 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0 sm:px-12 sm:py-12">
             <div className="flex flex-col gap-8 text-sm leading-relaxed text-foreground">
               {/* 1. Data We Collect */}
               <section className="flex flex-col gap-2.5">
@@ -161,19 +161,19 @@ export default async function PrivacyPolicyPage() {
                       <TableRow className="border-border hover:bg-secondary">
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Sub-Processor
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Operational Role
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Safeguards
                         </TableHead>
@@ -181,54 +181,54 @@ export default async function PrivacyPolicyPage() {
                     </TableHeader>
                     <TableBody className="text-muted-foreground">
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           Neon Serverless PostgreSQL
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Primary relational database for dossiers, quotations,
                           and immutable audit logs
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           TLS in transit, AES-256 encryption at rest,
                           role-scoped access
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           Cloudflare R2 Object Storage
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Storage for pilgrim travel documents, social studio
                           media assets, and booking attachments
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Private bucket isolation; sensitive keys served
                           exclusively via authenticated, short-lived signed
                           proxy URLs
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           Direct WhatsApp Concierge (wa.me Links)
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Customer-initiated itinerary consultations and manual
                           booking follow-ups
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           No automated bulk bots or third-party inbox scraping;
                           strictly pilgrim-initiated HTTPS links
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           Google Gemini / OpenRouter AI
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Internal staff itinerary copywriting and customer
                           service assistance
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Zero-Data-Retention (
                           <code className="font-mono">
                             data_collection: &quot;deny&quot;
@@ -238,27 +238,27 @@ export default async function PrivacyPolicyPage() {
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           Trigger.dev Cloud v4
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Durable background job execution, scheduled social
                           publishing, and automated PII retention sweeps
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Authenticated worker queues, HKDF token vault, and
                           private-IP SSRF protection
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           Resend &amp; Vercel Inc.
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Transactional email dispatch and global HTTPS edge
                           hosting
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           TLS 1.2+, strict HSTS &amp; Content-Security-Policy
                           headers
                         </TableCell>
@@ -302,19 +302,19 @@ export default async function PrivacyPolicyPage() {
                       <TableRow className="border-border hover:bg-secondary">
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Key / Cookie Name
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Mechanism &amp; Lifetime
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Purpose &amp; Stored Fields
                         </TableHead>
@@ -322,12 +322,12 @@ export default async function PrivacyPolicyPage() {
                     </TableHeader>
                     <TableBody className="text-muted-foreground">
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           <code className="font-mono text-xs font-semibold text-foreground">
                             better-auth.session_token
                           </code>
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           <code className="font-mono text-xs">HttpOnly</code>,{" "}
                           <code className="font-mono text-xs">Secure</code>,{" "}
                           <code className="font-mono text-xs">
@@ -335,60 +335,60 @@ export default async function PrivacyPolicyPage() {
                           </code>{" "}
                           cookie (Staff only)
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Strictly necessary authentication and CSRF protection
                           for signed-in administrative staff.
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           <code className="font-mono text-xs font-semibold text-foreground">
                             social_oauth_state_*
                           </code>
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           10-minute{" "}
                           <code className="font-mono text-xs">HttpOnly</code>{" "}
                           cookie (Staff only)
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           CSRF state verification during administrative social
                           account OAuth linking.
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           <code className="font-mono text-xs font-semibold text-foreground">
                             alramlah_planner_draft_v1
                           </code>
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           First-party{" "}
                           <code className="font-mono text-xs">
                             sessionStorage
                           </code>{" "}
                           (Cleared when tab closes)
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Preserves non-PII Umrah planner selections (dates,
                           hotel ids, passenger counts, never passport numbers or
                           contact PII) across page refreshes.
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           <code className="font-mono text-xs font-semibold text-foreground">
                             alramlah_attribution_v1
                           </code>
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           First-party{" "}
                           <code className="font-mono text-xs">
                             sessionStorage
                           </code>{" "}
                           (Cleared when tab closes)
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Stores non-PII first-touch campaign parameters (
                           <code className="font-mono text-xs">utm_source</code>,{" "}
                           <code className="font-mono text-xs">utm_medium</code>,{" "}
@@ -482,9 +482,9 @@ export default async function PrivacyPolicyPage() {
                     wa.me
                   </code>{" "}
                   link or submit your phone number on an inquiry form, our
-                  concierge desk communicates directly with you regarding pricing
-                  updates, visa status alerts, and itinerary confirmations. You
-                  may reply{" "}
+                  concierge desk communicates directly with you regarding
+                  pricing updates, visa status alerts, and itinerary
+                  confirmations. You may reply{" "}
                   <code className="font-mono font-semibold text-primary">
                     STOP
                   </code>{" "}
@@ -531,7 +531,9 @@ export default async function PrivacyPolicyPage() {
                     </p>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                       <span>
-                        <strong>Verified Phone &amp; WhatsApp Concierge:</strong>{" "}
+                        <strong>
+                          Verified Phone &amp; WhatsApp Concierge:
+                        </strong>{" "}
                         <a
                           href={primaryTelHref}
                           className="inline-flex min-h-6 items-center font-semibold text-primary tabular-nums underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"

@@ -33,7 +33,7 @@ import { buildPublicMetadata } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
   getPublicGroupPackageBySlug,
-  getPublicGroupPackages,
+  getPublicGroupPackageSlugs,
   type PublicGroupPackageDto,
 } from "@/lib/seo/public-queries"
 import {
@@ -52,13 +52,14 @@ import {
 } from "@/lib/umrah/flight-matrix-engine"
 
 export const revalidate = 3600
+export const dynamicParams = true
 
 export async function generateStaticParams(): Promise<Array<{ slug: string }>> {
   const citySegments = ALL_PAKISTAN_GATEWAY_CITY_SLUGS.map((city) => ({
     slug: `from-${city}`,
   }))
   try {
-    const packages = await getPublicGroupPackages()
+    const packages = await getPublicGroupPackageSlugs(12)
     return [
       ...citySegments,
       ...packages
@@ -86,8 +87,7 @@ function buildGatewayMetadata(gateway: PakistanGatewayCityInfo): Metadata {
 
   const shortBrandTitle = `Umrah Packages from ${gateway.cityName} (${gateway.airportCode}) 2027 | Al Ramlah`
   const fullBrandTitle = `Umrah Packages from ${gateway.cityName} (${gateway.airportCode}) 2027 | Al Ramlah Travels`
-  const title =
-    fullBrandTitle.length <= 60 ? fullBrandTitle : shortBrandTitle
+  const title = fullBrandTitle.length <= 60 ? fullBrandTitle : shortBrandTitle
 
   return buildPublicMetadata({
     path: `/umrah-packages/from-${gateway.slug}`,
@@ -466,7 +466,10 @@ export default async function UmrahPackageDetailPage({
                     </span>
                     {flight.baggageAllowance ? (
                       <span className="inline-flex items-center gap-1 text-sidebar-foreground/85">
-                        <Luggage className="size-3.5 text-gold" aria-hidden="true" />
+                        <Luggage
+                          className="size-3.5 text-gold"
+                          aria-hidden="true"
+                        />
                         <span>{flight.baggageAllowance}</span>
                       </span>
                     ) : null}
@@ -526,8 +529,8 @@ export default async function UmrahPackageDetailPage({
                     Land-Only Ground &amp; Hotel Package
                   </span>
                   <p className="leading-relaxed text-sidebar-foreground/85">
-                    Includes Makkah and Madinah hotels, Saudi e-visa, and
-                    ground transfers.
+                    Includes Makkah and Madinah hotels, Saudi e-visa, and ground
+                    transfers.
                   </p>
                 </div>
               )}
@@ -664,7 +667,10 @@ export default async function UmrahPackageDetailPage({
                     href="/custom-umrah"
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                   >
-                    <Sparkles className="size-3.5 text-gold" aria-hidden="true" />
+                    <Sparkles
+                      className="size-3.5 text-gold"
+                      aria-hidden="true"
+                    />
                     <span>Customize Dates</span>
                   </Link>
                   <a

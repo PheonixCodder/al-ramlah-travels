@@ -5,7 +5,10 @@ import { ChevronLeft, ChevronRight, Kanban } from "lucide-react"
 
 import { db } from "@/db"
 import * as schema from "@/db/schema"
-import type { ExtendedApplicationStatus } from "@/db/schema/applications"
+import {
+  REVISION_REQUESTED_STATUS,
+  type ExtendedApplicationStatus,
+} from "@/db/schema/applications"
 import { requireAdmin } from "@/lib/auth-guard"
 import { ApplicationsFilters } from "@/components/admin/applications/applications-filters"
 import { ApplicationsKpiStrip } from "@/components/admin/applications/applications-kpi-strip"
@@ -90,10 +93,7 @@ export default async function ApplicationsQueuePage({
   const activeSource =
     rawParams.source && VALID_SOURCE_SET.has(rawParams.source)
       ? (rawParams.source as
-          | "custom_builder"
-          | "group_booking"
-          | "hajj_inquiry"
-          | "group_ticket")
+          "custom_builder" | "group_booking" | "hajj_inquiry" | "group_ticket")
       : "all"
   const activeFilter = rawParams.filter === "overdue" ? "overdue" : undefined
   const requestedPage = Math.max(
@@ -101,7 +101,11 @@ export default async function ApplicationsQueuePage({
     Number.parseInt(rawParams.page ?? "1", 10) || 1
   )
 
-  const [settingsRow] = await db.select().from(schema.agencySettings).limit(1)
+  const [settingsRow] = await db
+    .select({ slaOverdueHours: schema.agencySettings.slaOverdueHours })
+    .from(schema.agencySettings)
+    .where(eq(schema.agencySettings.id, "default"))
+    .limit(1)
   const slaOverdueHours = Math.max(
     1,
     Number(settingsRow?.slaOverdueHours) || 24
@@ -110,7 +114,11 @@ export default async function ApplicationsQueuePage({
 
   const conditions = []
   if (activeStatus !== "all") {
-    conditions.push(sql`${schema.applications.status}::text = ${activeStatus}`)
+    const resolvedStatus =
+      activeStatus === "revision_requested"
+        ? REVISION_REQUESTED_STATUS
+        : activeStatus
+    conditions.push(eq(schema.applications.status, resolvedStatus))
   }
   if (activeSource !== "all") {
     conditions.push(eq(schema.applications.source, activeSource))
@@ -133,39 +141,35 @@ export default async function ApplicationsQueuePage({
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined
 
-  const [
-    filteredCountRows,
-    statusCountsRows,
-    overdueRows,
-    pipelineTotalsRows,
-  ] = await Promise.all([
-    db
-      .select({ count: sql<number>`COUNT(*)::int` })
-      .from(schema.applications)
-      .where(whereClause),
-    db
-      .select({
-        status: schema.applications.status,
-        count: sql<number>`COUNT(*)::int`,
-      })
-      .from(schema.applications)
-      .groupBy(schema.applications.status),
-    db
-      .select({ count: sql<number>`COUNT(*)::int` })
-      .from(schema.applications)
-      .where(
-        and(
-          eq(schema.applications.status, "pending_quote"),
-          lte(schema.applications.createdAt, overdueCutoff)
-        )
-      ),
-    db.execute(sql`
+  const [filteredCountRows, statusCountsRows, overdueRows, pipelineTotalsRows] =
+    await Promise.all([
+      db
+        .select({ count: sql<number>`COUNT(*)::int` })
+        .from(schema.applications)
+        .where(whereClause),
+      db
+        .select({
+          status: schema.applications.status,
+          count: sql<number>`COUNT(*)::int`,
+        })
+        .from(schema.applications)
+        .groupBy(schema.applications.status),
+      db
+        .select({ count: sql<number>`COUNT(*)::int` })
+        .from(schema.applications)
+        .where(
+          and(
+            eq(schema.applications.status, "pending_quote"),
+            lte(schema.applications.createdAt, overdueCutoff)
+          )
+        ),
+      db.execute(sql`
       SELECT
-        COALESCE(SUM(CASE WHEN a.status::text = 'quoted' THEN COALESCE(a.agreed_total_pkr, 0) ELSE 0 END), 0)::bigint AS quoted_pipeline_pkr,
-        COALESCE(SUM(CASE WHEN a.status::text = 'approved' THEN COALESCE(a.agreed_total_pkr, 0) ELSE 0 END), 0)::bigint AS approved_revenue_pkr
+        COALESCE(SUM(CASE WHEN a.status = 'quoted' THEN COALESCE(a.agreed_total_pkr, 0) ELSE 0 END), 0)::bigint AS quoted_pipeline_pkr,
+        COALESCE(SUM(CASE WHEN a.status = 'approved' THEN COALESCE(a.agreed_total_pkr, 0) ELSE 0 END), 0)::bigint AS approved_revenue_pkr
       FROM applications a
     `),
-  ])
+    ])
 
   const totalFiltered = Number(filteredCountRows[0]?.count ?? 0)
   const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE))
@@ -178,9 +182,15 @@ export default async function ApplicationsQueuePage({
     limit: PAGE_SIZE,
     offset,
     with: {
-      departureCity: true,
-      groupPackage: true,
-      groupTicket: true,
+      departureCity: {
+        columns: { cityName: true, airportCode: true },
+      },
+      groupPackage: {
+        columns: { title: true },
+      },
+      groupTicket: {
+        columns: { ticketCode: true, sector: true },
+      },
     },
   })
 

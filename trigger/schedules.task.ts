@@ -19,14 +19,18 @@ import {
   applicationPayments,
   applications,
   applicationTravellers,
+  REVISION_REQUESTED_STATUS,
 } from "@/db/schema/applications"
+import { rateLimitBuckets } from "@/db/schema/audit-logs"
 import {
+  rateLimit as rateLimitTable,
   session as sessionTable,
   user as userTable,
   verification as verificationTable,
 } from "@/db/schema/auth"
 import { groupDepartures, groupTickets } from "@/db/schema/packages"
 import { agencySettings } from "@/db/schema/settings"
+import { vendorSyncItems } from "@/db/schema/suppliers"
 import { resolveAnchorReturnDateIso } from "@/lib/domain/pilgrim-documents"
 import { sendTransactionalEmail } from "@/lib/security/mailer"
 import { syncAllPublishedPostsAnalytics } from "@/lib/social/analytics"
@@ -47,10 +51,7 @@ export interface ProactiveTokenRefreshItemResult {
   integrationId: string
   provider: SocialProviderId
   status:
-    | "refreshed"
-    | "deactivated_permanent_error"
-    | "transient_error"
-    | "skipped"
+    "refreshed" | "deactivated_permanent_error" | "transient_error" | "skipped"
   newExpiresAt?: string | null
   error?: string
 }
@@ -165,12 +166,12 @@ export const runProactiveSocialTokenRefreshInline =
 
 /**
  * Scheduled Cron #1: Proactive Social OAuth Token Refresh (`T-074`, `OD-07`).
- * Runs every 6 hours in `Asia/Karachi` (`PRODUCTION` only, `concurrencyLimit: 1`).
+ * Runs once daily at 10:00 PKT in `Asia/Karachi` (`PRODUCTION` only, `concurrencyLimit: 1`).
  */
 export const proactiveSocialTokenRefreshSchedule = schedules.task({
   id: "proactive-social-token-refresh",
   cron: {
-    pattern: "0 */6 * * *",
+    pattern: "0 10 * * *",
     timezone: "Asia/Karachi",
     environments: ["PRODUCTION"],
   },
@@ -208,12 +209,12 @@ export const proactiveSocialTokenRefreshSchedule = schedules.task({
 
 /**
  * Scheduled Cron #2: Cross-Channel Social Analytics Sync (`T-074`, `OD-07`).
- * Runs 3 times daily during PKT business windows (`10:20`, `16:20`, `22:20` PKT, `PRODUCTION` only).
+ * Runs twice daily during PKT business windows (`10:00` & `18:00` PKT, `PRODUCTION` only).
  */
 export const syncRecentSocialAnalyticsSchedule = schedules.task({
   id: "sync-recent-social-analytics",
   cron: {
-    pattern: "20 10,16,22 * * *",
+    pattern: "0 10,18 * * *",
     timezone: "Asia/Karachi",
     environments: ["PRODUCTION"],
   },
@@ -319,13 +320,16 @@ export async function runSlaOverdueQuoteMonitor(
   }
 
   const conditions = [
-    sql`${applications.status}::text IN ('new', 'pending_quote')`,
+    inArray(applications.status, ["pending_quote", REVISION_REQUESTED_STATUS]),
     lte(applications.createdAt, cutoffDate),
     isNull(applications.quoteSentAt),
     lte(applications.agreedTotalPkr, 0),
   ]
 
-  if (options?.applicationIdsFilter && options.applicationIdsFilter.length > 0) {
+  if (
+    options?.applicationIdsFilter &&
+    options.applicationIdsFilter.length > 0
+  ) {
     conditions.push(inArray(applications.id, options.applicationIdsFilter))
   }
 
@@ -393,10 +397,7 @@ export async function runSlaOverdueQuoteMonitor(
         .select({ email: userTable.email })
         .from(userTable)
         .where(
-          and(
-            eq(userTable.role, "super_admin"),
-            eq(userTable.isActive, true)
-          )
+          and(eq(userTable.role, "super_admin"), eq(userTable.isActive, true))
         )
         .limit(5)
 
@@ -437,12 +438,12 @@ export const runSlaOverdueQuoteMonitorInline = runSlaOverdueQuoteMonitor
 
 /**
  * Scheduled Cron #3: SLA Overdue Quote Escalation Monitor (`T-074`, `OD-07`).
- * Runs hourly during PKT business hours (`09:05–23:05 PKT`, `PRODUCTION` only, `concurrencyLimit: 1`).
+ * Runs 4 times daily during PKT windows (`10:00`, `14:00`, `18:00`, `22:00` PKT, `PRODUCTION` only, `concurrencyLimit: 1`).
  */
 export const slaOverdueQuoteMonitorSchedule = schedules.task({
   id: "sla-overdue-quote-monitor",
   cron: {
-    pattern: "5 9-23 * * *",
+    pattern: "0 10,14,18,22 * * *",
     timezone: "Asia/Karachi",
     environments: ["PRODUCTION"],
   },
@@ -481,9 +482,7 @@ export interface PiiRetentionPurgeOptions {
   scopedApplicationIds?: string[]
   scopedSessionIds?: string[]
   scopedVerificationIds?: string[]
-  deleteStorageObjects?: (
-    keys: string[]
-  ) => Promise<
+  deleteStorageObjects?: (keys: string[]) => Promise<
     | DeleteR2ObjectsResult
     | {
         deletedCount: number
@@ -499,6 +498,9 @@ export interface PiiRetentionPurgeSummary {
   unbookedLeadsRedacted: number
   expiredSessionsDeleted: number
   expiredVerificationsDeleted: number
+  expiredRateLimitBucketsDeleted: number
+  staleRateLimitRowsDeleted: number
+  staleVendorSyncItemsDeleted: number
   r2DeleteErrors: string[]
 }
 
@@ -548,7 +550,10 @@ export function extractRetentionR2Key(
   return null
 }
 
-function collectPassportKeysFromJson(value: unknown, bucket: Set<string>): void {
+function collectPassportKeysFromJson(
+  value: unknown,
+  bucket: Set<string>
+): void {
   if (!value) return
   if (typeof value === "string") {
     const key = extractRetentionR2Key(value)
@@ -805,7 +810,7 @@ export async function runPiiAndMediaRetentionPurge(
           isNull(groupTickets.returnDate),
           isNull(groupTickets.outboundDate),
           isNull(applications.ksaArrivalDate),
-          sql`${applications.status}::text = 'approved'`,
+          eq(applications.status, "approved"),
           isNotNull(applications.decisionAt),
           lte(applications.decisionAt, decisionFallbackCutoffDate)
         )
@@ -820,7 +825,7 @@ export async function runPiiAndMediaRetentionPurge(
     const candidatePortalApps = await db
       .select({
         id: applications.id,
-        status: sql<string>`${applications.status}::text`,
+        status: applications.status,
         decisionAt: applications.decisionAt,
         ksaArrivalDate: applications.ksaArrivalDate,
         ksaDepartureDate: applications.ksaDepartureDate,
@@ -940,7 +945,10 @@ export async function runPiiAndMediaRetentionPurge(
           .from(applicationTravellers)
           .where(
             and(
-              inArray(applicationTravellers.applicationId, eligiblePortalAppIds),
+              inArray(
+                applicationTravellers.applicationId,
+                eligiblePortalAppIds
+              ),
               isNull(applicationTravellers.piiPurgedAt)
             )
           ),
@@ -984,7 +992,7 @@ export async function runPiiAndMediaRetentionPurge(
   if (canQueryApps) {
     const unbookedConditions = [
       lte(applications.createdAt, unbookedCutoffDate),
-      sql`${applications.status}::text NOT IN ('approved')`,
+      ne(applications.status, "approved"),
       eq(applications.paymentStatus, "unpaid"),
       lte(applications.amountPaidPkr, 0),
       ne(applications.customerName, "[REDACTED EXPIRED LEAD]"),
@@ -1036,9 +1044,7 @@ export async function runPiiAndMediaRetentionPurge(
   if (canPurgeSessions) {
     const sessionConditions = [lt(sessionTable.expiresAt, now)]
     if (options?.scopedSessionIds?.length) {
-      sessionConditions.push(
-        inArray(sessionTable.id, options.scopedSessionIds)
-      )
+      sessionConditions.push(inArray(sessionTable.id, options.scopedSessionIds))
     }
     const deletedSessions = await db
       .delete(sessionTable)
@@ -1064,6 +1070,56 @@ export async function runPiiAndMediaRetentionPurge(
     expiredVerificationsDeleted = deletedVerifications.length
   }
 
+  // ---------------------------------------------------------------------------
+  // 4. Prune expired rate-limit stores & stale unreferenced `vendor_sync_items`
+  // ---------------------------------------------------------------------------
+  let expiredRateLimitBucketsDeleted = 0
+  let staleRateLimitRowsDeleted = 0
+  let staleVendorSyncItemsDeleted = 0
+
+  if (!scopedOnly) {
+    const deletedBuckets = await db
+      .delete(rateLimitBuckets)
+      .where(lt(rateLimitBuckets.expiresAt, now))
+      .returning({ key: rateLimitBuckets.key })
+    expiredRateLimitBucketsDeleted = deletedBuckets.length
+
+    const rateLimitCutoffMs = now.getTime() - DAY_MS
+    try {
+      const deletedRateLimit = await db
+        .delete(rateLimitTable)
+        .where(lt(rateLimitTable.lastRequest, rateLimitCutoffMs))
+        .returning({ id: rateLimitTable.id })
+      staleRateLimitRowsDeleted = deletedRateLimit.length
+    } catch (err) {
+      logger.warn("Non-fatal Better Auth rate_limit prune warning", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+
+    const vendorSyncCutoff = new Date(now.getTime() - 14 * DAY_MS)
+    const deletedSyncItems = await db
+      .delete(vendorSyncItems)
+      .where(
+        and(
+          lt(vendorSyncItems.lastSyncedAt, vendorSyncCutoff),
+          or(
+            inArray(vendorSyncItems.status, ["staged", "dismissed"]),
+            and(
+              inArray(vendorSyncItems.itemKind, [
+                "umrah_package",
+                "group_ticket",
+              ]),
+              isNull(vendorSyncItems.publishedPackageId),
+              isNull(vendorSyncItems.publishedTicketId)
+            )
+          )
+        )
+      )
+      .returning({ id: vendorSyncItems.id })
+    staleVendorSyncItemsDeleted = deletedSyncItems.length
+  }
+
   return {
     executedAt: now.toISOString(),
     passportMediaObjectsPurged,
@@ -1071,6 +1127,9 @@ export async function runPiiAndMediaRetentionPurge(
     unbookedLeadsRedacted,
     expiredSessionsDeleted,
     expiredVerificationsDeleted,
+    expiredRateLimitBucketsDeleted,
+    staleRateLimitRowsDeleted,
+    staleVendorSyncItemsDeleted,
     r2DeleteErrors,
   }
 }
@@ -1098,6 +1157,9 @@ export const piiAndMediaRetentionPurgeSchedule = schedules.task({
         unbookedLeadsRedacted: summary.unbookedLeadsRedacted,
         expiredSessionsDeleted: summary.expiredSessionsDeleted,
         expiredVerificationsDeleted: summary.expiredVerificationsDeleted,
+        expiredRateLimitBucketsDeleted: summary.expiredRateLimitBucketsDeleted,
+        staleRateLimitRowsDeleted: summary.staleRateLimitRowsDeleted,
+        staleVendorSyncItemsDeleted: summary.staleVendorSyncItemsDeleted,
       })
       return summary
     } catch (error) {

@@ -3,7 +3,6 @@ import type { Metadata } from "next"
 import dynamic from "next/dynamic"
 import NextImage, { type ImageProps } from "next/image"
 import Link from "next/link"
-import { asc, desc, eq } from "drizzle-orm"
 import {
   ArrowRight,
   Building2,
@@ -31,8 +30,6 @@ import {
 } from "@/components/public/marketing-sections"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
-import { db } from "@/db"
-import * as schema from "@/db/schema"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
 import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
 import {
@@ -44,15 +41,18 @@ import {
 import { buildPublicMetadata } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
+  getPublicActiveAirlinesCached,
   getPublicFaqs,
-  getPublicHotelsCatalog,
+  getPublicHeroSlidesCached,
+  getPublicHomeTopHotels,
+  getPublicTestimonials,
 } from "@/lib/seo/public-queries"
 import {
   formatAirlineShortName,
   formatHotelDisplayName,
   formatPublicUmrahTitle,
 } from "@/lib/umrah/display-formatters"
-import { queryPublicUmrahFlightBoard } from "@/lib/umrah/flight-matrix-engine"
+import { getPublicHomeFeaturedFlights } from "@/lib/umrah/flight-matrix-engine"
 
 const Image = (
   typeof NextImage === "object" &&
@@ -64,7 +64,7 @@ const Image = (
 ) as React.ComponentType<ImageProps>
 
 // Keep `/` fast ISR without dynamic SSR bailout
-export const revalidate = 300
+export const revalidate = 1800
 
 export const metadata: Metadata = buildPublicMetadata({
   path: "/",
@@ -313,64 +313,22 @@ const BENTO_MEDIA = {
 export default async function HomePage(): Promise<React.ReactElement> {
   const [
     rawHeroSlides,
-    flightBoard,
+    featuredFlights,
     popularCorridors,
-    publicHotels,
+    featuredHotels,
     publicFaqs,
     companyInfo,
     rawAirlines,
     rawTestimonials,
   ] = await Promise.all([
-    db
-      .select({
-        id: schema.heroSlides.id,
-        badge: schema.heroSlides.badge,
-        title: schema.heroSlides.title,
-        subtitle: schema.heroSlides.subtitle,
-        imageUrl: schema.heroSlides.imageUrl,
-        videoUrl: schema.heroSlides.videoUrl,
-        primaryCtaLabel: schema.heroSlides.primaryCtaLabel,
-        primaryCtaUrl: schema.heroSlides.primaryCtaUrl,
-        secondaryCtaLabel: schema.heroSlides.secondaryCtaLabel,
-        secondaryCtaUrl: schema.heroSlides.secondaryCtaUrl,
-      })
-      .from(schema.heroSlides)
-      .where(eq(schema.heroSlides.isActive, true))
-      .orderBy(asc(schema.heroSlides.sortOrder))
-      .catch(() => []),
-    queryPublicUmrahFlightBoard({ pageSize: 6, sort: "price_asc" }),
+    getPublicHeroSlidesCached(),
+    getPublicHomeFeaturedFlights(6),
     getPopularPublicTicketCorridors(8),
-    getPublicHotelsCatalog(),
+    getPublicHomeTopHotels(4),
     getPublicFaqs(),
     getCachedCompanyInfo(),
-    db
-      .select({
-        id: schema.airlines.id,
-        name: schema.airlines.name,
-        iataCode: schema.airlines.iataCode,
-        logoUrl: schema.airlines.logoUrl,
-      })
-      .from(schema.airlines)
-      .where(eq(schema.airlines.isActive, true))
-      .orderBy(asc(schema.airlines.sortOrder))
-      .catch(() => []),
-    db
-      .select({
-        id: schema.testimonials.id,
-        pilgrimName: schema.testimonials.pilgrimName,
-        city: schema.testimonials.city,
-        quote: schema.testimonials.quote,
-        packageOrJourneyType: schema.testimonials.packageOrJourneyType,
-        rating: schema.testimonials.rating,
-      })
-      .from(schema.testimonials)
-      .where(eq(schema.testimonials.isActive, true))
-      .orderBy(
-        desc(schema.testimonials.isFeatured),
-        asc(schema.testimonials.sortOrder)
-      )
-      .limit(3)
-      .catch(() => []),
+    getPublicActiveAirlinesCached(),
+    getPublicTestimonials().then((items) => items.slice(0, 3)),
   ])
 
   const activeSlides: PublicHeroSlide[] = rawHeroSlides.map((slide) => ({
@@ -400,15 +358,6 @@ export default async function HomePage(): Promise<React.ReactElement> {
     buildWebSiteJsonLd(),
     ...(homeFaqJsonLd ? [homeFaqJsonLd] : []),
   ]
-
-  const featuredHotels = [...publicHotels]
-    .sort(
-      (a, b) =>
-        Number(b.isFeatured) - Number(a.isFeatured) ||
-        a.distanceMeters - b.distanceMeters ||
-        a.sortOrder - b.sortOrder
-    )
-    .slice(0, 4)
 
   const airlinesToDisplay =
     rawAirlines.length > 0 ? rawAirlines.slice(0, 15) : [...FALLBACK_AIRLINES]
@@ -486,9 +435,9 @@ export default async function HomePage(): Promise<React.ReactElement> {
           </Link>
         </div>
 
-        {flightBoard.flights.length > 0 ? (
+        {featuredFlights.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {flightBoard.flights.map((flight) => {
+            {featuredFlights.map((flight) => {
               const isLandOnly = flight.packageMode === "land_only"
               const shortCarrier = isLandOnly
                 ? "Land-Only Stay"
@@ -995,70 +944,71 @@ export default async function HomePage(): Promise<React.ReactElement> {
             return (
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 {hotelsToShow.map((hotel) => {
-                const displayHotelName = formatHotelDisplayName(hotel.name)
-                const cityLabel = hotel.city === "makkah" ? "Makkah" : "Madinah"
-                const fallbackImg =
-                  hotel.city === "makkah"
-                    ? BENTO_MEDIA.makkah
-                    : BENTO_MEDIA.madinah
-                const photoUrl = hotel.imageUrl?.trim() || fallbackImg
+                  const displayHotelName = formatHotelDisplayName(hotel.name)
+                  const cityLabel =
+                    hotel.city === "makkah" ? "Makkah" : "Madinah"
+                  const fallbackImg =
+                    hotel.city === "makkah"
+                      ? BENTO_MEDIA.makkah
+                      : BENTO_MEDIA.madinah
+                  const photoUrl = hotel.imageUrl?.trim() || fallbackImg
 
-                return (
-                  <Link
-                    key={hotel.id}
-                    href={`/hotels/${hotel.city}`}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xs transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                  >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface">
-                      <Image
-                        src={photoUrl}
-                        alt={`${displayHotelName} in ${cityLabel}`}
-                        fill
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                        unoptimized={shouldBypassNextImageOptimization(
-                          photoUrl
-                        )}
-                        className="object-cover"
-                      />
-                      <span className="absolute top-3 left-3 rounded-full bg-sidebar/85 px-2.5 py-1 text-xs font-semibold text-white">
-                        {hotel.distanceLabel || `${hotel.distanceMeters} m`}
-                      </span>
-                      <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground tabular-nums">
-                        <Star
-                          className="size-3 fill-current"
-                          aria-hidden="true"
+                  return (
+                    <Link
+                      key={hotel.id}
+                      href={`/hotels/${hotel.city}`}
+                      className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xs transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                    >
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface">
+                        <Image
+                          src={photoUrl}
+                          alt={`${displayHotelName} in ${cityLabel}`}
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                          unoptimized={shouldBypassNextImageOptimization(
+                            photoUrl
+                          )}
+                          className="object-cover"
                         />
-                        <span>{hotel.starRating}-Star</span>
-                      </span>
-                    </div>
-
-                    <div className="flex flex-1 flex-col justify-between gap-2 p-4">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs font-semibold text-primary">
-                          {cityLabel}
+                        <span className="absolute top-3 left-3 rounded-full bg-sidebar/85 px-2.5 py-1 text-xs font-semibold text-white">
+                          {hotel.distanceLabel || `${hotel.distanceMeters} m`}
                         </span>
-                        <h3 className="line-clamp-1 text-base font-bold text-foreground">
-                          {displayHotelName}
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground tabular-nums">
-                        <span className="inline-flex items-center gap-1 font-semibold text-primary">
-                          <MapPin
-                            className="size-3.5 text-gold-text"
+                        <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground tabular-nums">
+                          <Star
+                            className="size-3 fill-current"
                             aria-hidden="true"
                           />
-                          <span>{hotel.distanceMeters} m to Haram</span>
-                        </span>
-                        <span className="text-xs font-medium text-primary">
-                          View Stays
+                          <span>{hotel.starRating}-Star</span>
                         </span>
                       </div>
-                    </div>
-                  </Link>
-                )
-              })}
-            </div>
+
+                      <div className="flex flex-1 flex-col justify-between gap-2 p-4">
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs font-semibold text-primary">
+                            {cityLabel}
+                          </span>
+                          <h3 className="line-clamp-1 text-base font-bold text-foreground">
+                            {displayHotelName}
+                          </h3>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground tabular-nums">
+                          <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                            <MapPin
+                              className="size-3.5 text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span>{hotel.distanceMeters} m to Haram</span>
+                          </span>
+                          <span className="text-xs font-medium text-primary">
+                            View Stays
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
             )
           })()}
         </div>

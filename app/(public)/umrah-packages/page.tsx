@@ -22,7 +22,7 @@ import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { JsonLd } from "@/lib/seo/json-ld"
 import {
   getCachedCompanyInfo,
-  getPublicGroupPackages,
+  getPublicGroupPackagesSummary,
 } from "@/lib/seo/public-queries"
 import {
   ALL_PAKISTAN_GATEWAY_CITIES,
@@ -33,7 +33,7 @@ import {
   queryPublicUmrahFlightBoard,
 } from "@/lib/umrah/flight-matrix-engine"
 
-export const dynamic = "force-dynamic"
+export const revalidate = 1800
 
 export const metadata: Metadata = buildUmrahHubMetadata()
 
@@ -50,7 +50,7 @@ export default async function UmrahPackagesHubPage(
   const [board, company, packages] = await Promise.all([
     queryPublicUmrahFlightBoard(filters),
     getCachedCompanyInfo(),
-    getPublicGroupPackages(),
+    getPublicGroupPackagesSummary(),
   ])
 
   const whatsappHref = toWaMeUrl(

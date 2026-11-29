@@ -26,6 +26,7 @@ import {
   sanitizeVendorFreeText,
   slugifyVendorSegment,
 } from "@/lib/domain/vendor-sync"
+import { hydrateStoredVendorPackagePayload } from "@/lib/domain/vendor-sync-compact"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
 import {
   invalidateFlightMatrixCache,
@@ -337,7 +338,9 @@ export async function getFlightGroupHotelOptionsAction(syncItemId: string) {
       }
     }
 
-    const pkg = parseStagedPackagePayload(row.payloadJson)
+    const hydrated =
+      hydrateStoredVendorPackagePayload(row.payloadJson) ?? row.payloadJson
+    const pkg = parseStagedPackagePayload(hydrated)
     if (!pkg) {
       return {
         success: false as const,
@@ -960,7 +963,9 @@ export async function curateAndPublishStagedFlightGroupAction(
       const decodedEntries: ExpandedCandidateEntry[] = []
 
       for (const row of items) {
-        const pkg = parseStagedPackagePayload(row.payloadJson)
+        const hydrated =
+          hydrateStoredVendorPackagePayload(row.payloadJson) ?? row.payloadJson
+        const pkg = parseStagedPackagePayload(hydrated)
         if (!pkg) continue
 
         if (pkg.hotelOptions && pkg.hotelOptions.length > 0) {

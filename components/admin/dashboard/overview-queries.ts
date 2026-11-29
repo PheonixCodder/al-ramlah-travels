@@ -132,18 +132,18 @@ export async function queryAdminOverviewMetrics(
         COUNT(*) FILTER (WHERE a.source = 'group_booking')::int AS group_count,
         COUNT(*) FILTER (WHERE a.source = 'group_ticket')::int AS group_ticket_count,
         COUNT(*) FILTER (WHERE a.source = 'hajj_inquiry')::int AS hajj_count,
-        COUNT(*) FILTER (WHERE a.status::text IN ('pending_quote', 'revision_requested'))::int AS pending_action_count,
-        COUNT(*) FILTER (WHERE a.status::text = 'pending_quote' AND a.created_at < ${slaCutoffUtc.toISOString()}::timestamptz)::int AS overdue_sla_count,
-        COUNT(*) FILTER (WHERE a.status::text = 'quoted')::int AS quoted_count,
-        COUNT(*) FILTER (WHERE a.status::text = 'revision_requested')::int AS revision_count,
-        COUNT(*) FILTER (WHERE a.status::text = 'rejected')::int AS rejected_count,
-        COUNT(*) FILTER (WHERE a.status::text = 'cancelled')::int AS cancelled_count,
-        COUNT(*) FILTER (WHERE a.source = 'custom_builder' AND a.status::text = 'approved')::int AS custom_approved_count,
-        COUNT(*) FILTER (WHERE a.source = 'group_booking' AND a.status::text = 'approved')::int AS group_approved_count,
-        COUNT(*) FILTER (WHERE a.source = 'group_ticket' AND a.status::text = 'approved')::int AS group_ticket_approved_count,
-        COUNT(*) FILTER (WHERE a.source = 'hajj_inquiry' AND a.status::text = 'approved')::int AS hajj_approved_count,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text IN ('pending_quote', 'revision_requested')), 0)::bigint AS pending_pipeline_pkr,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text = 'quoted'), 0)::bigint AS quoted_only_pkr,
+        COUNT(*) FILTER (WHERE a.status IN ('pending_quote', 'revision_requested'))::int AS pending_action_count,
+        COUNT(*) FILTER (WHERE a.status = 'pending_quote' AND a.created_at < ${slaCutoffUtc.toISOString()}::timestamptz)::int AS overdue_sla_count,
+        COUNT(*) FILTER (WHERE a.status = 'quoted')::int AS quoted_count,
+        COUNT(*) FILTER (WHERE a.status = 'revision_requested')::int AS revision_count,
+        COUNT(*) FILTER (WHERE a.status = 'rejected')::int AS rejected_count,
+        COUNT(*) FILTER (WHERE a.status = 'cancelled')::int AS cancelled_count,
+        COUNT(*) FILTER (WHERE a.source = 'custom_builder' AND a.status = 'approved')::int AS custom_approved_count,
+        COUNT(*) FILTER (WHERE a.source = 'group_booking' AND a.status = 'approved')::int AS group_approved_count,
+        COUNT(*) FILTER (WHERE a.source = 'group_ticket' AND a.status = 'approved')::int AS group_ticket_approved_count,
+        COUNT(*) FILTER (WHERE a.source = 'hajj_inquiry' AND a.status = 'approved')::int AS hajj_approved_count,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status IN ('pending_quote', 'revision_requested')), 0)::bigint AS pending_pipeline_pkr,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status = 'quoted'), 0)::bigint AS quoted_only_pkr,
         COUNT(*) FILTER (WHERE a.include_visa = true)::int AS visa_pillar_count,
         COUNT(*) FILTER (WHERE a.include_flights = true)::int AS flight_pillar_count,
         COUNT(*) FILTER (WHERE a.include_hotels = true)::int AS hotel_pillar_count,
@@ -161,7 +161,7 @@ export async function queryAdminOverviewMetrics(
         COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)), 0)::bigint AS approved_revenue_pkr,
         COALESCE(SUM(GREATEST(0, COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0) - COALESCE(a.amount_paid_pkr, 0))), 0)::bigint AS unpaid_approved_pkr
       FROM applications a
-      WHERE a.status::text = 'approved'
+      WHERE a.status = 'approved'
       ${decisionRangeClause}
       ${idScopeClause}
     `),
@@ -171,7 +171,7 @@ export async function queryAdminOverviewMetrics(
       FROM application_payments ap
       INNER JOIN applications a ON a.id = ap.application_id
       WHERE ap.verified_at IS NOT NULL
-        AND a.status::text NOT IN ('cancelled', 'rejected')
+        AND a.status NOT IN ('cancelled', 'rejected')
         ${paymentRangeClause}
         ${idScopeClause}
     `),
@@ -182,7 +182,7 @@ export async function queryAdminOverviewMetrics(
       FROM application_payments ap
       INNER JOIN applications a ON a.id = ap.application_id
       WHERE ap.verified_at IS NOT NULL
-        AND a.status::text NOT IN ('cancelled', 'rejected')
+        AND a.status NOT IN ('cancelled', 'rejected')
         AND COALESCE(ap.verified_at, ap.created_at) >= ${trajectoryStartUtc.toISOString()}::timestamptz
         ${idScopeClause}
       GROUP BY 1
@@ -190,8 +190,8 @@ export async function queryAdminOverviewMetrics(
     db.execute(sql`
       SELECT
         TO_CHAR(COALESCE(a.decision_at, a.updated_at, a.created_at) AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS month_key,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text = 'approved'), 0)::bigint AS approved_pkr,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status::text IN ('quoted', 'revision_requested')), 0)::bigint AS quoted_pkr
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status = 'approved'), 0)::bigint AS approved_pkr,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status IN ('quoted', 'revision_requested')), 0)::bigint AS quoted_pkr
       FROM applications a
       WHERE COALESCE(a.decision_at, a.updated_at, a.created_at) >= ${trajectoryStartUtc.toISOString()}::timestamptz
         ${idScopeClause}
@@ -226,9 +226,15 @@ export async function queryAdminOverviewMetrics(
         scopedIds ? inArray(schema.applications.id, scopedIds) : undefined
       ),
       with: {
-        departureCity: true,
-        groupPackage: true,
-        groupTicket: true,
+        departureCity: {
+          columns: { cityName: true, airportCode: true },
+        },
+        groupPackage: {
+          columns: { title: true },
+        },
+        groupTicket: {
+          columns: { ticketCode: true, sector: true },
+        },
       },
       orderBy: [desc(schema.applications.createdAt)],
       limit: 6,

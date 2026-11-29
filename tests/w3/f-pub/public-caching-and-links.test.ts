@@ -11,12 +11,12 @@ import * as refundPageModule from "../../../app/(public)/refund-policy/page"
 import { PublicHeader } from "../../../components/layout/public-header"
 import { PublicFooter } from "../../../components/layout/public-footer"
 
-describe("F-PUB T-057: ISR Caching (revalidate = 300), Below-Fold Dynamic Imports & Root-Relative /#... Anchors", () => {
-  it("enables revalidate = 300 and removes force-dynamic across /, /privacy, /terms, and /refund-policy", async () => {
-    assert.equal(homePageModule.revalidate, 300)
-    assert.equal(privacyPageModule.revalidate, 300)
-    assert.equal(termsPageModule.revalidate, 300)
-    assert.equal(refundPageModule.revalidate, 300)
+describe("F-PUB T-057: ISR Caching (Neon-safe revalidate windows), Below-Fold Dynamic Imports & Root-Relative /#... Anchors", () => {
+  it("enables ISR revalidate windows and removes force-dynamic across /, /privacy, /terms, and /refund-policy", async () => {
+    assert.equal(homePageModule.revalidate, 1800)
+    assert.equal(privacyPageModule.revalidate, 86400)
+    assert.equal(termsPageModule.revalidate, 86400)
+    assert.equal(refundPageModule.revalidate, 86400)
 
     for (const relPath of [
       "app/(public)/page.tsx",

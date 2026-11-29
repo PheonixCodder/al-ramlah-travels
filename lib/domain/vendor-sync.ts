@@ -11,6 +11,10 @@ import type {
   AlRamlahVendorSyncTicketV2,
 } from "@/lib/validations/vendor-sync"
 import {
+  compactVendorPackagePayloadForStorage,
+  hydrateStoredVendorPackagePayload,
+} from "@/lib/domain/vendor-sync-compact"
+import {
   alRamlahVendorSyncPackageV2Schema,
   alRamlahVendorSyncTicketV2Schema,
 } from "@/lib/validations/vendor-sync"
@@ -1800,7 +1804,7 @@ export async function ingestVendorSyncPayloadTx(
         vendorExternalRef: pkg.vendorExternalRef,
         flightGroupKey: pkg.flightGroupKey,
         upstreamSource: pkg.upstreamSource ?? null,
-        payloadJson: pkg as unknown as Record<string, unknown>,
+        payloadJson: compactVendorPackagePayloadForStorage(pkg),
         status: "dismissed",
         publishedPackageId: existingSync.publishedPackageId,
         publishedDepartureId: existingSync.publishedDepartureId,
@@ -2008,7 +2012,7 @@ export async function ingestVendorSyncPayloadTx(
           vendorExternalRef: pkg.vendorExternalRef,
           flightGroupKey: pkg.flightGroupKey,
           upstreamSource: pkg.upstreamSource ?? null,
-          payloadJson: pkg as unknown as Record<string, unknown>,
+          payloadJson: compactVendorPackagePayloadForStorage(pkg),
           status: "published",
           publishedPackageId: leadPublishedPkg?.id ?? null,
           publishedDepartureId: linkedDepId,
@@ -2033,7 +2037,7 @@ export async function ingestVendorSyncPayloadTx(
         vendorExternalRef: pkg.vendorExternalRef,
         flightGroupKey: pkg.flightGroupKey,
         upstreamSource: pkg.upstreamSource ?? null,
-        payloadJson: pkg as unknown as Record<string, unknown>,
+        payloadJson: compactVendorPackagePayloadForStorage(pkg),
         status: nextStatus,
         publishedPackageId: leadPublishedPkg?.id ?? null,
         publishedDepartureId: leadPublishedPkg
@@ -2371,7 +2375,7 @@ export async function ingestVendorSyncPayloadTx(
       vendorExternalRef: pkg.vendorExternalRef,
       flightGroupKey: pkg.flightGroupKey,
       upstreamSource: pkg.upstreamSource ?? null,
-      payloadJson: pkg as unknown as Record<string, unknown>,
+      payloadJson: compactVendorPackagePayloadForStorage(pkg),
       status: "published",
       publishedPackageId: packageId,
       publishedDepartureId: linkedDepartureId,
@@ -3533,7 +3537,9 @@ export async function autoPublishStagedSyncItemsTx(
 export function parseStagedPackagePayload(
   raw: Record<string, unknown>
 ): AlRamlahVendorSyncPackageV2 | null {
-  const parsed = alRamlahVendorSyncPackageV2Schema.safeParse(raw)
+  const hydrated = hydrateStoredVendorPackagePayload(raw)
+  if (!hydrated) return null
+  const parsed = alRamlahVendorSyncPackageV2Schema.safeParse(hydrated)
   return parsed.success ? parsed.data : null
 }
 

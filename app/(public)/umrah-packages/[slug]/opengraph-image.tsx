@@ -12,8 +12,8 @@ import {
 } from "@/lib/seo/og-card"
 import { getPublicGroupPackageBySlug } from "@/lib/seo/public-queries"
 
-export const alt =
-  "Al Ramlah Travels — Fixed-Departure Umrah Package in PKR"
+export const revalidate = 86400
+export const alt = "Al Ramlah Travels — Fixed-Departure Umrah Package in PKR"
 export const size = OG_IMAGE_SIZE
 export const contentType = OG_IMAGE_CONTENT_TYPE
 
@@ -51,11 +51,7 @@ export default async function UmrahPackageOpenGraphImage({
       title: "Fixed-Departure Umrah Packages in PKR",
       subtitle:
         "Compare Sharing, Quad, Triple & Double room tiers from Lahore (LHE), Karachi (KHI), and Islamabad (ISB).",
-      badges: [
-        "Lahore Cantt HQ",
-        "LHE · KHI · ISB",
-        "Makkah & Madinah Hotels",
-      ],
+      badges: ["Lahore Cantt HQ", "LHE · KHI · ISB", "Makkah & Madinah Hotels"],
     })
   }
 
@@ -63,13 +59,9 @@ export default async function UmrahPackageOpenGraphImage({
   const priceBadge =
     lowestPkr !== null ? `From ${formatPkr(lowestPkr)}` : "Rates On Request"
   const makkahHotelLabel =
-    pkg.makkahHotel?.name ??
-    pkg.makkahHotelNameSnapshot ??
-    "Haramain Hotel"
+    pkg.makkahHotel?.name ?? pkg.makkahHotelNameSnapshot ?? "Haramain Hotel"
   const madinahHotelLabel =
-    pkg.madinahHotel?.name ??
-    pkg.madinahHotelNameSnapshot ??
-    "Markaziyah Hotel"
+    pkg.madinahHotel?.name ?? pkg.madinahHotelNameSnapshot ?? "Markaziyah Hotel"
 
   return renderLuxuryOgCard({
     eyebrow: `${TIER_DISPLAY_LABELS[pkg.tier]} · ${pkg.durationDays} Days`,

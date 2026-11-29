@@ -216,7 +216,9 @@ function chunkItems<T>(items: readonly T[], size: number): T[][] {
   return chunks
 }
 
-function buildPayloadChunks(rawPayload: unknown): Array<Record<string, unknown>> {
+function buildPayloadChunks(
+  rawPayload: unknown
+): Array<Record<string, unknown>> {
   if (!rawPayload || typeof rawPayload !== "object") {
     return []
   }
@@ -491,9 +493,14 @@ async function run(): Promise<void> {
         `[vendor:sync] Pushing ${target.vendor} chunk ${i + 1}/${chunks.length} (${pkgCount} flight groups, ${tktCount} tickets, ${Math.round(Buffer.byteLength(bodyStr, "utf8") / 1024)} KB)...`
       )
 
+      const chunkHeaders: Record<string, string> = { ...pushHeaders }
+      if (i < chunks.length - 1) {
+        chunkHeaders["x-skip-revalidate"] = "1"
+      }
+
       const pushRes = await fetch(syncUrl, {
         method: "POST",
-        headers: pushHeaders,
+        headers: chunkHeaders,
         body: bodyStr,
         signal: AbortSignal.timeout(120_000),
       })

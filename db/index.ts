@@ -59,8 +59,8 @@ export function createDatabaseClient(
     neonConfig.webSocketConstructor = ws
     const pool = new NeonPool({
       connectionString,
-      max: 10,
-      idleTimeoutMillis: 30_000,
+      max: 5,
+      idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000,
     })
     const instance = drizzleNeon(pool, { schema }) as unknown as Database

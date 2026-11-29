@@ -36,7 +36,7 @@ import {
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 
-export const revalidate = 300
+export const revalidate = 86400
 
 // Spec 0025 §3 #15 (`57`c title, `153`c description, self-canonical `/contact`)
 export const metadata: Metadata = buildPublicMetadata({
@@ -136,7 +136,7 @@ export default async function ContactPage() {
           aria-label="Direct contact channels"
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
         >
-          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
               <MessageCircle className="size-4" aria-hidden="true" />
               <span>Primary WhatsApp &amp; Call</span>
@@ -161,7 +161,7 @@ export default async function ContactPage() {
           </Card>
 
           {secondaryDisplay && secondaryTelHref ? (
-            <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+            <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
               <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
                 <Phone className="size-4" aria-hidden="true" />
                 <span>Reservations Line</span>
@@ -178,7 +178,7 @@ export default async function ContactPage() {
             </Card>
           ) : null}
 
-          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
               <Mail className="size-4" aria-hidden="true" />
               <span>Official Email Desk</span>
@@ -194,7 +194,7 @@ export default async function ContactPage() {
             </p>
           </Card>
 
-          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
               <MapPin className="size-4" aria-hidden="true" />
               <span>Physical HQ (Lahore)</span>
@@ -216,7 +216,7 @@ export default async function ContactPage() {
 
         {/* PKT Office Hours Table & LHE / Ring Road Directions */}
         <section className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <Card className="gap-5 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8 lg:col-span-7">
+          <Card className="gap-5 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8 lg:col-span-7">
             <div className="flex items-center gap-2">
               <Clock className="size-5 text-gold-text" aria-hidden="true" />
               <h2 className="font-display text-2xl font-bold text-primary">
@@ -237,19 +237,19 @@ export default async function ContactPage() {
                   <TableRow className="border-border hover:bg-secondary">
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                     >
                       Days
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                     >
                       PKT Hours (UTC+5)
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                     >
                       Available Concierge Services
                     </TableHead>
@@ -261,13 +261,13 @@ export default async function ContactPage() {
                       key={row.days}
                       className="border-border hover:bg-secondary/40"
                     >
-                      <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                      <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                         {row.days}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-3 font-mono font-semibold text-primary">
+                      <TableCell className="px-4 py-3 font-mono font-semibold whitespace-normal text-primary">
                         {row.hoursPkt}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-3 leading-relaxed">
+                      <TableCell className="px-4 py-3 leading-relaxed whitespace-normal">
                         {row.services}
                       </TableCell>
                     </TableRow>
@@ -277,7 +277,7 @@ export default async function ContactPage() {
             </div>
           </Card>
 
-          <Card className="gap-4 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8 lg:col-span-5">
+          <Card className="gap-4 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8 lg:col-span-5">
             <div className="flex items-center gap-2">
               <Navigation
                 className="size-5 text-gold-text"

@@ -550,13 +550,13 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
   })
 
   // covers: AC-6
-  it("AC-6: aligns About, FAQ, Contact, and Legal policy spokes on Read mode PublicPageHero, 300s ISR, OD-06 retention, and OD-10 honesty", async () => {
-    expect(aboutRevalidate).toBe(300)
-    expect(faqRevalidate).toBe(300)
-    expect(contactRevalidate).toBe(300)
-    expect(privacyRevalidate).toBe(300)
-    expect(termsRevalidate).toBe(300)
-    expect(refundRevalidate).toBe(300)
+  it("AC-6: aligns About, FAQ, Contact, and Legal policy spokes on Read mode PublicPageHero, long ISR windows, OD-06 retention, and OD-10 honesty", async () => {
+    expect(aboutRevalidate).toBe(86400)
+    expect(faqRevalidate).toBe(3600)
+    expect(contactRevalidate).toBe(86400)
+    expect(privacyRevalidate).toBe(86400)
+    expect(termsRevalidate).toBe(86400)
+    expect(refundRevalidate).toBe(86400)
 
     const [aboutEl, faqEl, contactEl, privacyEl, termsEl, refundEl] =
       await Promise.all([

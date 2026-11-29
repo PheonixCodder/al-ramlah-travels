@@ -1,4 +1,13 @@
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
+
+export const PUBLIC_CACHE_TAGS = {
+  companyInfo: "public:company-info",
+  packages: "public:packages",
+  tickets: "public:tickets",
+  hotels: "public:hotels",
+  flightMatrix: "public:flight-matrix",
+  cms: "public:cms",
+} as const
 
 export const PUBLIC_SEO_PATHS = [
   "/",
@@ -40,9 +49,11 @@ function clearGlobalFlightMatrixCache(): void {
   const g = globalThis as {
     __alRamlahFlightMatrixCache?: unknown
     __alRamlahFlightMatrixBuildPromise?: unknown
+    __alRamlahSinglePackageCache?: unknown
   }
   g.__alRamlahFlightMatrixCache = undefined
   g.__alRamlahFlightMatrixBuildPromise = undefined
+  g.__alRamlahSinglePackageCache = undefined
 }
 
 /**
@@ -89,6 +100,14 @@ export function revalidatePublicSeoPaths(
       revalidatePath(pattern, "page")
     } catch {
       // Safe no-op outside Next.js incremental cache runtime
+    }
+  }
+
+  for (const tag of Object.values(PUBLIC_CACHE_TAGS)) {
+    try {
+      revalidateTag(tag, "max")
+    } catch {
+      // Safe no-op outside Next.js incremental cache runtime (e.g. unit/integration tests)
     }
   }
 }

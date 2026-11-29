@@ -4,6 +4,7 @@ import {
   renderLuxuryOgCard,
 } from "@/lib/seo/og-card"
 
+export const revalidate = 86400
 export const alt =
   "Al Ramlah Travels | Confirmed Group Air Tickets from Pakistan in PKR"
 export const size = OG_IMAGE_SIZE

@@ -21,10 +21,7 @@ import {
 } from "@/trigger/dispatch"
 import { rethrowAsTaskError } from "@/trigger/errors"
 import { updateTaskProgress } from "@/trigger/metadata"
-import {
-  scheduledMaintenanceQueue,
-  socialPublishQueue,
-} from "@/trigger/queues"
+import { scheduledMaintenanceQueue, socialPublishQueue } from "@/trigger/queues"
 
 export { claimScheduledPostForPublishing }
 
@@ -181,7 +178,8 @@ export async function runPublishSocialPostExecution(params: {
     ...scope,
     stage: "publishing_targets",
     progress: 50,
-    detail: "Claiming scheduled post and publishing to connected social channels",
+    detail:
+      "Claiming scheduled post and publishing to connected social channels",
   })
 
   const outcome = await executeClaimedScheduledPostPublish({
@@ -461,13 +459,13 @@ export async function runSweepDueSocialPosts(options?: {
 
 /**
  * Safety-net cron sweeper (`T-074`, `OD-07`):
- * Runs hourly during PKT active hours (`15 9-23 * * *` `Asia/Karachi`, `PRODUCTION` only,
- * `concurrencyLimit: 1`) so Neon scales to zero overnight while catching overdue scheduled posts.
+ * Runs 4 times daily during PKT active windows (`0 10,14,18,22 * * *` `Asia/Karachi`, `PRODUCTION` only,
+ * `concurrencyLimit: 1`) aligned with consolidated Neon wake windows so Neon scales to zero overnight.
  */
 export const sweepDueSocialPostsSchedule = schedules.task({
   id: "sweep-due-social-posts",
   cron: {
-    pattern: "15 9-23 * * *",
+    pattern: "0 10,14,18,22 * * *",
     timezone: "Asia/Karachi",
     environments: ["PRODUCTION"],
   },

@@ -19,7 +19,7 @@ import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 
-export const revalidate = 300
+export const revalidate = 86400
 
 // Spec 0025 §3 #18 (`57`c title, `151`c description, self-canonical `/terms`)
 export const metadata: Metadata = buildPublicMetadata({
@@ -65,7 +65,7 @@ export default async function TermsPage() {
 
       <div className="mx-auto flex max-w-4xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <article>
-          <Card className="gap-8 rounded-3xl border border-border px-8 py-8 ring-0 shadow-xs sm:px-12 sm:py-12">
+          <Card className="gap-8 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0 sm:px-12 sm:py-12">
             <div className="flex flex-col gap-8 text-sm leading-relaxed text-foreground">
               <section className="flex flex-col gap-2.5">
                 <h2 className="font-display text-xl font-bold text-primary">
@@ -132,8 +132,8 @@ export default async function TermsPage() {
                     <strong className="text-foreground">
                       Makkah Entry Routing:
                     </strong>{" "}
-                    Makkah has no civilian airport; all itineraries commencing in
-                    Makkah route inbound flights into King Abdulaziz
+                    Makkah has no civilian airport; all itineraries commencing
+                    in Makkah route inbound flights into King Abdulaziz
                     International Airport, Jeddah (
                     <code className="font-mono">JED</code>) with onward ground
                     transit to Makkah.
@@ -254,13 +254,13 @@ export default async function TermsPage() {
                       <TableRow className="border-border hover:bg-secondary">
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-3 py-2 font-bold text-primary"
+                          className="h-auto px-3 py-2 font-bold whitespace-normal text-primary"
                         >
                           Clause
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-3 py-2 font-bold text-primary"
+                          className="h-auto px-3 py-2 font-bold whitespace-normal text-primary"
                         >
                           Binding Condition
                         </TableHead>
@@ -268,19 +268,19 @@ export default async function TermsPage() {
                     </TableHeader>
                     <TableBody className="text-muted-foreground">
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-3 py-2 font-semibold text-foreground">
+                        <TableCell className="px-3 py-2 font-semibold whitespace-normal text-foreground">
                           Settlement Currency
                         </TableCell>
-                        <TableCell className="whitespace-normal px-3 py-2">
+                        <TableCell className="px-3 py-2 whitespace-normal">
                           100% Pakistani Rupees (PKR) via verified agency
                           channels
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-3 py-2 font-semibold text-foreground">
+                        <TableCell className="px-3 py-2 font-semibold whitespace-normal text-foreground">
                           Exclusive Jurisdiction
                         </TableCell>
-                        <TableCell className="whitespace-normal px-3 py-2">
+                        <TableCell className="px-3 py-2 whitespace-normal">
                           Competent courts at Lahore, Punjab, Pakistan
                         </TableCell>
                       </TableRow>

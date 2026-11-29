@@ -57,6 +57,13 @@
       "when": 1795600000000,
       "tag": "0007_platform_simplification_and_vendor_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795958122557,
+      "tag": "0008_neon_hot_indexes",
+      "breakpoints": true
     }
   ]
 }

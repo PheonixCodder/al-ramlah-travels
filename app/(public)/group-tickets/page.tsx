@@ -24,7 +24,7 @@ import {
   getPublicGroupTickets,
 } from "@/lib/seo/public-queries"
 
-export const revalidate = 300
+export const revalidate = 1800
 
 export const metadata: Metadata = buildPublicMetadata({
   path: "/group-tickets",

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { desc } from "drizzle-orm"
+import { desc, eq } from "drizzle-orm"
 
 import { db } from "@/db"
 import * as schema from "@/db/schema"
@@ -43,26 +43,75 @@ export default async function AdminDeskPage({
   const params = await searchParams
   const rawTab = (params.tab || "").trim().toLowerCase()
   const activeTab =
-    rawTab === "inquiries" ||
-    rawTab === "web_messages" ||
-    rawTab === "messages"
+    rawTab === "inquiries" || rawTab === "web_messages" || rawTab === "messages"
       ? "inquiries"
       : "pipeline"
 
-  // 1. Fetch Applications with Direct Ledger Financials & Package/Ticket Metadata
-  let applicationsList: DeskApplicationItem[] = []
-  try {
-    const rawApplications = await db.query.applications.findMany({
-      orderBy: [desc(schema.applications.createdAt)],
-      with: {
-        departureCity: true,
-        groupPackage: true,
-        groupTicket: true,
-      },
-      limit: 200,
-    })
+  // Fetch Applications, Website Contact Messages & Agency Settings in parallel
+  const [rawApplications, contactMessagesList, settingsRows] =
+    await Promise.all([
+      db.query.applications
+        .findMany({
+          orderBy: [desc(schema.applications.createdAt)],
+          with: {
+            departureCity: {
+              columns: { cityName: true, airportCode: true },
+            },
+            groupPackage: {
+              columns: { title: true },
+            },
+            groupTicket: {
+              columns: { ticketCode: true, sector: true },
+            },
+          },
+          limit: 200,
+        })
+        .catch((err) => {
+          console.warn("[desk-page] Applications query fallback:", err)
+          return []
+        }),
+      db
+        .select({
+          id: schema.contactMessages.id,
+          name: schema.contactMessages.name,
+          email: schema.contactMessages.email,
+          phone: schema.contactMessages.phone,
+          whatsapp: schema.contactMessages.whatsapp,
+          subject: schema.contactMessages.subject,
+          message: schema.contactMessages.message,
+          status: schema.contactMessages.status,
+          adminNotes: schema.contactMessages.adminNotes,
+          utmSource: schema.contactMessages.utmSource,
+          utmMedium: schema.contactMessages.utmMedium,
+          utmCampaign: schema.contactMessages.utmCampaign,
+          utmContent: schema.contactMessages.utmContent,
+          utmTerm: schema.contactMessages.utmTerm,
+          landingPage: schema.contactMessages.landingPage,
+          httpReferrer: schema.contactMessages.httpReferrer,
+          createdAt: schema.contactMessages.createdAt,
+        })
+        .from(schema.contactMessages)
+        .orderBy(desc(schema.contactMessages.createdAt))
+        .limit(100)
+        .catch((err): ContactMessageData[] => {
+          console.warn("[desk-page] Contact messages query fallback:", err)
+          return []
+        }),
+      db
+        .select({
+          slaOverdueHours: schema.agencySettings.slaOverdueHours,
+        })
+        .from(schema.agencySettings)
+        .where(eq(schema.agencySettings.id, "default"))
+        .limit(1)
+        .catch((err) => {
+          console.warn("[desk-page] Agency settings query fallback:", err)
+          return []
+        }),
+    ])
 
-    applicationsList = rawApplications.map((app) => ({
+  const applicationsList: DeskApplicationItem[] = rawApplications.map(
+    (app) => ({
       id: app.id,
       referenceNumber: app.referenceNumber,
       source: app.source,
@@ -118,59 +167,10 @@ export default async function AdminDeskPage({
             sector: app.groupTicket.sector,
           }
         : null,
-    }))
-  } catch (err) {
-    console.warn("[desk-page] Applications query fallback:", err)
-  }
+    })
+  )
 
-  // 2. Fetch Website Contact Messages
-  let contactMessagesList: ContactMessageData[] = []
-  try {
-    const rawMessages = await db
-      .select({
-        id: schema.contactMessages.id,
-        name: schema.contactMessages.name,
-        email: schema.contactMessages.email,
-        phone: schema.contactMessages.phone,
-        whatsapp: schema.contactMessages.whatsapp,
-        subject: schema.contactMessages.subject,
-        message: schema.contactMessages.message,
-        status: schema.contactMessages.status,
-        adminNotes: schema.contactMessages.adminNotes,
-        utmSource: schema.contactMessages.utmSource,
-        utmMedium: schema.contactMessages.utmMedium,
-        utmCampaign: schema.contactMessages.utmCampaign,
-        utmContent: schema.contactMessages.utmContent,
-        utmTerm: schema.contactMessages.utmTerm,
-        landingPage: schema.contactMessages.landingPage,
-        httpReferrer: schema.contactMessages.httpReferrer,
-        createdAt: schema.contactMessages.createdAt,
-      })
-      .from(schema.contactMessages)
-      .orderBy(desc(schema.contactMessages.createdAt))
-      .limit(100)
-
-    contactMessagesList = rawMessages
-  } catch (err) {
-    console.warn("[desk-page] Contact messages query fallback:", err)
-  }
-
-  // 3. Agency Settings for SLA Overdue Threshold (hours)
-  let slaHours = 24
-  try {
-    const settings = await db
-      .select({
-        slaOverdueHours: schema.agencySettings.slaOverdueHours,
-      })
-      .from(schema.agencySettings)
-      .limit(1)
-
-    if (settings[0]?.slaOverdueHours) {
-      slaHours = settings[0].slaOverdueHours
-    }
-  } catch (err) {
-    console.warn("[desk-page] Agency settings query fallback:", err)
-  }
+  const slaHours = settingsRows[0]?.slaOverdueHours || 24
 
   return (
     <DeskHubClient

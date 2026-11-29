@@ -41,14 +41,14 @@ import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 import { resolveAnyPakistanGatewayCity } from "@/lib/seo/slugs"
 
-export const revalidate = 300
+export const revalidate = 1800
 export const dynamicParams = true
 
 export async function generateStaticParams(): Promise<
   Array<{ route: string }>
 > {
   try {
-    const corridors = await getPopularPublicTicketCorridors(30)
+    const corridors = await getPopularPublicTicketCorridors(12)
     return corridors.map((c) => ({ route: c.routeSlug }))
   } catch {
     return []
@@ -293,7 +293,7 @@ export default async function GroupTicketCorridorPage({
           aria-label="Route corridor summary figures"
           className="grid grid-cols-2 gap-4 lg:grid-cols-4"
         >
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
             <span className="block text-xs font-medium text-muted-foreground">
               Lowest Adult Fare
             </span>
@@ -301,7 +301,7 @@ export default async function GroupTicketCorridorPage({
               {lowestRateLabel}
             </span>
           </Card>
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
             <span className="block text-xs font-medium text-muted-foreground">
               Confirmed Flight Blocks
             </span>
@@ -309,7 +309,7 @@ export default async function GroupTicketCorridorPage({
               {stats.flightBlocksCount}
             </span>
           </Card>
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
             <span className="block text-xs font-medium text-muted-foreground">
               Total Open Seats
             </span>
@@ -317,7 +317,7 @@ export default async function GroupTicketCorridorPage({
               {stats.totalOpenSeats}
             </span>
           </Card>
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
             <span className="block text-xs font-medium text-muted-foreground">
               Operating Airlines
             </span>
@@ -350,7 +350,7 @@ export default async function GroupTicketCorridorPage({
               </h2>
 
               {/* Ticket Price by Date */}
-              <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-xs">
+              <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
                 <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
                   <h3 className="font-display text-lg font-bold text-primary">
                     Ticket Price by Date ({corridor.originCode} to{" "}
@@ -363,32 +363,32 @@ export default async function GroupTicketCorridorPage({
                 >
                   <Table className="text-left text-xs sm:text-sm">
                     <TableCaption className="sr-only">
-                      Ticket price by departure date for {corridor.originCode} to{" "}
-                      {corridor.destCode}
+                      Ticket price by departure date for {corridor.originCode}{" "}
+                      to {corridor.destCode}
                     </TableCaption>
                     <TableHeader className="bg-secondary/40">
                       <TableRow className="border-border hover:bg-secondary/40">
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-2.5 font-bold text-primary"
+                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
                         >
                           Departure Date
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-3 py-2.5 text-right font-bold text-primary"
+                          className="h-auto px-3 py-2.5 text-right font-bold whitespace-normal text-primary"
                         >
                           Blocks
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-3 py-2.5 text-right font-bold text-primary"
+                          className="h-auto px-3 py-2.5 text-right font-bold whitespace-normal text-primary"
                         >
                           Open Seats
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-2.5 text-right font-bold text-primary"
+                          className="h-auto px-4 py-2.5 text-right font-bold whitespace-normal text-primary"
                         >
                           Lowest Adult PKR
                         </TableHead>
@@ -399,7 +399,7 @@ export default async function GroupTicketCorridorPage({
                         <TableRow className="border-border hover:bg-transparent">
                           <TableCell
                             colSpan={4}
-                            className="whitespace-normal px-4 py-5 text-center text-xs text-muted-foreground"
+                            className="px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground"
                           >
                             No dated blocks currently open.
                           </TableCell>
@@ -410,7 +410,7 @@ export default async function GroupTicketCorridorPage({
                             key={row.date}
                             className="border-border hover:bg-secondary/40"
                           >
-                            <TableCell className="whitespace-normal px-4 py-3 text-xs font-semibold text-foreground tabular-nums">
+                            <TableCell className="px-4 py-3 text-xs font-semibold whitespace-normal text-foreground tabular-nums">
                               <span className="inline-flex items-center gap-2">
                                 <span className="font-mono">
                                   {formatIsoDateLabel(row.date)}
@@ -442,7 +442,7 @@ export default async function GroupTicketCorridorPage({
               </Card>
 
               {/* Price by Airline */}
-              <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-xs">
+              <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
                 <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
                   <h3 className="font-display text-lg font-bold text-primary">
                     Price by Airline ({corridor.originCityName} to{" "}
@@ -462,25 +462,25 @@ export default async function GroupTicketCorridorPage({
                       <TableRow className="border-border hover:bg-secondary/40">
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-2.5 font-bold text-primary"
+                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
                         >
                           Airline
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-3 py-2.5 font-bold text-primary"
+                          className="h-auto px-3 py-2.5 font-bold whitespace-normal text-primary"
                         >
                           Baggage
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-3 py-2.5 text-right font-bold text-primary"
+                          className="h-auto px-3 py-2.5 text-right font-bold whitespace-normal text-primary"
                         >
                           Blocks
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-2.5 text-right font-bold text-primary"
+                          className="h-auto px-4 py-2.5 text-right font-bold whitespace-normal text-primary"
                         >
                           Lowest Adult PKR
                         </TableHead>
@@ -491,7 +491,7 @@ export default async function GroupTicketCorridorPage({
                         <TableRow className="border-border hover:bg-transparent">
                           <TableCell
                             colSpan={4}
-                            className="whitespace-normal px-4 py-5 text-center text-xs text-muted-foreground"
+                            className="px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground"
                           >
                             Carrier fares confirmed on request.
                           </TableCell>
@@ -502,11 +502,11 @@ export default async function GroupTicketCorridorPage({
                             key={`${row.airlineName}-${row.airlineIata ?? ""}`}
                             className="border-border hover:bg-secondary/40"
                           >
-                            <TableCell className="whitespace-normal px-4 py-3 text-xs font-bold text-foreground">
+                            <TableCell className="px-4 py-3 text-xs font-bold whitespace-normal text-foreground">
                               {row.airlineName}
                               {row.airlineIata ? ` (${row.airlineIata})` : ""}
                             </TableCell>
-                            <TableCell className="whitespace-normal px-3 py-3 text-xs text-muted-foreground">
+                            <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
                               {row.baggageSummary || "Standard Baggage"}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right font-mono text-xs tabular-nums">
@@ -541,7 +541,7 @@ export default async function GroupTicketCorridorPage({
               Full {corridor.originCityName} to {corridor.destCityName} Flight
               Schedule
             </h2>
-            <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-xs">
+            <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
               <div
                 tabIndex={0}
                 className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -555,43 +555,43 @@ export default async function GroupTicketCorridorPage({
                     <TableRow className="border-border hover:bg-secondary">
                       <TableHead
                         scope="col"
-                        className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                        className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                       >
                         Airline
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="h-auto whitespace-normal px-3 py-3 font-bold text-primary"
+                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
                       >
                         Flight #
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="h-auto whitespace-normal px-3 py-3 font-bold text-primary"
+                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
                       >
                         Outbound
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="h-auto whitespace-normal px-3 py-3 font-bold text-primary"
+                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
                       >
                         Return / Trip
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="h-auto whitespace-normal px-3 py-3 font-bold text-primary"
+                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
                       >
                         Baggage
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="h-auto whitespace-normal px-3 py-3 text-right font-bold text-primary"
+                        className="h-auto px-3 py-3 text-right font-bold whitespace-normal text-primary"
                       >
                         Seats
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="h-auto whitespace-normal px-4 py-3 text-right font-bold text-primary"
+                        className="h-auto px-4 py-3 text-right font-bold whitespace-normal text-primary"
                       >
                         Adult PKR
                       </TableHead>
@@ -603,7 +603,7 @@ export default async function GroupTicketCorridorPage({
                         key={ticket.id}
                         className="border-border hover:bg-secondary/40"
                       >
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           {ticket.airline?.name ?? ticket.airlineNameSnapshot}
                           {ticket.airline?.iataCode
                             ? ` (${ticket.airline.iataCode})`
@@ -621,7 +621,7 @@ export default async function GroupTicketCorridorPage({
                             ? `${formatIsoDateLabel(ticket.returnDate)}${ticket.returnTime ? ` ${ticket.returnTime}` : ""}`
                             : "One-Way"}
                         </TableCell>
-                        <TableCell className="whitespace-normal px-3 py-3 text-xs text-muted-foreground">
+                        <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
                           {ticket.baggageAllowance || "Standard Baggage"}
                         </TableCell>
                         <TableCell className="px-3 py-3 text-right font-mono text-xs font-semibold tabular-nums">
@@ -663,7 +663,7 @@ export default async function GroupTicketCorridorPage({
             {corridorFaqs.map((item) => (
               <Card
                 key={item.question}
-                className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs"
+                className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0"
               >
                 <h3 className="font-display text-base font-bold text-primary">
                   {item.question}
@@ -678,7 +678,7 @@ export default async function GroupTicketCorridorPage({
 
         {/* Cross-Route Internal Link Pills */}
         <section aria-labelledby="related-corridors-heading">
-          <Card className="gap-5 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
+          <Card className="gap-5 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8">
             <h2
               id="related-corridors-heading"
               className="font-display text-xl font-bold text-primary sm:text-2xl"

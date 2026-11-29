@@ -19,7 +19,7 @@ import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 
-export const revalidate = 300
+export const revalidate = 86400
 
 // Spec 0025 §3 #19 (`56`c title, `152`c description, self-canonical `/refund-policy`)
 export const metadata: Metadata = buildPublicMetadata({
@@ -70,7 +70,7 @@ export default async function RefundPolicyPage() {
 
       <div className="mx-auto flex max-w-4xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <article>
-          <Card className="gap-8 rounded-3xl border border-border px-8 py-8 ring-0 shadow-xs sm:px-12 sm:py-12">
+          <Card className="gap-8 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0 sm:px-12 sm:py-12">
             <div className="flex flex-col gap-8 text-sm leading-relaxed text-foreground">
               {/* 1. KSA Visa Non-Refundability */}
               <section className="flex flex-col gap-2.5">
@@ -156,19 +156,19 @@ export default async function RefundPolicyPage() {
                       <TableRow className="border-border hover:bg-secondary">
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Notice Prior to KSA Arrival / Check-In
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Standard Season Land Refund
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                          className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
                         >
                           Peak Season (Ramadan, Zil-Hajj, Hajj, Dec/Jan)
                         </TableHead>
@@ -176,52 +176,52 @@ export default async function RefundPolicyPage() {
                     </TableHeader>
                     <TableBody className="text-muted-foreground tabular-nums">
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           30 or more days prior
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Up to 90% of unremitted hotel &amp; transport balance
                           refundable
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Subject to Saudi hotel supplier recovery;
                           non-refundable if guaranteed room block issued
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           15 to 29 days prior
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           50% cancellation retention on hotel stays; 80%
                           refundable on undispatched private transport
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           100% non-refundable per Makkah &amp; Madinah peak
                           blackout contracts
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           7 to 14 days prior
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           Hotels non-refundable; undispatched private road
                           transfers 50% refundable
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           100% non-refundable
                         </TableCell>
                       </TableRow>
                       <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
+                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
                           Under 7 days / No-Show / Early Checkout
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           100% non-refundable (zero credit for unused nights or
                           missed transfers)
                         </TableCell>
-                        <TableCell className="whitespace-normal px-4 py-3">
+                        <TableCell className="px-4 py-3 whitespace-normal">
                           100% non-refundable
                         </TableCell>
                       </TableRow>

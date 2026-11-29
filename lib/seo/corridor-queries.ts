@@ -1,9 +1,11 @@
 import { cache } from "react"
+import { createPublicCachedLoader } from "@/lib/cache/safe-unstable-cache"
 import {
   getPublicGroupTickets,
   type PublicGroupTicketCategory,
   type PublicGroupTicketDto,
 } from "@/lib/seo/public-queries"
+import { PUBLIC_CACHE_TAGS } from "@/lib/seo/revalidate-public"
 import {
   ALL_PAKISTAN_GATEWAY_CITIES,
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
@@ -186,12 +188,27 @@ function buildPopularCorridorsFromTickets(
     )
 }
 
+const loadAllPopularTicketCorridorsCached = createPublicCachedLoader(
+  async (): Promise<PopularTicketCorridorDto[]> => {
+    const tickets = await getPublicGroupTickets()
+    return buildPopularCorridorsFromTickets(tickets)
+  },
+  ["public-popular-ticket-corridors-v1"],
+  {
+    revalidate: 1800,
+    tags: [PUBLIC_CACHE_TAGS.tickets],
+  }
+)
+
 export const getPopularPublicTicketCorridors = cache(
   async (limit = 24): Promise<PopularTicketCorridorDto[]> => {
-    const tickets = await getPublicGroupTickets()
-    const corridors = buildPopularCorridorsFromTickets(tickets)
     const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)))
-    return corridors.slice(0, safeLimit)
+    try {
+      const corridors = await loadAllPopularTicketCorridorsCached()
+      return corridors.slice(0, safeLimit)
+    } catch {
+      return []
+    }
   }
 )
 

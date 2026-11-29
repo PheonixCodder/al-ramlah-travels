@@ -194,6 +194,9 @@ export default async function AdminStudioPage({
         COALESCE(
           SUM(
             CASE
+              WHEN jsonb_typeof(payload_json->'compactOptions') = 'array'
+                AND jsonb_array_length(payload_json->'compactOptions') > 0
+              THEN jsonb_array_length(payload_json->'compactOptions')
               WHEN jsonb_typeof(payload_json->'hotelOptions') = 'array'
                 AND jsonb_array_length(payload_json->'hotelOptions') > 0
               THEN jsonb_array_length(payload_json->'hotelOptions')
@@ -260,6 +263,10 @@ export default async function AdminStudioPage({
             COALESCE(
               SUM(
                 CASE
+                  WHEN item_kind = 'umrah_package'
+                    AND jsonb_typeof(payload_json->'compactOptions') = 'array'
+                    AND jsonb_array_length(payload_json->'compactOptions') > 0
+                  THEN jsonb_array_length(payload_json->'compactOptions')
                   WHEN item_kind = 'umrah_package'
                     AND jsonb_typeof(payload_json->'hotelOptions') = 'array'
                     AND jsonb_array_length(payload_json->'hotelOptions') > 0

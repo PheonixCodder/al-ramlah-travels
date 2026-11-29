@@ -16,7 +16,7 @@ import {
   type PublicFaqCategory,
 } from "@/lib/seo/public-queries"
 
-export const revalidate = 300
+export const revalidate = 3600
 
 // Spec 0025 §3 #16 (`54`c title, `151`c description, self-canonical `/faq`)
 export const metadata: Metadata = buildPublicMetadata({

@@ -25,7 +25,7 @@ import {
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 
-export const revalidate = 300
+export const revalidate = 86400
 
 // Spec 0025 §3 #14 (`57`c title, `154`c description, self-canonical `/about`)
 export const metadata: Metadata = buildPublicMetadata({
@@ -164,7 +164,7 @@ export default async function AboutPage() {
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         {/* Askari 10 Lahore Story & Multi-Origin Diaspora Model */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card className="gap-4 rounded-3xl border border-border px-8 py-8 ring-0 shadow-xs">
+          <Card className="gap-4 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0">
             <h2 className="font-display text-2xl font-bold text-primary">
               Why We Operate from Sector C, Askari 10 (Airport Road, Lahore)
             </h2>
@@ -199,7 +199,7 @@ export default async function AboutPage() {
             </p>
           </Card>
 
-          <Card className="gap-4 rounded-3xl border border-border px-8 py-8 ring-0 shadow-xs">
+          <Card className="gap-4 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0">
             <h2 className="font-display text-2xl font-bold text-primary">
               Synchronizing Pakistani Parents &amp; Overseas Diaspora Families
             </h2>
@@ -254,7 +254,7 @@ export default async function AboutPage() {
 
         {/* Service Standards Table */}
         <section aria-labelledby="service-standards-heading">
-          <Card className="gap-6 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-10 sm:py-10">
+          <Card className="gap-6 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-10 sm:py-10">
             <div className="flex flex-col gap-2">
               <h2
                 id="service-standards-heading"
@@ -282,25 +282,25 @@ export default async function AboutPage() {
                   <TableRow className="border-border hover:bg-secondary">
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                      className="h-auto px-4 py-3.5 font-bold whitespace-normal text-primary"
                     >
                       Service Pillar
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                      className="h-auto px-4 py-3.5 font-bold whitespace-normal text-primary"
                     >
                       Enforced Operational Standard
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                      className="h-auto px-4 py-3.5 font-bold whitespace-normal text-primary"
                     >
                       Pilgrim Protection
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                      className="h-auto px-4 py-3.5 font-bold whitespace-normal text-primary"
                     >
                       Reference
                     </TableHead>
@@ -312,16 +312,16 @@ export default async function AboutPage() {
                       key={row.pillar}
                       className="border-border hover:bg-background/70"
                     >
-                      <TableCell className="whitespace-normal px-4 py-3.5 font-semibold text-foreground">
+                      <TableCell className="px-4 py-3.5 font-semibold whitespace-normal text-foreground">
                         {row.pillar}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-3.5 leading-relaxed">
+                      <TableCell className="px-4 py-3.5 leading-relaxed whitespace-normal">
                         {row.standard}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-3.5 leading-relaxed">
+                      <TableCell className="px-4 py-3.5 leading-relaxed whitespace-normal">
                         {row.benefit}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-3.5">
+                      <TableCell className="px-4 py-3.5 whitespace-normal">
                         <Link
                           href={row.href}
                           className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"

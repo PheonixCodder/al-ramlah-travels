@@ -627,7 +627,9 @@ export function GroupTicketsExplorer({
   const visibleDateStripItems = useMemo(
     () =>
       effectiveRibbonMonth
-        ? dateStripItems.filter((item) => item.monthKey === effectiveRibbonMonth)
+        ? dateStripItems.filter(
+            (item) => item.monthKey === effectiveRibbonMonth
+          )
         : dateStripItems,
     [dateStripItems, effectiveRibbonMonth]
   )
@@ -1533,7 +1535,7 @@ export function GroupTicketsExplorer({
               <div
                 role="group"
                 aria-label="Jump to departure month"
-                className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
               >
                 <button
                   type="button"
@@ -1633,7 +1635,11 @@ export function GroupTicketsExplorer({
                           : "Pick Date"}
                     </span>
                   </PopoverTrigger>
-                  <PopoverContent side="bottom" align="end" className="w-auto p-0">
+                  <PopoverContent
+                    side="bottom"
+                    align="end"
+                    className="w-auto p-0"
+                  >
                     <Calendar
                       mode="single"
                       month={ribbonCalendarMonth}
@@ -1722,7 +1728,7 @@ export function GroupTicketsExplorer({
               <div
                 ref={dateStripRef}
                 onScroll={updateStripScrollState}
-                className="overflow-x-auto scroll-smooth py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="[scrollbar-width:none] overflow-x-auto scroll-smooth py-1 [&::-webkit-scrollbar]:hidden"
               >
                 <ToggleGroup
                   multiple={false}
@@ -1745,7 +1751,7 @@ export function GroupTicketsExplorer({
                     className={cn(
                       "flex h-auto min-w-[112px] shrink-0 flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
                       selectedDate === ""
-                        ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground"
+                        ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground"
                         : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50 hover:text-foreground"
                     )}
                   >
@@ -1754,7 +1760,7 @@ export function GroupTicketsExplorer({
                     </span>
                     <span
                       className={cn(
-                        "text-xs font-bold tabular-nums whitespace-nowrap",
+                        "text-xs font-bold whitespace-nowrap tabular-nums",
                         selectedDate === ""
                           ? "text-primary-foreground"
                           : "text-primary"
@@ -1765,7 +1771,7 @@ export function GroupTicketsExplorer({
                     </span>
                     <span
                       className={cn(
-                        "text-[11px] tabular-nums whitespace-nowrap",
+                        "text-[11px] whitespace-nowrap tabular-nums",
                         selectedDate === ""
                           ? "text-primary-foreground/80"
                           : "text-muted-foreground"
@@ -1791,7 +1797,7 @@ export function GroupTicketsExplorer({
                         className={cn(
                           "flex h-auto min-w-[132px] shrink-0 flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
                           isSelected
-                            ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground"
+                            ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground"
                             : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50 hover:text-foreground"
                         )}
                       >
@@ -1804,7 +1810,7 @@ export function GroupTicketsExplorer({
                         <div className="flex items-center justify-between gap-1.5">
                           <span
                             className={cn(
-                              "text-xs font-bold tabular-nums whitespace-nowrap",
+                              "text-xs font-bold whitespace-nowrap tabular-nums",
                               isSelected
                                 ? "text-primary-foreground"
                                 : isBestFare
@@ -1832,14 +1838,13 @@ export function GroupTicketsExplorer({
 
                         <span
                           className={cn(
-                            "text-[11px] tabular-nums whitespace-nowrap",
+                            "text-[11px] whitespace-nowrap tabular-nums",
                             isSelected
                               ? "text-primary-foreground/80"
                               : "text-muted-foreground"
                           )}
                         >
-                          {item.count}{" "}
-                          {item.count === 1 ? "flight" : "flights"}
+                          {item.count} {item.count === 1 ? "flight" : "flights"}
                         </span>
                       </ToggleGroupItem>
                     )

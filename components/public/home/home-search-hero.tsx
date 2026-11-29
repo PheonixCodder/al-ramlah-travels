@@ -496,7 +496,7 @@ function SearchDockCell({
             ? "opacity-65"
             : isActive
               ? "z-20 bg-secondary/50 ring-[1.5px] ring-primary/70"
-              : "bg-transparent hover:bg-secondary/75",
+              : "bg-transparent hover:bg-secondary/75 has-[:focus-visible]:bg-secondary/45 has-[:focus-visible]:ring-[1.5px] has-[:focus-visible]:ring-primary/70",
           cellClassName
         )}
       >
@@ -618,7 +618,7 @@ function DockAirportPicker({
             type="button"
             disabled={disabled}
             aria-label={ariaLabel}
-            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-55 sm:text-[15px]"
+            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 sm:text-[15px]"
           />
         }
       >
@@ -798,7 +798,7 @@ function TravellersPopover({
           <button
             id={id}
             type="button"
-            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]"
+            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]"
           />
         }
       >
@@ -1663,7 +1663,7 @@ export function HomeSearchHero({
                     >
                       <SelectTrigger
                         id="hero-umrah-duration"
-                        className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-7 sm:text-[15px]"
+                        className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -1710,7 +1710,7 @@ export function HomeSearchHero({
                           <button
                             id="hero-umrah-room-haram"
                             type="button"
-                            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]"
+                            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]"
                           />
                         }
                       >
@@ -1938,7 +1938,7 @@ export function HomeSearchHero({
                             id="hero-ticket-date"
                             type="button"
                             className={cn(
-                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]",
+                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]",
                               selectedTicketDateObj
                                 ? "text-foreground"
                                 : "text-muted-foreground"
@@ -2088,7 +2088,7 @@ export function HomeSearchHero({
                             id="hero-custom-arrival"
                             type="button"
                             className={cn(
-                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]",
+                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]",
                               selectedCustomDateObj
                                 ? "text-foreground"
                                 : "text-muted-foreground"
@@ -2175,7 +2175,7 @@ export function HomeSearchHero({
                     >
                       <SelectTrigger
                         id="hero-custom-nights"
-                        className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-7 sm:text-[15px]"
+                        className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
                         <SelectValue />
                       </SelectTrigger>

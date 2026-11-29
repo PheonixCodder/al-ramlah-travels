@@ -50,7 +50,9 @@ import {
 const UNIT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const WEB_ROOT = path.resolve(UNIT_DIR, "../..")
 
-type AssertAbsent<Obj, Key extends string> = Key extends keyof Obj ? never : true
+type AssertAbsent<Obj, Key extends string> = Key extends keyof Obj
+  ? never
+  : true
 
 const PACKAGE_DTO_FORBIDDEN_CHECK: [
   AssertAbsent<PublicGroupPackageDto, "netSharingPkr">,
@@ -193,7 +195,8 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       tickets: [],
     }
 
-    const parsedUpsky = alRamlahVendorSyncPayloadV2Schema.safeParse(upskyPayload)
+    const parsedUpsky =
+      alRamlahVendorSyncPayloadV2Schema.safeParse(upskyPayload)
     expect(parsedUpsky.success).toBe(true)
     if (parsedUpsky.success) {
       expect(parsedUpsky.data.packages[0]?.gatewayCode).toBe("LHE")
@@ -450,9 +453,9 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
         },
       ],
     }
-    expect(alRamlahVendorSyncPayloadV2Schema.safeParse(badTicketPayload).success).toBe(
-      false
-    )
+    expect(
+      alRamlahVendorSyncPayloadV2Schema.safeParse(badTicketPayload).success
+    ).toBe(false)
 
     // Invalid schemaVersion or negative trueNetPkr rejected
     expect(
@@ -630,7 +633,8 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       },
     }
 
-    const parsedLarge = alRamlahVendorSyncPayloadV2Schema.safeParse(largePayload)
+    const parsedLarge =
+      alRamlahVendorSyncPayloadV2Schema.safeParse(largePayload)
     expect(parsedLarge.success).toBe(true)
     if (parsedLarge.success) {
       expect(parsedLarge.data.packages).toHaveLength(550)
@@ -667,7 +671,8 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       (_, i) => `22222222-2222-4222-8222-${String(i + 1).padStart(12, "0")}`
     )
     expect(
-      publishStagedGroupTicketsSchema.safeParse({ syncItemIds: uuids500 }).success
+      publishStagedGroupTicketsSchema.safeParse({ syncItemIds: uuids500 })
+        .success
     ).toBe(true)
     expect(
       publishStagedGroupTicketsSchema.safeParse({
@@ -842,8 +847,12 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
 
   // covers: AC-5, AC-9 (CONST-DOM-03 zero/null/negative markup guard)
   it("computes retail PKR via fixed_pkr & percent and strictly returns 0 ('On Request') for null/0/negative nets", () => {
-    expect(computeVendorRetailPricePkr(250_000, "fixed_pkr", 20_000)).toBe(270_000)
-    expect(computeVendorRetailPricePkr(120_000, "fixed_pkr", 4_000)).toBe(124_000)
+    expect(computeVendorRetailPricePkr(250_000, "fixed_pkr", 20_000)).toBe(
+      270_000
+    )
+    expect(computeVendorRetailPricePkr(120_000, "fixed_pkr", 4_000)).toBe(
+      124_000
+    )
     expect(computeVendorRetailPricePkr(250_000, "percent", 10)).toBe(275_000)
     expect(computeVendorRetailPricePkr(333_333, "percent", 5)).toBe(350_000)
 
@@ -883,9 +892,13 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       })
     ).toBe(21)
 
-    expect(formatVendorHotelDistanceLabel(1500, true, null)).toBe("1500m Shuttle")
+    expect(formatVendorHotelDistanceLabel(1500, true, null)).toBe(
+      "1500m Shuttle"
+    )
     expect(formatVendorHotelDistanceLabel(50, false, null)).toBe("50m Haram")
-    expect(formatVendorHotelDistanceLabel(null, true, null)).toBe("Dedicated Shuttle")
+    expect(formatVendorHotelDistanceLabel(null, true, null)).toBe(
+      "Dedicated Shuttle"
+    )
 
     expect(getVendorAdapterMetadata("upsky").adapter).toBe("upsky_mcp")
     expect(getVendorAdapterMetadata("saer").adapter).toBe("saer_mcp")
@@ -1270,5 +1283,204 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
     expect(hotelInsertBatches[0]?.[0]?.starRating).toBe(3)
     expect(hotelInsertBatches[0]?.[0]?.distanceMeters).toBe(1500)
     expect(hotelInsertBatches[0]?.[0]?.accessType).toBe("shuttle")
+  })
+
+  it("soft-closes removed vendor flights/tickets via reconciliation while preserving booked batches, manual agency packages, and empty-scrape safety guards", async () => {
+    const supplierRow = {
+      id: "sup-upsky-01",
+      name: "UpSky Group of Travels",
+      slug: "upsky",
+      codePrefix: "UPK",
+      vendorAdapter: "upsky_mcp" as const,
+      umrahMarkupMode: "fixed_pkr" as const,
+      umrahMarkupValue: 20_000,
+      ticketMarkupMode: "fixed_pkr" as const,
+      ticketMarkupValue: 4_000,
+      upskyCommissionDeductionPkr: 22_000,
+      autoUpdatePublishedOnSync: true,
+      contactPerson: null,
+      whatsappNumber: null,
+      phone: null,
+      notes: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
+
+    const pkgRows = [
+      // 1. Active upstream -> stays open
+      {
+        id: "gp-active",
+        supplierId: supplierRow.id,
+        vendorExternalRef: "upsky-pkg-keep",
+        packageMode: "with_flight" as const,
+        isActive: true,
+        multiHotelOptions: [],
+      },
+      // 2. Removed upstream, 0 booked seats -> departure flips to closed
+      {
+        id: "gp-removed-unbooked",
+        supplierId: supplierRow.id,
+        vendorExternalRef: "upsky-pkg-gone-0",
+        packageMode: "with_flight" as const,
+        isActive: true,
+        multiHotelOptions: [],
+      },
+      // 3. Removed upstream, 3 booked seats -> departure flips to sold_out with totalSeats=3
+      {
+        id: "gp-removed-booked",
+        supplierId: supplierRow.id,
+        vendorExternalRef: "upsky-pkg-gone-booked",
+        packageMode: "with_flight" as const,
+        isActive: true,
+        multiHotelOptions: [],
+      },
+      // 4. Manual agency package (supplierId = null) -> NEVER touched
+      {
+        id: "gp-manual-own",
+        supplierId: null,
+        vendorExternalRef: null,
+        packageMode: "with_flight" as const,
+        isActive: true,
+        multiHotelOptions: [],
+      },
+    ]
+
+    const depRows = [
+      {
+        id: "dep-active",
+        packageId: "gp-active",
+        vendorExternalRef: "upsky-pkg-keep",
+        bookedSeats: 0,
+        totalSeats: 20,
+        status: "open" as const,
+      },
+      {
+        id: "dep-gone-0",
+        packageId: "gp-removed-unbooked",
+        vendorExternalRef: "upsky-pkg-gone-0",
+        bookedSeats: 0,
+        totalSeats: 15,
+        status: "open" as const,
+      },
+      {
+        id: "dep-gone-booked",
+        packageId: "gp-removed-booked",
+        vendorExternalRef: "upsky-pkg-gone-booked",
+        bookedSeats: 3,
+        totalSeats: 12,
+        status: "filling_fast" as const,
+      },
+      {
+        id: "dep-manual-own",
+        packageId: "gp-manual-own",
+        vendorExternalRef: null,
+        bookedSeats: 0,
+        totalSeats: 30,
+        status: "open" as const,
+      },
+    ]
+
+    const tktRows = [
+      {
+        id: "tkt-keep",
+        supplierId: supplierRow.id,
+        vendorExternalRef: "upsky-tkt-keep",
+        bookedSeats: 0,
+        totalSeats: 10,
+        status: "open" as const,
+      },
+      {
+        id: "tkt-gone",
+        supplierId: supplierRow.id,
+        vendorExternalRef: "upsky-tkt-gone",
+        bookedSeats: 0,
+        totalSeats: 10,
+        status: "open" as const,
+      },
+    ]
+
+    const depUpdates: Array<Record<string, unknown>> = []
+    const tktUpdates: Array<Record<string, unknown>> = []
+
+    const fakeTx = {
+      select: () => ({
+        from: (table: unknown) => {
+          const rows =
+            table === schema.suppliers
+              ? [supplierRow]
+              : table === schema.groupPackages
+                ? pkgRows
+                : table === schema.groupDepartures
+                  ? depRows
+                  : table === schema.groupTickets
+                    ? tktRows
+                    : []
+          const withLimit = {
+            limit: async () => rows.slice(0, 1),
+            then: (resolve: (val: unknown[]) => void) => resolve(rows),
+          }
+          return {
+            where: () => withLimit,
+            then: (resolve: (val: unknown[]) => void) => resolve(rows),
+          }
+        },
+      }),
+      insert: () => ({
+        values: () => ({
+          onConflictDoUpdate: async () => [],
+          returning: async () => [supplierRow],
+          then: (resolve: (val: unknown[]) => void) => resolve([]),
+        }),
+      }),
+      update: (table: unknown) => ({
+        set: (values: Record<string, unknown>) => ({
+          where: async () => {
+            if (table === schema.groupDepartures) depUpdates.push(values)
+            if (table === schema.groupTickets) tktUpdates.push(values)
+            return []
+          },
+        }),
+      }),
+    }
+
+    // Empty arrays must NOT close anything (portal outage safety guard)
+    const emptyRes = await ingestVendorSyncPayloadTx(
+      fakeTx as unknown as TransactionClient,
+      {
+        schemaVersion: "al-ramlah-vendor-sync/v2",
+        vendor: "upsky",
+        exportedAtIso: "2026-11-29T10:00:00Z",
+        packages: [],
+        tickets: [],
+        reconciliation: { activePackageRefs: [], activeTicketRefs: [] },
+      }
+    )
+    expect(emptyRes.closedMissingPackages).toBe(0)
+    expect(emptyRes.closedMissingTickets).toBe(0)
+    expect(depUpdates).toHaveLength(0)
+
+    // Non-empty active snapshot closes only missing vendor items & preserves booked/manual rows
+    const reconcileRes = await ingestVendorSyncPayloadTx(
+      fakeTx as unknown as TransactionClient,
+      {
+        schemaVersion: "al-ramlah-vendor-sync/v2",
+        vendor: "upsky",
+        exportedAtIso: "2026-11-29T10:40:00Z",
+        packages: [],
+        tickets: [],
+        reconciliation: {
+          activePackageRefs: ["upsky-pkg-keep"],
+          activeTicketRefs: ["upsky-tkt-keep"],
+        },
+      }
+    )
+    expect(reconcileRes.closedMissingPackages).toBe(2)
+    expect(reconcileRes.closedMissingTickets).toBe(1)
+    expect(depUpdates).toHaveLength(2)
+    expect(depUpdates[0]).toMatchObject({ status: "closed", totalSeats: 1 })
+    expect(depUpdates[1]).toMatchObject({ status: "sold_out", totalSeats: 3 })
+    expect(tktUpdates).toHaveLength(1)
+    expect(tktUpdates[0]).toMatchObject({ status: "closed", totalSeats: 1 })
   })
 })

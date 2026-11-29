@@ -50,6 +50,8 @@ export interface VendorSyncIngestionSummary {
   syncedHotels: number
   seededCities: number
   seededAirlines: number
+  closedMissingPackages?: number
+  closedMissingTickets?: number
 }
 
 export interface AutoPublishBackfillSummary {
@@ -2181,7 +2183,8 @@ export async function ingestVendorSyncPayloadTx(
           netChildWithoutBedPkr: childWithoutBedNet,
           netInfantPkr: infantNet,
           highlights,
-          isActive: existingAutoPkg.isActive,
+          isActive:
+            pkg.packageMode === "land_only" ? true : existingAutoPkg.isActive,
         })
       }
       autoUpdatedPackages += 1
@@ -2653,6 +2656,116 @@ export async function ingestVendorSyncPayloadTx(
     payload.calculatorCatalog
   )
 
+  let closedMissingPackages = 0
+  let closedMissingTickets = 0
+
+  if (payload.reconciliation && supplier.autoUpdatePublishedOnSync) {
+    const activePackageRefs = payload.reconciliation.activePackageRefs
+    if (activePackageRefs && activePackageRefs.length > 0) {
+      const activePkgRefSet = new Set<string>(activePackageRefs)
+      for (const p of dedupedPackages) {
+        activePkgRefSet.add(p.vendorExternalRef)
+        for (const opt of p.hotelOptions ?? []) {
+          activePkgRefSet.add(opt.optionRef)
+        }
+      }
+
+      const supplierPackages = hasPackages
+        ? existingGroupPackages
+        : await tx
+            .select()
+            .from(schema.groupPackages)
+            .where(eq(schema.groupPackages.supplierId, supplier.id))
+
+      const supplierPkgIds = supplierPackages.map((gp) => gp.id)
+      const supplierDeps = hasPackages
+        ? existingDepartures
+        : supplierPkgIds.length > 0
+          ? await tx
+              .select()
+              .from(schema.groupDepartures)
+              .where(inArray(schema.groupDepartures.packageId, supplierPkgIds))
+          : []
+
+      const depsMap = new Map<
+        string,
+        Array<typeof schema.groupDepartures.$inferSelect>
+      >()
+      for (const dep of supplierDeps) {
+        const list = depsMap.get(dep.packageId) ?? []
+        list.push(dep)
+        depsMap.set(dep.packageId, list)
+      }
+
+      for (const gp of supplierPackages) {
+        if (gp.supplierId !== supplier.id || !gp.vendorExternalRef) continue
+        const primaryStillActive = activePkgRefSet.has(gp.vendorExternalRef)
+        const anyMultiStillActive = (gp.multiHotelOptions ?? []).some((opt) =>
+          opt.vendorExternalRef
+            ? activePkgRefSet.has(opt.vendorExternalRef)
+            : false
+        )
+        if (primaryStillActive || anyMultiStillActive) continue
+
+        if (gp.packageMode === "land_only" && gp.isActive) {
+          await tx
+            .update(schema.groupPackages)
+            .set({ isActive: false, updatedAt: now })
+            .where(eq(schema.groupPackages.id, gp.id))
+          closedMissingPackages += 1
+        }
+
+        for (const dep of depsMap.get(gp.id) ?? []) {
+          if (dep.status !== "open" && dep.status !== "filling_fast") continue
+          const nextStatus = dep.bookedSeats > 0 ? "sold_out" : "closed"
+          const nextTotalSeats = Math.max(dep.bookedSeats, 1)
+          await tx
+            .update(schema.groupDepartures)
+            .set({
+              status: nextStatus,
+              totalSeats: nextTotalSeats,
+              updatedAt: now,
+            })
+            .where(eq(schema.groupDepartures.id, dep.id))
+          closedMissingPackages += 1
+        }
+      }
+    }
+
+    const activeTicketRefs = payload.reconciliation.activeTicketRefs
+    if (activeTicketRefs && activeTicketRefs.length > 0) {
+      const activeTktRefSet = new Set<string>(activeTicketRefs)
+      for (const t of dedupedTickets) {
+        activeTktRefSet.add(t.vendorExternalRef)
+      }
+
+      const supplierTickets = hasTickets
+        ? existingTickets
+        : await tx
+            .select()
+            .from(schema.groupTickets)
+            .where(eq(schema.groupTickets.supplierId, supplier.id))
+
+      for (const tkt of supplierTickets) {
+        if (tkt.supplierId !== supplier.id || !tkt.vendorExternalRef) continue
+        if (activeTktRefSet.has(tkt.vendorExternalRef)) continue
+        if (tkt.status !== "open" && tkt.status !== "filling_fast") continue
+
+        const nextStatus = tkt.bookedSeats > 0 ? "sold_out" : "closed"
+        const nextTotalSeats = Math.max(tkt.bookedSeats, 1)
+        await tx
+          .update(schema.groupTickets)
+          .set({
+            status: nextStatus,
+            totalSeats: nextTotalSeats,
+            updatedAt: now,
+          })
+          .where(eq(schema.groupTickets.id, tkt.id))
+        closedMissingTickets += 1
+      }
+    }
+  }
+
   clearGlobalFlightMatrixCacheDirect()
 
   return {
@@ -2669,6 +2782,8 @@ export async function ingestVendorSyncPayloadTx(
     syncedHotels,
     seededCities,
     seededAirlines,
+    closedMissingPackages,
+    closedMissingTickets,
   }
 }
 

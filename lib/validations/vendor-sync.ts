@@ -52,7 +52,10 @@ export const alRamlahVendorSyncOutboundFlightV2Schema = z.object({
   departureTime: z.string().trim().max(32).nullable(),
   arrivalTime: z.string().trim().max(32).nullable(),
   baggage: z.string().trim().max(160).nullable(),
-  mealIncluded: z.boolean().nullable().transform((v) => Boolean(v)),
+  mealIncluded: z
+    .boolean()
+    .nullable()
+    .transform((v) => Boolean(v)),
   isDirect: z.boolean(),
 })
 
@@ -96,7 +99,10 @@ export const alRamlahVendorSyncPackageV2Schema = z.object({
     childWithoutBed: nullableNonNegativeNetPkrSchema,
     infant: nullableNonNegativeNetPkrSchema,
   }),
-  hotelOptions: z.array(alRamlahVendorSyncHotelOptionV2Schema).max(2000).optional(),
+  hotelOptions: z
+    .array(alRamlahVendorSyncHotelOptionV2Schema)
+    .max(2000)
+    .optional(),
 })
 
 export const alRamlahVendorSyncTicketV2Schema = z
@@ -203,6 +209,18 @@ export const alRamlahVendorSyncPayloadV2Schema = z.object({
   packages: z.array(alRamlahVendorSyncPackageV2Schema).max(5000).default([]),
   tickets: z.array(alRamlahVendorSyncTicketV2Schema).max(5000).default([]),
   calculatorCatalog: alRamlahVendorSyncCalculatorCatalogV2Schema.optional(),
+  reconciliation: z
+    .object({
+      activePackageRefs: z
+        .array(z.string().trim().min(1).max(160))
+        .max(10_000)
+        .optional(),
+      activeTicketRefs: z
+        .array(z.string().trim().min(1).max(160))
+        .max(20_000)
+        .optional(),
+    })
+    .optional(),
 })
 
 export const curateAndPublishStagedFlightGroupSchema = z.object({

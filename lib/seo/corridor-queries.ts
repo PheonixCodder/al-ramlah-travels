@@ -5,7 +5,7 @@ import {
   type PublicGroupTicketCategory,
   type PublicGroupTicketDto,
 } from "@/lib/seo/public-queries"
-import { PUBLIC_CACHE_TAGS } from "@/lib/seo/revalidate-public"
+import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
 import {
   ALL_PAKISTAN_GATEWAY_CITIES,
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,

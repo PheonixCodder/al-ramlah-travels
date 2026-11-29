@@ -15,6 +15,9 @@ import {
 } from "drizzle-orm/pg-core"
 import { applications } from "./applications"
 import { groupDepartures, groupPackages, groupTickets } from "./packages"
+import { markupModeEnum, type MarkupMode } from "./shared-enums"
+
+export { markupModeEnum, type MarkupMode }
 
 // ==========================================
 // 1. SUPPLIER & VENDOR SYNC ENUMS (`OD-12`)
@@ -26,8 +29,6 @@ export const vendorAdapterEnum = pgEnum("vendor_adapter", [
   "saer_mcp",
   "tfc_mcp",
 ])
-
-export const markupModeEnum = pgEnum("markup_mode", ["fixed_pkr", "percent"])
 
 export const vendorSyncKindEnum = pgEnum("vendor_sync_kind", [
   "umrah_package",
@@ -41,7 +42,6 @@ export const vendorSyncStatusEnum = pgEnum("vendor_sync_status", [
 ])
 
 export type VendorAdapter = (typeof vendorAdapterEnum.enumValues)[number]
-export type MarkupMode = (typeof markupModeEnum.enumValues)[number]
 export type VendorSyncKind = (typeof vendorSyncKindEnum.enumValues)[number]
 export type VendorSyncStatus = (typeof vendorSyncStatusEnum.enumValues)[number]
 

@@ -18,7 +18,7 @@ import {
   getTodayPktIso,
   sanitizePublicLocationNotes,
 } from "@/lib/seo/public-queries"
-import { PUBLIC_CACHE_TAGS } from "@/lib/seo/revalidate-public"
+import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
 import { resolveAnyPakistanGatewayCity } from "@/lib/seo/slugs"
 
 export type UmrahDistanceBand =

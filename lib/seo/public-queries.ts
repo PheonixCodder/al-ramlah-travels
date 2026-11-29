@@ -5,7 +5,7 @@ import * as schema from "@/db/schema"
 import { parseMultiHotelOptionsJsonb } from "@/db/schema/jsonb-parsers"
 import { createPublicCachedLoader } from "@/lib/cache/safe-unstable-cache"
 import { getCachedCompanyInfo } from "@/lib/seo/company-info-loader"
-import { PUBLIC_CACHE_TAGS } from "@/lib/seo/revalidate-public"
+import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
 import {
   resolveAnyPakistanGatewayCity,
   resolveUmrahGatewayCity,

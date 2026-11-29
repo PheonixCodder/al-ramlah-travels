@@ -16,7 +16,8 @@ import {
 } from "drizzle-orm/pg-core"
 import { applications } from "./applications"
 import { airlines, departureCities, hotels } from "./catalog"
-import { markupModeEnum, suppliers, vendorSyncItems } from "./suppliers"
+import { markupModeEnum } from "./shared-enums"
+import { suppliers, vendorSyncItems } from "./suppliers"
 
 // ==========================================
 // GROUP PACKAGES & GROUP TICKETS ENUMS

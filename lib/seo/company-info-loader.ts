@@ -8,7 +8,7 @@ import {
   getCompanyInfo,
   type ResolvedCompanyInfo,
 } from "@/lib/company-info"
-import { PUBLIC_CACHE_TAGS } from "@/lib/seo/revalidate-public"
+import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
 
 const loadCompanyInfoCrossRequest = createPublicCachedLoader(
   async (): Promise<ResolvedCompanyInfo> => {

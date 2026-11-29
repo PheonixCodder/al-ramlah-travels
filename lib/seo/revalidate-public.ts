@@ -1,13 +1,7 @@
 import { revalidatePath, revalidateTag } from "next/cache"
+import { PUBLIC_CACHE_TAGS } from "./cache-tags"
 
-export const PUBLIC_CACHE_TAGS = {
-  companyInfo: "public:company-info",
-  packages: "public:packages",
-  tickets: "public:tickets",
-  hotels: "public:hotels",
-  flightMatrix: "public:flight-matrix",
-  cms: "public:cms",
-} as const
+export { PUBLIC_CACHE_TAGS }
 
 export const PUBLIC_SEO_PATHS = [
   "/",

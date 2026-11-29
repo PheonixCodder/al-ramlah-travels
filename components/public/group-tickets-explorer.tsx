@@ -1,7 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
@@ -11,6 +18,8 @@ import {
   ArrowRight,
   Calendar as CalendarIcon,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Compass,
   Filter,
@@ -161,6 +170,13 @@ function parseIsoCalendarDate(isoDate: string): Date | undefined {
   return new Date(year, month - 1, day)
 }
 
+function toLocalIsoDate(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
 function formatFlightDate(isoDate: string | null | undefined): string {
   if (!isoDate) return "TBA"
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
@@ -176,18 +192,41 @@ function formatFlightDate(isoDate: string | null | undefined): string {
   }).format(date)
 }
 
-function formatShortChipDate(isoDate: string): string {
+function formatRibbonDateParts(isoDate: string): {
+  monthKey: string
+  monthLabel: string
+  weekdayShort: string
+  dayMonthLabel: string
+} {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return isoDate
+  if (!match) {
+    return {
+      monthKey: isoDate.slice(0, 7),
+      monthLabel: isoDate.slice(0, 7),
+      weekdayShort: "",
+      dayMonthLabel: isoDate,
+    }
+  }
   const date = new Date(
     Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
   )
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "UTC",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  }).format(date)
+  return {
+    monthKey: isoDate.slice(0, 7),
+    monthLabel: new Intl.DateTimeFormat("en-GB", {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(date),
+    weekdayShort: new Intl.DateTimeFormat("en-GB", {
+      weekday: "short",
+      timeZone: "UTC",
+    }).format(date),
+    dayMonthLabel: new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(date),
+  }
 }
 
 function hasCheckedBaggageIncluded(
@@ -315,6 +354,16 @@ export function GroupTicketsExplorer({
   )
   const [selectedDate, setSelectedDate] = useState<string>(initialDate)
   const [datePopoverOpen, setDatePopoverOpen] = useState<boolean>(false)
+  const [ribbonDatePopoverOpen, setRibbonDatePopoverOpen] =
+    useState<boolean>(false)
+  const [activeRibbonMonth, setActiveRibbonMonth] = useState<string | null>(
+    null
+  )
+  const dateStripRef = useRef<HTMLDivElement | null>(null)
+  const [stripScrollState, setStripScrollState] = useState({
+    left: false,
+    right: false,
+  })
   const [searchQuery, setSearchQuery] = useState<string>("")
   const [selectedAirlines, setSelectedAirlines] = useState<string[]>([])
   const [baggageOnly, setBaggageOnly] = useState<boolean>(false)
@@ -522,9 +571,7 @@ export function GroupTicketsExplorer({
         map.set(t.outboundDate, { count: 1, lowestPkr: price })
       }
     }
-    return Array.from(map.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(0, 14)
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]))
   }, [
     tickets,
     normalizedLockedOrigin,
@@ -532,6 +579,147 @@ export function GroupTicketsExplorer({
     selectedOrigins,
     selectedDestinations,
   ])
+
+  const dateStripItems = useMemo(
+    () =>
+      dateStripOptions.map(([isoDate, info]) => ({
+        isoDate,
+        ...formatRibbonDateParts(isoDate),
+        count: info.count,
+        lowestPkr:
+          info.lowestPkr < Number.MAX_SAFE_INTEGER ? info.lowestPkr : null,
+      })),
+    [dateStripOptions]
+  )
+
+  const availableRibbonDateSet = useMemo(
+    () => new Set(dateStripItems.map((item) => item.isoDate)),
+    [dateStripItems]
+  )
+
+  const ribbonMonths = useMemo(() => {
+    const months = new Map<
+      string,
+      { key: string; label: string; dateCount: number; flightCount: number }
+    >()
+    for (const item of dateStripItems) {
+      const existing = months.get(item.monthKey)
+      if (existing) {
+        existing.dateCount += 1
+        existing.flightCount += item.count
+      } else {
+        months.set(item.monthKey, {
+          key: item.monthKey,
+          label: item.monthLabel,
+          dateCount: 1,
+          flightCount: item.count,
+        })
+      }
+    }
+    return Array.from(months.values())
+  }, [dateStripItems])
+
+  const effectiveRibbonMonth =
+    activeRibbonMonth && ribbonMonths.some((m) => m.key === activeRibbonMonth)
+      ? activeRibbonMonth
+      : null
+
+  const visibleDateStripItems = useMemo(
+    () =>
+      effectiveRibbonMonth
+        ? dateStripItems.filter((item) => item.monthKey === effectiveRibbonMonth)
+        : dateStripItems,
+    [dateStripItems, effectiveRibbonMonth]
+  )
+
+  const selectedRibbonItem = useMemo(
+    () =>
+      selectedDate
+        ? (dateStripItems.find((item) => item.isoDate === selectedDate) ?? null)
+        : null,
+    [dateStripItems, selectedDate]
+  )
+
+  const cheapestRibbonMaxPkr = useMemo(() => {
+    const prices: number[] = []
+    for (const item of visibleDateStripItems) {
+      if (item.lowestPkr !== null && item.lowestPkr > 0) {
+        prices.push(item.lowestPkr)
+      }
+    }
+    if (prices.length < 3) return null
+    const min = Math.min(...prices)
+    const max = Math.max(...prices)
+    if (max <= min) return null
+    return min * 1.05
+  }, [visibleDateStripItems])
+
+  const [ribbonCalendarMonth, setRibbonCalendarMonth] = useState<
+    Date | undefined
+  >(() => {
+    const first = dateStripItems[0]?.isoDate
+    return first ? parseIsoCalendarDate(first) : undefined
+  })
+
+  const updateStripScrollState = useCallback(() => {
+    const el = dateStripRef.current
+    if (!el) return
+    const nextLeft = el.scrollLeft > 4
+    const nextRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+    setStripScrollState((prev) =>
+      prev.left === nextLeft && prev.right === nextRight
+        ? prev
+        : { left: nextLeft, right: nextRight }
+    )
+  }, [])
+
+  useEffect(() => {
+    const el = dateStripRef.current
+    if (!el) return
+    const rafId = window.requestAnimationFrame(updateStripScrollState)
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        updateStripScrollState()
+      })
+      ro.observe(el)
+    }
+    window.addEventListener("resize", updateStripScrollState)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      ro?.disconnect()
+      window.removeEventListener("resize", updateStripScrollState)
+    }
+  }, [
+    updateStripScrollState,
+    visibleDateStripItems.length,
+    effectiveRibbonMonth,
+  ])
+
+  const scrollDateStrip = (direction: -1 | 1) => {
+    const el = dateStripRef.current
+    if (!el) return
+    const step = Math.max(240, Math.round(el.clientWidth * 0.65))
+    el.scrollBy({
+      left: direction * step,
+      behavior: "smooth",
+    })
+  }
+
+  const scrollDateCardIntoView = useCallback((isoDate: string) => {
+    window.requestAnimationFrame(() => {
+      const container = dateStripRef.current
+      if (!container) return
+      const target = container.querySelector<HTMLElement>(
+        `[data-date-card="${isoDate}"]`
+      )
+      target?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      })
+    })
+  }, [])
 
   const filteredTickets = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase()
@@ -701,6 +889,7 @@ export function GroupTicketsExplorer({
     if (!normalizedLockedOrigin) setSelectedOrigins([])
     if (!normalizedLockedDest) setSelectedDestinations([])
     setSelectedDate("")
+    setActiveRibbonMonth(null)
     setSearchQuery("")
     setSelectedAirlines([])
     setBaggageOnly(false)
@@ -1336,51 +1525,346 @@ export function GroupTicketsExplorer({
           </div>
         ) : null}
 
-        {/* Horizontal Date Fare Strip */}
-        {dateStripOptions.length > 0 ? (
-          <ToggleGroup
-            multiple={false}
-            spacing={2}
-            value={[selectedDate || "__ALL__"]}
-            onValueChange={(vals) => {
-              const next = vals[0]
-              if (next === "__ALL__") {
-                setSelectedDate("")
-              } else if (next) {
-                setSelectedDate(next)
-              }
-              setVisibleLimit(PAGE_BATCH_SIZE)
-            }}
-            aria-label="Filter departure dates"
-            className="w-full overflow-x-auto border-t border-border pt-3 pb-1"
-          >
-            <ToggleGroupItem
-              value="__ALL__"
-              className="flex h-auto shrink-0 flex-col items-start rounded-xl bg-secondary/75 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
-            >
-              <span className="block font-semibold">All Dates</span>
-              <span className="text-xs tabular-nums opacity-85">
-                {tickets.length} flights
-              </span>
-            </ToggleGroupItem>
-
-            {dateStripOptions.map(([isoDate, info]) => (
-              <ToggleGroupItem
-                key={isoDate}
-                value={isoDate}
-                className="flex h-auto shrink-0 flex-col items-start rounded-xl bg-secondary/65 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+        {/* Flagship Month + Fare Cards Ribbon */}
+        {dateStripItems.length > 0 ? (
+          <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+            {/* Mini-Header: Month Quick-Jump Pills + Calendar Date Picker */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label="Jump to departure month"
+                className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
-                <span className="block font-semibold">
-                  {formatShortChipDate(isoDate)}
-                </span>
-                <span className="text-xs font-bold tabular-nums opacity-95">
-                  {info.lowestPkr < Number.MAX_SAFE_INTEGER
-                    ? formatPkr(info.lowestPkr)
-                    : `${info.count} flights`}
-                </span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+                <button
+                  type="button"
+                  aria-pressed={effectiveRibbonMonth === null}
+                  onClick={() => {
+                    setActiveRibbonMonth(null)
+                    dateStripRef.current?.scrollTo({
+                      left: 0,
+                      behavior: "smooth",
+                    })
+                  }}
+                  className={cn(
+                    "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                    effectiveRibbonMonth === null
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "bg-secondary/70 text-foreground hover:bg-secondary"
+                  )}
+                >
+                  <span>All Months</span>
+                  <span className="text-[11px] tabular-nums opacity-80">
+                    ({dateStripItems.length})
+                  </span>
+                </button>
+
+                {ribbonMonths.map((month) => {
+                  const isMonthActive = effectiveRibbonMonth === month.key
+                  return (
+                    <button
+                      key={month.key}
+                      type="button"
+                      aria-pressed={isMonthActive}
+                      onClick={() => {
+                        setActiveRibbonMonth(month.key)
+                        dateStripRef.current?.scrollTo({
+                          left: 0,
+                          behavior: "smooth",
+                        })
+                      }}
+                      className={cn(
+                        "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                        isMonthActive
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "bg-secondary/70 text-foreground hover:bg-secondary"
+                      )}
+                    >
+                      <span>{month.label}</span>
+                      <span className="text-[11px] tabular-nums opacity-80">
+                        ({month.dateCount})
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <Popover
+                  open={ribbonDatePopoverOpen}
+                  onOpenChange={(nextOpen) => {
+                    if (nextOpen) {
+                      const targetIso =
+                        selectedDate ||
+                        visibleDateStripItems[0]?.isoDate ||
+                        dateStripItems[0]?.isoDate
+                      if (targetIso) {
+                        setRibbonCalendarMonth(parseIsoCalendarDate(targetIso))
+                      }
+                    }
+                    setRibbonDatePopoverOpen(nextOpen)
+                  }}
+                >
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant={selectedDate ? "default" : "outline"}
+                        size="sm"
+                        aria-label={
+                          selectedDate
+                            ? `Selected departure date ${selectedRibbonItem?.dayMonthLabel ?? selectedDate}`
+                            : "Pick departure date from calendar"
+                        }
+                        className={cn(
+                          "min-h-8 rounded-full px-3 text-xs font-semibold whitespace-nowrap",
+                          selectedDate
+                            ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                            : "border-border bg-background text-foreground hover:bg-secondary"
+                        )}
+                      />
+                    }
+                  >
+                    <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {selectedRibbonItem
+                        ? selectedRibbonItem.dayMonthLabel
+                        : selectedDate
+                          ? formatFlightDate(selectedDate)
+                          : "Pick Date"}
+                    </span>
+                  </PopoverTrigger>
+                  <PopoverContent side="bottom" align="end" className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      month={ribbonCalendarMonth}
+                      onMonthChange={setRibbonCalendarMonth}
+                      selected={selectedDateObj}
+                      disabled={(date) =>
+                        !availableRibbonDateSet.has(toLocalIsoDate(date))
+                      }
+                      onSelect={(day) => {
+                        if (!day) {
+                          setSelectedDate("")
+                          setVisibleLimit(PAGE_BATCH_SIZE)
+                          setRibbonDatePopoverOpen(false)
+                          return
+                        }
+                        const iso = toLocalIsoDate(day)
+                        if (!availableRibbonDateSet.has(iso)) return
+                        const pickedMonth = iso.slice(0, 7)
+                        if (
+                          effectiveRibbonMonth !== null &&
+                          effectiveRibbonMonth !== pickedMonth
+                        ) {
+                          setActiveRibbonMonth(pickedMonth)
+                        }
+                        setSelectedDate(iso)
+                        setVisibleLimit(PAGE_BATCH_SIZE)
+                        setRibbonDatePopoverOpen(false)
+                        scrollDateCardIntoView(iso)
+                      }}
+                    />
+                    {selectedDate ? (
+                      <div className="border-t border-border p-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedDate("")
+                            setVisibleLimit(PAGE_BATCH_SIZE)
+                            setRibbonDatePopoverOpen(false)
+                          }}
+                          className="w-full text-xs font-semibold text-primary"
+                        >
+                          Show all dates
+                        </Button>
+                      </div>
+                    ) : null}
+                  </PopoverContent>
+                </Popover>
+
+                {selectedDate ? (
+                  <button
+                    type="button"
+                    aria-label="Clear selected date"
+                    onClick={() => {
+                      setSelectedDate("")
+                      setVisibleLimit(PAGE_BATCH_SIZE)
+                    }}
+                    className="flex size-8 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:border-primary/40 hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Scrollbar-Free Fare Cards Track */}
+            <div className="relative">
+              {stripScrollState.left ? (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-card via-card/85 to-transparent"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Scroll dates left"
+                    onClick={() => scrollDateStrip(-1)}
+                    className="absolute top-1/2 left-1.5 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                  >
+                    <ChevronLeft className="size-4" aria-hidden="true" />
+                  </button>
+                </>
+              ) : null}
+
+              <div
+                ref={dateStripRef}
+                onScroll={updateStripScrollState}
+                className="overflow-x-auto scroll-smooth py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                <ToggleGroup
+                  multiple={false}
+                  spacing={2}
+                  value={[selectedDate || "__ALL__"]}
+                  onValueChange={(vals) => {
+                    const next = vals[0]
+                    if (vals.length === 0 || next === "__ALL__") {
+                      setSelectedDate("")
+                    } else if (next) {
+                      setSelectedDate(next)
+                    }
+                    setVisibleLimit(PAGE_BATCH_SIZE)
+                  }}
+                  aria-label="Filter departure dates"
+                  className="flex w-max items-stretch gap-2"
+                >
+                  <ToggleGroupItem
+                    value="__ALL__"
+                    className={cn(
+                      "flex h-auto min-w-[112px] shrink-0 flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                      selectedDate === ""
+                        ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground"
+                        : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50 hover:text-foreground"
+                    )}
+                  >
+                    <span className="text-xs font-bold whitespace-nowrap">
+                      All Dates
+                    </span>
+                    <span
+                      className={cn(
+                        "text-xs font-bold tabular-nums whitespace-nowrap",
+                        selectedDate === ""
+                          ? "text-primary-foreground"
+                          : "text-primary"
+                      )}
+                    >
+                      {tickets.length}{" "}
+                      {tickets.length === 1 ? "flight" : "flights"}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[11px] tabular-nums whitespace-nowrap",
+                        selectedDate === ""
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {dateStripItems.length} dates
+                    </span>
+                  </ToggleGroupItem>
+
+                  {visibleDateStripItems.map((item) => {
+                    const isSelected = selectedDate === item.isoDate
+                    const isBestFare =
+                      cheapestRibbonMaxPkr !== null &&
+                      item.lowestPkr !== null &&
+                      item.lowestPkr > 0 &&
+                      item.lowestPkr <= cheapestRibbonMaxPkr
+
+                    return (
+                      <ToggleGroupItem
+                        key={item.isoDate}
+                        value={item.isoDate}
+                        data-date-card={item.isoDate}
+                        className={cn(
+                          "flex h-auto min-w-[132px] shrink-0 flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground"
+                            : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50 hover:text-foreground"
+                        )}
+                      >
+                        <span className="text-xs font-semibold whitespace-nowrap">
+                          {item.weekdayShort
+                            ? `${item.weekdayShort}, ${item.dayMonthLabel}`
+                            : item.dayMonthLabel}
+                        </span>
+
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className={cn(
+                              "text-xs font-bold tabular-nums whitespace-nowrap",
+                              isSelected
+                                ? "text-primary-foreground"
+                                : isBestFare
+                                  ? "text-status-success"
+                                  : "text-foreground"
+                            )}
+                          >
+                            {item.lowestPkr !== null
+                              ? formatPkr(item.lowestPkr)
+                              : "Check fares"}
+                          </span>
+                          {isBestFare ? (
+                            <span
+                              className={cn(
+                                "rounded px-1 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap",
+                                isSelected
+                                  ? "bg-gold/20 text-gold"
+                                  : "bg-status-success-bg text-status-success"
+                              )}
+                            >
+                              Best
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <span
+                          className={cn(
+                            "text-[11px] tabular-nums whitespace-nowrap",
+                            isSelected
+                              ? "text-primary-foreground/80"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          {item.count}{" "}
+                          {item.count === 1 ? "flight" : "flights"}
+                        </span>
+                      </ToggleGroupItem>
+                    )
+                  })}
+                </ToggleGroup>
+              </div>
+
+              {stripScrollState.right ? (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-card via-card/85 to-transparent"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Scroll dates right"
+                    onClick={() => scrollDateStrip(1)}
+                    className="absolute top-1/2 right-1.5 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                  >
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </div>
         ) : null}
       </div>
 

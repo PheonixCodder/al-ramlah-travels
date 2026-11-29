@@ -151,7 +151,7 @@ export function PublicHeader({
 
   React.useEffect(() => {
     const syncScrollState = () => {
-      setIsDocked(window.scrollY > 40)
+      setIsDocked(window.scrollY > 24)
     }
 
     syncScrollState()
@@ -182,15 +182,15 @@ export function PublicHeader({
   return (
     <header
       className={cn(
-        "z-40 w-full border-b transition-[background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none",
+        "z-40 h-20 w-full border-b transition-[background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none",
         isHome
           ? cn(
               "fixed inset-x-0 top-0",
               isDocked
-                ? "h-18 border-white/10 bg-sidebar/95 shadow-md backdrop-blur-md"
-                : "h-20 border-transparent bg-transparent"
+                ? "border-white/10 bg-sidebar/92 shadow-lg backdrop-blur-md"
+                : "border-transparent bg-transparent shadow-none"
             )
-          : "sticky top-0 h-18 border-white/10 bg-sidebar shadow-sm"
+          : "sticky top-0 border-white/10 bg-sidebar shadow-sm"
       )}
     >
       {/* Screen-reader Haramain Salah schedule & keyboard-focusable Lahore Desk shortcut */}
@@ -223,10 +223,7 @@ export function PublicHeader({
             width={56}
             height={56}
             preload
-            className={cn(
-              "w-auto shrink-0 object-contain",
-              isHome && !isDocked ? "h-13 sm:h-14" : "h-11 sm:h-12"
-            )}
+            className="h-12 w-auto shrink-0 object-contain sm:h-13"
           />
           <div className="brand-wordmark flex min-w-0 flex-col items-start gap-1">
             <span className="wordmark font-display text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none sm:text-[22px]">

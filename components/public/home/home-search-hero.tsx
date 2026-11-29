@@ -442,6 +442,9 @@ interface SearchDockCellProps {
   label: string
   isActive?: boolean
   disabled?: boolean
+  showDivider?: boolean
+  fadeDivider?: boolean
+  onHoverChange?: (hovered: boolean) => void
   className?: string
   cellClassName?: string
   children: React.ReactNode
@@ -453,22 +456,47 @@ function SearchDockCell({
   label,
   isActive = false,
   disabled = false,
+  showDivider = false,
+  fadeDivider = false,
+  onHoverChange,
   className,
   cellClassName,
   children,
   overlay,
 }: SearchDockCellProps): React.ReactElement {
   return (
-    <div className={cn("relative flex items-stretch", className)}>
+    <div
+      className={cn(
+        "group/dock-slot relative flex items-stretch p-1.5",
+        className
+      )}
+    >
+      {showDivider ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-3.5 bottom-3.5 left-0 hidden w-px bg-border/80 transition-opacity duration-150 motion-reduce:transition-none lg:block",
+            isActive || fadeDivider
+              ? "opacity-0"
+              : "group-hover/dock-slot:opacity-0"
+          )}
+        />
+      ) : null}
       <div
         data-open={isActive ? "true" : undefined}
+        onMouseEnter={
+          disabled || !onHoverChange ? undefined : () => onHoverChange(true)
+        }
+        onMouseLeave={
+          disabled || !onHoverChange ? undefined : () => onHoverChange(false)
+        }
         className={cn(
-          "group/cell relative flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-xl px-5 py-3.5 transition-colors duration-150 motion-reduce:transition-none",
+          "relative flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-xl px-4 py-2.5 transition-[background-color,box-shadow] duration-150 select-none motion-reduce:transition-none",
           disabled
             ? "opacity-65"
             : isActive
-              ? "z-20 bg-card shadow-xs ring-2 ring-primary"
-              : "focus-within:z-20 focus-within:bg-card focus-within:shadow-xs focus-within:ring-2 focus-within:ring-primary hover:z-10 hover:bg-secondary/55 hover:ring-[1.5px] hover:ring-input/45",
+              ? "z-20 bg-secondary/50 ring-[1.5px] ring-primary/70"
+              : "bg-transparent hover:bg-secondary/75",
           cellClassName
         )}
       >
@@ -479,7 +507,7 @@ function SearchDockCell({
             !disabled && "cursor-pointer",
             isActive
               ? "font-semibold text-primary"
-              : "font-medium text-muted-foreground group-focus-within/cell:font-semibold group-focus-within/cell:text-primary"
+              : "font-medium text-muted-foreground"
           )}
         >
           {label}
@@ -590,7 +618,7 @@ function DockAirportPicker({
             type="button"
             disabled={disabled}
             aria-label={ariaLabel}
-            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 sm:text-[15px]"
+            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-55 sm:text-[15px]"
           />
         }
       >
@@ -770,7 +798,7 @@ function TravellersPopover({
           <button
             id={id}
             type="button"
-            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]"
+            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]"
           />
         }
       >
@@ -1241,6 +1269,10 @@ export function HomeSearchHero({
   )
 
   const [activeTab, setActiveTab] = useState<HeroSearchTab>("packages")
+  const [hoveredDockCell, setHoveredDockCell] = useState<string | null>(null)
+  const setCellHovered = useCallback((key: string, hovered: boolean) => {
+    setHoveredDockCell((prev) => (hovered ? key : prev === key ? null : prev))
+  }, [])
 
   // Tab 1: Umrah Packages
   const [umrahCity, setUmrahCity] = useState<string>("ALL")
@@ -1504,7 +1536,7 @@ export function HomeSearchHero({
       {/* Directional Midnight Petrol Teal Scrims + Top Header Legibility Gradient */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-36 bg-gradient-to-b from-sidebar/80 via-sidebar/25 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-sidebar/75 via-sidebar/30 to-transparent"
       />
       <div
         aria-hidden="true"
@@ -1540,6 +1572,7 @@ export function HomeSearchHero({
                 nextVal === "custom"
               ) {
                 setActiveTab(nextVal)
+                setHoveredDockCell(null)
               }
             }}
             className="gap-0"
@@ -1577,21 +1610,21 @@ export function HomeSearchHero({
               </TabsTrigger>
             </TabsList>
 
-            {/* ONE Unified White Floating Search Bar (Busbud 3-State Rest/Hover/Active + Flush CTA Cap) */}
+            {/* ONE Unified White Floating Search Bar (Inset Pill Hover + Active Open State + Flush CTA Cap) */}
             <div className="w-full rounded-2xl bg-card text-card-foreground shadow-2xl shadow-sidebar/40">
               {/* Tab 1: Umrah Packages */}
               <TabsContent value="packages" className="mt-0">
                 <form
                   id="hero-panel-packages"
                   onSubmit={handleUmrahSearch}
-                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.25fr_1fr_1.4fr_auto] lg:items-stretch lg:divide-x lg:divide-y-0"
+                  className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.25fr_1fr_1.4fr_auto] lg:items-stretch lg:divide-y-0"
                 >
                   <SearchDockCell
                     htmlFor="hero-umrah-origin"
                     label="Origin"
-                    isActive={umrahOriginOpen}
+                    isActive={umrahOriginOpen && umrahMode !== "land_only"}
                     disabled={umrahMode === "land_only"}
-                    cellClassName="rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl"
+                    onHoverChange={(h) => setCellHovered("pkg-origin", h)}
                   >
                     <DockAirportPicker
                       id="hero-umrah-origin"
@@ -1612,6 +1645,12 @@ export function HomeSearchHero({
                     htmlFor="hero-umrah-duration"
                     label="Duration"
                     isActive={umrahDurationOpen}
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "pkg-origin" ||
+                      (umrahOriginOpen && umrahMode !== "land_only")
+                    }
+                    onHoverChange={(h) => setCellHovered("pkg-duration", h)}
                   >
                     <Select
                       items={UMRAH_DURATION_ITEMS}
@@ -1624,7 +1663,7 @@ export function HomeSearchHero({
                     >
                       <SelectTrigger
                         id="hero-umrah-duration"
-                        className="h-7 w-full cursor-pointer border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
+                        className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-7 sm:text-[15px]"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -1655,6 +1694,12 @@ export function HomeSearchHero({
                     htmlFor="hero-umrah-room-haram"
                     label="Room & Haram"
                     isActive={umrahPopoverOpen}
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "pkg-duration" || umrahDurationOpen
+                    }
+                    onHoverChange={(h) => setCellHovered("pkg-room", h)}
+                    className="border-b-0!"
                   >
                     <Popover
                       open={umrahPopoverOpen}
@@ -1665,7 +1710,7 @@ export function HomeSearchHero({
                           <button
                             id="hero-umrah-room-haram"
                             type="button"
-                            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]"
+                            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]"
                           />
                         }
                       >
@@ -1797,9 +1842,9 @@ export function HomeSearchHero({
                   <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
+                      className="h-auto min-h-14 w-full items-center justify-center gap-2 rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
-                      <Search data-icon="inline-start" aria-hidden="true" />
+                      <Search className="size-4 shrink-0" aria-hidden="true" />
                       <span>Search Packages</span>
                     </Button>
                   </div>
@@ -1811,13 +1856,14 @@ export function HomeSearchHero({
                 <form
                   id="hero-panel-tickets"
                   onSubmit={handleTicketsSearch}
-                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.15fr_1.15fr_1fr_1fr_auto] lg:items-stretch lg:divide-x lg:divide-y-0"
+                  className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.15fr_1.15fr_1fr_1fr_auto] lg:items-stretch lg:divide-y-0"
                 >
                   <SearchDockCell
                     htmlFor="hero-ticket-origin"
                     label="From"
                     isActive={ticketOriginOpen}
-                    cellClassName="rounded-t-2xl pb-5 lg:rounded-t-none lg:rounded-l-2xl lg:py-3.5 lg:pr-7"
+                    onHoverChange={(h) => setCellHovered("tkt-from", h)}
+                    cellClassName="pb-4 lg:py-2.5 lg:pr-6"
                     overlay={
                       <button
                         type="button"
@@ -1852,7 +1898,12 @@ export function HomeSearchHero({
                     htmlFor="hero-ticket-dest"
                     label="To"
                     isActive={ticketDestOpen}
-                    cellClassName="pt-5 lg:py-3.5 lg:pl-7"
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "tkt-from" || ticketOriginOpen
+                    }
+                    onHoverChange={(h) => setCellHovered("tkt-to", h)}
+                    cellClassName="pt-4 lg:py-2.5 lg:pl-6"
                   >
                     <DockAirportPicker
                       id="hero-ticket-dest"
@@ -1873,6 +1924,9 @@ export function HomeSearchHero({
                     htmlFor="hero-ticket-date"
                     label="Departure Date"
                     isActive={ticketDatePopoverOpen}
+                    showDivider
+                    fadeDivider={hoveredDockCell === "tkt-to" || ticketDestOpen}
+                    onHoverChange={(h) => setCellHovered("tkt-date", h)}
                   >
                     <Popover
                       open={ticketDatePopoverOpen}
@@ -1884,7 +1938,7 @@ export function HomeSearchHero({
                             id="hero-ticket-date"
                             type="button"
                             className={cn(
-                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]",
+                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]",
                               selectedTicketDateObj
                                 ? "text-foreground"
                                 : "text-muted-foreground"
@@ -1952,6 +2006,12 @@ export function HomeSearchHero({
                     htmlFor="hero-ticket-passengers"
                     label="Passengers"
                     isActive={ticketPaxPopoverOpen}
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "tkt-date" || ticketDatePopoverOpen
+                    }
+                    onHoverChange={(h) => setCellHovered("tkt-pax", h)}
+                    className="border-b-0!"
                   >
                     <TravellersPopover
                       id="hero-ticket-passengers"
@@ -1972,9 +2032,9 @@ export function HomeSearchHero({
                   <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
+                      className="h-auto min-h-14 w-full items-center justify-center gap-2 rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
-                      <Search data-icon="inline-start" aria-hidden="true" />
+                      <Search className="size-4 shrink-0" aria-hidden="true" />
                       <span>Search Flights</span>
                     </Button>
                   </div>
@@ -1986,13 +2046,13 @@ export function HomeSearchHero({
                 <form
                   id="hero-panel-custom"
                   onSubmit={handleCustomLaunch}
-                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.15fr_1fr_0.9fr_1.1fr_auto] lg:items-stretch lg:divide-x lg:divide-y-0"
+                  className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.15fr_1fr_0.9fr_1.1fr_auto] lg:items-stretch lg:divide-y-0"
                 >
                   <SearchDockCell
                     htmlFor="hero-custom-gateway"
                     label="Origin City"
                     isActive={customGatewayOpen}
-                    cellClassName="rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl"
+                    onHoverChange={(h) => setCellHovered("cst-gateway", h)}
                   >
                     <DockAirportPicker
                       id="hero-custom-gateway"
@@ -2012,6 +2072,11 @@ export function HomeSearchHero({
                     htmlFor="hero-custom-arrival"
                     label="Arrival Date"
                     isActive={customDatePopoverOpen}
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "cst-gateway" || customGatewayOpen
+                    }
+                    onHoverChange={(h) => setCellHovered("cst-date", h)}
                   >
                     <Popover
                       open={customDatePopoverOpen}
@@ -2023,7 +2088,7 @@ export function HomeSearchHero({
                             id="hero-custom-arrival"
                             type="button"
                             className={cn(
-                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]",
+                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 sm:text-[15px]",
                               selectedCustomDateObj
                                 ? "text-foreground"
                                 : "text-muted-foreground"
@@ -2093,6 +2158,11 @@ export function HomeSearchHero({
                     htmlFor="hero-custom-nights"
                     label="Nights"
                     isActive={customNightsOpen}
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "cst-date" || customDatePopoverOpen
+                    }
+                    onHoverChange={(h) => setCellHovered("cst-nights", h)}
                   >
                     <Select
                       items={CUSTOM_NIGHTS_ITEMS}
@@ -2105,7 +2175,7 @@ export function HomeSearchHero({
                     >
                       <SelectTrigger
                         id="hero-custom-nights"
-                        className="h-7 w-full cursor-pointer border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
+                        className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-7 sm:text-[15px]"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -2136,6 +2206,12 @@ export function HomeSearchHero({
                     htmlFor="hero-custom-travellers"
                     label="Pilgrims"
                     isActive={customPaxPopoverOpen}
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "cst-nights" || customNightsOpen
+                    }
+                    onHoverChange={(h) => setCellHovered("cst-pax", h)}
+                    className="border-b-0!"
                   >
                     <TravellersPopover
                       id="hero-custom-travellers"
@@ -2156,9 +2232,12 @@ export function HomeSearchHero({
                   <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
+                      className="h-auto min-h-14 w-full items-center justify-center gap-2 rounded-none rounded-b-2xl border-0 bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
-                      <Sparkles data-icon="inline-start" aria-hidden="true" />
+                      <Sparkles
+                        className="size-4 shrink-0"
+                        aria-hidden="true"
+                      />
                       <span>Open Builder</span>
                     </Button>
                   </div>

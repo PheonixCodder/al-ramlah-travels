@@ -16,6 +16,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   Building2,
+  Calendar as CalendarIcon,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -38,6 +39,7 @@ import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Empty,
@@ -62,6 +64,11 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import {
   Select,
   SelectContent,
@@ -91,6 +98,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type {
   PublicFlightGroupCardDto,
   PublicFlightHotelOptionDto,
+  UmrahBoardDateStripItem,
   UmrahBoardFilterInput,
   UmrahBoardResultDto,
   UmrahBoardSort,
@@ -191,32 +199,156 @@ function formatShortFlightDate(isoDate: string | null | undefined): string {
   }).format(dt)
 }
 
-function formatCompactStripRange(
-  outboundDate: string,
-  returnDate: string | null
-): string {
-  const fmt = (iso: string): string => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
-    if (!match) return iso
-    const dt = new Date(
-      Date.UTC(
-        Number(match[1]),
-        Number(match[2]) - 1,
-        Number(match[3]),
-        12,
-        0,
-        0
-      )
-    )
-    return new Intl.DateTimeFormat("en-GB", {
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    }).format(dt)
+function parseUtcIsoMiddayMs(isoDate: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return null
+  return Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    12,
+    0,
+    0
+  )
+}
+
+function parseIsoCalendarDate(isoDate: string): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return undefined
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (!year || !month || !day) return undefined
+  return new Date(year, month - 1, day)
+}
+
+function toLocalIsoDate(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
+interface GroupedDepartureDateItem {
+  departureDate: string
+  monthKey: string
+  monthLabel: string
+  weekdayShort: string
+  dayMonthLabel: string
+  lowestPkr: number | null
+  flightCount: number
+  durationRangeLabel: string | null
+  windowKeys: string[]
+}
+
+function groupDateStripByDeparture(
+  dateStrip: ReadonlyArray<UmrahBoardDateStripItem>
+): GroupedDepartureDateItem[] {
+  const buckets = new Map<
+    string,
+    {
+      departureDate: string
+      lowestPkr: number | null
+      flightCount: number
+      minNights: number | null
+      maxNights: number | null
+      windowKeys: string[]
+    }
+  >()
+
+  for (const item of dateStrip) {
+    const dep = item.departureDate.trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dep)) continue
+    const depMs = parseUtcIsoMiddayMs(dep)
+    const retMs = item.returnDate ? parseUtcIsoMiddayMs(item.returnDate) : null
+    const nights =
+      depMs !== null && retMs !== null && retMs > depMs
+        ? Math.round((retMs - depMs) / 86_400_000)
+        : null
+    const pipeKey = item.returnDate ? `${dep}|${item.returnDate}` : dep
+
+    const existing = buckets.get(dep)
+    if (existing) {
+      existing.flightCount += item.flightCount
+      if (
+        item.lowestPkr !== null &&
+        item.lowestPkr > 0 &&
+        (existing.lowestPkr === null || item.lowestPkr < existing.lowestPkr)
+      ) {
+        existing.lowestPkr = item.lowestPkr
+      }
+      if (nights !== null && nights > 0 && nights <= 90) {
+        existing.minNights =
+          existing.minNights === null
+            ? nights
+            : Math.min(existing.minNights, nights)
+        existing.maxNights =
+          existing.maxNights === null
+            ? nights
+            : Math.max(existing.maxNights, nights)
+      }
+      if (!existing.windowKeys.includes(item.key)) {
+        existing.windowKeys.push(item.key)
+      }
+      if (!existing.windowKeys.includes(pipeKey)) {
+        existing.windowKeys.push(pipeKey)
+      }
+    } else {
+      const windowKeys = [item.key]
+      if (pipeKey !== item.key) windowKeys.push(pipeKey)
+      buckets.set(dep, {
+        departureDate: dep,
+        lowestPkr:
+          item.lowestPkr !== null && item.lowestPkr > 0 ? item.lowestPkr : null,
+        flightCount: item.flightCount,
+        minNights:
+          nights !== null && nights > 0 && nights <= 90 ? nights : null,
+        maxNights:
+          nights !== null && nights > 0 && nights <= 90 ? nights : null,
+        windowKeys,
+      })
+    }
   }
-  return returnDate
-    ? `${fmt(outboundDate)} - ${fmt(returnDate)}`
-    : fmt(outboundDate)
+
+  return Array.from(buckets.values())
+    .sort((a, b) => a.departureDate.localeCompare(b.departureDate))
+    .map((bucket) => {
+      const dtMs = parseUtcIsoMiddayMs(bucket.departureDate) ?? 0
+      const dt = new Date(dtMs)
+      const monthKey = bucket.departureDate.slice(0, 7)
+      const monthLabel = new Intl.DateTimeFormat("en-GB", {
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(dt)
+      const weekdayShort = new Intl.DateTimeFormat("en-GB", {
+        weekday: "short",
+        timeZone: "UTC",
+      }).format(dt)
+      const dayMonthLabel = new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }).format(dt)
+      const durationRangeLabel =
+        bucket.minNights !== null && bucket.maxNights !== null
+          ? bucket.minNights === bucket.maxNights
+            ? `${bucket.minNights}N`
+            : `${bucket.minNights}N-${bucket.maxNights}N`
+          : null
+
+      return {
+        departureDate: bucket.departureDate,
+        monthKey,
+        monthLabel,
+        weekdayShort,
+        dayMonthLabel,
+        lowestPkr: bucket.lowestPkr,
+        flightCount: bucket.flightCount,
+        durationRangeLabel,
+        windowKeys: bucket.windowKeys,
+      }
+    })
 }
 
 function formatAirportLabel(code: string | null | undefined): string {
@@ -956,6 +1088,12 @@ export function UmrahFlightBoard({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
   const dateStripRef = useRef<HTMLDivElement | null>(null)
+  const [activeMonthKey, setActiveMonthKey] = useState<string | null>(null)
+  const [datePickerOpen, setDatePickerOpen] = useState(false)
+  const [stripScrollState, setStripScrollState] = useState({
+    left: false,
+    right: false,
+  })
   const [expandedFlightKey, setExpandedFlightKey] = useState<string | null>(
     null
   )
@@ -1090,9 +1228,144 @@ export function UmrahFlightBoard({
     []
   )
 
+  const groupedDateStrip = useMemo(
+    () => groupDateStripByDeparture(initialBoard.dateStrip),
+    [initialBoard.dateStrip]
+  )
+
+  const availableDateSet = useMemo(
+    () => new Set(groupedDateStrip.map((d) => d.departureDate)),
+    [groupedDateStrip]
+  )
+
+  const ribbonMonths = useMemo(() => {
+    const months = new Map<
+      string,
+      { key: string; label: string; dateCount: number; flightCount: number }
+    >()
+    for (const item of groupedDateStrip) {
+      const existing = months.get(item.monthKey)
+      if (existing) {
+        existing.dateCount += 1
+        existing.flightCount += item.flightCount
+      } else {
+        months.set(item.monthKey, {
+          key: item.monthKey,
+          label: item.monthLabel,
+          dateCount: 1,
+          flightCount: item.flightCount,
+        })
+      }
+    }
+    return Array.from(months.values())
+  }, [groupedDateStrip])
+
+  const effectiveMonthKey =
+    activeMonthKey && ribbonMonths.some((m) => m.key === activeMonthKey)
+      ? activeMonthKey
+      : null
+
+  const visibleDateBuckets = useMemo(
+    () =>
+      effectiveMonthKey
+        ? groupedDateStrip.filter((d) => d.monthKey === effectiveMonthKey)
+        : groupedDateStrip,
+    [groupedDateStrip, effectiveMonthKey]
+  )
+
+  const selectedDepartureDate = useMemo(() => {
+    const win = filters.dateWindow?.trim()
+    if (!win) return null
+    if (/^\d{4}-\d{2}-\d{2}$/.test(win)) return win
+    const matched = groupedDateStrip.find((bucket) =>
+      bucket.windowKeys.includes(win)
+    )
+    if (matched) return matched.departureDate
+    const prefixMatch = /^(\d{4}-\d{2}-\d{2})(?:::|\|)/.exec(win)
+    return prefixMatch ? prefixMatch[1] : null
+  }, [filters.dateWindow, groupedDateStrip])
+
+  const selectedBucket = useMemo(
+    () =>
+      selectedDepartureDate
+        ? (groupedDateStrip.find(
+            (d) => d.departureDate === selectedDepartureDate
+          ) ?? null)
+        : null,
+    [groupedDateStrip, selectedDepartureDate]
+  )
+
+  const cheapestTierMaxPkr = useMemo(() => {
+    const prices: number[] = []
+    for (const item of visibleDateBuckets) {
+      if (item.lowestPkr !== null && item.lowestPkr > 0) {
+        prices.push(item.lowestPkr)
+      }
+    }
+    if (prices.length < 3) return null
+    const min = Math.min(...prices)
+    const max = Math.max(...prices)
+    if (max <= min) return null
+    return min * 1.05
+  }, [visibleDateBuckets])
+
+  const [calendarMonth, setCalendarMonth] = useState<Date | undefined>(() => {
+    const first = groupedDateStrip[0]?.departureDate
+    return first ? parseIsoCalendarDate(first) : undefined
+  })
+
+  const updateStripScrollState = useCallback(() => {
+    const el = dateStripRef.current
+    if (!el) return
+    const nextLeft = el.scrollLeft > 4
+    const nextRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+    setStripScrollState((prev) =>
+      prev.left === nextLeft && prev.right === nextRight
+        ? prev
+        : { left: nextLeft, right: nextRight }
+    )
+  }, [])
+
+  useEffect(() => {
+    const el = dateStripRef.current
+    if (!el) return
+    const rafId = window.requestAnimationFrame(updateStripScrollState)
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        updateStripScrollState()
+      })
+      ro.observe(el)
+    }
+    window.addEventListener("resize", updateStripScrollState)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      ro?.disconnect()
+      window.removeEventListener("resize", updateStripScrollState)
+    }
+  }, [updateStripScrollState, visibleDateBuckets.length, effectiveMonthKey])
+
+  const scrollDateCardIntoView = useCallback((isoDate: string) => {
+    window.requestAnimationFrame(() => {
+      const container = dateStripRef.current
+      if (!container) return
+      const target = container.querySelector<HTMLElement>(
+        `[data-date-card="${isoDate}"]`
+      )
+      target?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      })
+    })
+  }, [])
+
   const scrollDateStrip = (direction: -1 | 1) => {
-    dateStripRef.current?.scrollBy({
-      left: direction * 260,
+    const el = dateStripRef.current
+    if (!el) return
+    const step = Math.max(240, Math.round(el.clientWidth * 0.65))
+    el.scrollBy({
+      left: direction * step,
       behavior: "smooth",
     })
   }
@@ -1754,87 +2027,363 @@ export function UmrahFlightBoard({
         </div>
       </div>
 
-      {/* Horizontal Date-Range Strip */}
-      {initialBoard.dateStrip.length > 0 ? (
-        <div className="relative flex items-center overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-          <button
-            type="button"
-            aria-label="Scroll dates left"
-            onClick={() => scrollDateStrip(-1)}
-            className="flex h-full min-h-14 w-9 shrink-0 items-center justify-center border-r border-border bg-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-
-          <div
-            ref={dateStripRef}
-            className="flex min-w-0 flex-1 divide-x divide-border overflow-x-auto"
-          >
-            <button
-              type="button"
-              aria-pressed={filters.dateWindow === null}
-              onClick={() =>
-                updateFilters((prev) => ({ ...prev, dateWindow: null }))
-              }
-              className={cn(
-                "flex min-h-14 min-w-[116px] shrink-0 flex-col items-center justify-center gap-0.5 px-4 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
-                filters.dateWindow === null
-                  ? "border-b-2 border-primary bg-primary/5 text-primary"
-                  : "text-foreground hover:bg-secondary/60"
-              )}
+      {/* Flagship Departure Date Fare Ribbon */}
+      {groupedDateStrip.length > 0 ? (
+        <section
+          aria-label="Filter Umrah departures by date"
+          className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs"
+        >
+          {/* Top Mini-Header: Month Quick-Jump Pills + Calendar Date Picker */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-secondary/35 px-3 py-2.5 sm:px-4">
+            <div
+              role="group"
+              aria-label="Jump to departure month"
+              className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              <span className="text-xs font-bold">All dates</span>
-              <span className="text-[11px] text-muted-foreground tabular-nums">
-                {initialBoard.totalAllFlights} departures
-              </span>
-            </button>
+              <button
+                type="button"
+                aria-pressed={effectiveMonthKey === null}
+                onClick={() => {
+                  setActiveMonthKey(null)
+                  dateStripRef.current?.scrollTo({
+                    left: 0,
+                    behavior: "smooth",
+                  })
+                }}
+                className={cn(
+                  "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                  effectiveMonthKey === null
+                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    : "bg-secondary/70 text-foreground hover:bg-secondary"
+                )}
+              >
+                <span>All Months</span>
+                <span className="text-[11px] tabular-nums opacity-80">
+                  ({groupedDateStrip.length})
+                </span>
+              </button>
 
-            {initialBoard.dateStrip.map((item) => {
-              const active = filters.dateWindow === item.key
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    updateFilters((prev) => ({
-                      ...prev,
-                      dateWindow:
-                        prev.dateWindow === item.key ? null : item.key,
-                    }))
-                  }
-                  className={cn(
-                    "flex min-h-14 min-w-[144px] shrink-0 flex-col items-center justify-center gap-0.5 px-4 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
-                    active
-                      ? "border-b-2 border-primary bg-primary/5 text-primary"
-                      : "text-foreground hover:bg-secondary/60"
-                  )}
-                >
-                  <span className="text-xs font-semibold whitespace-nowrap">
-                    {formatCompactStripRange(
-                      item.departureDate,
-                      item.returnDate
+              {ribbonMonths.map((month) => {
+                const isMonthActive = effectiveMonthKey === month.key
+                return (
+                  <button
+                    key={month.key}
+                    type="button"
+                    aria-pressed={isMonthActive}
+                    onClick={() => {
+                      setActiveMonthKey(month.key)
+                      dateStripRef.current?.scrollTo({
+                        left: 0,
+                        behavior: "smooth",
+                      })
+                    }}
+                    className={cn(
+                      "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                      isMonthActive
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "bg-secondary/70 text-foreground hover:bg-secondary"
                     )}
+                  >
+                    <span>{month.label}</span>
+                    <span className="text-[11px] tabular-nums opacity-80">
+                      ({month.dateCount})
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <Popover
+                open={datePickerOpen}
+                onOpenChange={(nextOpen) => {
+                  if (nextOpen) {
+                    const targetIso =
+                      selectedDepartureDate ??
+                      visibleDateBuckets[0]?.departureDate ??
+                      groupedDateStrip[0]?.departureDate
+                    if (targetIso) {
+                      setCalendarMonth(parseIsoCalendarDate(targetIso))
+                    }
+                  }
+                  setDatePickerOpen(nextOpen)
+                }}
+              >
+                <PopoverTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant={selectedDepartureDate ? "default" : "outline"}
+                      size="sm"
+                      aria-label={
+                        selectedDepartureDate
+                          ? `Selected departure date ${selectedBucket?.dayMonthLabel ?? selectedDepartureDate}`
+                          : "Pick departure date from calendar"
+                      }
+                      className={cn(
+                        "min-h-8 rounded-full px-3 text-xs font-semibold whitespace-nowrap",
+                        selectedDepartureDate
+                          ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+                          : "border-border bg-background text-foreground hover:bg-secondary"
+                      )}
+                    />
+                  }
+                >
+                  <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {selectedBucket
+                      ? selectedBucket.dayMonthLabel
+                      : selectedDepartureDate
+                        ? formatShortFlightDate(selectedDepartureDate)
+                        : "Pick Date"}
                   </span>
-                  <span className="text-[11px] font-bold text-primary tabular-nums">
-                    {item.lowestPkr !== null
-                      ? formatPkr(item.lowestPkr)
-                      : `${item.flightCount} flights`}
-                  </span>
+                </PopoverTrigger>
+                <PopoverContent side="bottom" align="end" className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    month={calendarMonth}
+                    onMonthChange={setCalendarMonth}
+                    selected={
+                      selectedDepartureDate
+                        ? parseIsoCalendarDate(selectedDepartureDate)
+                        : undefined
+                    }
+                    disabled={(date) =>
+                      !availableDateSet.has(toLocalIsoDate(date))
+                    }
+                    onSelect={(day) => {
+                      if (!day) {
+                        updateFilters((prev) => ({
+                          ...prev,
+                          dateWindow: null,
+                        }))
+                        setDatePickerOpen(false)
+                        return
+                      }
+                      const iso = toLocalIsoDate(day)
+                      if (!availableDateSet.has(iso)) return
+                      const pickedMonth = iso.slice(0, 7)
+                      if (
+                        effectiveMonthKey !== null &&
+                        effectiveMonthKey !== pickedMonth
+                      ) {
+                        setActiveMonthKey(pickedMonth)
+                      }
+                      updateFilters((prev) => ({ ...prev, dateWindow: iso }))
+                      setDatePickerOpen(false)
+                      scrollDateCardIntoView(iso)
+                    }}
+                  />
+                  {selectedDepartureDate ? (
+                    <div className="border-t border-border p-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          updateFilters((prev) => ({
+                            ...prev,
+                            dateWindow: null,
+                          }))
+                          setDatePickerOpen(false)
+                        }}
+                        className="w-full text-xs font-semibold text-primary"
+                      >
+                        Show all dates
+                      </Button>
+                    </div>
+                  ) : null}
+                </PopoverContent>
+              </Popover>
+
+              {selectedDepartureDate ? (
+                <button
+                  type="button"
+                  aria-label="Clear selected date"
+                  onClick={() =>
+                    updateFilters((prev) => ({ ...prev, dateWindow: null }))
+                  }
+                  className="flex size-8 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:border-primary/40 hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
                 </button>
-              )
-            })}
+              ) : null}
+            </div>
           </div>
 
-          <button
-            type="button"
-            aria-label="Scroll dates right"
-            onClick={() => scrollDateStrip(1)}
-            className="flex h-full min-h-14 w-9 shrink-0 items-center justify-center border-l border-border bg-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
-        </div>
+          {/* Scrollbar-Free Fare Cards Track */}
+          <div className="relative">
+            {stripScrollState.left ? (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-card via-card/85 to-transparent"
+                />
+                <button
+                  type="button"
+                  aria-label="Scroll dates left"
+                  onClick={() => scrollDateStrip(-1)}
+                  className="absolute top-1/2 left-2 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
+
+            <div
+              ref={dateStripRef}
+              onScroll={updateStripScrollState}
+              className="flex items-stretch gap-2 overflow-x-auto scroll-smooth px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <button
+                type="button"
+                aria-pressed={filters.dateWindow === null}
+                onClick={() =>
+                  updateFilters((prev) => ({ ...prev, dateWindow: null }))
+                }
+                className={cn(
+                  "flex min-w-[112px] shrink-0 flex-col justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                  filters.dateWindow === null
+                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                    : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50"
+                )}
+              >
+                <span className="text-xs font-bold whitespace-nowrap">
+                  All dates
+                </span>
+                <span
+                  className={cn(
+                    "text-xs font-bold tabular-nums whitespace-nowrap",
+                    filters.dateWindow === null
+                      ? "text-primary-foreground"
+                      : "text-primary"
+                  )}
+                >
+                  {initialBoard.totalAllFlights}{" "}
+                  {initialBoard.totalAllFlights === 1
+                    ? "departure"
+                    : "departures"}
+                </span>
+                <span
+                  className={cn(
+                    "text-[11px] tabular-nums whitespace-nowrap",
+                    filters.dateWindow === null
+                      ? "text-primary-foreground/80"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {groupedDateStrip.length} dates
+                </span>
+              </button>
+
+              {visibleDateBuckets.map((item) => {
+                const active = selectedDepartureDate === item.departureDate
+                const isBestFare =
+                  cheapestTierMaxPkr !== null &&
+                  item.lowestPkr !== null &&
+                  item.lowestPkr > 0 &&
+                  item.lowestPkr <= cheapestTierMaxPkr
+
+                return (
+                  <button
+                    key={item.departureDate}
+                    type="button"
+                    data-date-card={item.departureDate}
+                    aria-pressed={active}
+                    onClick={() =>
+                      updateFilters((prev) => ({
+                        ...prev,
+                        dateWindow: active ? null : item.departureDate,
+                      }))
+                    }
+                    className={cn(
+                      "flex min-w-[132px] shrink-0 flex-col justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                        : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold whitespace-nowrap">
+                        {item.weekdayShort}, {item.dayMonthLabel}
+                      </span>
+                      {item.durationRangeLabel ? (
+                        <span
+                          className={cn(
+                            "text-[11px] font-medium tabular-nums whitespace-nowrap",
+                            active
+                              ? "text-primary-foreground/80"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          {item.durationRangeLabel}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span
+                        className={cn(
+                          "text-xs font-bold tabular-nums whitespace-nowrap",
+                          active
+                            ? "text-primary-foreground"
+                            : isBestFare
+                              ? "text-status-success"
+                              : "text-foreground"
+                        )}
+                      >
+                        {item.lowestPkr !== null
+                          ? formatPkr(item.lowestPkr)
+                          : "Check rates"}
+                      </span>
+                      {isBestFare ? (
+                        <span
+                          className={cn(
+                            "rounded px-1 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap",
+                            active
+                              ? "bg-gold/20 text-gold"
+                              : "bg-status-success-bg text-status-success"
+                          )}
+                        >
+                          Best
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <span
+                      className={cn(
+                        "text-[11px] tabular-nums whitespace-nowrap",
+                        active
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {item.flightCount}{" "}
+                      {item.flightCount === 1 ? "departure" : "departures"}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {stripScrollState.right ? (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-card via-card/85 to-transparent"
+                />
+                <button
+                  type="button"
+                  aria-label="Scroll dates right"
+                  onClick={() => scrollDateStrip(1)}
+                  className="absolute top-1/2 right-2 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
+          </div>
+        </section>
       ) : null}
 
       {/* Main 2-Column Layout: Left Facets + Right Flight Cards */}

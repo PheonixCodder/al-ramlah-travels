@@ -2632,8 +2632,22 @@ function doesFlightMatchFlightFilters(
   }
 
   if (skip !== "dateWindow" && f.dateWindow) {
+    const win = f.dateWindow.trim()
     const key = getDateWindowKey(b.outboundDate, b.returnDate)
-    if (key !== f.dateWindow && b.outboundDate !== f.dateWindow) {
+    const pipeKey = b.outboundDate
+      ? b.returnDate
+        ? `${b.outboundDate}|${b.returnDate}`
+        : b.outboundDate
+      : null
+    const isMonthMatch =
+      /^\d{4}-\d{2}$/.test(win) &&
+      Boolean(b.outboundDate?.startsWith(`${win}-`))
+    if (
+      key !== win &&
+      pipeKey !== win &&
+      b.outboundDate !== win &&
+      !isMonthMatch
+    ) {
       return false
     }
   }

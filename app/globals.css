@@ -93,8 +93,8 @@
 :root {
   color-scheme: light;
 
-  /* Warm Alabaster Pearl Canvas (~#FAF9F6) with cool-slate ink (#0F2230) */
-  --background: oklch(0.985 0.004 90);
+  /* Crisp Cool-Neutral Porcelain Canvas (~#FCFEFF) with cool-slate ink (#0F2230) */
+  --background: oklch(0.992 0.002 220);
   --foreground: oklch(0.21 0.025 232);
   --surface: oklch(0.968 0.006 220);
   --surface-foreground: oklch(0.21 0.025 232);
@@ -189,7 +189,11 @@
   * {
     @apply border-border outline-ring/50;
   }
-  :focus-visible {
+  :where(
+    :focus-visible:not([class*="focus-visible:ring-"]):not(
+        [class*="focus-visible:outline-"]
+      )
+  ) {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

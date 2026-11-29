@@ -307,7 +307,7 @@ async function tryCoordinatorExport(
         [target.headerName]: token,
       },
       body: JSON.stringify(target.exportArgs),
-      signal: AbortSignal.timeout(240_000),
+      signal: AbortSignal.timeout(600_000),
     })
 
     if (!exportRes.ok) {
@@ -365,7 +365,7 @@ function runDirectLocalCoreExport(target: VendorBridgeTarget): {
     {
       cwd: target.repoDir,
       encoding: "utf8",
-      timeout: 300_000,
+      timeout: 900_000,
       maxBuffer: 256 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     }

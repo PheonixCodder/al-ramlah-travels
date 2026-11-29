@@ -46,12 +46,12 @@ export function FaqAccordionClient({
           <AccordionPrimitive.Header className="flex">
             <AccordionPrimitive.Trigger
               data-slot="accordion-trigger"
-              className="group/faq-trigger flex min-h-11 flex-1 items-center justify-between gap-4 rounded-lg py-4 text-left text-sm font-semibold text-foreground transition-colors outline-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
+              className="group/faq-trigger flex min-h-11 flex-1 cursor-pointer items-center justify-between gap-4 rounded-lg py-4 text-left text-sm font-semibold text-foreground transition-colors outline-none select-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
             >
               <span className="inline-flex items-baseline gap-3">
                 <span
                   aria-hidden="true"
-                  className="shrink-0 font-mono text-xs font-semibold tabular-nums text-gold-text"
+                  className="shrink-0 font-mono text-xs font-semibold text-gold-text tabular-nums"
                 >
                   {String(idx + 1).padStart(2, "0")}
                 </span>
@@ -59,7 +59,7 @@ export function FaqAccordionClient({
               </span>
               <ChevronDown
                 aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none group-aria-expanded/faq-trigger:rotate-180 group-aria-expanded/faq-trigger:text-primary"
+                className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-aria-expanded/faq-trigger:rotate-180 group-aria-expanded/faq-trigger:text-primary motion-reduce:transition-none"
               />
             </AccordionPrimitive.Trigger>
           </AccordionPrimitive.Header>

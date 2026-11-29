@@ -28,6 +28,14 @@ import { ArabicText } from "@/components/public/arabic-text"
 import { getTodayPktIso, toWaMeUrl } from "@/components/public/public-utils"
 import { UmrahPackageCard } from "@/components/public/umrah-package-card"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 const LazyGroupBookingModal = dynamic(() =>
   import("./group-booking-modal").then((mod) => mod.GroupBookingModal)
@@ -170,6 +178,17 @@ export function GroupPackagesSection({
     return map
   }, [activePackages])
 
+  const citySelectItems = useMemo(
+    () => [
+      { value: "all", label: "All Pakistani Cities" },
+      ...Array.from(citiesMap.entries()).map(([code, name]) => ({
+        value: code,
+        label: `${name} (${code})`,
+      })),
+    ],
+    [citiesMap]
+  )
+
   const filteredPackages = useMemo(() => {
     return activePackages.filter((p) => {
       const matchesTier = selectedTier === "all" || p.tier === selectedTier
@@ -250,7 +269,7 @@ export function GroupPackagesSection({
                 لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
               </ArabicText>
 
-              <h2 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl">
+              <h2 className="text-2xl font-bold tracking-[-0.02em] text-white sm:text-3xl lg:text-4xl">
                 New Seasonal Group Departures Announcing Shortly
               </h2>
 
@@ -313,7 +332,7 @@ export function GroupPackagesSection({
         {/* Editorial Section Header + Crawlable Hub & City Gateway Links */}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <h2 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            <h2 className="text-3xl font-bold tracking-[-0.02em] text-foreground sm:text-4xl">
               Curated Group Umrah Packages
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -397,19 +416,32 @@ export function GroupPackagesSection({
                 >
                   Departure Gateway:
                 </label>
-                <select
-                  id="gp-gateway-filter"
+                <Select
+                  items={citySelectItems}
                   value={selectedCity}
-                  onChange={(e) => setSelectedCity(e.target.value)}
-                  className="min-h-9 rounded-lg border border-input bg-background px-2.5 py-1 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  onValueChange={(value) => {
+                    if (value !== null) {
+                      setSelectedCity(value)
+                    }
+                  }}
                 >
-                  <option value="all">All Pakistani Cities</option>
-                  {Array.from(citiesMap.entries()).map(([code, name]) => (
-                    <option key={code} value={code}>
-                      {name} ({code})
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="gp-gateway-filter"
+                    aria-label="Departure Gateway"
+                    className="min-h-9 rounded-lg border-input bg-background px-2.5 py-1 text-xs font-semibold text-foreground data-[size=default]:h-9 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {citySelectItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </div>
 
               {filteredPackages.length > 0 ? (

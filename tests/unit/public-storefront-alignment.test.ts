@@ -491,7 +491,7 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(slugHtml).toBe(fromCityHtml)
 
     expect((hubHtml.match(/<h1\b/gi) ?? []).length).toBe(1)
-    expect(hubHtml).toContain("#journey-builder")
+    expect(hubHtml).toContain('href="/custom-umrah?preset=complete_umrah"')
 
     const emptyTableHtml = renderToStaticMarkup(
       React.createElement(UmrahPackageComparisonTable, { packages: [] })

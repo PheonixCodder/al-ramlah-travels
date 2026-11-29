@@ -74,7 +74,7 @@ export default async function PrivacyPolicyPage() {
             <div className="flex flex-col gap-8 text-sm leading-relaxed text-foreground">
               {/* 1. Data We Collect */}
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   1. Categories of Pilgrim Data Collected
                 </h2>
                 <p className="text-muted-foreground">
@@ -137,7 +137,7 @@ export default async function PrivacyPolicyPage() {
                     className="size-5 text-gold-text"
                     aria-hidden="true"
                   />
-                  <h2 className="font-display text-xl font-bold text-primary">
+                  <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                     2. Authorized Sub-Processors &amp; Cloud Storage
                     Architecture
                   </h2>
@@ -278,7 +278,7 @@ export default async function PrivacyPolicyPage() {
               <section className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <Lock className="size-5 text-gold-text" aria-hidden="true" />
-                  <h2 className="font-display text-xl font-bold text-primary">
+                  <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                     3. Cookies &amp; Browser Storage Disclosure
                   </h2>
                 </div>
@@ -422,7 +422,7 @@ export default async function PrivacyPolicyPage() {
                     className="size-5 text-gold-text"
                     aria-hidden="true"
                   />
-                  <h2 className="font-display text-xl font-bold text-primary">
+                  <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                     4. Data Retention Schedule &amp; Automated Purging
                   </h2>
                 </div>
@@ -473,7 +473,7 @@ export default async function PrivacyPolicyPage() {
 
               {/* 5. Direct Concierge Messaging & Communication Opt-Out */}
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   5. Direct Concierge Messaging &amp; Communication Opt-Out
                 </h2>
                 <p className="text-muted-foreground">
@@ -496,7 +496,7 @@ export default async function PrivacyPolicyPage() {
               {/* 6. DSAR Rights & Verified Contact */}
               <section>
                 <Card className="gap-3 rounded-2xl border border-gold-border/70 bg-secondary/55 px-6 py-6 ring-0">
-                  <h2 className="font-display text-xl font-bold text-primary">
+                  <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                     6. Your Data Rights &amp; DSAR Deletion / Access Workflow
                   </h2>
                   <p className="text-muted-foreground">

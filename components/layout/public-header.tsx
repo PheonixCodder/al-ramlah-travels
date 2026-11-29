@@ -30,6 +30,7 @@ import {
   Search,
   Sparkles,
   Ticket,
+  X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -42,6 +43,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -149,13 +151,13 @@ export function PublicHeader({
 
   React.useEffect(() => {
     const syncScrollState = () => {
-      setIsDocked(window.scrollY > 36)
+      setIsDocked(window.scrollY > 40)
     }
 
     syncScrollState()
     window.addEventListener("scroll", syncScrollState, { passive: true })
     return () => window.removeEventListener("scroll", syncScrollState)
-  }, [])
+  }, [pathname])
 
   const isHome = pathname === "/"
   const isExploreActive =
@@ -180,10 +182,15 @@ export function PublicHeader({
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 h-18 w-full border-b transition-[background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none",
-        isHome && !isDocked
-          ? "border-white/10 bg-primary/65 backdrop-blur-md"
-          : "border-white/10 bg-primary shadow-sm"
+        "z-40 w-full border-b transition-[background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none",
+        isHome
+          ? cn(
+              "fixed inset-x-0 top-0",
+              isDocked
+                ? "h-18 border-white/10 bg-sidebar/95 shadow-md backdrop-blur-md"
+                : "h-20 border-transparent bg-transparent"
+            )
+          : "sticky top-0 h-18 border-white/10 bg-sidebar shadow-sm"
       )}
     >
       {/* Screen-reader Haramain Salah schedule & keyboard-focusable Lahore Desk shortcut */}
@@ -213,16 +220,19 @@ export function PublicHeader({
           <Image
             src="/logo-mark.png"
             alt="Al Ramlah Travels Emblem"
-            width={46}
-            height={46}
+            width={56}
+            height={56}
             preload
-            className="h-11 w-auto shrink-0 object-contain"
+            className={cn(
+              "w-auto shrink-0 object-contain",
+              isHome && !isDocked ? "h-13 sm:h-14" : "h-11 sm:h-12"
+            )}
           />
           <div className="brand-wordmark flex min-w-0 flex-col items-start gap-1">
-            <span className="wordmark font-display text-lg leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none sm:text-xl">
+            <span className="wordmark font-display text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none sm:text-[22px]">
               AL RAMLAH
             </span>
-            <span className="wordmark text-[10px] leading-none font-semibold tracking-[0.3em] whitespace-nowrap text-gold uppercase">
+            <span className="wordmark text-[10.5px] leading-none font-semibold tracking-[0.3em] whitespace-nowrap text-gold uppercase">
               TRAVELS
             </span>
           </div>
@@ -265,11 +275,14 @@ export function PublicHeader({
 
           <DropdownMenu>
             <DropdownMenuTrigger
+              openOnHover
+              delay={80}
+              closeDelay={150}
               render={
                 <button
                   type="button"
                   className={cn(
-                    "group relative inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 text-[13.5px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none",
+                    "group relative inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 text-[13.5px] whitespace-nowrap transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none",
                     isExploreActive
                       ? "font-semibold text-gold"
                       : "font-medium text-white/85 hover:text-white"
@@ -322,7 +335,10 @@ export function PublicHeader({
             href="/#track-status"
             className="hidden min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-white/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none md:inline-flex"
           >
-            <Search className="size-3.5 shrink-0 text-gold" aria-hidden="true" />
+            <Search
+              className="size-3.5 shrink-0 text-gold"
+              aria-hidden="true"
+            />
             <span>Track Booking</span>
           </Link>
 
@@ -372,116 +388,131 @@ export function PublicHeader({
               </SheetTrigger>
               <SheetContent
                 side="right"
-                className="flex w-full max-w-xs flex-col justify-between overflow-y-auto bg-card p-6 sm:max-w-sm"
+                showCloseButton={false}
+                className="flex w-full max-w-xs flex-col justify-between gap-0 overflow-y-auto bg-card p-0 sm:max-w-sm"
               >
                 <div>
-                  <SheetHeader className="border-b border-border p-0 pb-5 text-left">
+                  <SheetHeader className="relative border-b border-white/10 bg-sidebar px-5 py-4 pr-14 text-left">
                     <div className="brand-wordmark flex items-center gap-3">
                       <Image
                         src="/logo-mark.png"
                         alt="Al Ramlah Travels Emblem"
-                        width={40}
-                        height={40}
+                        width={44}
+                        height={44}
                         preload
-                        className="h-10 w-auto shrink-0 rounded-lg bg-primary p-1 object-contain"
+                        className="h-11 w-auto shrink-0 object-contain"
                       />
-                      <div className="brand-wordmark flex flex-col items-start gap-0.5">
-                        <SheetTitle className="wordmark font-display text-base leading-tight font-bold text-foreground">
-                          Al Ramlah Travels
+                      <div className="brand-wordmark flex flex-col items-start gap-1">
+                        <SheetTitle className="wordmark font-display text-lg leading-none font-normal tracking-[0.06em] text-white">
+                          AL RAMLAH
                         </SheetTitle>
                         <SheetDescription>
-                          <ArabicText className="text-xs leading-none font-medium text-gold-text">
+                          <ArabicText className="text-xs leading-none font-medium text-gold">
                             {BRAND_ARABIC_NAME}
                           </ArabicText>
                         </SheetDescription>
                       </div>
                     </div>
+                    <SheetClose
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Close navigation menu"
+                          className="absolute top-4 right-3.5 text-white/85 hover:bg-white/10 hover:text-gold focus-visible:outline-gold"
+                        />
+                      }
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </SheetClose>
                   </SheetHeader>
 
                   {/* Mobile Haramain Salah Schedule */}
-                  <div className="mt-4 rounded-xl border border-gold-border/60 bg-secondary/60 px-3.5 py-2.5 text-xs text-foreground">
-                    <div className="flex items-center justify-between font-semibold">
-                      <span className="inline-flex items-center gap-1.5 text-primary">
-                        <Clock
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span suppressHydrationWarning>
-                          Next Salah: {prayerSchedule.nextPrayerName}
-                        </span>
-                      </span>
-                      <ArabicText
-                        className="text-xs font-semibold text-gold-text"
-                        suppressHydrationWarning
-                      >
-                        {prayerSchedule.nextPrayerArabic}
-                      </ArabicText>
-                    </div>
-                    <p
-                      className="mt-1 text-[11px] text-muted-foreground tabular-nums"
-                      suppressHydrationWarning
-                    >
-                      Makkah {prayerSchedule.makkahTime24} and Madinah{" "}
-                      {prayerSchedule.madinahTime24} AST
-                    </p>
-                  </div>
-
-                  {/* All 8 Canonical Routes + Track Application Status */}
-                  <div className="flex flex-col gap-1 py-4">
-                    {HEADER_NAV_LINKS.map((link) => {
-                      const isActive = isHeaderNavLinkActive(
-                        pathname,
-                        link.href
-                      )
-                      return (
-                        <Link
-                          key={link.href}
-                          href={link.href}
-                          aria-current={isActive ? "page" : undefined}
-                          onClick={() => setMobileOpen(false)}
-                          className={cn(
-                            "flex min-h-10 items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none",
-                            isActive
-                              ? "border border-gold-border bg-secondary font-semibold text-primary"
-                              : "text-foreground hover:bg-secondary hover:text-primary"
-                          )}
-                        >
-                          <span className="flex items-center gap-3">
-                            <link.icon
-                              className="size-4 text-gold-text"
-                              aria-hidden="true"
-                            />
-                            <span>{link.title}</span>
-                          </span>
-                          <ArrowRight
-                            className="size-4 text-muted-foreground"
+                  <div className="px-5 pt-4">
+                    <div className="rounded-xl border border-gold-border/60 bg-secondary/60 px-3.5 py-2.5 text-xs text-foreground">
+                      <div className="flex items-center justify-between font-semibold">
+                        <span className="inline-flex items-center gap-1.5 text-primary">
+                          <Clock
+                            className="size-3.5 text-gold-text"
                             aria-hidden="true"
                           />
-                        </Link>
-                      )
-                    })}
-                    <Link
-                      href="/#track-status"
-                      onClick={() => setMobileOpen(false)}
-                      className="flex min-h-10 items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                    >
-                      <span className="flex items-center gap-3">
-                        <Search
-                          className="size-4 text-gold-text"
+                          <span suppressHydrationWarning>
+                            Next Salah: {prayerSchedule.nextPrayerName}
+                          </span>
+                        </span>
+                        <ArabicText
+                          className="text-xs font-semibold text-gold-text"
+                          suppressHydrationWarning
+                        >
+                          {prayerSchedule.nextPrayerArabic}
+                        </ArabicText>
+                      </div>
+                      <p
+                        className="mt-1 text-[11px] text-muted-foreground tabular-nums"
+                        suppressHydrationWarning
+                      >
+                        Makkah {prayerSchedule.makkahTime24} and Madinah{" "}
+                        {prayerSchedule.madinahTime24} AST
+                      </p>
+                    </div>
+
+                    {/* All 8 Canonical Routes + Track Application Status */}
+                    <div className="flex flex-col gap-1 py-4">
+                      {HEADER_NAV_LINKS.map((link) => {
+                        const isActive = isHeaderNavLinkActive(
+                          pathname,
+                          link.href
+                        )
+                        return (
+                          <Link
+                            key={link.href}
+                            href={link.href}
+                            aria-current={isActive ? "page" : undefined}
+                            onClick={() => setMobileOpen(false)}
+                            className={cn(
+                              "flex min-h-10 items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none",
+                              isActive
+                                ? "border border-gold-border bg-secondary font-semibold text-primary"
+                                : "text-foreground hover:bg-secondary hover:text-primary"
+                            )}
+                          >
+                            <span className="flex items-center gap-3">
+                              <link.icon
+                                className="size-4 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              <span>{link.title}</span>
+                            </span>
+                            <ArrowRight
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        )
+                      })}
+                      <Link
+                        href="/#track-status"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-10 items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Search
+                            className="size-4 text-gold-text"
+                            aria-hidden="true"
+                          />
+                          <span>Track Booking</span>
+                        </span>
+                        <ArrowRight
+                          className="size-4 text-muted-foreground"
                           aria-hidden="true"
                         />
-                        <span>Track Booking</span>
-                      </span>
-                      <ArrowRight
-                        className="size-4 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </Link>
+                      </Link>
+                    </div>
                   </div>
                 </div>
 
                 {/* Drawer Footer Concierge */}
-                <div className="flex flex-col gap-3 border-t border-border pt-5">
+                <div className="flex flex-col gap-3 border-t border-border px-5 pt-5 pb-6">
                   <Button
                     render={<Link href="/custom-umrah" />}
                     nativeButton={false}

@@ -470,7 +470,7 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
   it("AC-5, AC-6 & AC-9: renders image-free UmrahPackageCard (With Flight & Land-Only + Quint), UmrahPackagesExplorer, On Request 0-tier, Infant 0-bed/0-seat, and hidden SEO Comparison Matrix", () => {
     const goldPkg = makePublicPackageFixture()
 
-    // 1. UmrahPackageCard is 100% image-free and renders 0-priced active tier as On Request
+    // 1. UmrahPackageCard permits only official local `/airlines/*.png` logos (zero stock/hero/flyer images) and renders 0-priced active tier as On Request
     const onRequestCardHtml = renderToStaticMarkup(
       React.createElement(UmrahPackageCard, {
         pkg: goldPkg,
@@ -485,7 +485,10 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
     expect(onRequestCardHtml).toContain("PKR 72,000")
     expect(onRequestCardHtml).toContain("(0 bed, 0 seat)")
     expect(onRequestCardHtml).not.toContain("PKR 0")
-    expect(onRequestCardHtml).not.toContain("<img")
+    const cardImgSrcs = Array.from(
+      onRequestCardHtml.matchAll(/<img\b[^>]*src="([^"]+)"/gi)
+    ).map((m) => m[1])
+    expect(cardImgSrcs).toEqual(["/airlines/sv.png"])
 
     const landOnlyQuintHtml = renderToStaticMarkup(
       React.createElement(UmrahPackageCard, {

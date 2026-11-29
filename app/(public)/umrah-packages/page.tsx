@@ -133,7 +133,7 @@ export default async function UmrahPackagesHubPage(
 
               <a
                 href={telHref}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-sidebar-accent px-3.5 py-2 text-xs font-semibold text-sidebar-foreground tabular-nums transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white tabular-nums transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
               >
                 <Phone className="size-3.5 text-gold" aria-hidden="true" />
                 <span>{phoneDisplay}</span>
@@ -172,7 +172,7 @@ export default async function UmrahPackagesHubPage(
                 </p>
               </div>
               <Link
-                href="/?preset=complete_umrah#journey-builder"
+                href="/custom-umrah?preset=complete_umrah"
                 className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <Compass className="size-3.5" aria-hidden="true" />

@@ -14,12 +14,15 @@ import NextImage, { type ImageProps } from "next/image"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
 import {
+  ArrowLeftRight,
   ArrowRight,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
+  MapPin,
   Minus,
   Pause,
   Plane,
@@ -28,6 +31,7 @@ import {
   Search,
   Sparkles,
   Users,
+  X,
 } from "lucide-react"
 import {
   ensureGsapPlugins,
@@ -39,18 +43,9 @@ import {
 import type { PublicHeroSlide } from "@/components/public/hero-slider"
 import { getTodayPktIso } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Calendar } from "@/components/ui/calendar"
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox"
 import {
   Popover,
   PopoverContent,
@@ -81,9 +76,10 @@ type HeroSearchTab = "packages" | "tickets" | "custom"
 type UmrahFlightMode = "all" | "land_only"
 type UmrahProximityChoice = "any" | "walking" | "shuttle"
 
-interface AirportComboOption {
+interface AirportPickerOption {
   code: string
   cityName: string
+  airportSubtitle: string
   label: string
 }
 
@@ -126,40 +122,156 @@ const DEFAULT_HERO_SLIDES: PublicHeroSlide[] = [
   },
 ]
 
-const PAKISTAN_ORIGINS: ReadonlyArray<AirportComboOption> = [
+const PAKISTAN_ORIGINS: ReadonlyArray<AirportPickerOption> = [
   {
     code: "ALL",
     cityName: "All Pakistan Origins",
+    airportSubtitle: "Lahore, Islamabad, Karachi & regional gateways",
     label: "All Pakistan Origins",
   },
-  { code: "LHE", cityName: "Lahore", label: "Lahore (LHE)" },
-  { code: "ISB", cityName: "Islamabad", label: "Islamabad (ISB)" },
-  { code: "KHI", cityName: "Karachi", label: "Karachi (KHI)" },
-  { code: "MUX", cityName: "Multan", label: "Multan (MUX)" },
-  { code: "SKT", cityName: "Sialkot", label: "Sialkot (SKT)" },
-  { code: "LYP", cityName: "Faisalabad", label: "Faisalabad (LYP)" },
-  { code: "PEW", cityName: "Peshawar", label: "Peshawar (PEW)" },
+  {
+    code: "LHE",
+    cityName: "Lahore",
+    airportSubtitle: "Allama Iqbal Intl",
+    label: "Lahore (LHE)",
+  },
+  {
+    code: "ISB",
+    cityName: "Islamabad",
+    airportSubtitle: "Islamabad Intl",
+    label: "Islamabad (ISB)",
+  },
+  {
+    code: "KHI",
+    cityName: "Karachi",
+    airportSubtitle: "Jinnah Intl",
+    label: "Karachi (KHI)",
+  },
+  {
+    code: "MUX",
+    cityName: "Multan",
+    airportSubtitle: "Multan Intl",
+    label: "Multan (MUX)",
+  },
+  {
+    code: "SKT",
+    cityName: "Sialkot",
+    airportSubtitle: "Sialkot Intl",
+    label: "Sialkot (SKT)",
+  },
+  {
+    code: "LYP",
+    cityName: "Faisalabad",
+    airportSubtitle: "Faisalabad Intl",
+    label: "Faisalabad (LYP)",
+  },
+  {
+    code: "PEW",
+    cityName: "Peshawar",
+    airportSubtitle: "Bacha Khan Intl",
+    label: "Peshawar (PEW)",
+  },
 ]
 
-const TICKET_DESTINATIONS: ReadonlyArray<AirportComboOption> = [
-  { code: "ALL", cityName: "All Destinations", label: "All Destinations" },
-  { code: "JED", cityName: "Jeddah", label: "Jeddah (JED)" },
-  { code: "MED", cityName: "Madinah", label: "Madinah (MED)" },
-  { code: "RUH", cityName: "Riyadh", label: "Riyadh (RUH)" },
-  { code: "DMM", cityName: "Dammam", label: "Dammam (DMM)" },
-  { code: "DXB", cityName: "Dubai", label: "Dubai (DXB)" },
-  { code: "AUH", cityName: "Abu Dhabi", label: "Abu Dhabi (AUH)" },
-  { code: "SHJ", cityName: "Sharjah", label: "Sharjah (SHJ)" },
-  { code: "DOH", cityName: "Doha", label: "Doha (DOH)" },
-  { code: "MCT", cityName: "Muscat", label: "Muscat (MCT)" },
-  { code: "BAH", cityName: "Bahrain", label: "Bahrain (BAH)" },
-  { code: "LHR", cityName: "London", label: "London (LHR)" },
+const TICKET_DESTINATIONS: ReadonlyArray<AirportPickerOption> = [
+  {
+    code: "ALL",
+    cityName: "All Destinations",
+    airportSubtitle: "Saudi Arabia, UAE, Gulf & UK corridors",
+    label: "All Destinations",
+  },
+  {
+    code: "JED",
+    cityName: "Jeddah",
+    airportSubtitle: "King Abdulaziz Intl",
+    label: "Jeddah (JED)",
+  },
+  {
+    code: "MED",
+    cityName: "Madinah",
+    airportSubtitle: "Prince Mohammad bin Abdulaziz Intl",
+    label: "Madinah (MED)",
+  },
+  {
+    code: "RUH",
+    cityName: "Riyadh",
+    airportSubtitle: "King Khalid Intl",
+    label: "Riyadh (RUH)",
+  },
+  {
+    code: "DMM",
+    cityName: "Dammam",
+    airportSubtitle: "King Fahd Intl",
+    label: "Dammam (DMM)",
+  },
+  {
+    code: "DXB",
+    cityName: "Dubai",
+    airportSubtitle: "Dubai Intl",
+    label: "Dubai (DXB)",
+  },
+  {
+    code: "AUH",
+    cityName: "Abu Dhabi",
+    airportSubtitle: "Zayed Intl",
+    label: "Abu Dhabi (AUH)",
+  },
+  {
+    code: "SHJ",
+    cityName: "Sharjah",
+    airportSubtitle: "Sharjah Intl",
+    label: "Sharjah (SHJ)",
+  },
+  {
+    code: "DOH",
+    cityName: "Doha",
+    airportSubtitle: "Hamad Intl",
+    label: "Doha (DOH)",
+  },
+  {
+    code: "MCT",
+    cityName: "Muscat",
+    airportSubtitle: "Muscat Intl",
+    label: "Muscat (MCT)",
+  },
+  {
+    code: "BAH",
+    cityName: "Bahrain",
+    airportSubtitle: "Bahrain Intl",
+    label: "Bahrain (BAH)",
+  },
+  {
+    code: "LHR",
+    cityName: "London",
+    airportSubtitle: "London Heathrow",
+    label: "London (LHR)",
+  },
 ]
 
-const CUSTOM_GATEWAY_OPTIONS: ReadonlyArray<AirportComboOption> = [
-  { code: "LHE", cityName: "Lahore", label: "Lahore (LHE)" },
-  { code: "KHI", cityName: "Karachi", label: "Karachi (KHI)" },
-  { code: "ISB", cityName: "Islamabad", label: "Islamabad (ISB)" },
+const CUSTOM_GATEWAY_OPTIONS: ReadonlyArray<AirportPickerOption> = [
+  {
+    code: "LHE",
+    cityName: "Lahore",
+    airportSubtitle: "Allama Iqbal Intl",
+    label: "Lahore (LHE)",
+  },
+  {
+    code: "KHI",
+    cityName: "Karachi",
+    airportSubtitle: "Jinnah Intl",
+    label: "Karachi (KHI)",
+  },
+  {
+    code: "ISB",
+    cityName: "Islamabad",
+    airportSubtitle: "Islamabad Intl",
+    label: "Islamabad (ISB)",
+  },
+]
+
+const ALL_FLIGHT_AIRPORTS: ReadonlyArray<AirportPickerOption> = [
+  ...PAKISTAN_ORIGINS.filter((opt) => opt.code !== "ALL"),
+  ...TICKET_DESTINATIONS.filter((opt) => opt.code !== "ALL"),
 ]
 
 const UMRAH_DURATION_ITEMS = [
@@ -184,7 +296,7 @@ const UMRAH_PROXIMITY_OPTIONS: ReadonlyArray<{
   label: string
 }> = [
   { value: "any", label: "Any" },
-  { value: "walking", label: "Walking <=500m" },
+  { value: "walking", label: "Walking ≤ 500m" },
   { value: "shuttle", label: "Economy Shuttle" },
 ]
 
@@ -325,81 +437,302 @@ function formatPassengerSummary(
   return parts.join(", ")
 }
 
-interface DockAirportComboboxProps {
+interface SearchDockCellProps {
+  htmlFor: string
+  label: string
+  isActive?: boolean
+  disabled?: boolean
+  className?: string
+  cellClassName?: string
+  children: React.ReactNode
+  overlay?: React.ReactNode
+}
+
+function SearchDockCell({
+  htmlFor,
+  label,
+  isActive = false,
+  disabled = false,
+  className,
+  cellClassName,
+  children,
+  overlay,
+}: SearchDockCellProps): React.ReactElement {
+  return (
+    <div className={cn("relative flex items-stretch", className)}>
+      <div
+        data-open={isActive ? "true" : undefined}
+        className={cn(
+          "group/cell relative flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-xl px-5 py-3.5 transition-colors duration-150 motion-reduce:transition-none",
+          disabled
+            ? "opacity-65"
+            : isActive
+              ? "z-20 bg-card shadow-xs ring-2 ring-primary"
+              : "focus-within:z-20 focus-within:bg-card focus-within:shadow-xs focus-within:ring-2 focus-within:ring-primary hover:z-10 hover:bg-secondary/55 hover:ring-[1.5px] hover:ring-input/45",
+          cellClassName
+        )}
+      >
+        <label
+          htmlFor={htmlFor}
+          className={cn(
+            "text-[11px] leading-none transition-colors duration-150 select-none motion-reduce:transition-none",
+            !disabled && "cursor-pointer",
+            isActive
+              ? "font-semibold text-primary"
+              : "font-medium text-muted-foreground group-focus-within/cell:font-semibold group-focus-within/cell:text-primary"
+          )}
+        >
+          {label}
+        </label>
+        {children}
+      </div>
+      {overlay}
+    </div>
+  )
+}
+
+interface DockAirportPickerProps {
   id: string
   ariaLabel: string
-  options: ReadonlyArray<AirportComboOption>
+  sectionHeading: string
+  iconKind?: "origin" | "destination"
+  options: ReadonlyArray<AirportPickerOption>
+  fallbackOptions?: ReadonlyArray<AirportPickerOption>
   valueCode: string
   disabled?: boolean
   placeholder: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onSelectCode: (code: string) => void
 }
 
-function DockAirportCombobox({
+function DockAirportPicker({
   id,
   ariaLabel,
+  sectionHeading,
+  iconKind = "origin",
   options,
+  fallbackOptions,
   valueCode,
   disabled = false,
   placeholder,
+  open,
+  onOpenChange,
   onSelectCode,
-}: DockAirportComboboxProps): React.ReactElement {
+}: DockAirportPickerProps): React.ReactElement {
+  const [query, setQuery] = useState("")
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
+
   const selectedOption = useMemo(
-    () => options.find((opt) => opt.code === valueCode) ?? options[0] ?? null,
-    [options, valueCode]
+    () =>
+      options.find((opt) => opt.code === valueCode) ??
+      fallbackOptions?.find((opt) => opt.code === valueCode) ??
+      options[0] ??
+      null,
+    [fallbackOptions, options, valueCode]
   )
 
+  const searchableOptions = useMemo(() => {
+    if (!fallbackOptions) return options
+    const seen = new Set(options.map((o) => o.code))
+    const merged = [...options]
+    for (const extra of fallbackOptions) {
+      if (!seen.has(extra.code)) {
+        seen.add(extra.code)
+        merged.push(extra)
+      }
+    }
+    return merged
+  }, [fallbackOptions, options])
+
+  const filteredOptions = useMemo(() => {
+    const clean = query.trim().toLowerCase()
+    if (!clean) {
+      if (
+        selectedOption &&
+        !options.some((opt) => opt.code === selectedOption.code)
+      ) {
+        return [selectedOption, ...options]
+      }
+      return options
+    }
+    return searchableOptions.filter(
+      (opt) =>
+        opt.cityName.toLowerCase().includes(clean) ||
+        opt.code.toLowerCase().includes(clean) ||
+        opt.airportSubtitle.toLowerCase().includes(clean)
+    )
+  }, [options, query, searchableOptions, selectedOption])
+
+  useEffect(() => {
+    if (!open) return
+    const frame = window.requestAnimationFrame(() => {
+      searchInputRef.current?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [open])
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setQuery("")
+    }
+    onOpenChange(nextOpen)
+  }
+
+  const RowIcon = iconKind === "destination" ? Plane : MapPin
+
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <Combobox
-          items={options}
-          value={selectedOption}
-          disabled={disabled}
-          itemToStringLabel={(item) => item.cityName}
-          isItemEqualToValue={(a, b) => a.code === b.code}
-          onValueChange={(next) => {
-            if (next) {
-              onSelectCode(next.code)
-            }
-          }}
-        >
-          <ComboboxInput
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger
+        render={
+          <button
             id={id}
-            aria-label={ariaLabel}
-            placeholder={placeholder}
+            type="button"
             disabled={disabled}
-            showTrigger
-            className="h-7 w-full border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none ring-0 focus-within:border-0 focus-within:ring-0 has-[[data-slot=input-group-control]:focus-visible]:border-0 has-[[data-slot=input-group-control]:focus-visible]:ring-0 [&_input]:h-7 [&_input]:px-0 [&_input]:text-sm [&_input]:font-semibold [&_input]:text-foreground [&_input]:placeholder:font-normal"
+            aria-label={ariaLabel}
+            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 sm:text-[15px]"
           />
-          <ComboboxContent className="min-w-60">
-            <ComboboxEmpty>No matching airport found.</ComboboxEmpty>
-            <ComboboxList>
-              {(item: AirportComboOption) => (
-                <ComboboxItem key={item.code} value={item}>
-                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                    <span className="truncate">{item.cityName}</span>
-                    {item.code !== "ALL" ? (
-                      <Badge
-                        variant="secondary"
-                        className="font-mono text-[11px] font-bold text-primary tabular-nums"
+        }
+      >
+        <span
+          className={cn(
+            "truncate",
+            disabled ? "text-muted-foreground" : "text-foreground"
+          )}
+        >
+          {selectedOption?.cityName ?? placeholder}
+        </span>
+        {!disabled && selectedOption && selectedOption.code !== "ALL" ? (
+          <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary tabular-nums">
+            {selectedOption.code}
+          </span>
+        ) : (
+          <ChevronDown
+            className="size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+        )}
+      </PopoverTrigger>
+      <PopoverContent
+        side="bottom"
+        align="start"
+        sideOffset={10}
+        collisionAvoidance={{ side: "none" }}
+        className="w-[320px] rounded-2xl bg-popover p-2.5 shadow-2xl sm:w-[360px]"
+      >
+        <div className="flex items-center gap-2 rounded-xl border border-border bg-surface/70 px-3 py-2 focus-within:border-primary focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/15">
+          <Search
+            className="size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && filteredOptions.length > 0) {
+                e.preventDefault()
+                const firstMatch = filteredOptions[0]
+                if (firstMatch) {
+                  onSelectCode(firstMatch.code)
+                  handleOpenChange(false)
+                }
+              }
+            }}
+            placeholder="Search city or IATA code..."
+            aria-label={`Search ${sectionHeading}`}
+            className="min-w-0 flex-1 bg-transparent text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("")
+                searchInputRef.current?.focus({ preventScroll: true })
+              }}
+              aria-label="Clear airport search"
+              className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+
+        <div className="px-2.5 pt-2.5 pb-1 text-xs font-semibold text-muted-foreground">
+          {sectionHeading}
+        </div>
+
+        <div className="flex max-h-72 flex-col gap-0.5 overflow-y-auto overscroll-contain">
+          {filteredOptions.length > 0 ? (
+            filteredOptions.map((opt) => {
+              const isSelected = selectedOption?.code === opt.code
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => {
+                    onSelectCode(opt.code)
+                    handleOpenChange(false)
+                  }}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-secondary/80 focus-visible:bg-secondary focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none",
+                    isSelected ? "bg-secondary/90" : ""
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <RowIcon
+                      className={cn(
+                        "size-4 shrink-0",
+                        isSelected ? "text-primary" : "text-gold-text"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="flex min-w-0 flex-col">
+                      <span
+                        className={cn(
+                          "truncate text-sm font-semibold",
+                          isSelected ? "text-primary" : "text-foreground"
+                        )}
                       >
-                        {item.code}
-                      </Badge>
+                        {opt.cityName}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {opt.airportSubtitle}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {opt.code !== "ALL" ? (
+                      <span
+                        className={cn(
+                          "rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums",
+                          isSelected
+                            ? "border-primary/30 bg-card text-primary"
+                            : "border-border bg-surface text-primary"
+                        )}
+                      >
+                        {opt.code}
+                      </span>
+                    ) : null}
+                    {isSelected ? (
+                      <Check
+                        className="size-3.5 text-primary"
+                        aria-hidden="true"
+                      />
                     ) : null}
                   </span>
-                </ComboboxItem>
-              )}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
-      </div>
-      {!disabled && selectedOption && selectedOption.code !== "ALL" ? (
-        <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary tabular-nums">
-          {selectedOption.code}
-        </span>
-      ) : null}
-    </div>
+                </button>
+              )
+            })
+          ) : (
+            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+              No matching airport or city found.
+            </p>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -437,7 +770,7 @@ function TravellersPopover({
           <button
             id={id}
             type="button"
-            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]"
           />
         }
       >
@@ -453,7 +786,13 @@ function TravellersPopover({
           aria-hidden="true"
         />
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={10} className="w-72 p-4">
+      <PopoverContent
+        side="bottom"
+        align="start"
+        sideOffset={10}
+        collisionAvoidance={{ side: "none" }}
+        className="w-72 rounded-2xl bg-popover p-4 shadow-2xl"
+      >
         <div className="flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-col">
@@ -905,7 +1244,9 @@ export function HomeSearchHero({
 
   // Tab 1: Umrah Packages
   const [umrahCity, setUmrahCity] = useState<string>("ALL")
+  const [umrahOriginOpen, setUmrahOriginOpen] = useState(false)
   const [umrahDuration, setUmrahDuration] = useState<string>("__any__")
+  const [umrahDurationOpen, setUmrahDurationOpen] = useState(false)
   const [umrahMode, setUmrahMode] = useState<UmrahFlightMode>("all")
   const [umrahRoom, setUmrahRoom] = useState<string>("any")
   const [umrahProximity, setUmrahProximity] =
@@ -914,7 +1255,9 @@ export function HomeSearchHero({
 
   // Tab 2: Group Flights
   const [ticketOrigin, setTicketOrigin] = useState<string>("LHE")
+  const [ticketOriginOpen, setTicketOriginOpen] = useState(false)
   const [ticketDestination, setTicketDestination] = useState<string>("JED")
+  const [ticketDestOpen, setTicketDestOpen] = useState(false)
   const [ticketDate, setTicketDate] = useState<string>("")
   const [ticketDatePopoverOpen, setTicketDatePopoverOpen] = useState(false)
   const [ticketAdults, setTicketAdults] = useState(1)
@@ -924,9 +1267,11 @@ export function HomeSearchHero({
 
   // Tab 3: Custom Umrah
   const [customGateway, setCustomGateway] = useState<string>("LHE")
+  const [customGatewayOpen, setCustomGatewayOpen] = useState(false)
   const [customArrivalDate, setCustomArrivalDate] = useState<string>("")
   const [customDatePopoverOpen, setCustomDatePopoverOpen] = useState(false)
   const [customNights, setCustomNights] = useState<string>("14")
+  const [customNightsOpen, setCustomNightsOpen] = useState(false)
   const [customAdults, setCustomAdults] = useState(2)
   const [customChildren, setCustomChildren] = useState(0)
   const [customInfants, setCustomInfants] = useState(0)
@@ -945,11 +1290,10 @@ export function HomeSearchHero({
   const roomAndHaramSummary = useMemo(() => {
     const roomLabel =
       UMRAH_ROOM_OPTIONS.find((r) => r.value === umrahRoom)?.label ?? "Any"
-    const roomPart =
-      umrahRoom === "any" ? "Any Room" : `${roomLabel} Room`
+    const roomPart = umrahRoom === "any" ? "Any Room" : `${roomLabel} Room`
     const proxPart =
       umrahProximity === "walking"
-        ? "Walking <=500m"
+        ? "Walking ≤ 500m"
         : umrahProximity === "shuttle"
           ? "Economy Shuttle"
           : "Any Distance"
@@ -958,6 +1302,26 @@ export function HomeSearchHero({
     }
     return `${roomPart}, ${proxPart}`
   }, [umrahMode, umrahProximity, umrahRoom])
+
+  function handleSwapFlightRoute() {
+    if (ticketOrigin !== "ALL" && ticketDestination !== "ALL") {
+      setTicketOrigin(ticketDestination)
+      setTicketDestination(ticketOrigin)
+      return
+    }
+    if (ticketOrigin === "ALL" && ticketDestination !== "ALL") {
+      setTicketOrigin(ticketDestination)
+      setTicketDestination("ALL")
+      return
+    }
+    if (ticketOrigin !== "ALL" && ticketDestination === "ALL") {
+      setTicketOrigin("ALL")
+      setTicketDestination(ticketOrigin)
+      return
+    }
+    setTicketOrigin("LHE")
+    setTicketDestination("JED")
+  }
 
   function handleUmrahSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -1064,7 +1428,7 @@ export function HomeSearchHero({
           setIsPausedByInteraction(false)
         }
       }}
-      className="relative -mt-18 flex min-h-[610px] w-full flex-col justify-between overflow-hidden bg-sidebar text-white lg:min-h-[650px]"
+      className="relative flex min-h-[620px] w-full flex-col justify-between overflow-hidden bg-sidebar text-white lg:min-h-[660px]"
     >
       {/* Full-Bleed CMS Photo & Lazy Ambient Video Layer */}
       {activeSlides.map((s, idx) => {
@@ -1137,18 +1501,22 @@ export function HomeSearchHero({
         )
       })}
 
-      {/* Directional Midnight Petrol Teal Scrims */}
+      {/* Directional Midnight Petrol Teal Scrims + Top Header Legibility Gradient */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-sidebar/92 via-primary/72 to-primary/35"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-36 bg-gradient-to-b from-sidebar/80 via-sidebar/25 to-transparent"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-sidebar/85 via-transparent to-sidebar/45"
+        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-sidebar/90 via-primary/65 to-primary/25"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-sidebar/85 via-transparent to-transparent"
       />
 
       {/* Foreground Content & Single-Row Floating Search Dock */}
-      <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end gap-8 px-4 pt-26 pb-9 sm:px-6 sm:pt-30 sm:pb-11 lg:px-8 lg:pt-32 lg:pb-12">
+      <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end gap-8 px-4 pt-30 pb-12 sm:px-6 sm:pt-36 sm:pb-16 lg:px-8 lg:pt-40 lg:pb-18">
         <div data-hero-copy className="max-w-3xl">
           <h1
             id="home-hero-heading"
@@ -1184,7 +1552,7 @@ export function HomeSearchHero({
               <TabsTrigger
                 id="hero-tab-packages"
                 value="packages"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
+                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
               >
                 <Compass className="size-4 shrink-0" aria-hidden="true" />
                 <span>Umrah Packages</span>
@@ -1193,7 +1561,7 @@ export function HomeSearchHero({
               <TabsTrigger
                 id="hero-tab-tickets"
                 value="tickets"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
+                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
               >
                 <Plane className="size-4 shrink-0" aria-hidden="true" />
                 <span>Group Flights</span>
@@ -1202,79 +1570,92 @@ export function HomeSearchHero({
               <TabsTrigger
                 id="hero-tab-custom"
                 value="custom"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
+                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none"
               >
                 <Sparkles className="size-4 shrink-0" aria-hidden="true" />
                 <span>Custom Umrah</span>
               </TabsTrigger>
             </TabsList>
 
-            {/* ONE Unified White Floating Search Bar */}
-            <div className="w-full rounded-2xl bg-card p-2 text-card-foreground shadow-2xl shadow-sidebar/35">
+            {/* ONE Unified White Floating Search Bar (Busbud 3-State Rest/Hover/Active + Flush CTA Cap) */}
+            <div className="w-full rounded-2xl border border-white/15 bg-card text-card-foreground shadow-2xl shadow-sidebar/40">
               {/* Tab 1: Umrah Packages */}
               <TabsContent value="packages" className="mt-0">
                 <form
                   id="hero-panel-packages"
                   onSubmit={handleUmrahSearch}
-                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.25fr_1fr_1.35fr_auto] lg:items-center lg:divide-x lg:divide-y-0"
+                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.25fr_1fr_1.4fr_auto] lg:items-stretch lg:divide-x lg:divide-y-0"
                 >
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-umrah-origin"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Origin
-                    </label>
-                    <DockAirportCombobox
+                  <SearchDockCell
+                    htmlFor="hero-umrah-origin"
+                    label="Origin"
+                    isActive={umrahOriginOpen}
+                    disabled={umrahMode === "land_only"}
+                    cellClassName="rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl"
+                  >
+                    <DockAirportPicker
                       id="hero-umrah-origin"
                       ariaLabel="Departing airport or city"
+                      sectionHeading="Pakistan Departure Gateways"
+                      iconKind="origin"
                       options={PAKISTAN_ORIGINS}
                       valueCode={umrahMode === "land_only" ? "ALL" : umrahCity}
                       disabled={umrahMode === "land_only"}
                       placeholder="All Pakistan Origins"
+                      open={umrahOriginOpen}
+                      onOpenChange={setUmrahOriginOpen}
                       onSelectCode={setUmrahCity}
                     />
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-umrah-duration"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Duration
-                    </label>
+                  <SearchDockCell
+                    htmlFor="hero-umrah-duration"
+                    label="Duration"
+                    isActive={umrahDurationOpen}
+                  >
                     <Select
                       items={UMRAH_DURATION_ITEMS}
                       value={umrahDuration}
+                      open={umrahDurationOpen}
+                      onOpenChange={setUmrahDurationOpen}
                       onValueChange={(v) => {
                         if (v !== null) setUmrahDuration(v)
                       }}
                     >
                       <SelectTrigger
                         id="hero-umrah-duration"
-                        className="h-7 w-full border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-7"
+                        className="h-7 w-full cursor-pointer border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent alignItemWithTrigger={false}>
+                      <SelectContent
+                        alignItemWithTrigger={false}
+                        side="bottom"
+                        align="start"
+                        sideOffset={10}
+                        collisionAvoidance={{ side: "none" }}
+                        className="min-w-56 rounded-2xl bg-popover p-1.5 shadow-2xl"
+                      >
                         <SelectGroup>
                           {UMRAH_DURATION_ITEMS.map((opt) => (
-                            <SelectItem key={opt.value} value={opt.value}>
+                            <SelectItem
+                              key={opt.value}
+                              value={opt.value}
+                              className="cursor-pointer rounded-xl px-3 py-2 text-sm font-medium focus:bg-secondary/80 focus:text-primary"
+                            >
                               {opt.label}
                             </SelectItem>
                           ))}
                         </SelectGroup>
                       </SelectContent>
                     </Select>
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-umrah-room-haram"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Room &amp; Haram
-                    </label>
+                  <SearchDockCell
+                    htmlFor="hero-umrah-room-haram"
+                    label="Room & Haram"
+                    isActive={umrahPopoverOpen}
+                  >
                     <Popover
                       open={umrahPopoverOpen}
                       onOpenChange={setUmrahPopoverOpen}
@@ -1284,7 +1665,7 @@ export function HomeSearchHero({
                           <button
                             id="hero-umrah-room-haram"
                             type="button"
-                            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                            className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]"
                           />
                         }
                       >
@@ -1295,9 +1676,11 @@ export function HomeSearchHero({
                         />
                       </PopoverTrigger>
                       <PopoverContent
+                        side="bottom"
                         align="start"
                         sideOffset={10}
-                        className="w-80 p-4"
+                        collisionAvoidance={{ side: "none" }}
+                        className="w-80 rounded-2xl bg-popover p-4 shadow-2xl"
                       >
                         <div className="flex flex-col gap-4">
                           <div className="flex flex-col gap-1.5">
@@ -1322,13 +1705,13 @@ export function HomeSearchHero({
                             >
                               <ToggleGroupItem
                                 value="all"
-                                className="min-h-8 rounded-lg border border-border bg-secondary/60 px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                                className="min-h-8 cursor-pointer rounded-lg border border-border bg-secondary/60 px-3 py-1 text-xs font-semibold text-foreground transition-colors select-none hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                               >
                                 All Flights
                               </ToggleGroupItem>
                               <ToggleGroupItem
                                 value="land_only"
-                                className="min-h-8 rounded-lg border border-border bg-secondary/60 px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                                className="min-h-8 cursor-pointer rounded-lg border border-border bg-secondary/60 px-3 py-1 text-xs font-semibold text-foreground transition-colors select-none hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                               >
                                 Without Flight
                               </ToggleGroupItem>
@@ -1357,7 +1740,7 @@ export function HomeSearchHero({
                                 <ToggleGroupItem
                                   key={opt.value}
                                   value={opt.value}
-                                  className="min-h-8 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                                  className="min-h-8 cursor-pointer rounded-lg border border-border bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors select-none hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                                 >
                                   {opt.label}
                                 </ToggleGroupItem>
@@ -1378,8 +1761,7 @@ export function HomeSearchHero({
                               value={[umrahProximity]}
                               onValueChange={(vals) => {
                                 const next = vals[0] as
-                                  | UmrahProximityChoice
-                                  | undefined
+                                  UmrahProximityChoice | undefined
                                 if (next) setUmrahProximity(next)
                               }}
                               aria-labelledby="hero-umrah-proximity-label"
@@ -1389,7 +1771,7 @@ export function HomeSearchHero({
                                 <ToggleGroupItem
                                   key={opt.value}
                                   value={opt.value}
-                                  className="min-h-8 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                                  className="min-h-8 cursor-pointer rounded-lg border border-border bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors select-none hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                                 >
                                   {opt.label}
                                 </ToggleGroupItem>
@@ -1410,12 +1792,12 @@ export function HomeSearchHero({
                         </div>
                       </PopoverContent>
                     </Popover>
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="pt-2 lg:pt-0 lg:pl-2">
+                  <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-13 w-full rounded-xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 lg:w-auto"
+                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
                       <Search data-icon="inline-start" aria-hidden="true" />
                       <span>Search Packages</span>
@@ -1429,49 +1811,69 @@ export function HomeSearchHero({
                 <form
                   id="hero-panel-tickets"
                   onSubmit={handleTicketsSearch}
-                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.15fr_1.15fr_1fr_0.95fr_auto] lg:items-center lg:divide-x lg:divide-y-0"
+                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.15fr_1.15fr_1fr_1fr_auto] lg:items-stretch lg:divide-x lg:divide-y-0"
                 >
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-ticket-origin"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      From
-                    </label>
-                    <DockAirportCombobox
+                  <SearchDockCell
+                    htmlFor="hero-ticket-origin"
+                    label="From"
+                    isActive={ticketOriginOpen}
+                    cellClassName="rounded-t-2xl pb-5 lg:rounded-t-none lg:rounded-l-2xl lg:py-3.5 lg:pr-7"
+                    overlay={
+                      <button
+                        type="button"
+                        onClick={handleSwapFlightRoute}
+                        aria-label="Swap flight origin and destination"
+                        title="Swap origin and destination"
+                        className="absolute right-4 -bottom-4 z-30 flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-95 motion-reduce:transform-none motion-reduce:transition-none lg:top-1/2 lg:right-0 lg:bottom-auto lg:translate-x-1/2 lg:-translate-y-1/2"
+                      >
+                        <ArrowLeftRight
+                          className="size-3.5"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    }
+                  >
+                    <DockAirportPicker
                       id="hero-ticket-origin"
                       ariaLabel="Flight origin airport"
+                      sectionHeading="Pakistan Departure Gateways"
+                      iconKind="origin"
                       options={PAKISTAN_ORIGINS}
+                      fallbackOptions={ALL_FLIGHT_AIRPORTS}
                       valueCode={ticketOrigin}
                       placeholder="Select origin"
+                      open={ticketOriginOpen}
+                      onOpenChange={setTicketOriginOpen}
                       onSelectCode={setTicketOrigin}
                     />
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-ticket-dest"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      To
-                    </label>
-                    <DockAirportCombobox
+                  <SearchDockCell
+                    htmlFor="hero-ticket-dest"
+                    label="To"
+                    isActive={ticketDestOpen}
+                    cellClassName="pt-5 lg:py-3.5 lg:pl-7"
+                  >
+                    <DockAirportPicker
                       id="hero-ticket-dest"
                       ariaLabel="Flight destination airport"
+                      sectionHeading="Popular Flight Destinations"
+                      iconKind="destination"
                       options={TICKET_DESTINATIONS}
+                      fallbackOptions={ALL_FLIGHT_AIRPORTS}
                       valueCode={ticketDestination}
                       placeholder="Select destination"
+                      open={ticketDestOpen}
+                      onOpenChange={setTicketDestOpen}
                       onSelectCode={setTicketDestination}
                     />
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-ticket-date"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Departure Date
-                    </label>
+                  <SearchDockCell
+                    htmlFor="hero-ticket-date"
+                    label="Departure Date"
+                    isActive={ticketDatePopoverOpen}
+                  >
                     <Popover
                       open={ticketDatePopoverOpen}
                       onOpenChange={setTicketDatePopoverOpen}
@@ -1482,7 +1884,7 @@ export function HomeSearchHero({
                             id="hero-ticket-date"
                             type="button"
                             className={cn(
-                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85",
+                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]",
                               selectedTicketDateObj
                                 ? "text-foreground"
                                 : "text-muted-foreground"
@@ -1507,9 +1909,11 @@ export function HomeSearchHero({
                         />
                       </PopoverTrigger>
                       <PopoverContent
+                        side="bottom"
                         align="start"
                         sideOffset={10}
-                        className="w-auto p-0"
+                        collisionAvoidance={{ side: "none" }}
+                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
                       >
                         <Calendar
                           mode="single"
@@ -1542,15 +1946,13 @@ export function HomeSearchHero({
                         ) : null}
                       </PopoverContent>
                     </Popover>
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-ticket-passengers"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Passengers
-                    </label>
+                  <SearchDockCell
+                    htmlFor="hero-ticket-passengers"
+                    label="Passengers"
+                    isActive={ticketPaxPopoverOpen}
+                  >
                     <TravellersPopover
                       id="hero-ticket-passengers"
                       label="group flight"
@@ -1565,12 +1967,12 @@ export function HomeSearchHero({
                         setTicketInfants(next.infants)
                       }}
                     />
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="pt-2 lg:pt-0 lg:pl-2">
+                  <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-13 w-full rounded-xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 lg:w-auto"
+                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
                       <Search data-icon="inline-start" aria-hidden="true" />
                       <span>Search Flights</span>
@@ -1584,32 +1986,33 @@ export function HomeSearchHero({
                 <form
                   id="hero-panel-custom"
                   onSubmit={handleCustomLaunch}
-                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.15fr_1fr_1fr_1fr_auto] lg:items-center lg:divide-x lg:divide-y-0"
+                  className="flex flex-col divide-y divide-border/80 lg:grid lg:grid-cols-[1.15fr_1fr_0.9fr_1.1fr_auto] lg:items-stretch lg:divide-x lg:divide-y-0"
                 >
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-custom-gateway"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Origin City
-                    </label>
-                    <DockAirportCombobox
+                  <SearchDockCell
+                    htmlFor="hero-custom-gateway"
+                    label="Origin City"
+                    isActive={customGatewayOpen}
+                    cellClassName="rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl"
+                  >
+                    <DockAirportPicker
                       id="hero-custom-gateway"
                       ariaLabel="Custom Umrah origin city"
+                      sectionHeading="Pakistan Departure Gateways"
+                      iconKind="origin"
                       options={CUSTOM_GATEWAY_OPTIONS}
                       valueCode={customGateway}
                       placeholder="Select origin city"
+                      open={customGatewayOpen}
+                      onOpenChange={setCustomGatewayOpen}
                       onSelectCode={setCustomGateway}
                     />
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-custom-arrival"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Arrival Date
-                    </label>
+                  <SearchDockCell
+                    htmlFor="hero-custom-arrival"
+                    label="Arrival Date"
+                    isActive={customDatePopoverOpen}
+                  >
                     <Popover
                       open={customDatePopoverOpen}
                       onOpenChange={setCustomDatePopoverOpen}
@@ -1620,7 +2023,7 @@ export function HomeSearchHero({
                             id="hero-custom-arrival"
                             type="button"
                             className={cn(
-                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85",
+                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-none active:opacity-85 sm:text-[15px]",
                               selectedCustomDateObj
                                 ? "text-foreground"
                                 : "text-muted-foreground"
@@ -1645,9 +2048,11 @@ export function HomeSearchHero({
                         />
                       </PopoverTrigger>
                       <PopoverContent
+                        side="bottom"
                         align="start"
                         sideOffset={10}
-                        className="w-auto p-0"
+                        collisionAvoidance={{ side: "none" }}
+                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
                       >
                         <Calendar
                           mode="single"
@@ -1682,47 +2087,56 @@ export function HomeSearchHero({
                         ) : null}
                       </PopoverContent>
                     </Popover>
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-custom-nights"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Nights
-                    </label>
+                  <SearchDockCell
+                    htmlFor="hero-custom-nights"
+                    label="Nights"
+                    isActive={customNightsOpen}
+                  >
                     <Select
                       items={CUSTOM_NIGHTS_ITEMS}
                       value={customNights}
+                      open={customNightsOpen}
+                      onOpenChange={setCustomNightsOpen}
                       onValueChange={(v) => {
                         if (v !== null) setCustomNights(v)
                       }}
                     >
                       <SelectTrigger
                         id="hero-custom-nights"
-                        className="h-7 w-full border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-7"
+                        className="h-7 w-full cursor-pointer border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent alignItemWithTrigger={false}>
+                      <SelectContent
+                        alignItemWithTrigger={false}
+                        side="bottom"
+                        align="start"
+                        sideOffset={10}
+                        collisionAvoidance={{ side: "none" }}
+                        className="min-w-48 rounded-2xl bg-popover p-1.5 shadow-2xl"
+                      >
                         <SelectGroup>
                           {CUSTOM_NIGHTS_ITEMS.map((opt) => (
-                            <SelectItem key={opt.value} value={opt.value}>
+                            <SelectItem
+                              key={opt.value}
+                              value={opt.value}
+                              className="cursor-pointer rounded-xl px-3 py-2 text-sm font-medium focus:bg-secondary/80 focus:text-primary"
+                            >
                               {opt.label}
                             </SelectItem>
                           ))}
                         </SelectGroup>
                       </SelectContent>
                     </Select>
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="flex flex-col gap-0.5 rounded-xl px-3.5 py-2 transition-colors focus-within:bg-secondary/45 hover:bg-secondary/35 motion-reduce:transition-none">
-                    <label
-                      htmlFor="hero-custom-travellers"
-                      className="text-[11px] font-medium text-muted-foreground"
-                    >
-                      Travellers
-                    </label>
+                  <SearchDockCell
+                    htmlFor="hero-custom-travellers"
+                    label="Pilgrims"
+                    isActive={customPaxPopoverOpen}
+                  >
                     <TravellersPopover
                       id="hero-custom-travellers"
                       label="custom Umrah"
@@ -1737,15 +2151,15 @@ export function HomeSearchHero({
                         setCustomInfants(next.infants)
                       }}
                     />
-                  </div>
+                  </SearchDockCell>
 
-                  <div className="pt-2 lg:pt-0 lg:pl-2">
+                  <div className="flex items-stretch border-t-0! lg:border-l-0!">
                     <Button
                       type="submit"
-                      className="h-13 w-full rounded-xl bg-gold px-7 text-sm font-semibold whitespace-nowrap text-gold-foreground hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 lg:w-auto"
+                      className="h-auto min-h-14 w-full rounded-none rounded-b-2xl bg-primary px-7 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:text-[15px] lg:min-h-16 lg:w-auto lg:self-stretch lg:rounded-none lg:rounded-r-2xl"
                     >
                       <Sparkles data-icon="inline-start" aria-hidden="true" />
-                      <span>Build Itinerary</span>
+                      <span>Open Builder</span>
                     </Button>
                   </div>
                 </form>

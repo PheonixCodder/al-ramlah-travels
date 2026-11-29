@@ -51,7 +51,7 @@ export default async function Hajj2027Page(): Promise<React.ReactElement> {
         className="mx-auto max-w-6xl px-4 pb-14 sm:px-6 lg:px-8"
       >
         <div className="space-y-5 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8">
-          <h2 className="font-display text-xl font-bold text-primary">
+          <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
             Hajj 2027 Pre-Registration &amp; Regulatory Quick Check
           </h2>
           <div

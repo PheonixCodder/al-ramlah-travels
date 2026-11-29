@@ -104,7 +104,7 @@ export function GuidesVisaSpokeView({
         actions={
           <>
             <Link
-              href="/?preset=visa_only#journey-builder"
+              href="/custom-umrah?preset=visa_only"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
             >
               Start Instant Visa-Only Application
@@ -134,7 +134,7 @@ export function GuidesVisaSpokeView({
       {/* Live Saudi Umrah Visa Pricing Table (Standalone PKR vs Nusuk Masar Rules) */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="mb-8 max-w-3xl space-y-2.5">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             Standalone Visa-Only PKR Rates vs Hotel-Bundled Nusuk Masar Rules
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -206,8 +206,8 @@ export function GuidesVisaSpokeView({
                         className="mt-1 h-auto rounded-md px-2 py-0.5 text-xs font-semibold text-gold-text tabular-nums"
                       >
                         {row.tier === "short_term"
-                          ? "short_term (<= 30d)"
-                          : "long_term (31 to 90d)"}
+                          ? "Up to 30 Days"
+                          : "31–90 Days"}
                       </Badge>
                     </TableCell>
                     <TableCell className="whitespace-normal px-4 py-4 align-top text-xs font-semibold text-foreground tabular-nums">
@@ -256,7 +256,7 @@ export function GuidesVisaSpokeView({
               aria-hidden="true"
             />
             <div className="space-y-1 text-xs leading-relaxed text-foreground sm:text-sm">
-              <h3 className="font-display text-base font-bold text-primary">
+              <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
                 Mandatory KSA Arrival &amp; Departure Auto-Calculation
               </h3>
               <p className="text-muted-foreground">
@@ -265,9 +265,9 @@ export function GuidesVisaSpokeView({
                   (Departure Date - Arrival Date) + 1
                 </code>{" "}
                 (for example, 14 hotel nights equals 15 inclusive KSA days, or{" "}
-                <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs font-semibold text-primary">
-                  short_term
-                </code>
+                <strong className="text-primary">
+                  Short-Term (Up to 30 Days)
+                </strong>
                 ). When combined with Makkah and Madinah hotels, Nusuk Masar
                 duration brackets (1 to 10d, 11 to 15d, 16 to 21d, 22 to 30d,
                 and 31 to 90d) are pre-filled automatically for our quoting
@@ -282,7 +282,7 @@ export function GuidesVisaSpokeView({
               aria-hidden="true"
             />
             <div className="space-y-1 text-xs leading-relaxed text-foreground sm:text-sm">
-              <h3 className="font-display text-base font-bold text-primary">
+              <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
                 Infant (&lt; 2 Years) Passport vs Bed/Seat Rule
               </h3>
               <p className="text-muted-foreground">
@@ -318,7 +318,7 @@ export function GuidesVisaSpokeView({
                     className="size-5 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
-                  <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+                  <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
                     Pakistan Saudi Visa Bio App Fingerprint Guide
                   </h2>
                 </div>
@@ -358,7 +358,7 @@ export function GuidesVisaSpokeView({
                     className="size-5 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
-                  <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+                  <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
                     Meningitis ACWY-135, Polio &amp; Entry Port Rules
                   </h2>
                 </div>
@@ -405,7 +405,7 @@ export function GuidesVisaSpokeView({
               className="size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
               GCC, UK, US &amp; EU e-Visa vs Pakistani Passport Umrah E-Visa
             </h2>
           </div>
@@ -487,7 +487,7 @@ export function GuidesVisaSpokeView({
       >
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 space-y-2 text-center">
-            <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
               {VISA_FAQ_SECTION_HEADING}
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -500,7 +500,7 @@ export function GuidesVisaSpokeView({
             {faqs.map((faq) => (
               <article key={faq.question}>
                 <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
-                  <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                  <h3 className="text-base font-bold tracking-[-0.02em] text-primary sm:text-lg">
                     {faq.question}
                   </h3>
                   <p className="text-sm leading-relaxed text-foreground">
@@ -515,7 +515,7 @@ export function GuidesVisaSpokeView({
           <Card className="mt-12 gap-0 rounded-3xl border border-gold/45 bg-primary px-6 py-6 text-primary-foreground ring-0 shadow-sm sm:px-8 sm:py-8">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="max-w-2xl space-y-2">
-                <h3 className="font-display text-xl font-bold text-primary-foreground sm:text-2xl">
+                <h3 className="text-xl font-bold tracking-[-0.02em] text-primary-foreground sm:text-2xl">
                   Ready to Calculate Your Exact PKR Visa Total?
                 </h3>
                 <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold">
@@ -551,7 +551,7 @@ export function GuidesVisaSpokeView({
               </div>
               <div className="flex flex-wrap gap-2.5">
                 <Link
-                  href="/?preset=visa_only#journey-builder"
+                  href="/custom-umrah?preset=visa_only"
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-gold-foreground transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
                 >
                   Apply Visa-Only Now

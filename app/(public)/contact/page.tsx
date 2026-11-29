@@ -219,7 +219,7 @@ export default async function ContactPage() {
           <Card className="gap-5 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8 lg:col-span-7">
             <div className="flex items-center gap-2">
               <Clock className="size-5 text-gold-text" aria-hidden="true" />
-              <h2 className="font-display text-2xl font-bold text-primary">
+              <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
                 Lahore Office Hours (Pakistan Standard Time, PKT)
               </h2>
             </div>
@@ -283,7 +283,7 @@ export default async function ContactPage() {
                 className="size-5 text-gold-text"
                 aria-hidden="true"
               />
-              <h2 className="font-display text-2xl font-bold text-primary">
+              <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
                 Directions from LHE Airport &amp; Ring Road
               </h2>
             </div>

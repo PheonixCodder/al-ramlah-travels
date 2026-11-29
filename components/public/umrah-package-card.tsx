@@ -12,10 +12,10 @@ import {
   Compass,
   Footprints,
   Gift,
-  Plane,
   Sparkles,
   Star,
 } from "lucide-react"
+import { AirlineLogo } from "@/components/public/airline-logo"
 import type {
   BookingModalHotelOption,
   GroupRoomOccupancyTier,
@@ -27,6 +27,10 @@ import {
 } from "@/components/seo/umrah-pricing-helpers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  formatAirlineShortName,
+  formatHotelDisplayName,
+} from "@/lib/umrah/display-formatters"
 
 const SHORT_MONTHS = [
   "Jan",
@@ -122,7 +126,10 @@ export interface UmrahPackageCardItem {
   giftedInclusions?: ReadonlyArray<string> | null
   multiHotelOptions?: ReadonlyArray<BookingModalHotelOption> | null
   highlights?: ReadonlyArray<string> | null
-  airline?: { name: string; iataCode?: string | null } | string | null
+  airline?:
+    | { name: string; iataCode?: string | null; logoUrl?: string | null }
+    | string
+    | null
   makkahHotel?: UmrahPackageCardHotelInput | null
   madinahHotel?: UmrahPackageCardHotelInput | null
   makkahHotelNameSnapshot?: string | null
@@ -187,7 +194,8 @@ function resolveHotelSummary(
   distanceText: string
   isShuttle: boolean
 } {
-  const name = hotel?.name?.trim() || snapshotName?.trim() || fallbackName
+  const rawName = hotel?.name?.trim() || snapshotName?.trim() || fallbackName
+  const name = formatHotelDisplayName(rawName) || fallbackName
   const stars =
     typeof hotel?.starRating === "number" && hotel.starRating > 0
       ? hotel.starRating
@@ -374,6 +382,11 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
     typeof pkg.airline === "object" && pkg.airline !== null
       ? pkg.airline.iataCode || null
       : null
+  const airlineLogoUrl =
+    typeof pkg.airline === "object" && pkg.airline !== null
+      ? pkg.airline.logoUrl || null
+      : null
+  const shortAirlineName = formatAirlineShortName(airlineName, airlineIata)
 
   const hotelOptionsCount = pkg.multiHotelOptions?.length ?? 0
   const lowestOptionPrice = getLowestPositiveHotelOptionPrice(
@@ -414,15 +427,17 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                   <span>Land-Only</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-sidebar/70 px-2.5 py-0.5 text-xs font-semibold text-white">
-                  <Plane
-                    className="size-3.5 shrink-0 text-gold"
-                    aria-hidden="true"
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-sidebar/70 py-0.5 pr-2.5 pl-1 text-xs font-semibold text-white">
+                  <AirlineLogo
+                    iataCode={airlineIata}
+                    airlineName={shortAirlineName}
+                    logoUrl={airlineLogoUrl}
+                    size="xs"
                   />
                   <span>
-                    {airlineIata && airlineName && airlineName !== airlineIata
-                      ? `${airlineIata} ${airlineName}`
-                      : airlineIata || airlineName || "Group Airfare"}
+                    {airlineName || airlineIata
+                      ? shortAirlineName
+                      : "Group Airfare"}
                   </span>
                 </span>
               )}
@@ -506,7 +521,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
           </div>
 
           {/* Editorial Package Title */}
-          <h3 className="font-display text-xl font-bold leading-snug text-foreground">
+          <h3 className="text-xl leading-snug font-bold tracking-[-0.02em] text-foreground">
             <Link
               href={detailHref}
               className="inline-block min-h-6 rounded-sm transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"

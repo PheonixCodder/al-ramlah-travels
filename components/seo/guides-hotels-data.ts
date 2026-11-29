@@ -391,7 +391,7 @@ export const HOTEL_SPOKE_CONFIGS: Record<HotelSpokeCity, HotelCityPageConfig> =
       answerFirstSummary:
         "Makkah Umrah accommodations span four distinct zones around Masjid al-Haram: zero-step Abraj Al Bait Clock Tower suites (0–80m), Jabal Omar King Fahad Gate towers (80–150m), Ajyad and Ibrahim Al Khalil walking hotels (450–900m), and 24/7 Kudai or At-Taysir shuttle towers. All Makkah-first itineraries arrive via Jeddah (JED) with Live Rates confirmed upon submission.",
       primaryBuilderHref:
-        "/?preset=complete_umrah&citySequence=makkah_madinah#journey-builder",
+        "/custom-umrah?preset=complete_umrah&citySequence=makkah_madinah",
       primaryBuilderLabel: "Build Makkah-First Umrah Itinerary",
       siblingHref: "/hotels/madinah",
       siblingLabel: "Compare Madinah Markaziyah Hotels",
@@ -519,7 +519,7 @@ export const HOTEL_SPOKE_CONFIGS: Record<HotelSpokeCity, HotelCityPageConfig> =
       answerFirstSummary:
         "Madinah's Central Haram Area (Al-Markaziyah) surrounds Masjid an-Nabawi with flat, step-free marble pedestrian avenues where 3-star to 5-star hotels sit 30m to 450m from the mosque gates—requiring zero shuttle buses. Choose Northern Markaziyah directly opposite Ladies Gate 25 and Gate 329 for mothers and sisters, with Live Rates confirmed upon submission.",
       primaryBuilderHref:
-        "/?preset=complete_umrah&citySequence=madinah_makkah#journey-builder",
+        "/custom-umrah?preset=complete_umrah&citySequence=madinah_makkah",
       primaryBuilderLabel: "Build Madinah-First Umrah Itinerary",
       siblingHref: "/hotels/makkah",
       siblingLabel: "Compare Makkah Clock Tower & Shuttle Hotels",

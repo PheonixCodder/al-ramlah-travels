@@ -84,7 +84,7 @@ const StatusTracker = dynamic(
       <div
         id="track-status"
         aria-hidden="true"
-        className="min-h-[220px] w-full scroll-mt-20 bg-background"
+        className="min-h-[220px] w-full scroll-mt-20 border-t border-border/60 bg-card"
       />
     ),
   }
@@ -410,229 +410,240 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 3. Curated Upcoming Umrah Departures (6 Clean Cards) */}
       <section
         aria-labelledby="upcoming-umrah-departures-heading"
-        className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+        className="w-full bg-surface py-12 sm:py-16"
       >
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div className="flex max-w-2xl flex-col gap-1.5">
-            <h2
-              id="upcoming-umrah-departures-heading"
-              className="text-2xl font-bold tracking-[-0.02em] text-balance text-foreground sm:text-3xl"
-            >
-              Upcoming Umrah Departures
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Confirmed group departures from Pakistan pairing verified airlines
-              with Makkah and Madinah hotels in transparent PKR pricing.
-            </p>
-          </div>
-
-          <Link
-            href="/umrah-packages"
-            className="inline-flex min-h-10 shrink-0 items-center gap-2 self-start rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:self-auto sm:text-sm"
-          >
-            <span>Explore All Departures</span>
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
-        </div>
-
-        {featuredFlights.length > 0 ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {featuredFlights.map((flight) => {
-              const isLandOnly = flight.packageMode === "land_only"
-              const shortCarrier = isLandOnly
-                ? "Land-Only Stay"
-                : formatAirlineShortName(
-                    flight.airlineName,
-                    flight.airlineIataCode
-                  )
-              const displayTitle = formatPublicUmrahTitle({
-                title: flight.title,
-                durationDays: flight.durationDays,
-                gatewayCityName: flight.gatewayCityName,
-                packageMode: flight.packageMode,
-              })
-              const previewMakkah = flight.previewOption?.makkahHotelName
-                ? formatHotelDisplayName(flight.previewOption.makkahHotelName)
-                : null
-              const previewDistance = flight.previewOption?.makkahDistanceLabel
-              const previewMadinah = flight.previewOption?.madinahHotelName
-                ? formatHotelDisplayName(flight.previewOption.madinahHotelName)
-                : null
-
-              return (
-                <article
-                  key={`${flight.packageId}-${flight.departureId ?? "land"}`}
-                  className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs transition-colors hover:border-primary/35 motion-reduce:transition-none"
-                >
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {isLandOnly ? (
-                          <span className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-primary">
-                            <Building2 className="size-4" aria-hidden="true" />
-                          </span>
-                        ) : (
-                          <AirlineLogo
-                            iataCode={flight.airlineIataCode}
-                            airlineName={shortCarrier}
-                            logoUrl={flight.airlineLogoUrl}
-                            size="sm"
-                          />
-                        )}
-                        <span className="truncate text-xs font-semibold text-foreground sm:text-sm">
-                          {shortCarrier}
-                        </span>
-                      </div>
-
-                      <span className="shrink-0 rounded-lg bg-surface px-2.5 py-1 text-xs font-semibold text-foreground tabular-nums">
-                        {flight.durationDays} Days
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-primary">
-                          <span>{flight.gatewayCode}</span>
-                          <ArrowRight
-                            className="size-3.5 text-gold-text"
-                            aria-hidden="true"
-                          />
-                          <span>{flight.arrivalAirportCode || "JED"}</span>
-                        </span>
-                        <span className="ml-auto font-medium text-muted-foreground">
-                          {flight.gatewayCityName}
-                        </span>
-                      </div>
-
-                      <h3 className="text-base leading-snug font-bold text-foreground">
-                        {displayTitle}
-                      </h3>
-
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                        <span className="inline-flex items-center gap-1.5">
-                          <CalendarDays
-                            className="size-3.5 text-gold-text"
-                            aria-hidden="true"
-                          />
-                          <span>{formatShortDate(flight.outboundDate)}</span>
-                        </span>
-                        {!isLandOnly ? (
-                          <span className="font-medium text-primary">
-                            {flight.seatsRemaining} seats open
-                          </span>
-                        ) : (
-                          <span>Flexible arrival</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {previewMakkah ? (
-                      <div className="flex flex-col gap-1 rounded-xl bg-surface p-3 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate font-semibold text-foreground">
-                            {previewMakkah}
-                          </span>
-                          {previewDistance ? (
-                            <span className="shrink-0 text-xs font-semibold text-gold-text">
-                              {previewDistance}
-                            </span>
-                          ) : null}
-                        </div>
-                        {previewMadinah ? (
-                          <span className="truncate text-muted-foreground">
-                            Madinah: {previewMadinah}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 border-t border-border pt-3.5">
-                    <div className="flex flex-col">
-                      <span className="text-xs text-muted-foreground">
-                        {flight.lowestMatchingPkr ? "Starting from" : "Tariff"}
-                      </span>
-                      <span className="text-lg font-bold text-primary tabular-nums">
-                        {flight.lowestMatchingPkr
-                          ? formatPkr(flight.lowestMatchingPkr)
-                          : "On Request"}
-                      </span>
-                    </div>
-
-                    <Link
-                      href={`/umrah-packages/${flight.slug}`}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                    >
-                      <span>Compare Hotel Options</span>
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        ) : (
-          <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center">
-            <div className="flex flex-col gap-1">
-              <h3 className="text-lg font-bold text-foreground">
-                Explore Scheduled &amp; Custom Umrah Options
-              </h3>
-              <p className="text-xs text-muted-foreground sm:text-sm">
-                Browse Lahore, Karachi, and Islamabad departures or configure a
-                bespoke 5-pillar itinerary in our Custom Builder.
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="flex max-w-2xl flex-col gap-1.5">
+              <h2
+                id="upcoming-umrah-departures-heading"
+                className="text-2xl font-bold tracking-[-0.02em] text-balance text-foreground sm:text-3xl"
+              >
+                Upcoming Umrah Departures
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Confirmed group departures from Pakistan pairing verified
+                airlines with Makkah and Madinah hotels in transparent PKR
+                pricing.
               </p>
             </div>
+
             <Link
-              href="/custom-umrah"
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+              href="/umrah-packages"
+              className="inline-flex min-h-10 shrink-0 items-center gap-2 self-start rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:self-auto sm:text-sm"
             >
-              <span>Build Custom Umrah</span>
+              <span>Explore All Departures</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>
-        )}
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-muted-foreground">
-            Gateway schedules:
-          </span>
-          <Link
-            href="/umrah-packages/from-lahore"
-            className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-          >
-            Lahore (LHE)
-          </Link>
-          <Link
-            href="/umrah-packages/from-karachi"
-            className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-          >
-            Karachi (KHI)
-          </Link>
-          <Link
-            href="/umrah-packages/from-islamabad"
-            className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-          >
-            Islamabad (ISB)
-          </Link>
-          <Link
-            href="/umrah-visa"
-            className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-          >
-            Saudi Umrah Visa PKR
-          </Link>
-          <Link
-            href="/hajj-2027"
-            className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-          >
-            Hajj 2027 Guide
-          </Link>
+          {featuredFlights.length > 0 ? (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {featuredFlights.map((flight) => {
+                const isLandOnly = flight.packageMode === "land_only"
+                const shortCarrier = isLandOnly
+                  ? "Land-Only Stay"
+                  : formatAirlineShortName(
+                      flight.airlineName,
+                      flight.airlineIataCode
+                    )
+                const displayTitle = formatPublicUmrahTitle({
+                  title: flight.title,
+                  durationDays: flight.durationDays,
+                  gatewayCityName: flight.gatewayCityName,
+                  packageMode: flight.packageMode,
+                })
+                const previewMakkah = flight.previewOption?.makkahHotelName
+                  ? formatHotelDisplayName(flight.previewOption.makkahHotelName)
+                  : null
+                const previewDistance =
+                  flight.previewOption?.makkahDistanceLabel
+                const previewMadinah = flight.previewOption?.madinahHotelName
+                  ? formatHotelDisplayName(
+                      flight.previewOption.madinahHotelName
+                    )
+                  : null
+
+                return (
+                  <article
+                    key={`${flight.packageId}-${flight.departureId ?? "land"}`}
+                    className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs transition-colors hover:border-primary/35 motion-reduce:transition-none"
+                  >
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {isLandOnly ? (
+                            <span className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-primary">
+                              <Building2
+                                className="size-4"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          ) : (
+                            <AirlineLogo
+                              iataCode={flight.airlineIataCode}
+                              airlineName={shortCarrier}
+                              logoUrl={flight.airlineLogoUrl}
+                              size="sm"
+                            />
+                          )}
+                          <span className="truncate text-xs font-semibold text-foreground sm:text-sm">
+                            {shortCarrier}
+                          </span>
+                        </div>
+
+                        <span className="shrink-0 rounded-lg bg-surface px-2.5 py-1 text-xs font-semibold text-foreground tabular-nums">
+                          {flight.durationDays} Days
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-primary">
+                            <span>{flight.gatewayCode}</span>
+                            <ArrowRight
+                              className="size-3.5 text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span>{flight.arrivalAirportCode || "JED"}</span>
+                          </span>
+                          <span className="ml-auto font-medium text-muted-foreground">
+                            {flight.gatewayCityName}
+                          </span>
+                        </div>
+
+                        <h3 className="text-base leading-snug font-bold text-foreground">
+                          {displayTitle}
+                        </h3>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                          <span className="inline-flex items-center gap-1.5">
+                            <CalendarDays
+                              className="size-3.5 text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span>{formatShortDate(flight.outboundDate)}</span>
+                          </span>
+                          {!isLandOnly ? (
+                            <span className="font-medium text-primary">
+                              {flight.seatsRemaining} seats open
+                            </span>
+                          ) : (
+                            <span>Flexible arrival</span>
+                          )}
+                        </div>
+                      </div>
+
+                      {previewMakkah ? (
+                        <div className="flex flex-col gap-1 rounded-xl bg-surface p-3 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-semibold text-foreground">
+                              {previewMakkah}
+                            </span>
+                            {previewDistance ? (
+                              <span className="shrink-0 text-xs font-semibold text-gold-text">
+                                {previewDistance}
+                              </span>
+                            ) : null}
+                          </div>
+                          {previewMadinah ? (
+                            <span className="truncate text-muted-foreground">
+                              Madinah: {previewMadinah}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 border-t border-border pt-3.5">
+                      <div className="flex flex-col">
+                        <span className="text-xs text-muted-foreground">
+                          {flight.lowestMatchingPkr
+                            ? "Starting from"
+                            : "Tariff"}
+                        </span>
+                        <span className="text-lg font-bold text-primary tabular-nums">
+                          {flight.lowestMatchingPkr
+                            ? formatPkr(flight.lowestMatchingPkr)
+                            : "On Request"}
+                        </span>
+                      </div>
+
+                      <Link
+                        href={`/umrah-packages/${flight.slug}`}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                      >
+                        <span>Compare Hotel Options</span>
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-lg font-bold text-foreground">
+                  Explore Scheduled &amp; Custom Umrah Options
+                </h3>
+                <p className="text-xs text-muted-foreground sm:text-sm">
+                  Browse Lahore, Karachi, and Islamabad departures or configure
+                  a bespoke 5-pillar itinerary in our Custom Builder.
+                </p>
+              </div>
+              <Link
+                href="/custom-umrah"
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+              >
+                <span>Build Custom Umrah</span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-muted-foreground">
+              Gateway schedules:
+            </span>
+            <Link
+              href="/umrah-packages/from-lahore"
+              className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Lahore (LHE)
+            </Link>
+            <Link
+              href="/umrah-packages/from-karachi"
+              className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Karachi (KHI)
+            </Link>
+            <Link
+              href="/umrah-packages/from-islamabad"
+              className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Islamabad (ISB)
+            </Link>
+            <Link
+              href="/umrah-visa"
+              className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Saudi Umrah Visa PKR
+            </Link>
+            <Link
+              href="/hajj-2027"
+              className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Hajj 2027 Guide
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* 4. Asymmetrical Bento Destinations & Tailor-Made Custom Umrah */}
       <section
         aria-labelledby="bento-destinations-heading"
-        className="w-full border-t border-border bg-surface py-12 sm:py-16"
+        className="w-full border-t border-border bg-card py-12 sm:py-16"
       >
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -813,7 +824,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 <Link
                   key={corridor.routeSlug}
                   href={`/group-tickets/${corridor.routeSlug}`}
-                  className="group flex flex-col justify-between gap-1.5 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-2xs transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                  className="group flex flex-col justify-between gap-1.5 rounded-2xl border border-border bg-surface px-4 py-3.5 shadow-2xs transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-mono text-sm font-bold text-primary">
@@ -841,7 +852,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 5. Official Partner Airlines Logo Showcase (Busbud Partner Wall Pattern) */}
       <section
         aria-labelledby="partner-airlines-heading"
-        className="w-full border-t border-border bg-card py-12 sm:py-16"
+        className="w-full border-t border-border bg-surface py-12 sm:py-16"
       >
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-1.5">
@@ -887,7 +898,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 6. Featured Makkah & Madinah Courtyard Hotels (Visual Hospitality Cards) */}
       <section
         aria-labelledby="featured-hotels-heading"
-        className="w-full border-t border-border bg-surface py-12 sm:py-16"
+        className="w-full border-t border-border bg-card py-12 sm:py-16"
       >
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
@@ -1017,7 +1028,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 7. Booking Concierge (Clean 3-Step Guide) */}
       <section
         aria-labelledby="three-steps-heading"
-        className="w-full border-t border-border bg-card py-12 sm:py-16"
+        className="w-full border-t border-border bg-surface py-12 sm:py-16"
       >
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-1.5 text-center">
@@ -1040,7 +1051,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               return (
                 <li
                   key={item.title}
-                  className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-6 shadow-2xs"
+                  className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6 shadow-2xs"
                 >
                   <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Icon className="size-5" aria-hidden="true" />
@@ -1059,13 +1070,16 @@ export default async function HomePage(): Promise<React.ReactElement> {
       </section>
 
       {/* 8. Track Your Booking (`id="track-status"`) */}
-      <StatusTracker agencyWhatsapp={companyInfo.primaryWhatsapp} />
+      <StatusTracker
+        agencyWhatsapp={companyInfo.primaryWhatsapp}
+        surfaceClassName="bg-card"
+      />
 
       {/* 9. Conditional CMS Verified Pilgrim Reviews (Never Fabricated) */}
       {rawTestimonials.length > 0 ? (
         <section
           aria-labelledby="pilgrim-reviews-heading"
-          className="w-full border-t border-border bg-card py-12 sm:py-16"
+          className="w-full border-t border-border bg-surface py-12 sm:py-16"
         >
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-1.5">
@@ -1085,7 +1099,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               {rawTestimonials.map((item) => (
                 <article
                   key={item.id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-surface p-6 shadow-2xs"
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-6 shadow-2xs"
                 >
                   <p className="text-sm leading-relaxed text-foreground">
                     &ldquo;{item.quote}&rdquo;
@@ -1118,7 +1132,9 @@ export default async function HomePage(): Promise<React.ReactElement> {
       <section
         id="faq"
         aria-labelledby="home-faq-heading"
-        className="w-full scroll-mt-20 border-t border-border bg-surface py-12 sm:py-16"
+        className={`w-full scroll-mt-20 border-t border-border py-12 sm:py-16 ${
+          rawTestimonials.length > 0 ? "bg-card" : "bg-surface"
+        }`}
       >
         <div className="mx-auto grid w-full max-w-7xl min-w-0 grid-cols-1 gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:items-start lg:px-8">
           <div className="flex flex-col gap-4 lg:col-span-4">
@@ -1145,7 +1161,9 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
+                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm ${
+                  rawTestimonials.length > 0 ? "bg-surface" : "bg-white"
+                }`}
               >
                 <MessageCircle className="size-4" aria-hidden="true" />
                 <span>WhatsApp</span>

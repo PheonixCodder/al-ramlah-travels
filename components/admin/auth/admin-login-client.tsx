@@ -73,9 +73,7 @@ const resetSchema = z
     newPassword: z
       .string()
       .min(10, "New password must be at least 10 characters long."),
-    confirmPassword: z
-      .string()
-      .min(1, "Please confirm your new password."),
+    confirmPassword: z.string().min(1, "Please confirm your new password."),
   })
   .refine((vals) => vals.newPassword === vals.confirmPassword, {
     message: "Password confirmation does not match.",
@@ -90,9 +88,7 @@ const changePasswordSchema = z
     newPassword: z
       .string()
       .min(10, "New password must be at least 10 characters long."),
-    confirmPassword: z
-      .string()
-      .min(1, "Please confirm your new password."),
+    confirmPassword: z.string().min(1, "Please confirm your new password."),
   })
   .refine((vals) => vals.newPassword === vals.confirmPassword, {
     message: "Password confirmation does not match.",
@@ -124,11 +120,7 @@ function PasswordVisibilityToggle({
         aria-label={visible ? "Hide password" : "Show password"}
         onClick={onToggle}
       >
-        {visible ? (
-          <EyeOff aria-hidden="true" />
-        ) : (
-          <Eye aria-hidden="true" />
-        )}
+        {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
       </InputGroupButton>
     </InputGroupAddon>
   )
@@ -181,8 +173,7 @@ function SignInSubForm({
       // Inspect live session to enforce bootstrap password rotation (OD-02 / T-043)
       const sessionRes = await authClient.getSession()
       const sessionUser = sessionRes.data?.user as
-        | { mustChangePassword?: boolean }
-        | undefined
+        { mustChangePassword?: boolean } | undefined
 
       if (sessionUser?.mustChangePassword) {
         onRequirePasswordRotation(values.email.trim(), values.password)
@@ -275,7 +266,11 @@ function SignInSubForm({
         />
 
         <Field>
-          <Button type="submit" disabled={isSubmitting} className="h-9 w-full">
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="h-9 w-full active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             {isSubmitting ? (
               <>
                 <Spinner data-icon="inline-start" />
@@ -379,7 +374,11 @@ function ForgotPasswordSubForm({
         />
 
         <Field className="gap-2">
-          <Button type="submit" disabled={isSubmitting} className="h-9 w-full">
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="h-9 w-full active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             {isSubmitting ? (
               <>
                 <Spinner data-icon="inline-start" />
@@ -446,9 +445,9 @@ function ResetPasswordSubForm({
       })
 
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as
-          | { message?: string }
-          | null
+        const body = (await response.json().catch(() => null)) as {
+          message?: string
+        } | null
         onError(
           body?.message ||
             "Reset link expired or invalid. Please request a new reset link."
@@ -537,7 +536,11 @@ function ResetPasswordSubForm({
         />
 
         <Field>
-          <Button type="submit" disabled={isSubmitting} className="h-9 w-full">
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="h-9 w-full active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             {isSubmitting ? (
               <>
                 <Spinner data-icon="inline-start" />
@@ -595,9 +598,9 @@ function ChangePasswordSubForm({
       })
 
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as
-          | { message?: string }
-          | null
+        const body = (await response.json().catch(() => null)) as {
+          message?: string
+        } | null
         onError(
           body?.message || "Unable to update password. Check current password."
         )
@@ -713,7 +716,11 @@ function ChangePasswordSubForm({
         />
 
         <Field>
-          <Button type="submit" disabled={isSubmitting} className="h-9 w-full">
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="h-9 w-full active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             {isSubmitting ? (
               <>
                 <Spinner data-icon="inline-start" />
@@ -782,13 +789,13 @@ function AdminLoginForm() {
         <div className="flex flex-col items-center gap-2 text-center">
           <Link
             href="/"
-            className="flex size-14 items-center justify-center rounded-2xl border border-gold-border/60 bg-card p-1.5 shadow-sm transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+            className="flex size-14 items-center justify-center rounded-2xl border border-gold/45 bg-sidebar p-2 shadow-sm transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
           >
             <Image
-              src="/logo.jpg"
+              src="/logo-mark.png"
               alt="Al Ramlah Travels Emblem"
-              width={48}
-              height={48}
+              width={44}
+              height={44}
               className="size-full object-contain"
               preload
             />
@@ -796,7 +803,7 @@ function AdminLoginForm() {
           <ArabicText className="text-sm text-gold-text">
             بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيمِ
           </ArabicText>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
             Al Ramlah Travels
           </h1>
           <Badge
@@ -809,7 +816,7 @@ function AdminLoginForm() {
 
         <Card className="border-border bg-card shadow-lg">
           <CardHeader className="text-center">
-            <CardTitle className="font-display text-xl font-bold text-foreground">
+            <CardTitle className="text-xl font-bold tracking-[-0.02em] text-foreground">
               {mode === "signin" && "Sign In to Your Account"}
               {mode === "forgot" && "Reset Corporate Password"}
               {mode === "reset" && "Choose a New Password"}

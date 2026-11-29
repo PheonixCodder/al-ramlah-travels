@@ -68,7 +68,7 @@ export default async function TermsPage() {
           <Card className="gap-8 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0 sm:px-12 sm:py-12">
             <div className="flex flex-col gap-8 text-sm leading-relaxed text-foreground">
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   1. Scope of Agency Services
                 </h2>
                 <p className="text-muted-foreground">
@@ -83,7 +83,7 @@ export default async function TermsPage() {
               </section>
 
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   2. Visa Tier Calculation, Live Quotations &amp; Payment
                   Locking
                 </h2>
@@ -124,7 +124,7 @@ export default async function TermsPage() {
               </section>
 
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   3. Airport Routing, Bed &amp; Vehicle Capacity Rules
                 </h2>
                 <ul className="flex list-disc flex-col gap-1.5 pl-5 text-muted-foreground">
@@ -154,7 +154,7 @@ export default async function TermsPage() {
               </section>
 
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   4. Passport Validity &amp; Saudi Immigration Compliance
                 </h2>
                 <p className="text-muted-foreground">
@@ -168,7 +168,7 @@ export default async function TermsPage() {
               </section>
 
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   5. Non-Refundable Visas, Airlines &amp; Cancellation Schedule
                 </h2>
                 <p className="text-muted-foreground">
@@ -188,7 +188,7 @@ export default async function TermsPage() {
               </section>
 
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   6. Indicative Hajj 2027 Pre-Registration Notice
                 </h2>
                 <p className="text-muted-foreground">
@@ -205,7 +205,7 @@ export default async function TermsPage() {
               <section className="flex flex-col gap-4 border-t border-border pt-6">
                 <div className="flex items-center gap-2">
                   <Scale className="size-5 text-gold-text" aria-hidden="true" />
-                  <h2 className="font-display text-xl font-bold text-primary">
+                  <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                     7. Governing Law, Lahore Jurisdiction &amp; Official Contact
                   </h2>
                 </div>

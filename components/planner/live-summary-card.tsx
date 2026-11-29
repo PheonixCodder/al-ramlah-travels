@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/card"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
 import { formatCitySequence } from "@/lib/domain"
+import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 import {
   usePlanner,
   type PlannerSubmissionPayload,
@@ -316,8 +317,10 @@ export function LiveSummaryCard() {
                     >
                       <span className="max-w-[170px] truncate tabular-nums">
                         {stay.stayOrder}.{" "}
-                        {hotel?.name ?? stay.city.toUpperCase()} ({stay.nights}
-                        n)
+                        {hotel?.name
+                          ? formatHotelDisplayName(hotel.name)
+                          : stay.city.toUpperCase()}{" "}
+                        ({stay.nights}n)
                       </span>
                       <span className="font-medium text-primary capitalize">
                         {stay.roomCategory === "private" ? "Private" : "Shared"}

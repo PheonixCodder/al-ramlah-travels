@@ -53,6 +53,7 @@ import {
   JsonLd,
 } from "@/lib/seo/json-ld"
 import type { PublicHajjPackageDto } from "@/lib/seo/public-queries"
+import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 
 export interface GuidesHajjSpokeViewProps {
   packages: ReadonlyArray<PublicHajjPackageDto>
@@ -123,13 +124,13 @@ export function GuidesHajjSpokeView({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sidebar-foreground/25 bg-sidebar-accent/80 px-5 py-2.5 text-sm font-semibold text-sidebar-foreground transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
             >
               WhatsApp Hajj Advisory Desk
             </a>
             <a
               href={toTelHref(primaryWhatsapp)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold/45 bg-sidebar-accent px-4 py-2.5 text-sm font-semibold text-gold transition-colors hover:bg-sidebar-accent/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
             >
               <Phone className="size-4 text-gold" aria-hidden="true" />
               <span className="font-mono tabular-nums">
@@ -169,7 +170,7 @@ export function GuidesHajjSpokeView({
         className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16"
       >
         <div className="mb-8 max-w-3xl space-y-2.5">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             Compare Hajj 2027 Indicative Tiers (Maktab A+, A, B &amp; C)
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -189,7 +190,7 @@ export function GuidesHajjSpokeView({
               <article key={pkg.id} className="min-w-0">
                 <Card className="h-full justify-between gap-4 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs transition-colors hover:border-gold-border motion-reduce:transition-none">
                   <div className="space-y-3">
-                    <h3 className="font-display text-lg leading-snug font-bold text-primary">
+                    <h3 className="text-lg leading-snug font-bold tracking-[-0.02em] text-primary">
                       {pkg.title}
                     </h3>
 
@@ -221,14 +222,14 @@ export function GuidesHajjSpokeView({
                     <div className="space-y-2 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
                       <p>
                         <strong className="text-primary">Makkah:</strong>{" "}
-                        {pkg.makkahHotelName}{" "}
+                        {formatHotelDisplayName(pkg.makkahHotelName)}{" "}
                         <span className="font-semibold text-gold-text tabular-nums">
                           ({pkg.makkahDistanceLabel})
                         </span>
                       </p>
                       <p>
                         <strong className="text-primary">Madinah:</strong>{" "}
-                        {pkg.madinahHotelName}{" "}
+                        {formatHotelDisplayName(pkg.madinahHotelName)}{" "}
                         <span className="font-semibold text-gold-text tabular-nums">
                           ({pkg.madinahDistanceLabel})
                         </span>
@@ -281,7 +282,7 @@ export function GuidesHajjSpokeView({
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 max-w-3xl space-y-2.5">
-            <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
               Maktab A+, A, B &amp; C Zone Comparison &amp; Shifting Stays
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -377,7 +378,7 @@ export function GuidesHajjSpokeView({
               className="size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
               Pakistani Government / Private HGO vs Overseas Diaspora (Nusuk
               Hajj)
             </h2>
@@ -459,7 +460,7 @@ export function GuidesHajjSpokeView({
         {/* 6-Document Hajj 2027 Readiness Checklist */}
         <Card className="mt-12 gap-0 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
           <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <h3 className="font-display text-xl font-bold text-primary sm:text-2xl">
+            <h3 className="text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
               6-Point Hajj 2027 Document &amp; Biometric Checklist
             </h3>
             <Badge
@@ -507,7 +508,7 @@ export function GuidesHajjSpokeView({
         className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8"
       >
         <div className="mb-8 space-y-2 text-center">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             {HAJJ_FAQ_SECTION_HEADING}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -520,7 +521,7 @@ export function GuidesHajjSpokeView({
           {HAJJ_2027_FAQS.map((faq) => (
             <article key={faq.question}>
               <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
-                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                <h3 className="text-base font-bold tracking-[-0.02em] text-primary sm:text-lg">
                   {faq.question}
                 </h3>
                 <p className="text-sm leading-relaxed text-foreground">
@@ -535,7 +536,7 @@ export function GuidesHajjSpokeView({
         <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1.5">
-              <h3 className="font-display text-lg font-bold text-primary sm:text-xl">
+              <h3 className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
                 Explore Verified Umrah Packages, Haramain Hotels &amp; Ziyarat
                 Guides
               </h3>

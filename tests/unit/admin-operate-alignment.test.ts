@@ -221,7 +221,7 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
     expect(loadingHtml).toContain('aria-busy="true"')
 
     const sidebarSource = readWebFile("components/layout/admin-sidebar.tsx")
-    expect(sidebarSource).toContain('src="/logo.jpg"')
+    expect(sidebarSource).toContain('src="/logo-mark.png"')
     expect(sidebarSource).toContain("preload")
     expect(sidebarSource).not.toMatch(/<Image[\s\S]*?\bpriority\b/)
     expect(sidebarSource).toContain("focus-visible:outline-gold")

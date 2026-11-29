@@ -67,7 +67,7 @@ export default async function PublicVoucherPage({
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href="/#track-status"
-          className="text-xs sm:text-sm font-semibold text-primary hover:underline"
+          className="text-xs font-semibold text-primary hover:underline sm:text-sm"
         >
           &larr; Return to Application Status Tracker
         </Link>
@@ -77,36 +77,36 @@ export default async function PublicVoucherPage({
       {/* Main Luxury Haramain Confirmation Voucher */}
       <article className="overflow-hidden rounded-3xl border-2 border-gold-border/60 bg-card shadow-xl print:rounded-none print:border print:shadow-none">
         {/* Sacred Bismillah Header */}
-        <header className="bg-gradient-to-r from-sidebar via-primary to-sidebar px-6 py-7 text-primary-foreground sm:px-10 border-b-4 border-gold">
-          <div className="text-center pb-4 border-b border-primary-foreground/15">
-            <ArabicText className="text-xl sm:text-2xl text-gold">
+        <header className="border-b-4 border-gold bg-gradient-to-r from-sidebar via-primary to-sidebar px-6 py-7 text-primary-foreground sm:px-10">
+          <div className="border-b border-primary-foreground/15 pb-4 text-center">
+            <ArabicText className="text-xl text-gold sm:text-2xl">
               بِسْمِ ٱللَّٰهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
             </ArabicText>
           </div>
 
-          <div className="mt-5 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="mt-5 flex flex-col justify-between gap-6 md:flex-row md:items-center">
             <div className="flex flex-col gap-1.5">
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-primary-foreground">
+              <h1 className="text-2xl font-extrabold tracking-tight text-primary-foreground sm:text-3xl">
                 {resolved.legalEntityName}
               </h1>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-gold/20 border border-gold-border/50 px-3 py-0.5 text-xs font-semibold text-primary-foreground">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-border/50 bg-gold/20 px-3 py-0.5 text-xs font-semibold text-primary-foreground">
                   <ShieldCheck className="size-3.5 text-gold" />
                   Official Haramain Service Voucher
                 </span>
               </div>
-              <p className="text-xs text-primary-foreground/80 max-w-md">
+              <p className="max-w-md text-xs text-primary-foreground/80">
                 {companyInfo.officeAddress}
               </p>
               <p className="text-xs text-gold tabular-nums">
                 Hotline:{" "}
-                <span className="font-mono">{companyInfo.hotlineDisplay}</span> ·{" "}
-                {companyInfo.supportEmail}
+                <span className="font-mono">{companyInfo.hotlineDisplay}</span>{" "}
+                · {companyInfo.supportEmail}
               </p>
             </div>
 
             {/* Cryptographic QR Verification Card */}
-            <div className="flex items-center gap-4 self-start md:self-auto rounded-2xl border border-gold-border/50 bg-background p-3 text-primary shadow-md">
+            <div className="flex items-center gap-4 self-start rounded-2xl border border-gold-border/50 bg-background p-3 text-primary shadow-md md:self-auto">
               <svg
                 viewBox={`0 0 ${qrSpec.viewBoxSize} ${qrSpec.viewBoxSize}`}
                 width={88}
@@ -118,15 +118,15 @@ export default async function PublicVoucherPage({
                 <rect
                   width={qrSpec.viewBoxSize}
                   height={qrSpec.viewBoxSize}
-                  fill="#FAF7F0"
+                  fill="#FFFFFF"
                 />
-                <path d={qrSpec.pathData} fill="#0A3622" />
+                <path d={qrSpec.pathData} fill="#0A2433" />
               </svg>
               <div className="flex flex-col gap-1 pr-1">
                 <span className="block text-xs font-semibold text-gold-text">
                   Booking Reference
                 </span>
-                <span className="block font-mono text-base sm:text-lg font-black text-primary tabular-nums">
+                <span className="block font-mono text-base font-black text-primary tabular-nums sm:text-lg">
                   {app.referenceNumber}
                 </span>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-status-success">
@@ -142,33 +142,33 @@ export default async function PublicVoucherPage({
         <div
           className={
             isPaidFull
-              ? "bg-status-success-bg border-b border-status-success-border px-6 py-3.5 sm:px-10 flex flex-wrap items-center justify-between gap-2 text-status-success"
-              : "bg-status-warning-bg border-b border-status-warning-border px-6 py-3.5 sm:px-10 flex flex-wrap items-center justify-between gap-2 text-status-warning"
+              ? "flex flex-wrap items-center justify-between gap-2 border-b border-status-success-border bg-status-success-bg px-6 py-3.5 text-status-success sm:px-10"
+              : "flex flex-wrap items-center justify-between gap-2 border-b border-status-warning-border bg-status-warning-bg px-6 py-3.5 text-status-warning sm:px-10"
           }
         >
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
+          <div className="flex items-center gap-2 text-xs font-extrabold sm:text-sm">
             <CheckCircle2 className="size-4 shrink-0" />
             <span>{resolved.paymentBanner}</span>
           </div>
-          <div className="font-mono text-xs sm:text-sm font-bold tabular-nums">
+          <div className="font-mono text-xs font-bold tabular-nums sm:text-sm">
             {isPaidFull ? (
               <span>
-                Total Settled: PKR {resolved.grandTotalPkr.toLocaleString()} (Paid
-                in Full)
+                Total Settled: PKR {resolved.grandTotalPkr.toLocaleString()}{" "}
+                (Paid in Full)
               </span>
             ) : (
               <span>
-                Verified Paid: PKR {resolved.amountPaidPkr.toLocaleString()} · Balance
-                Due: PKR {resolved.balanceDuePkr.toLocaleString()}
+                Verified Paid: PKR {resolved.amountPaidPkr.toLocaleString()} ·
+                Balance Due: PKR {resolved.balanceDuePkr.toLocaleString()}
               </span>
             )}
           </div>
         </div>
 
         {/* Voucher Body */}
-        <div className="p-6 sm:p-10 flex flex-col gap-8">
+        <div className="flex flex-col gap-8 p-6 sm:p-10">
           {/* Pilgrim & Travel Overview */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-2xl border border-border bg-background p-5">
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-background p-5 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-gold-text">
                 <Users className="size-3.5 text-gold" />
@@ -226,9 +226,9 @@ export default async function PublicVoucherPage({
                 Confirmed Flight Routing Parameters
               </h2>
               {app.groupTicket ? (
-                <div className="rounded-2xl border border-border bg-popover p-4 text-xs sm:text-sm text-foreground grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-popover p-4 text-xs text-foreground sm:grid-cols-3 sm:text-sm">
                   <div>
-                    <span className="font-semibold text-primary block">
+                    <span className="block font-semibold text-primary">
                       Carrier &amp; Sector
                     </span>
                     <span>
@@ -236,7 +236,7 @@ export default async function PublicVoucherPage({
                     </span>
                   </div>
                   <div>
-                    <span className="font-semibold text-primary block">
+                    <span className="block font-semibold text-primary">
                       Outbound Flight
                     </span>
                     <span className="font-mono tabular-nums">
@@ -248,18 +248,19 @@ export default async function PublicVoucherPage({
                     </span>
                   </div>
                   <div>
-                    <span className="font-semibold text-primary block">
+                    <span className="block font-semibold text-primary">
                       {app.groupTicket.returnDate ? "Return Flight" : "Baggage"}
                     </span>
                     <span className="font-mono tabular-nums">
                       {app.groupTicket.returnDate
                         ? `${app.groupTicket.returnFlightNumber ?? ""} · ${app.groupTicket.returnDate}`
-                        : app.groupTicket.baggageAllowance ?? "Airline Standard"}
+                        : (app.groupTicket.baggageAllowance ??
+                          "Airline Standard")}
                     </span>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-border bg-popover p-4 text-xs sm:text-sm text-foreground flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-popover p-4 text-xs text-foreground sm:text-sm">
                   <div>
                     <span className="font-semibold text-primary">
                       Origin Gateway:
@@ -292,7 +293,7 @@ export default async function PublicVoucherPage({
                 {app.hotelStays.map((stay) => (
                   <div
                     key={stay.stayOrder}
-                    className="rounded-2xl border border-border bg-popover p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-popover p-4 sm:flex-row sm:items-center"
                   >
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center gap-2">
@@ -306,7 +307,7 @@ export default async function PublicVoucherPage({
                           </span>
                         )}
                       </div>
-                      <h3 className="text-sm sm:text-base font-bold text-primary">
+                      <h3 className="text-sm font-bold text-primary sm:text-base">
                         {stay.hotelName}
                       </h3>
                       {stay.distanceLabel && (
@@ -315,12 +316,12 @@ export default async function PublicVoucherPage({
                         </p>
                       )}
                     </div>
-                    <div className="text-left sm:text-right text-xs flex flex-col gap-1 tabular-nums">
+                    <div className="flex flex-col gap-1 text-left text-xs tabular-nums sm:text-right">
                       <p className="font-bold text-foreground">
-                        {stay.checkInDate} &rarr; {stay.checkOutDate} ({stay.nights}{" "}
-                        {stay.nights === 1 ? "Night" : "Nights"})
+                        {stay.checkInDate} &rarr; {stay.checkOutDate} (
+                        {stay.nights} {stay.nights === 1 ? "Night" : "Nights"})
                       </p>
-                      <p className="text-gold-text font-semibold capitalize">
+                      <p className="font-semibold text-gold-text capitalize">
                         {stay.roomCategory} Allocation ·{" "}
                         {stay.mealPlan.replace("_", " ")}
                       </p>
@@ -338,17 +339,17 @@ export default async function PublicVoucherPage({
                 <Car className="size-4 text-gold" />
                 Kingdom Ground Fleet &amp; Transfers
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {app.transportSegments.map((seg) => (
                   <div
                     key={seg.segmentOrder}
-                    className="rounded-2xl border border-border bg-popover p-3.5 text-xs flex flex-col gap-1"
+                    className="flex flex-col gap-1 rounded-2xl border border-border bg-popover p-3.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-primary">
                         Leg {seg.segmentOrder}: {seg.sectorLabel}
                       </span>
-                      <span className="rounded-full bg-background border border-gold-border/40 px-2 py-0.5 text-xs font-semibold text-gold-text capitalize">
+                      <span className="rounded-full border border-gold-border/40 bg-background px-2 py-0.5 text-xs font-semibold text-gold-text capitalize">
                         {seg.serviceType}
                       </span>
                     </div>
@@ -384,14 +385,14 @@ export default async function PublicVoucherPage({
           )}
 
           {/* Verified Regulatory Credentials & Emergency Footer */}
-          <footer className="border-t border-border pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-muted-foreground">
+          <footer className="flex flex-col justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
             <div className="flex flex-col gap-1">
               <p className="font-semibold text-primary">
                 24/7 Haramain Pilgrim Assistance: {companyInfo.hotlineDisplay}
               </p>
               <p>
-                Present this voucher along with valid passports and Umrah eVisas at
-                check-in and ground dispatch points.
+                Present this voucher along with valid passports and Umrah eVisas
+                at check-in and ground dispatch points.
               </p>
             </div>
             {(resolved.licenses.dtsLicense ||

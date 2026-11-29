@@ -116,8 +116,9 @@ export interface AdminSidebarUser {
   role?: string | null
 }
 
-export interface AdminSidebarProps
-  extends React.ComponentProps<typeof Sidebar> {
+export interface AdminSidebarProps extends React.ComponentProps<
+  typeof Sidebar
+> {
   user?: AdminSidebarUser
   pendingQuotesCount?: number
   unreadMessagesCount?: number
@@ -153,7 +154,7 @@ function SidebarNavUser({
               <SidebarMenuButton
                 size="lg"
                 tooltip={displayName}
-                className="cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
+                className="cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground motion-reduce:transition-none"
               />
             }
           >
@@ -303,22 +304,20 @@ export function AdminSidebar({
               render={<Link href="/admin" />}
               className="transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none"
             >
-              <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gold/40 bg-card p-0.5 shadow-xs">
-                <Image
-                  src="/logo.jpg"
-                  alt="Al Ramlah Travels Emblem"
-                  width={32}
-                  height={32}
-                  className="size-full object-contain"
-                  preload
-                />
-              </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-display font-bold tracking-tight text-sidebar-foreground">
-                  Al Ramlah Travels
+              <Image
+                src="/logo-mark.png"
+                alt="Al Ramlah Travels Emblem"
+                width={36}
+                height={36}
+                className="size-9 shrink-0 object-contain group-data-[collapsible=icon]:size-8"
+                preload
+              />
+              <div className="brand-wordmark grid flex-1 text-left leading-tight">
+                <span className="wordmark truncate font-display text-sm leading-none tracking-[0.06em] text-sidebar-foreground">
+                  AL RAMLAH
                 </span>
-                <span className="truncate text-xs font-medium text-gold">
-                  Admin Portal
+                <span className="wordmark mt-1 truncate text-[10px] leading-none font-semibold tracking-[0.22em] text-gold uppercase">
+                  ADMIN PORTAL
                 </span>
               </div>
             </SidebarMenuButton>
@@ -332,7 +331,8 @@ export function AdminSidebar({
       <SidebarContent className="gap-2 px-1 py-2">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter(
-            (item) => !item.role || (item.role === "super_admin" && isSuperAdmin)
+            (item) =>
+              !item.role || (item.role === "super_admin" && isSuperAdmin)
           )
 
           if (visibleItems.length === 0) return null

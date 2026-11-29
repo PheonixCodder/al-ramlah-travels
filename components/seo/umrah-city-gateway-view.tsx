@@ -354,7 +354,7 @@ export function UmrahCityGatewayView({
 
             <div className="flex flex-wrap items-center gap-2.5">
               <Link
-                href={`/?departureCity=${gateway.airportCode}#journey-builder`}
+                href={`/custom-umrah?departureCity=${gateway.airportCode}`}
                 className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-gold-foreground shadow-2xs transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none"
               >
                 <Compass className="size-3.5" aria-hidden="true" />
@@ -897,7 +897,7 @@ export function UmrahCityGatewayView({
                   </div>
 
                   <Link
-                    href={`/?departureCity=${gateway.airportCode}#journey-builder`}
+                    href={`/custom-umrah?departureCity=${gateway.airportCode}`}
                     className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                   >
                     <span>Start {gateway.airportCode} Custom Quote</span>

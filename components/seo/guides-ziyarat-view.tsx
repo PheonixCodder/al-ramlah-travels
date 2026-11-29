@@ -126,7 +126,7 @@ export function GuidesZiyaratHubView({
         actions={
           <>
             <Link
-              href="/?ziyaratCity=both#journey-builder"
+              href="/custom-umrah?ziyaratCity=both"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
             >
               Plan Makkah &amp; Madinah Ziyarat
@@ -163,7 +163,7 @@ export function GuidesZiyaratHubView({
           <Card className="justify-between gap-0 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-2xl font-bold text-primary">
+                <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
                   Makkah al-Mukarramah &amp; Taif Ziyarat
                 </h2>
                 <ArabicText className="text-lg font-semibold text-primary">
@@ -212,7 +212,7 @@ export function GuidesZiyaratHubView({
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
               <Link
-                href="/?ziyaratCity=makkah_only#journey-builder"
+                href="/custom-umrah?ziyaratCity=makkah_only"
                 className="inline-flex min-h-10 items-center rounded-xl border border-gold-border bg-background px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Select Makkah Ziyarat in Planner
@@ -224,7 +224,7 @@ export function GuidesZiyaratHubView({
           <Card className="justify-between gap-0 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-2xl font-bold text-primary">
+                <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
                   Madinah al-Munawwarah &amp; Badr Ziyarat
                 </h2>
                 <ArabicText className="text-lg font-semibold text-primary">
@@ -272,7 +272,7 @@ export function GuidesZiyaratHubView({
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
               <Link
-                href="/?ziyaratCity=madinah_only#journey-builder"
+                href="/custom-umrah?ziyaratCity=madinah_only"
                 className="inline-flex min-h-10 items-center rounded-xl border border-gold-border bg-background px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Select Madinah Ziyarat in Planner
@@ -291,7 +291,7 @@ export function GuidesZiyaratHubView({
                 className="size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
-              <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+              <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
                 {ZIYARAT_FLEET_HEADING}
               </h2>
             </div>
@@ -404,25 +404,33 @@ export function GuidesZiyaratHubView({
                     className="size-3.5 text-primary"
                     aria-hidden="true"
                   />
-                  Train = shared_only intercity rail
+                  Train = Shared-Seat Intercity Rail
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {sortedVehicles.map((v) => (
-                  <span
-                    key={v.id}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-medium text-primary"
-                  >
-                    <span>{v.name}</span>
-                    <span className="text-xs text-gold-text">
-                      (
-                      <span className="font-mono tabular-nums">
-                        {v.seatCapacity}
-                      </span>{" "}
-                      seats, {v.bookingMode})
+                {sortedVehicles.map((v) => {
+                  const modeLabel =
+                    v.bookingMode === "private_only"
+                      ? "Private Only"
+                      : v.bookingMode === "shared_only"
+                        ? "Shared Seat"
+                        : "Private & Shared"
+                  return (
+                    <span
+                      key={v.id}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-medium text-primary"
+                    >
+                      <span>{v.name}</span>
+                      <span className="text-xs text-gold-text">
+                        (
+                        <span className="font-mono tabular-nums">
+                          {v.seatCapacity}
+                        </span>{" "}
+                        seats, {modeLabel})
+                      </span>
                     </span>
-                  </span>
-                ))}
+                  )
+                })}
               </div>
             </Card>
           ) : null}
@@ -501,7 +509,7 @@ export function GuidesZiyaratHubView({
       {/* 1:1 DOM-Matched Ziyarat Hub FAQs */}
       <section className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="mb-8 space-y-2 text-center">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             {ZIYARAT_HUB_FAQ_HEADING}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -514,7 +522,7 @@ export function GuidesZiyaratHubView({
           {ZIYARAT_HUB_FAQS.map((faq) => (
             <article key={faq.question}>
               <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
-                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                <h3 className="text-base font-bold tracking-[-0.02em] text-primary sm:text-lg">
                   {faq.question}
                 </h3>
                 <p className="text-sm leading-relaxed text-foreground">
@@ -528,7 +536,7 @@ export function GuidesZiyaratHubView({
         <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1.5">
-              <h3 className="font-display text-lg font-bold text-primary sm:text-xl">
+              <h3 className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
                 Include Guided Ziyarat in Your Custom Umrah Package
               </h3>
               <p className="text-xs font-semibold text-gold-text">
@@ -554,7 +562,7 @@ export function GuidesZiyaratHubView({
             </div>
             <div className="flex flex-wrap gap-2.5">
               <Link
-                href="/?ziyaratCity=both#journey-builder"
+                href="/custom-umrah?ziyaratCity=both"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Open Custom Journey Builder
@@ -674,7 +682,7 @@ export function GuidesZiyaratCitySpokeView({
       {/* Live Catalog Landmarks Grid */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             Included &amp; Optional {config.cityLabel} Ziyarat Stops
           </h2>
           <Badge
@@ -690,7 +698,7 @@ export function GuidesZiyaratCitySpokeView({
             <article key={place.id}>
               <Card className="h-full justify-between gap-0 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
                 <div className="space-y-2.5">
-                  <h3 className="font-display text-lg font-bold text-primary">
+                  <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
                     {place.name}
                   </h3>
                   <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
@@ -727,7 +735,7 @@ export function GuidesZiyaratCitySpokeView({
       <section className="border-y border-border bg-secondary/60 py-12 lg:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 max-w-3xl space-y-2.5">
-            <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
               {config.editorialHeading}
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -805,7 +813,7 @@ export function GuidesZiyaratCitySpokeView({
 
           {/* Special Sunnah / Miqat Banner */}
           <Card className="mt-8 gap-0 rounded-3xl border border-gold-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
-            <h3 className="font-display text-xl font-bold text-primary sm:text-2xl">
+            <h3 className="text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
               {config.specialRuleBanner.heading}
             </h3>
             <Badge
@@ -827,7 +835,7 @@ export function GuidesZiyaratCitySpokeView({
       {/* 1:1 DOM-Matched City Ziyarat FAQs */}
       <section className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="mb-8 space-y-2 text-center">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             {config.faqHeading}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -840,7 +848,7 @@ export function GuidesZiyaratCitySpokeView({
           {config.faqs.map((faq) => (
             <article key={faq.question}>
               <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
-                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                <h3 className="text-base font-bold tracking-[-0.02em] text-primary sm:text-lg">
                   {faq.question}
                 </h3>
                 <p className="text-sm leading-relaxed text-foreground">
@@ -855,7 +863,7 @@ export function GuidesZiyaratCitySpokeView({
         <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1.5">
-              <h3 className="font-display text-lg font-bold text-primary sm:text-xl">
+              <h3 className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
                 Continue Planning Your {config.cityLabel} Pilgrimage
               </h3>
               <p className="text-xs font-semibold text-gold-text">

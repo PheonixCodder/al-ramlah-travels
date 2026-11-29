@@ -79,13 +79,13 @@ export function PublicPageHero({
             {arabicInvocation ? (
               <div
                 className={cn(
-                  "inline-flex self-start items-center border-b pb-1",
+                  "inline-flex items-center self-start border-b pb-1",
                   isEmerald ? "border-gold/45" : "border-gold-border"
                 )}
               >
                 <ArabicText
                   className={cn(
-                    "text-base font-semibold leading-snug sm:text-lg",
+                    "text-base leading-snug font-semibold sm:text-lg",
                     isEmerald ? "text-gold" : "text-primary"
                   )}
                 >
@@ -96,7 +96,7 @@ export function PublicPageHero({
 
             <h1
               className={cn(
-                "font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl lg:text-[2.625rem] lg:leading-[1.14]",
+                "text-3xl font-bold tracking-[-0.025em] text-balance sm:text-4xl lg:text-[2.625rem] lg:leading-[1.14]",
                 isEmerald ? "text-white" : "text-primary"
               )}
             >
@@ -121,9 +121,7 @@ export function PublicPageHero({
             ) : null}
           </div>
 
-          {aside ? (
-            <div className="min-w-0 lg:col-span-5">{aside}</div>
-          ) : null}
+          {aside ? <div className="min-w-0 lg:col-span-5">{aside}</div> : null}
         </div>
       </div>
     </header>

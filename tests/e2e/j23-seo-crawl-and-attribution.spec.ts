@@ -338,14 +338,18 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
       httpReferrer: externalGoogleReferrer,
     })
 
-    // 2. Click internal spoke-to-builder CTA (`/?departureCity=LHE#journey-builder`)
+    // 2. Click internal spoke-to-builder CTA (`/custom-umrah?departureCity=LHE`)
     const builderDeepLink = page
-      .locator('a[href*="/?departureCity=LHE#journey-builder"]')
+      .locator('a[href*="/custom-umrah?departureCity=LHE"]')
       .first()
     await builderDeepLink.scrollIntoViewIfNeeded()
     await builderDeepLink.click()
 
-    await page.waitForURL((url) => url.pathname === "/" && url.search.includes("departureCity=LHE"))
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/custom-umrah" &&
+        url.search.includes("departureCity=LHE")
+    )
     const plannerSection = page.locator("#custom-journey")
     await expect(plannerSection).toBeVisible()
 

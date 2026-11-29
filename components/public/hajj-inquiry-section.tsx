@@ -959,7 +959,7 @@ export function HajjInquirySection({
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex max-w-2xl flex-col gap-2">
-              <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              <h2 className="text-3xl font-bold tracking-[-0.025em] text-white sm:text-4xl">
                 Indicative Hajj 2027 Package Guide
               </h2>
               <p className="text-sm leading-relaxed text-sidebar-foreground/85">
@@ -1042,7 +1042,7 @@ export function HajjInquirySection({
         {/* ======================================================== */}
         {catalogPackages.length === 0 ? (
           <div className="mx-auto w-full max-w-3xl rounded-2xl border border-gold/40 bg-sidebar-accent p-6 text-center">
-            <h3 className="font-display text-xl font-bold text-white">
+            <h3 className="text-xl font-bold tracking-[-0.02em] text-white">
               Hajj 2027 Tier Allotments Currently Updating
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-sidebar-foreground/85 sm:text-sm">
@@ -1094,7 +1094,7 @@ export function HajjInquirySection({
 
                     {/* Title & Camp Category */}
                     <div>
-                      <h3 className="line-clamp-2 font-display text-base leading-snug font-bold text-white">
+                      <h3 className="line-clamp-2 text-base leading-snug font-bold text-white">
                         {pkg.title}
                       </h3>
                       <p className="mt-1 flex items-center gap-1.5 text-xs text-gold/90">
@@ -1245,7 +1245,7 @@ export function HajjInquirySection({
                       key={tab.key}
                       value={tab.key}
                       id={`hajj-guide-tab-${tab.key}`}
-                      className="relative min-h-9 rounded-lg border-0 bg-transparent px-2 py-1.5 text-xs font-semibold text-white/85 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none data-active:bg-transparent data-active:font-bold data-active:text-gold-foreground data-active:shadow-none"
+                      className="relative min-h-9 rounded-lg border-0 bg-transparent px-2 py-1.5 text-xs font-semibold text-white/85 transition-colors hover:text-white focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none data-active:bg-transparent data-active:font-bold data-active:text-gold-foreground data-active:shadow-none"
                     >
                       {isActive && (
                         <MotionPillIndicator
@@ -1277,7 +1277,7 @@ export function HajjInquirySection({
                           className="size-4 shrink-0 text-gold"
                           aria-hidden="true"
                         />
-                        <h3 className="font-display text-lg font-bold text-white">
+                        <h3 className="text-lg font-bold tracking-[-0.02em] text-white">
                           Target Inclusions &amp; Optional Add-Ons
                         </h3>
                       </div>
@@ -1338,7 +1338,7 @@ export function HajjInquirySection({
                           className="size-4 shrink-0 text-gold"
                           aria-hidden="true"
                         />
-                        <h3 className="font-display text-lg font-bold text-white">
+                        <h3 className="text-lg font-bold tracking-[-0.02em] text-white">
                           6 Documents for Hajj 2027 Readiness
                         </h3>
                       </div>
@@ -1382,7 +1382,7 @@ export function HajjInquirySection({
                           className="size-4 shrink-0 text-gold"
                           aria-hidden="true"
                         />
-                        <h3 className="font-display text-lg font-bold text-white">
+                        <h3 className="text-lg font-bold tracking-[-0.02em] text-white">
                           3-Step Priority Quota Process
                         </h3>
                       </div>
@@ -1496,7 +1496,7 @@ export function HajjInquirySection({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <h3 className="font-display text-2xl font-bold text-white">
+                    <h3 className="text-2xl font-bold tracking-[-0.02em] text-white">
                       Hajj 2027 Pre-Registration Dispatched
                     </h3>
                     <p className="mx-auto max-w-md text-xs text-white/85 sm:text-sm">
@@ -1596,7 +1596,7 @@ export function HajjInquirySection({
                   {/* Selected Package Header */}
                   <div className="flex flex-col justify-between gap-3 border-b border-white/15 pb-3.5 sm:flex-row sm:items-center">
                     <div>
-                      <h3 className="font-display text-xl font-bold text-white">
+                      <h3 className="text-xl font-bold tracking-[-0.02em] text-white">
                         {activePackage
                           ? `Maktab ${activePackage.maktab}: ${activePackage.title}`
                           : "Hajj 2027 Priority Consultation"}
@@ -1721,7 +1721,7 @@ export function HajjInquirySection({
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -1763,7 +1763,7 @@ export function HajjInquirySection({
                             >
                               <SelectTrigger
                                 id="h-country"
-                                className="h-9 w-full border-white/25 bg-sidebar px-2.5 text-sm text-white focus-visible:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[size=default]:h-9"
+                                className="h-9 w-full border-white/25 bg-sidebar px-2.5 text-sm text-white focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[size=default]:h-9"
                               >
                                 <SelectValue />
                               </SelectTrigger>
@@ -1779,7 +1779,7 @@ export function HajjInquirySection({
                             </Select>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -1816,7 +1816,7 @@ export function HajjInquirySection({
                             </datalist>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -1858,7 +1858,7 @@ export function HajjInquirySection({
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -1886,7 +1886,7 @@ export function HajjInquirySection({
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -1916,7 +1916,7 @@ export function HajjInquirySection({
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -1942,7 +1942,7 @@ export function HajjInquirySection({
                             >
                               <SelectTrigger
                                 id="h-blood"
-                                className="h-9 w-full border-white/25 bg-sidebar px-2.5 text-sm text-white focus-visible:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[size=default]:h-9"
+                                className="h-9 w-full border-white/25 bg-sidebar px-2.5 text-sm text-white focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[size=default]:h-9"
                               >
                                 <SelectValue />
                               </SelectTrigger>
@@ -2029,7 +2029,7 @@ export function HajjInquirySection({
                             </ButtonGroup>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -2095,7 +2095,7 @@ export function HajjInquirySection({
                             </ButtonGroup>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -2161,7 +2161,7 @@ export function HajjInquirySection({
                             </ButtonGroup>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs text-amber-200"
+                              className="text-xs font-medium text-gold"
                             />
                           </Field>
                         )}
@@ -2185,7 +2185,7 @@ export function HajjInquirySection({
                                 onCheckedChange={(checked) =>
                                   field.onChange(checked === true)
                                 }
-                                className="border-white/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-checked:border-gold data-checked:bg-gold data-checked:text-gold-foreground"
+                                className="border-white/40 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-checked:border-gold data-checked:bg-gold data-checked:text-gold-foreground"
                               />
                               <span>Qurbani / Adahi</span>
                             </span>
@@ -2211,7 +2211,7 @@ export function HajjInquirySection({
                                 onCheckedChange={(checked) =>
                                   field.onChange(checked === true)
                                 }
-                                className="border-white/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-checked:border-gold data-checked:bg-gold data-checked:text-gold-foreground"
+                                className="border-white/40 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-checked:border-gold data-checked:bg-gold data-checked:text-gold-foreground"
                               />
                               <span>Haramain Train</span>
                             </span>
@@ -2246,7 +2246,7 @@ export function HajjInquirySection({
                           />
                           <FieldError
                             errors={[fieldState.error]}
-                            className="text-xs text-amber-200"
+                            className="text-xs font-medium text-gold"
                           />
                         </Field>
                       )}

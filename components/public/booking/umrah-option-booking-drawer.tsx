@@ -17,7 +17,6 @@ import {
   FileUp,
   MessageCircle,
   Minus,
-  Plane,
   Plus,
   Search,
   Star,
@@ -27,6 +26,7 @@ import {
   type InstantCatalogBookingResult,
 } from "@/app/actions/public-booking"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
+import { AirlineLogo } from "@/components/public/airline-logo"
 import {
   formatPkr,
   normalizePublicPhone,
@@ -63,6 +63,10 @@ import type {
   PublicFlightHotelOptionDto,
   UmrahRoomOccupancyKey,
 } from "@/lib/umrah/flight-matrix-engine"
+import {
+  formatAirlineShortName,
+  formatHotelDisplayName,
+} from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
 
 export interface UmrahOptionBookingDrawerProps {
@@ -505,10 +509,19 @@ function UmrahOptionBookingForm({
     bookingMutation.mutate(values)
   })
 
+  const makkahHotelLabel = formatHotelDisplayName(option.makkahHotelName)
+  const madinahHotelLabel = option.madinahHotelName
+    ? formatHotelDisplayName(option.madinahHotelName)
+    : ""
+  const shortAirline = formatAirlineShortName(
+    flight.airlineName,
+    flight.airlineIataCode
+  )
+
   const inquiryWhatsappHref = useMemo(() => {
-    const hotelLabel = option.madinahHotelName
-      ? `${option.makkahHotelName} & ${option.madinahHotelName}`
-      : option.makkahHotelName
+    const hotelLabel = madinahHotelLabel
+      ? `${makkahHotelLabel} & ${madinahHotelLabel}`
+      : makkahHotelLabel
     return toWaMeUrl(
       agencyWhatsapp,
       `Assalam-o-Alaikum Al Ramlah Travels! I would like a live PKR rate for ${flight.title} (${hotelLabel}, ${activeTier.label} tier) for ${adults} Adults, ${children} Children, ${infants} Infants.`
@@ -516,8 +529,8 @@ function UmrahOptionBookingForm({
   }, [
     agencyWhatsapp,
     flight.title,
-    option.makkahHotelName,
-    option.madinahHotelName,
+    makkahHotelLabel,
+    madinahHotelLabel,
     activeTier.label,
     adults,
     children,
@@ -534,7 +547,7 @@ function UmrahOptionBookingForm({
                 <CheckCircle2 className="size-5" aria-hidden="true" />
               </span>
               <div>
-                <SheetTitle className="font-display text-xl font-bold text-primary">
+                <SheetTitle className="text-xl font-bold tracking-[-0.02em] text-primary">
                   Booking Confirmed
                 </SheetTitle>
                 <SheetDescription className="text-xs text-muted-foreground">
@@ -589,10 +602,8 @@ function UmrahOptionBookingForm({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Hotels</span>
                 <span className="text-right font-medium text-foreground">
-                  {option.makkahHotelName}
-                  {option.madinahHotelName
-                    ? ` / ${option.madinahHotelName}`
-                    : ""}
+                  {makkahHotelLabel}
+                  {madinahHotelLabel ? ` / ${madinahHotelLabel}` : ""}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -696,7 +707,7 @@ function UmrahOptionBookingForm({
                 </Badge>
               )}
             </div>
-            <SheetTitle className="mt-1 font-display text-xl font-bold text-primary">
+            <SheetTitle className="mt-1 text-xl font-bold tracking-[-0.02em] text-primary">
               Reserve Umrah Package
             </SheetTitle>
             <SheetDescription className="text-xs text-muted-foreground">
@@ -743,8 +754,17 @@ function UmrahOptionBookingForm({
             {!isLandOnly ? (
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                 <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <Plane className="size-3.5 text-primary" aria-hidden="true" />
-                  <span>{flight.airlineName ?? "Group Flight"}</span>
+                  <AirlineLogo
+                    iataCode={flight.airlineIataCode}
+                    airlineName={shortAirline}
+                    logoUrl={flight.airlineLogoUrl}
+                    size="xs"
+                  />
+                  <span>
+                    {flight.airlineName || flight.airlineIataCode
+                      ? shortAirline
+                      : "Group Flight"}
+                  </span>
                   {flight.outboundFlightNumber ? (
                     <span className="font-mono text-muted-foreground tabular-nums">
                       {flight.outboundFlightNumber}
@@ -782,7 +802,7 @@ function UmrahOptionBookingForm({
                   </span>
                 </div>
                 <span className="font-semibold text-foreground">
-                  {option.makkahHotelName}
+                  {makkahHotelLabel}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                   {option.makkahStars ? (
@@ -811,7 +831,7 @@ function UmrahOptionBookingForm({
                     </span>
                   </div>
                   <span className="font-semibold text-foreground">
-                    {option.madinahHotelName}
+                    {madinahHotelLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                     {option.madinahStars ? (

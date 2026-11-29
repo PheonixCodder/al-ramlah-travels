@@ -353,7 +353,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
     eyebrowBadge: "Wahy Mountains, Mashair Plains & Miqat Rules",
     answerFirstSummary:
       "Makkah Ziyarat traces the birthplace of revelation and the rituals of Ibrahim (AS) across Jabal al-Nour (Cave of Hira), Jabal Thawr (Ghar-e-Thawr), the Mashair valleys of Mina, Muzdalifah, and Arafat, Jannat al-Mu'alla, Masjid Aisha, and mountain day-trips to Taif via Qarn al-Manazil Miqat—arranged in private air-conditioned vehicles.",
-    builderCtaHref: "/?ziyaratCity=makkah_only#journey-builder",
+    builderCtaHref: "/custom-umrah?ziyaratCity=makkah_only",
     builderCtaLabel: "Add Makkah Ziyarat to Custom Plan",
     siblingHref: "/ziyarat/madinah",
     siblingLabel: "Explore Madinah & Badr Ziyarat Guide",
@@ -467,7 +467,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
     eyebrowBadge: "Masjid Quba Sunnah Virtue, Uhud Shuhada & Badr",
     answerFirstSummary:
       "Madinah Ziyarat connects pilgrims to the living Sunnah of the Prophet's City across Masjid Quba (where praying two rak'ahs after performing wudu at your hotel carries the reward of an Umrah), Mount Uhud and the Martyrs' Enclosure, Masjid al-Qiblatain, the Seven Mosques at Khandaq, Jannat al-Baqi, and optional Badr excursions.",
-    builderCtaHref: "/?ziyaratCity=madinah_only#journey-builder",
+    builderCtaHref: "/custom-umrah?ziyaratCity=madinah_only",
     builderCtaLabel: "Add Madinah Ziyarat to Custom Plan",
     siblingHref: "/ziyarat/makkah",
     siblingLabel: "Explore Makkah & Taif Ziyarat Guide",

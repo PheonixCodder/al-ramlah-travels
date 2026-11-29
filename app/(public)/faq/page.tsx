@@ -101,7 +101,7 @@ export default async function FaqPage() {
         >
           <h2
             id="quick-rules-matrix-heading"
-            className="font-display text-xl font-bold text-primary sm:text-2xl"
+            className="text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl"
           >
             Quick-Reference Haramain Booking Rules
           </h2>
@@ -205,7 +205,7 @@ export default async function FaqPage() {
                 <div className="flex max-w-2xl flex-col gap-1.5">
                   <h2
                     id={`heading-${section.category}`}
-                    className="font-display text-2xl font-bold text-primary"
+                    className="text-2xl font-bold tracking-[-0.02em] text-primary"
                   >
                     {section.title}
                   </h2>
@@ -230,7 +230,7 @@ export default async function FaqPage() {
                     className="group rounded-2xl border border-border bg-secondary/45 p-5 open:bg-secondary/75"
                   >
                     <summary className="flex min-h-6 cursor-pointer list-none items-start justify-between gap-4 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80">
-                      <h3 className="font-display text-base leading-snug font-bold text-primary sm:text-lg">
+                      <h3 className="text-base leading-snug font-bold text-primary sm:text-lg">
                         {faq.question}
                       </h3>
                       <span
@@ -253,7 +253,7 @@ export default async function FaqPage() {
         {/* Bottom Concierge & Planner CTA */}
         <section className="flex flex-col justify-between gap-6 rounded-3xl border border-primary bg-primary p-8 text-primary-foreground sm:flex-row sm:items-center sm:p-10">
           <div className="flex max-w-xl flex-col gap-2">
-            <h2 className="font-display text-2xl font-bold text-primary-foreground">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary-foreground">
               Have a Specific Family Itinerary Question?
             </h2>
             <p className="text-sm leading-relaxed text-primary-foreground/85">
@@ -264,7 +264,7 @@ export default async function FaqPage() {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Link
-              href="/#journey-builder"
+              href="/custom-umrah"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-gold-foreground transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
             >
               <span>Open Custom Planner</span>

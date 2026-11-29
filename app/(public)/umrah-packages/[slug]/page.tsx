@@ -9,12 +9,12 @@ import {
   Gift,
   Luggage,
   MessageCircle,
-  Plane,
   ShieldCheck,
   Sparkles,
 } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
+import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { UmrahFlightOptionsMatrix } from "@/components/public/umrah/umrah-flight-board"
@@ -50,6 +50,10 @@ import {
   type PublicFlightHotelOptionDto,
   type UmrahBoardFilterInput,
 } from "@/lib/umrah/flight-matrix-engine"
+import {
+  formatAirlineShortName,
+  formatHotelDisplayName,
+} from "@/lib/umrah/display-formatters"
 
 export const revalidate = 3600
 export const dynamicParams = true
@@ -150,10 +154,14 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
   flight: PublicFlightGroupCardDto
   options: PublicFlightHotelOptionDto[]
 } {
-  const makkahName =
+  const makkahName = formatHotelDisplayName(
     pkg.makkahHotel?.name ?? pkg.makkahHotelNameSnapshot ?? "Makkah Hotel"
-  const madinahName =
+  )
+  const rawMadinahName =
     pkg.madinahHotel?.name ?? pkg.madinahHotelNameSnapshot ?? null
+  const madinahName = rawMadinahName
+    ? formatHotelDisplayName(rawMadinahName)
+    : null
   const makkahMeters =
     pkg.makkahHotel?.distanceMeters ?? pkg.makkahDistanceMeters ?? null
   const madinahMeters =
@@ -340,16 +348,28 @@ export default async function UmrahPackageDetailPage({
   const totalMatching = optionsResult?.totalMatching ?? options.length
 
   const isLandOnly = pkg.packageMode === "land_only"
-  const makkahHotelName =
+  const makkahHotelName = formatHotelDisplayName(
     pkg.makkahHotel?.name ??
-    pkg.makkahHotelNameSnapshot ??
-    flight.previewOption?.makkahHotelName ??
-    "Verified Makkah Hotel"
-  const madinahHotelName =
+      pkg.makkahHotelNameSnapshot ??
+      flight.previewOption?.makkahHotelName ??
+      "Verified Makkah Hotel"
+  )
+  const madinahHotelName = formatHotelDisplayName(
     pkg.madinahHotel?.name ??
-    pkg.madinahHotelNameSnapshot ??
-    flight.previewOption?.madinahHotelName ??
-    "Verified Madinah Hotel"
+      pkg.madinahHotelNameSnapshot ??
+      flight.previewOption?.madinahHotelName ??
+      "Verified Madinah Hotel"
+  )
+  const shortAirlineName = formatAirlineShortName(
+    flight.airlineName,
+    flight.airlineIataCode
+  )
+  const airlineDisplayLabel =
+    flight.airlineName || flight.airlineIataCode
+      ? flight.airlineIataCode && shortAirlineName !== flight.airlineIataCode
+        ? `${shortAirlineName} (${flight.airlineIataCode})`
+        : shortAirlineName
+      : "Group Airline"
 
   const lowestStartingPkr =
     flight.lowestMatchingPkr ?? computeLowestPositivePackagePrice(pkg)
@@ -412,7 +432,7 @@ export default async function UmrahPackageDetailPage({
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              <h1 className="text-3xl font-bold tracking-[-0.02em] text-white sm:text-4xl">
                 {pkg.title}
               </h1>
 
@@ -455,14 +475,14 @@ export default async function UmrahPackageDetailPage({
               {!isLandOnly ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2 border-b border-sidebar-border pb-2">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-gold">
-                      <Plane className="size-3.5" aria-hidden="true" />
-                      <span>
-                        {flight.airlineName ?? "Group Airline"}
-                        {flight.airlineIataCode
-                          ? ` (${flight.airlineIataCode})`
-                          : ""}
-                      </span>
+                    <span className="inline-flex items-center gap-2 font-semibold text-gold">
+                      <AirlineLogo
+                        iataCode={flight.airlineIataCode}
+                        airlineName={shortAirlineName}
+                        logoUrl={flight.airlineLogoUrl}
+                        size="xs"
+                      />
+                      <span>{airlineDisplayLabel}</span>
                     </span>
                     {flight.baggageAllowance ? (
                       <span className="inline-flex items-center gap-1 text-sidebar-foreground/85">
@@ -553,13 +573,25 @@ export default async function UmrahPackageDetailPage({
                     ? "Land-Only (Flights Excluded)"
                     : `${flight.gatewayCityName} (${flight.gatewayCode})`}
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  {isLandOnly
-                    ? "Flexible arrival dates"
-                    : flight.airlineName
-                      ? `${flight.airlineName} (${flight.airlineIataCode ?? ""})`
-                      : "Confirmed Group Flight"}
-                </span>
+                {isLandOnly ? (
+                  <span className="text-xs text-muted-foreground">
+                    Flexible arrival dates
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                    <AirlineLogo
+                      iataCode={flight.airlineIataCode}
+                      airlineName={shortAirlineName}
+                      logoUrl={flight.airlineLogoUrl}
+                      size="xs"
+                    />
+                    <span>
+                      {flight.airlineName || flight.airlineIataCode
+                        ? airlineDisplayLabel
+                        : "Confirmed Group Flight"}
+                    </span>
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-col gap-1 p-4 sm:p-5">
@@ -632,7 +664,7 @@ export default async function UmrahPackageDetailPage({
               >
                 <h2
                   id="batches-heading"
-                  className="font-display text-2xl font-bold text-primary"
+                  className="text-2xl font-bold tracking-[-0.02em] text-primary"
                 >
                   All Departure Dates &amp; Gateways for {pkg.title}
                 </h2>
@@ -656,7 +688,7 @@ export default async function UmrahPackageDetailPage({
                   />
                   <h2
                     id="inclusions-notes-heading"
-                    className="font-display text-2xl font-bold text-primary"
+                    className="text-2xl font-bold tracking-[-0.02em] text-primary"
                   >
                     Included Services &amp; Pilgrimage Notes
                   </h2>

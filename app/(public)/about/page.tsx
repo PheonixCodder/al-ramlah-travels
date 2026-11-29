@@ -137,7 +137,7 @@ export default async function AboutPage() {
         actions={
           <>
             <Link
-              href="/#journey-builder"
+              href="/custom-umrah"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
             >
               <span>Design Custom Umrah Plan</span>
@@ -165,7 +165,7 @@ export default async function AboutPage() {
         {/* Askari 10 Lahore Story & Multi-Origin Diaspora Model */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card className="gap-4 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0">
-            <h2 className="font-display text-2xl font-bold text-primary">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
               Why We Operate from Sector C, Askari 10 (Airport Road, Lahore)
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -200,7 +200,7 @@ export default async function AboutPage() {
           </Card>
 
           <Card className="gap-4 rounded-3xl border border-border px-8 py-8 shadow-xs ring-0">
-            <h2 className="font-display text-2xl font-bold text-primary">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
               Synchronizing Pakistani Parents &amp; Overseas Diaspora Families
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -258,7 +258,7 @@ export default async function AboutPage() {
             <div className="flex flex-col gap-2">
               <h2
                 id="service-standards-heading"
-                className="font-display text-2xl font-bold text-primary sm:text-3xl"
+                className="text-2xl font-bold tracking-[-0.02em] text-primary sm:text-3xl"
               >
                 Our Operational Service Standards &amp; Pricing Commitments
               </h2>
@@ -349,7 +349,7 @@ export default async function AboutPage() {
                   className="size-6 shrink-0 text-gold"
                   aria-hidden="true"
                 />
-                <h2 className="font-display text-2xl font-bold text-primary-foreground sm:text-3xl">
+                <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary-foreground sm:text-3xl">
                   Explore Our Pakistan Gateways &amp; Haramain Guides
                 </h2>
               </div>

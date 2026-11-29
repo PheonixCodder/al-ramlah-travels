@@ -47,6 +47,7 @@ import {
   JsonLd,
 } from "@/lib/seo/json-ld"
 import type { PublicHotelDto } from "@/lib/seo/public-queries"
+import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 
 export interface GuidesHotelsSpokeViewProps {
   city: HotelSpokeCity
@@ -77,7 +78,7 @@ export function GuidesHotelsSpokeView({
   const itemListJsonLd = buildHotelItemListJsonLd(
     city,
     displayHotels.map((hotel) => ({
-      name: hotel.name,
+      name: formatHotelDisplayName(hotel.name),
       starRating: hotel.starRating,
       distanceLabel: hotel.distanceLabel,
       accessType: hotel.accessType,
@@ -132,7 +133,7 @@ export function GuidesHotelsSpokeView({
       {/* Live Curated Hotel Comparison Table */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="mb-8 max-w-3xl space-y-2.5">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             {config.tableSectionHeading}
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -186,9 +187,9 @@ export function GuidesHotelsSpokeView({
               </TableHeader>
               <TableBody>
                 {displayHotels.map((hotel) => {
-                  const deepLinkHref = `/?preset=hotels_only&hotelId=${encodeURIComponent(
+                  const deepLinkHref = `/custom-umrah?preset=hotels_only&hotelId=${encodeURIComponent(
                     hotel.id
-                  )}#journey-builder`
+                  )}`
                   return (
                     <TableRow
                       key={hotel.id}
@@ -197,7 +198,7 @@ export function GuidesHotelsSpokeView({
                       <TableCell className="whitespace-normal px-4 py-4 align-top">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-primary">
-                            {hotel.name}
+                            {formatHotelDisplayName(hotel.name)}
                           </span>
                           {hotel.isFeatured ? (
                             <Badge
@@ -322,7 +323,7 @@ export function GuidesHotelsSpokeView({
       <section className="border-y border-border bg-secondary/60 py-12 lg:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 max-w-3xl space-y-2.5">
-            <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
               {config.zoneSectionHeading}
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -409,7 +410,7 @@ export function GuidesHotelsSpokeView({
                 key={card.heading}
                 className="gap-2.5 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs"
               >
-                <h3 className="font-display text-base font-bold text-primary">
+                <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
                   {card.heading}
                 </h3>
                 <Badge
@@ -430,7 +431,7 @@ export function GuidesHotelsSpokeView({
       {/* 1:1 DOM-Matched City Hotel FAQs */}
       <section className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="mb-8 space-y-2 text-center">
-          <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
             {config.faqHeading}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -443,7 +444,7 @@ export function GuidesHotelsSpokeView({
           {config.faqs.map((faq) => (
             <article key={faq.question}>
               <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
-                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                <h3 className="text-base font-bold tracking-[-0.02em] text-primary sm:text-lg">
                   {faq.question}
                 </h3>
                 <p className="text-sm leading-relaxed text-foreground">
@@ -458,7 +459,7 @@ export function GuidesHotelsSpokeView({
         <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1.5">
-              <h3 className="font-display text-lg font-bold text-primary sm:text-xl">
+              <h3 className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
                 Pair Your {config.cityLabel} Stay With Flights, Visa &amp;
                 Ziyarat
               </h3>

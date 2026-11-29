@@ -10,6 +10,7 @@ import {
   Plane,
 } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
+import { AirlineLogo } from "@/components/public/airline-logo"
 import { GroupTicketsExplorer } from "@/components/public/group-tickets-explorer"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
@@ -40,6 +41,7 @@ import {
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 import { resolveAnyPakistanGatewayCity } from "@/lib/seo/slugs"
+import { formatAirlineShortName } from "@/lib/umrah/display-formatters"
 
 export const revalidate = 1800
 export const dynamicParams = true
@@ -85,6 +87,19 @@ export async function generateMetadata({
     title: `${corridor.originCityName} to ${corridor.destCityName} Flights (${corridor.originCode}-${corridor.destCode}) | Al Ramlah`,
     description: `Book confirmed ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}) group flights${lowestText} in PKR with live seats, baggage, and instant PNR desk.`,
   })
+}
+
+function formatAirlineWithIata(
+  name: string | null | undefined,
+  iata: string | null | undefined
+): { shortName: string; displayLabel: string } {
+  const shortName = formatAirlineShortName(name, iata)
+  const cleanIata = iata?.trim().toUpperCase() || null
+  const displayLabel =
+    cleanIata && shortName.toUpperCase() !== cleanIata
+      ? `${shortName} (${cleanIata})`
+      : shortName
+  return { shortName, displayLabel }
 }
 
 function formatIsoDateLabel(isoDate: string | null | undefined): string {
@@ -238,7 +253,7 @@ export default async function GroupTicketCorridorPage({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
             >
               <MessageCircle className="size-4 text-gold" aria-hidden="true" />
               <span>WhatsApp Route Desk</span>
@@ -246,7 +261,7 @@ export default async function GroupTicketCorridorPage({
 
             <Link
               href={originUmrahHref}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
             >
               <Compass className="size-4 text-gold" aria-hidden="true" />
               <span>Umrah from {corridor.originCityName}</span>
@@ -254,7 +269,7 @@ export default async function GroupTicketCorridorPage({
 
             <a
               href={telHref}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-sidebar/65 px-4 py-2.5 font-mono text-xs font-semibold text-sidebar-foreground tabular-nums transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 font-mono text-xs font-semibold text-white tabular-nums transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
             >
               <Phone className="size-3.5 text-gold" aria-hidden="true" />
               <span>{phoneDisplay}</span>
@@ -352,7 +367,7 @@ export default async function GroupTicketCorridorPage({
               {/* Ticket Price by Date */}
               <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
                 <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
-                  <h3 className="font-display text-lg font-bold text-primary">
+                  <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
                     Ticket Price by Date ({corridor.originCode} to{" "}
                     {corridor.destCode})
                   </h3>
@@ -444,7 +459,7 @@ export default async function GroupTicketCorridorPage({
               {/* Price by Airline */}
               <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
                 <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
-                  <h3 className="font-display text-lg font-bold text-primary">
+                  <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
                     Price by Airline ({corridor.originCityName} to{" "}
                     {corridor.destCityName})
                   </h3>
@@ -497,28 +512,40 @@ export default async function GroupTicketCorridorPage({
                           </TableCell>
                         </TableRow>
                       ) : (
-                        priceByAirline.map((row) => (
-                          <TableRow
-                            key={`${row.airlineName}-${row.airlineIata ?? ""}`}
-                            className="border-border hover:bg-secondary/40"
-                          >
-                            <TableCell className="px-4 py-3 text-xs font-bold whitespace-normal text-foreground">
-                              {row.airlineName}
-                              {row.airlineIata ? ` (${row.airlineIata})` : ""}
-                            </TableCell>
-                            <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
-                              {row.baggageSummary || "Standard Baggage"}
-                            </TableCell>
-                            <TableCell className="px-3 py-3 text-right font-mono text-xs tabular-nums">
-                              {row.flightsCount}
-                            </TableCell>
-                            <TableCell className="px-4 py-3 text-right font-mono text-xs font-bold text-primary tabular-nums">
-                              {row.lowestAdultPkr > 0
-                                ? formatPkr(row.lowestAdultPkr)
-                                : "On Request"}
-                            </TableCell>
-                          </TableRow>
-                        ))
+                        priceByAirline.map((row) => {
+                          const { shortName, displayLabel } = formatAirlineWithIata(
+                            row.airlineName,
+                            row.airlineIata
+                          )
+                          return (
+                            <TableRow
+                              key={`${row.airlineName}-${row.airlineIata ?? ""}`}
+                              className="border-border hover:bg-secondary/40"
+                            >
+                              <TableCell className="px-4 py-3 text-xs font-bold whitespace-normal text-foreground">
+                                <div className="flex items-center gap-2.5">
+                                  <AirlineLogo
+                                    iataCode={row.airlineIata}
+                                    airlineName={shortName}
+                                    size="xs"
+                                  />
+                                  <span>{displayLabel}</span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
+                                {row.baggageSummary || "Standard Baggage"}
+                              </TableCell>
+                              <TableCell className="px-3 py-3 text-right font-mono text-xs tabular-nums">
+                                {row.flightsCount}
+                              </TableCell>
+                              <TableCell className="px-4 py-3 text-right font-mono text-xs font-bold text-primary tabular-nums">
+                                {row.lowestAdultPkr > 0
+                                  ? formatPkr(row.lowestAdultPkr)
+                                  : "On Request"}
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })
                       )}
                     </TableBody>
                   </Table>
@@ -536,7 +563,7 @@ export default async function GroupTicketCorridorPage({
           >
             <h2
               id="corridor-full-schedule-heading"
-              className="font-display text-2xl font-bold text-primary"
+              className="text-2xl font-bold tracking-[-0.02em] text-primary"
             >
               Full {corridor.originCityName} to {corridor.destCityName} Flight
               Schedule
@@ -598,45 +625,56 @@ export default async function GroupTicketCorridorPage({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {tickets.map((ticket) => (
-                      <TableRow
-                        key={ticket.id}
-                        className="border-border hover:bg-secondary/40"
-                      >
-                        <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                          {ticket.airline?.name ?? ticket.airlineNameSnapshot}
-                          {ticket.airline?.iataCode
-                            ? ` (${ticket.airline.iataCode})`
-                            : ""}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 font-mono text-xs font-semibold text-primary tabular-nums">
-                          {ticket.outboundFlightNumber}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
-                          {formatIsoDateLabel(ticket.outboundDate)}
-                          {ticket.outboundTime ? ` ${ticket.outboundTime}` : ""}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
-                          {ticket.isRoundTrip && ticket.returnDate
-                            ? `${formatIsoDateLabel(ticket.returnDate)}${ticket.returnTime ? ` ${ticket.returnTime}` : ""}`
-                            : "One-Way"}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
-                          {ticket.baggageAllowance || "Standard Baggage"}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 text-right font-mono text-xs font-semibold tabular-nums">
-                          {ticket.status === "sold_out" ||
-                          ticket.seatsRemaining <= 0
-                            ? "Sold Out"
-                            : ticket.seatsRemaining}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-right font-mono text-xs font-bold text-primary tabular-nums">
-                          {ticket.adultPricePkr > 0
-                            ? formatPkr(ticket.adultPricePkr)
-                            : "On Request"}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {tickets.map((ticket) => {
+                      const { shortName, displayLabel } = formatAirlineWithIata(
+                        ticket.airline?.name ?? ticket.airlineNameSnapshot,
+                        ticket.airline?.iataCode
+                      )
+                      return (
+                        <TableRow
+                          key={ticket.id}
+                          className="border-border hover:bg-secondary/40"
+                        >
+                          <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
+                            <div className="flex items-center gap-2.5">
+                              <AirlineLogo
+                                iataCode={ticket.airline?.iataCode}
+                                airlineName={shortName}
+                                logoUrl={ticket.airline?.logoUrl}
+                                size="xs"
+                              />
+                              <span>{displayLabel}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="px-3 py-3 font-mono text-xs font-semibold text-primary tabular-nums">
+                            {ticket.outboundFlightNumber}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
+                            {formatIsoDateLabel(ticket.outboundDate)}
+                            {ticket.outboundTime ? ` ${ticket.outboundTime}` : ""}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
+                            {ticket.isRoundTrip && ticket.returnDate
+                              ? `${formatIsoDateLabel(ticket.returnDate)}${ticket.returnTime ? ` ${ticket.returnTime}` : ""}`
+                              : "One-Way"}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
+                            {ticket.baggageAllowance || "Standard Baggage"}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 text-right font-mono text-xs font-semibold tabular-nums">
+                            {ticket.status === "sold_out" ||
+                            ticket.seatsRemaining <= 0
+                              ? "Sold Out"
+                              : ticket.seatsRemaining}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 text-right font-mono text-xs font-bold text-primary tabular-nums">
+                            {ticket.adultPricePkr > 0
+                              ? formatPkr(ticket.adultPricePkr)
+                              : "On Request"}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </div>
@@ -653,7 +691,7 @@ export default async function GroupTicketCorridorPage({
             <HelpCircle className="size-5 text-gold-text" aria-hidden="true" />
             <h2
               id="corridor-faq-heading"
-              className="font-display text-2xl font-bold text-primary"
+              className="text-2xl font-bold tracking-[-0.02em] text-primary"
             >
               {corridor.originCityName} to {corridor.destCityName} Flight FAQs
             </h2>
@@ -665,7 +703,7 @@ export default async function GroupTicketCorridorPage({
                 key={item.question}
                 className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0"
               >
-                <h3 className="font-display text-base font-bold text-primary">
+                <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
                   {item.question}
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
@@ -681,7 +719,7 @@ export default async function GroupTicketCorridorPage({
           <Card className="gap-5 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8">
             <h2
               id="related-corridors-heading"
-              className="font-display text-xl font-bold text-primary sm:text-2xl"
+              className="text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl"
             >
               Related Routes &amp; Departure Gateways
             </h2>

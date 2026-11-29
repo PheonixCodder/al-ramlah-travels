@@ -13,6 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
+import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
 import type { PlannerHotelItem } from "./planner-context"
 
@@ -56,6 +57,7 @@ function isConfiguredImageHost(src: string): boolean {
 
 export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
   const isWalking = hotel.accessType === "walking"
+  const displayHotelName = formatHotelDisplayName(hotel.name)
   const [imgSrc, setImgSrc] = useState<string>(
     hotel.imageUrl?.trim() ? hotel.imageUrl : FALLBACK_HOTEL_IMAGE
   )
@@ -83,7 +85,7 @@ export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
       <div className="relative h-44 w-full shrink-0 overflow-hidden bg-primary">
         <Image
           src={imgSrc}
-          alt={hotel.name}
+          alt={displayHotelName}
           fill
           sizes="(max-width: 640px) 100vw, 50vw"
           unoptimized={!isConfiguredImageHost(imgSrc)}
@@ -163,7 +165,7 @@ export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
         <div className="space-y-2.5">
           {/* Hotel Name */}
           <h4 className="text-base leading-snug font-bold text-primary transition-colors group-hover:text-gold-text motion-reduce:transition-none">
-            {hotel.name}
+            {displayHotelName}
           </h4>
 
           {/* Distance Badge */}

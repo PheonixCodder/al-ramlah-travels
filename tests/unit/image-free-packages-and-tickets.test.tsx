@@ -268,7 +268,7 @@ function makeSampleTickets(): PublicGroupTicketDto[] {
 
 describe("Spec 0032: 100% Image-Free Package Cards, Group Tickets Explorer & SEO Contracts", () => {
   // covers: AC-6, AC-9
-  it("renders UmrahPackageCard in with_flight mode with 0 <img> tags, Quint pricing, On Request 0-tier, snapshot hotels, and multiHotelOptions", () => {
+  it("renders UmrahPackageCard in with_flight mode with local airline logo (0 stock/flyer images), Quint pricing, On Request 0-tier, snapshot hotels, and multiHotelOptions", () => {
     const pkg = makeSamplePackage()
     const html = renderToStaticMarkup(
       React.createElement(UmrahPackageCard, {
@@ -278,8 +278,12 @@ describe("Spec 0032: 100% Image-Free Package Cards, Group Tickets Explorer & SEO
       })
     )
 
-    expect(html).not.toContain("<img")
-    expect(html).toContain("SV Saudia")
+    const imgSrcs = Array.from(html.matchAll(/<img\b[^>]*src="([^"]+)"/gi)).map(
+      (m) => m[1]
+    )
+    expect(imgSrcs).toEqual(["/airlines/sv.png"])
+    expect(html).toContain('alt="Saudia logo"')
+    expect(html).toContain("Saudia")
     expect(html).toContain("LHE")
     expect(html).toContain("JED")
     expect(html).toContain("15")

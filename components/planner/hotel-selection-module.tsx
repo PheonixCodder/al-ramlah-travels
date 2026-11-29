@@ -21,6 +21,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
 import { usePlanner } from "./planner-context"
 import { parseLocalIsoDate } from "./planner-date-picker"
@@ -240,7 +241,9 @@ export function HotelSelectionModule() {
                   {/* Currently selected hotel & room summary */}
                   <div className="mt-3 border-t border-border pt-2.5">
                     <p className="truncate text-xs font-semibold text-primary">
-                      {stayHotel?.name ?? "Select a Hotel"}
+                      {stayHotel?.name
+                        ? formatHotelDisplayName(stayHotel.name)
+                        : "Select a Hotel"}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
                       {roomLabel}, {mealLabel}
@@ -277,7 +280,7 @@ export function HotelSelectionModule() {
             >
               <span className="text-gold-text">For:</span>
               <span className="max-w-[200px] truncate font-bold sm:max-w-[280px]">
-                {selectedHotel.name}
+                {formatHotelDisplayName(selectedHotel.name)}
               </span>
               <span className="font-bold text-gold-text">
                 (

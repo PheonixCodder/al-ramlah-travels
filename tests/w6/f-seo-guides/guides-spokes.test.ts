@@ -397,7 +397,7 @@ describe("W6B F-SEO-GUIDES: Hajj 2027, Saudi Umrah Visa, Hotels & Ziyarat Spokes
     )
     assert.match(visaHtml, /PKR 44,900/)
     assert.match(visaHtml, /PKR 71,500/)
-    assert.match(visaHtml, /\/\?preset=visa_only#journey-builder/)
+    assert.match(visaHtml, /\/custom-umrah\?preset=visa_only/)
     assert.match(visaHtml, /Saudi Visa Bio/)
     assert.match(visaHtml, /ACWY-135/)
     assert.equal(
@@ -451,7 +451,7 @@ describe("W6B F-SEO-GUIDES: Hajj 2027, Saudi Umrah Visa, Hotels & Ziyarat Spokes
           })
         ),
         expectedCta:
-          "/?preset=hotels_only&amp;hotelId=fallback-makkah-fairmont#journey-builder",
+          "/custom-umrah?preset=hotels_only&amp;hotelId=fallback-makkah-fairmont",
       },
       {
         name: "/hotels/madinah",
@@ -462,7 +462,7 @@ describe("W6B F-SEO-GUIDES: Hajj 2027, Saudi Umrah Visa, Hotels & Ziyarat Spokes
           })
         ),
         expectedCta:
-          "/?preset=hotels_only&amp;hotelId=fallback-madinah-dar-al-taqwa#journey-builder",
+          "/custom-umrah?preset=hotels_only&amp;hotelId=fallback-madinah-dar-al-taqwa",
       },
       {
         name: "/ziyarat",
@@ -472,7 +472,7 @@ describe("W6B F-SEO-GUIDES: Hajj 2027, Saudi Umrah Visa, Hotels & Ziyarat Spokes
             vehicles: sampleVehicles,
           })
         ),
-        expectedCta: "/?ziyaratCity=both#journey-builder",
+        expectedCta: "/custom-umrah?ziyaratCity=both",
       },
       {
         name: "/ziyarat/makkah",
@@ -484,7 +484,7 @@ describe("W6B F-SEO-GUIDES: Hajj 2027, Saudi Umrah Visa, Hotels & Ziyarat Spokes
             ),
           })
         ),
-        expectedCta: "/?ziyaratCity=makkah_only#journey-builder",
+        expectedCta: "/custom-umrah?ziyaratCity=makkah_only",
       },
       {
         name: "/ziyarat/madinah",
@@ -496,7 +496,7 @@ describe("W6B F-SEO-GUIDES: Hajj 2027, Saudi Umrah Visa, Hotels & Ziyarat Spokes
             ),
           })
         ),
-        expectedCta: "/?ziyaratCity=madinah_only#journey-builder",
+        expectedCta: "/custom-umrah?ziyaratCity=madinah_only",
       },
     ]
 

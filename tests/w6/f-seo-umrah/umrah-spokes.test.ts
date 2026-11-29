@@ -371,11 +371,11 @@ describe("W6B F-SEO-UMRAH: /umrah-packages Hub, [slug] Detail & from-[city] Gate
     }
 
     // Check builder prefill deep links, single <h1>, Arabic BiDi isolation, and 1:1 FAQ parity
-    assert.match(renderedByCity.lahore, /\/\?departureCity=LHE#journey-builder/)
-    assert.match(renderedByCity.karachi, /\/\?departureCity=KHI#journey-builder/)
+    assert.match(renderedByCity.lahore, /\/custom-umrah\?departureCity=LHE/)
+    assert.match(renderedByCity.karachi, /\/custom-umrah\?departureCity=KHI/)
     assert.match(
       renderedByCity.islamabad,
-      /\/\?departureCity=ISB#journey-builder/
+      /\/custom-umrah\?departureCity=ISB/
     )
 
     for (const city of ["lahore", "karachi", "islamabad"] as const) {
@@ -542,7 +542,7 @@ describe("W6B F-SEO-UMRAH: /umrah-packages Hub, [slug] Detail & from-[city] Gate
     assert.ok(hubHtml.includes("/umrah-visa"))
     assert.ok(hubHtml.includes("/hotels/makkah"))
     assert.ok(hubHtml.includes("/hotels/madinah"))
-    assert.ok(hubHtml.includes("/?preset=complete_umrah#journey-builder"))
+    assert.ok(hubHtml.includes("/custom-umrah?preset=complete_umrah"))
 
     // Verify [slug]/opengraph-image.tsx dimensions & response
     assert.deepEqual(ogSize, { width: 1200, height: 630 })

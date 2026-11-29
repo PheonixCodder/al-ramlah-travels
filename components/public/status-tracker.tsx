@@ -62,6 +62,7 @@ import { cn } from "@/lib/utils"
 
 export interface StatusTrackerProps {
   agencyWhatsapp?: string
+  surfaceClassName?: string
 }
 
 export function sanitizeTrackRefParam(raw: string | null | undefined): string {
@@ -150,6 +151,7 @@ type RevisionFormValues = z.infer<typeof revisionFormSchema>
 
 export function StatusTracker({
   agencyWhatsapp: propWhatsapp,
+  surfaceClassName = "bg-surface",
 }: StatusTrackerProps = {}) {
   const queryClient = useSafeQueryClient()
   const [lookupError, setLookupError] = useState<string | null>(null)
@@ -395,7 +397,10 @@ export function StatusTracker({
   return (
     <section
       id="track-status"
-      className="w-full scroll-mt-16 border-t border-border/60 bg-background py-12"
+      className={cn(
+        "w-full scroll-mt-16 border-t border-border/60 py-14",
+        surfaceClassName
+      )}
     >
       <Suspense fallback={null}>
         <StatusTrackerUrlHydrator onPrefillRef={handlePrefillRef} />
@@ -462,7 +467,7 @@ export function StatusTracker({
                             aria-describedby={
                               lookupError ? "tracker-lookup-error" : undefined
                             }
-                            className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-white focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           />
                           <FieldError errors={[fieldState.error]} />
                         </Field>
@@ -492,7 +497,7 @@ export function StatusTracker({
                             aria-describedby={
                               lookupError ? "tracker-lookup-error" : undefined
                             }
-                            className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-white focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           />
                           <FieldError errors={[fieldState.error]} />
                         </Field>
@@ -527,7 +532,7 @@ export function StatusTracker({
                   <Button
                     type="submit"
                     disabled={lookupMutation.isPending}
-                    className="min-h-11 w-full rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="min-h-11 w-full rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <StatusActionIcon
                       loading={lookupMutation.isPending}
@@ -607,9 +612,9 @@ export function StatusTracker({
                       </span>
                     )}
                     {app.status === "approved" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-status-success-border bg-status-success-bg px-3 py-1 text-xs font-bold text-status-success">
                         <CheckCircle2
-                          className="size-3.5 text-emerald-800"
+                          className="size-3.5 text-status-success"
                           aria-hidden="true"
                         />
                         Application Approved
@@ -671,7 +676,7 @@ export function StatusTracker({
                           "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
                           app.status === "pending_quote" || app.status === "new"
                             ? "border-gold bg-accent/60 ring-1 ring-gold"
-                            : "border-emerald-300 bg-emerald-50/70"
+                            : "border-status-success-border bg-status-success-bg/70"
                         )}
                       >
                         <span className="mb-1 flex size-7 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
@@ -692,7 +697,7 @@ export function StatusTracker({
                             app.status === "revision_requested"
                             ? "border-primary bg-secondary ring-1 ring-primary"
                             : app.status === "approved"
-                              ? "border-emerald-300 bg-emerald-50/70"
+                              ? "border-status-success-border bg-status-success-bg/70"
                               : "border-border bg-background opacity-60"
                         )}
                       >
@@ -722,7 +727,7 @@ export function StatusTracker({
                         className={cn(
                           "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
                           app.status === "approved"
-                            ? "border-emerald-300 bg-emerald-50/80 ring-1 ring-primary"
+                            ? "border-status-success-border bg-status-success-bg/80 ring-1 ring-primary"
                             : "border-border bg-background opacity-60"
                         )}
                       >
@@ -751,20 +756,20 @@ export function StatusTracker({
                 {app.status === "approved" && (
                   <div className="mb-6">
                     {app.voucherGateState === "unlocked" && app.voucherUrl ? (
-                      <div className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-4 sm:flex-row sm:items-center sm:p-5">
+                      <div className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-status-success-border bg-status-success-bg/70 p-4 sm:flex-row sm:items-center sm:p-5">
                         <div className="flex items-start gap-3">
                           <FileCheck2
-                            className="mt-0.5 size-6 shrink-0 text-emerald-800"
+                            className="mt-0.5 size-6 shrink-0 text-status-success"
                             aria-hidden="true"
                           />
                           <div>
-                            <span className="block text-xs font-semibold text-emerald-800">
+                            <span className="block text-xs font-semibold text-status-success">
                               Verified Travel Document Ready
                             </span>
-                            <h3 className="font-display text-base font-bold text-primary">
+                            <h3 className="text-base font-bold text-primary">
                               Official QR-Signed Confirmation Voucher Ready
                             </h3>
-                            <p className="mt-0.5 text-xs text-emerald-800">
+                            <p className="mt-0.5 text-xs text-status-success">
                               Your booking and payment status have been
                               verified. Open or print your official Haramain
                               Travel Voucher anytime.
@@ -786,7 +791,7 @@ export function StatusTracker({
                     ) : (
                       <Alert className="rounded-2xl border-gold bg-background p-4 sm:p-5">
                         <Clock className="text-gold-text" aria-hidden="true" />
-                        <AlertTitle className="font-display text-sm font-bold text-primary sm:text-base">
+                        <AlertTitle className="text-sm font-bold text-primary sm:text-base">
                           Quotation Approved: Travel Voucher Opens Upon Payment
                           Verification
                         </AlertTitle>
@@ -818,7 +823,7 @@ export function StatusTracker({
                         />
                         <div className="flex flex-col gap-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-display text-base font-bold text-primary">
+                            <h3 className="text-base font-bold text-primary">
                               Pilgrim Travel Document Checklist
                             </h3>
                             <span
@@ -863,7 +868,7 @@ export function StatusTracker({
                       <Button
                         render={<Link href={app.documentPortal.portalPath} />}
                         nativeButton={false}
-                        className="min-h-10 shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="min-h-10 shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         <FileUp
                           className="text-gold"
@@ -896,7 +901,7 @@ export function StatusTracker({
                             {app.groupPackage.tier.replace(/_/g, " ")} Tier
                           </span>
                         </div>
-                        <h3 className="mt-2 font-display text-lg font-bold text-primary sm:text-xl">
+                        <h3 className="mt-2 text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
                           {app.groupPackage.title}
                         </h3>
                         {app.selectedRoomType && (
@@ -1249,7 +1254,7 @@ export function StatusTracker({
                         <span className="block text-xs font-semibold text-gold-text">
                           Official Financial Quotation (v{quote.version})
                         </span>
-                        <h4 className="font-display text-base font-bold text-primary">
+                        <h4 className="text-base font-bold text-primary">
                           Itemized PKR Price Breakdown
                         </h4>
                       </div>
@@ -1257,7 +1262,7 @@ export function StatusTracker({
                         className={cn(
                           "rounded-full border px-3 py-0.5 text-xs font-semibold capitalize",
                           quote.paymentStatus === "paid_in_full"
-                            ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                            ? "border-status-success-border bg-status-success-bg text-status-success"
                             : quote.paymentStatus === "deposit_paid" ||
                                 quote.paymentStatus === "partially_paid"
                               ? "border-gold-border bg-accent text-gold-text"
@@ -1352,7 +1357,7 @@ export function StatusTracker({
                             </TableRow>
                           )}
                           {quote.discountPkr > 0 && (
-                            <TableRow className="text-emerald-800">
+                            <TableRow className="text-status-success">
                               <TableCell className="px-2 py-2 font-medium whitespace-normal">
                                 Promotional / Loyalty Discount
                               </TableCell>
@@ -1386,14 +1391,14 @@ export function StatusTracker({
                       <Alert
                         role="status"
                         aria-live="polite"
-                        className="mb-4 border-emerald-300 bg-emerald-50 text-emerald-800"
+                        className="mb-4 border-status-success-border bg-status-success-bg text-status-success"
                       >
                         <CheckCircle2
-                          className="text-emerald-800"
+                          className="text-status-success"
                           aria-hidden="true"
                         />
                         <AlertTitle>Decision Recorded</AlertTitle>
-                        <AlertDescription className="text-emerald-800">
+                        <AlertDescription className="text-status-success">
                           {decisionMessage}
                         </AlertDescription>
                       </Alert>
@@ -1435,7 +1440,7 @@ export function StatusTracker({
                               onClick={() =>
                                 decisionMutation.mutate({ decision: "accept" })
                               }
-                              className="min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                              className="min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <StatusActionIcon
                                 loading={decisionMutation.isPending}
@@ -1451,7 +1456,7 @@ export function StatusTracker({
                               onClick={() =>
                                 setShowRevisionForm((prev) => !prev)
                               }
-                              className="min-h-9 rounded-xl border-gold-border bg-white px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                              className="min-h-9 rounded-xl border-gold-border bg-white px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-secondary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <RotateCcw
                                 data-icon="inline-start"
@@ -1495,7 +1500,7 @@ export function StatusTracker({
                                       rows={3}
                                       placeholder="e.g. Please upgrade Makkah hotel to Kaaba-view suite or shift arrival by 2 days…"
                                       aria-invalid={fieldState.invalid}
-                                      className="rounded-xl bg-white p-3 text-xs text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                      className="rounded-xl bg-white p-3 text-xs text-foreground focus-visible:border-ring focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                     />
                                     <FieldError errors={[fieldState.error]} />
                                   </Field>
@@ -1507,7 +1512,7 @@ export function StatusTracker({
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => setShowRevisionForm(false)}
-                                  className="text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                  className="text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                 >
                                   Cancel
                                 </Button>
@@ -1515,7 +1520,7 @@ export function StatusTracker({
                                   type="submit"
                                   size="sm"
                                   disabled={decisionMutation.isPending}
-                                  className="min-h-8 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                  className="min-h-8 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                   {decisionMutation.isPending && (
                                     <Spinner
@@ -1570,11 +1575,11 @@ export function StatusTracker({
                             <span className="block text-xs font-semibold text-gold-text">
                               Direct Consular Rate
                             </span>
-                            <h4 className="font-display text-base font-bold text-primary">
+                            <h4 className="text-base font-bold text-primary">
                               KSA Visa &amp; Medical Insurance Rate
                             </h4>
                           </div>
-                          <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                          <span className="rounded-full border border-status-success-border bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success">
                             Official Rate
                           </span>
                         </div>

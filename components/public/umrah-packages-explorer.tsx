@@ -22,6 +22,14 @@ import {
 } from "@/components/public/umrah-package-card"
 import { UmrahPackageComparisonTable } from "@/components/seo/umrah-package-comparison-table"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import type { PublicGroupPackageDto } from "@/lib/seo/public-queries"
 import {
   UMRAH_GATEWAY_CITIES,
@@ -73,6 +81,22 @@ const OCCUPANCY_PILLS: ReadonlyArray<{
   { key: "sharing", label: "Sharing" },
   { key: "triple", label: "Triple (3-Bed)" },
   { key: "double", label: "Double (2-Bed)" },
+]
+
+const TIER_FILTER_ITEMS: ReadonlyArray<{ value: TierFilterKey; label: string }> = [
+  { value: "all", label: "All Tiers" },
+  { value: "vip_5star", label: "VIP 5-Star" },
+  { value: "gold", label: "Gold" },
+  { value: "silver", label: "Silver" },
+  { value: "bronze", label: "Bronze" },
+  { value: "economy", label: "Economy" },
+]
+
+const SORT_OPTION_ITEMS: ReadonlyArray<{ value: SortOption; label: string }> = [
+  { value: "recommended", label: "Sort: Recommended" },
+  { value: "lowest_price", label: "Sort: Lowest Price" },
+  { value: "earliest_departure", label: "Sort: Earliest Departure" },
+  { value: "closest_haram", label: "Sort: Closest to Haram" },
 ]
 
 const MONTH_NAMES = [
@@ -255,6 +279,17 @@ export function UmrahPackagesExplorer({
     return Array.from(monthSet).sort()
   }, [packages, todayPkt])
 
+  const monthSelectItems = useMemo(
+    () => [
+      { value: "all", label: "All Departure Months" },
+      ...availableMonths.map((ym) => ({
+        value: ym,
+        label: formatMonthLabel(ym),
+      })),
+    ],
+    [availableMonths]
+  )
+
   const filteredPackages = useMemo(() => {
     const matching = packages.filter((pkg) => {
       const pkgMode = pkg.packageMode ?? "with_flight"
@@ -383,7 +418,7 @@ export function UmrahPackagesExplorer({
         <div className="flex flex-col gap-1">
           <h2
             id="umrah-explorer-heading"
-            className="font-display text-2xl font-bold text-primary sm:text-3xl"
+            className="text-2xl font-bold tracking-[-0.02em] text-primary sm:text-3xl"
           >
             {lockedGateway
               ? `Explore Group Umrah Packages from ${lockedGateway.cityName} (${lockedGateway.airportCode})`
@@ -582,34 +617,58 @@ export function UmrahPackagesExplorer({
               })}
             </div>
 
-            <select
-              aria-label="Filter by package tier"
+            <Select
+              items={TIER_FILTER_ITEMS}
               value={tierFilter}
-              onChange={(e) => setTierFilter(e.target.value as TierFilterKey)}
-              className="min-h-10 rounded-xl border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onValueChange={(value) => {
+                if (value !== null) {
+                  setTierFilter(value as TierFilterKey)
+                }
+              }}
             >
-              <option value="all">All Tiers</option>
-              <option value="vip_5star">VIP 5-Star</option>
-              <option value="gold">Gold</option>
-              <option value="silver">Silver</option>
-              <option value="bronze">Bronze</option>
-              <option value="economy">Economy</option>
-            </select>
+              <SelectTrigger
+                aria-label="Filter by package tier"
+                className="min-h-10 rounded-xl border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground data-[size=default]:h-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {TIER_FILTER_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
             {availableMonths.length > 0 ? (
-              <select
-                aria-label="Filter by departure month"
+              <Select
+                items={monthSelectItems}
                 value={monthFilter}
-                onChange={(e) => setMonthFilter(e.target.value)}
-                className="min-h-10 rounded-xl border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onValueChange={(value) => {
+                  if (value !== null) {
+                    setMonthFilter(value)
+                  }
+                }}
               >
-                <option value="all">All Departure Months</option>
-                {availableMonths.map((ym) => (
-                  <option key={ym} value={ym}>
-                    {formatMonthLabel(ym)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  aria-label="Filter by departure month"
+                  className="min-h-10 rounded-xl border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground data-[size=default]:h-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    {monthSelectItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             ) : null}
 
             <button
@@ -626,19 +685,31 @@ export function UmrahPackagesExplorer({
               <span>Walking Distance Only</span>
             </button>
 
-            <select
-              aria-label="Sort Umrah packages"
+            <Select
+              items={SORT_OPTION_ITEMS}
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="min-h-10 rounded-xl border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onValueChange={(value) => {
+                if (value !== null) {
+                  setSortBy(value as SortOption)
+                }
+              }}
             >
-              <option value="recommended">Sort: Recommended</option>
-              <option value="lowest_price">Sort: Lowest Price</option>
-              <option value="earliest_departure">
-                Sort: Earliest Departure
-              </option>
-              <option value="closest_haram">Sort: Closest to Haram</option>
-            </select>
+              <SelectTrigger
+                aria-label="Sort Umrah packages"
+                className="min-h-10 rounded-xl border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground data-[size=default]:h-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {SORT_OPTION_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
             {hasActiveFilters ? (
               <button
@@ -705,7 +776,7 @@ export function UmrahPackagesExplorer({
               <ArabicText className="text-lg font-semibold text-gold-text">
                 لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
               </ArabicText>
-              <h3 className="font-display text-xl font-bold text-primary sm:text-2xl">
+              <h3 className="text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
                 {packages.length === 0
                   ? "New Seasonal Group Departures Announcing Shortly"
                   : "No Group Packages Match Your Selected Filters"}
@@ -728,7 +799,7 @@ export function UmrahPackagesExplorer({
                 </Button>
               ) : null}
               <Link
-                href="/?preset=complete_umrah#journey-builder"
+                href="/custom-umrah?preset=complete_umrah"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
               >
                 <Compass className="size-4" aria-hidden="true" />

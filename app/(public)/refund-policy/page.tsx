@@ -79,7 +79,7 @@ export default async function RefundPolicyPage() {
                     className="size-5 text-gold-text"
                     aria-hidden="true"
                   />
-                  <h2 className="font-display text-xl font-bold text-primary">
+                  <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                     1. Saudi Umrah &amp; Hajj Visa Fees (Strictly
                     Non-Refundable)
                   </h2>
@@ -101,7 +101,7 @@ export default async function RefundPolicyPage() {
 
               {/* 2. Airline Tickets */}
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   2. Airline Tickets (Group Block Seats vs. Commercial GDS
                   Fares)
                 </h2>
@@ -132,7 +132,7 @@ export default async function RefundPolicyPage() {
 
               {/* 3. Cancellation Schedule Table */}
               <section className="flex flex-col gap-3">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   3. Haramain Hotels &amp; Ground Services Cancellation Schedule
                 </h2>
                 <p className="text-muted-foreground">
@@ -232,7 +232,7 @@ export default async function RefundPolicyPage() {
 
               {/* 4. Hajj 2027 Pre-Registration Deposits */}
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   4. Hajj 2027 Pre-Registration &amp; Regulatory Force Majeure
                 </h2>
                 <p className="text-muted-foreground">
@@ -253,7 +253,7 @@ export default async function RefundPolicyPage() {
 
               {/* 5. Refund Settlement Method & Timeline */}
               <section className="flex flex-col gap-2.5">
-                <h2 className="font-display text-xl font-bold text-primary">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                   5. PKR Refund Processing &amp; Settlement Timeline
                 </h2>
                 <p className="text-muted-foreground">
@@ -280,7 +280,7 @@ export default async function RefundPolicyPage() {
                       className="size-5 text-gold-text"
                       aria-hidden="true"
                     />
-                    <h2 className="font-display text-xl font-bold text-primary">
+                    <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
                       6. Governing Law &amp; Exclusive Jurisdiction
                     </h2>
                   </div>

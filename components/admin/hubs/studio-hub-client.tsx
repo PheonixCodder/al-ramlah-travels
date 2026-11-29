@@ -2,20 +2,23 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Package, Plane, Plus, Server } from "lucide-react"
-import type { PackageWithRelations } from "@/components/admin/catalog/groups-client"
+import { Package, Plane, SlidersHorizontal } from "lucide-react"
 import {
   GroupTicketsWorkbenchClient,
   type GroupTicketRecord,
 } from "@/components/admin/studio/group-tickets-workbench-client"
 import type { StudioHotelOption } from "@/components/admin/studio/package-builder-sheet"
-import { PackageWorkbenchClient } from "@/components/admin/studio/package-workbench-client"
+import {
+  PackageWorkbenchClient,
+  type StudioPackageRecord,
+} from "@/components/admin/studio/package-workbench-client"
 import {
   VendorSyncInboxClient,
+  type SupplierStudioSummary,
   type VendorSyncItemRecord,
 } from "@/components/admin/studio/vendor-sync-inbox-client"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 
 export type StudioTabKey = "packages" | "tickets" | "sync"
@@ -41,9 +44,11 @@ export interface StudioHubClientProps {
   initialTab?: string
   todayPktIso: string
   isSuperAdmin: boolean
-  groupPackages: PackageWithRelations[]
+  groupPackages: StudioPackageRecord[]
   groupTickets: GroupTicketRecord[]
-  vendorSyncItems: VendorSyncItemRecord[]
+  suppliers?: SupplierStudioSummary[]
+  totalHotelCombinations?: number
+  vendorSyncItems?: VendorSyncItemRecord[]
   airlines: { id: string; name: string; iataCode: string }[]
   hotels: StudioHotelOption[]
   departureCities: { id: string; cityName: string; airportCode: string }[]
@@ -58,24 +63,24 @@ const TAB_CONFIG: Array<{
 }> = [
   {
     key: "packages",
-    label: "Umrah Packages",
+    label: "Umrah Flights & Packages",
     icon: Package,
     description:
-      "5-tier room matrices, With-Flight & Land-Only itineraries, hotel options, and departure batches",
+      "Auto-published Umrah Packages, departure batches, and full hotel combination matrices",
   },
   {
     key: "tickets",
-    label: "Group Tickets",
+    label: "Group Air Tickets",
     icon: Plane,
     description:
-      "Confirmed airline seat blocks across Umrah, KSA One-Way, UAE One-Way, Gulf & UK sectors",
+      "Confirmed Group Tickets & airline seat blocks across Umrah, KSA, UAE, Gulf & UK sectors",
   },
   {
     key: "sync",
-    label: "Vendor Sync Inbox",
-    icon: Server,
+    label: "Supplier Markup & Sync",
+    icon: SlidersHorizontal,
     description:
-      "Stage, curate, and publish UpSky, SAER.PK & TFC Tours MCP inventory feeds",
+      "Supplier markup recalculation, live feed telemetry, and Vendor Sync Inbox JSON import",
     superAdminOnly: true,
   },
 ]
@@ -86,7 +91,9 @@ export function StudioHubClient({
   isSuperAdmin,
   groupPackages,
   groupTickets,
-  vendorSyncItems,
+  suppliers = [],
+  totalHotelCombinations,
+  vendorSyncItems = [],
   airlines,
   hotels,
   departureCities,
@@ -97,17 +104,12 @@ export function StudioHubClient({
 
   const activeTab = React.useMemo(() => {
     const urlTab = searchParams.get("tab")
-    return resolveStudioTab(urlTab || initialTab)
-  }, [searchParams, initialTab])
-
-  const [builderOpen, setBuilderOpen] = React.useState(false)
-  const [editingPackage, setEditingPackage] =
-    React.useState<PackageWithRelations | null>(null)
-
-  const stagedSyncCount = React.useMemo(
-    () => vendorSyncItems.filter((item) => item.status === "staged").length,
-    [vendorSyncItems]
-  )
+    const resolved = resolveStudioTab(urlTab || initialTab)
+    if (resolved === "sync" && !isSuperAdmin) {
+      return "packages"
+    }
+    return resolved
+  }, [searchParams, initialTab, isSuperAdmin])
 
   function handleTabChange(nextTab: StudioTabKey) {
     const params = new URLSearchParams(searchParams.toString())
@@ -120,87 +122,162 @@ export function StudioHubClient({
     [isSuperAdmin]
   )
 
+  const liveFlightsCount = React.useMemo(
+    () => groupPackages.filter((pkg) => pkg.isActive).length,
+    [groupPackages]
+  )
+
+  const liveTicketsCount = React.useMemo(
+    () => groupTickets.filter((ticket) => ticket.isActive).length,
+    [groupTickets]
+  )
+
+  const computedTotalCombinations = React.useMemo(() => {
+    if (typeof totalHotelCombinations === "number") {
+      return totalHotelCombinations
+    }
+    return groupPackages.reduce(
+      (sum, pkg) =>
+        sum +
+        (pkg.optionsCount ??
+          (pkg.multiHotelOptions?.length
+            ? 1 + pkg.multiHotelOptions.length
+            : 1)),
+      0
+    )
+  }, [totalHotelCombinations, groupPackages])
+
+  const connectedFeedsCount = React.useMemo(() => {
+    if (!isSuperAdmin) return 0
+    return suppliers.filter((s) => s.vendorAdapter !== "manual").length
+  }, [isSuperAdmin, suppliers])
+
+  const activeGatewaysCount = React.useMemo(() => {
+    const codes = new Set<string>()
+    for (const pkg of groupPackages) {
+      if (!pkg.isActive) continue
+      for (const dep of pkg.departures) {
+        if (dep.departureCity?.airportCode) {
+          codes.add(dep.departureCity.airportCode.toUpperCase())
+        }
+      }
+    }
+    for (const ticket of groupTickets) {
+      if (ticket.isActive && ticket.originCode) {
+        codes.add(ticket.originCode.toUpperCase())
+      }
+    }
+    return codes.size > 0 ? codes.size : departureCities.length
+  }, [groupPackages, groupTickets, departureCities.length])
+
   const tabCounts: Record<StudioTabKey, number> = {
     packages: groupPackages.length,
     tickets: groupTickets.length,
-    sync: stagedSyncCount,
+    sync: suppliers.length,
   }
 
   const activeMeta =
     TAB_CONFIG.find((t) => t.key === activeTab) ?? TAB_CONFIG[0]!
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Operate Hub Header */}
-      <div className="flex flex-col gap-3 border-b border-border/80 pb-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Inventory &amp; Vendor Sync Studio
-            </h1>
-            <p className="mt-1 max-w-3xl text-xs text-muted-foreground sm:text-sm">
-              Manage fixed-departure and land-only Umrah packages, standalone
-              group airline ticket blocks, and automated MCP supplier feeds.
-            </p>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <Badge
-                variant="outline"
-                className="border-gold-border bg-accent/40 text-[11px] font-medium text-gold-text"
-              >
-                Hub 1: Packages, Tickets &amp; Sync
-              </Badge>
-              <Badge
-                variant="outline"
-                className="border-primary/25 bg-primary/5 text-[11px] text-primary"
-              >
-                <span className="font-mono font-semibold tabular-nums">
-                  {groupPackages.length}
-                </span>{" "}
-                Umrah Packages
-              </Badge>
-              <Badge
-                variant="outline"
-                className="border-primary/25 bg-primary/5 text-[11px] text-primary"
-              >
-                <span className="font-mono font-semibold tabular-nums">
-                  {groupTickets.length}
-                </span>{" "}
-                Group Tickets
-              </Badge>
-              {isSuperAdmin && (
-                <Badge
-                  variant="outline"
-                  className="border-gold-border bg-accent/40 text-[11px] text-gold-text"
-                >
-                  <span className="font-mono font-semibold tabular-nums">
-                    {stagedSyncCount}
-                  </span>{" "}
-                  Staged Vendor Items
-                </Badge>
-              )}
+    <Tabs
+      value={activeTab}
+      onValueChange={(value) => {
+        if (typeof value === "string") {
+          handleTabChange(resolveStudioTab(value))
+        }
+      }}
+      className="flex flex-col gap-5"
+    >
+      {/* Clean Operate Hub Header */}
+      <div className="flex flex-col gap-4 border-b border-border/80 pb-5">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Inventory &amp; Pricing Studio
+          </h1>
+          <p className="mt-1 max-w-3xl text-xs text-muted-foreground sm:text-sm">
+            {isSuperAdmin
+              ? "All synced Umrah flights, hotel matrices, and group tickets publish automatically with supplier markup rules."
+              : "Manage live Umrah flights, hotel combination matrices, and group airline ticket blocks across Pakistan gateways."}
+          </p>
+        </div>
+
+        {/* 4 Crisp Pure-White KPI Stat Cards */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-2xs">
+            <span className="font-sans text-xs font-medium text-muted-foreground">
+              Live Umrah Flights
+            </span>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+                {liveFlightsCount.toLocaleString("en-PK")}
+              </span>
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                / {groupPackages.length.toLocaleString("en-PK")}
+              </span>
             </div>
           </div>
 
-          {activeTab === "packages" && (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setEditingPackage(null)
-                setBuilderOpen(true)
-              }}
-              className="h-9 shrink-0 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Plus className="size-4 text-gold" aria-hidden="true" />
-              <span>New Umrah Package</span>
-            </Button>
+          <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-2xs">
+            <span className="font-sans text-xs font-medium text-muted-foreground">
+              Total Hotel Combinations
+            </span>
+            <div className="mt-1 font-mono text-2xl font-bold text-foreground tabular-nums">
+              {computedTotalCombinations.toLocaleString("en-PK")}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-2xs">
+            <span className="font-sans text-xs font-medium text-muted-foreground">
+              Live Group Ticket Blocks
+            </span>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold text-status-success tabular-nums">
+                {liveTicketsCount.toLocaleString("en-PK")}
+              </span>
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                / {groupTickets.length.toLocaleString("en-PK")}
+              </span>
+            </div>
+          </div>
+
+          {isSuperAdmin ? (
+            <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-2xs">
+              <span className="font-sans text-xs font-medium text-muted-foreground">
+                Connected Vendor Feeds
+              </span>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="font-mono text-2xl font-bold text-gold-text tabular-nums">
+                  {connectedFeedsCount.toLocaleString("en-PK")}
+                </span>
+                <span className="truncate font-mono text-[11px] text-muted-foreground">
+                  {suppliers.length > 0
+                    ? suppliers.map((s) => s.codePrefix).join(" · ")
+                    : "SAER · UPK · TFC"}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-2xs">
+              <span className="font-sans text-xs font-medium text-muted-foreground">
+                Active Gateways
+              </span>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="font-mono text-2xl font-bold text-gold-text tabular-nums">
+                  {activeGatewaysCount.toLocaleString("en-PK")}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  Pakistan departure hubs
+                </span>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Navigation Pill Bar */}
-        <div
-          tabIndex={0}
-          className="mt-2 no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border/80 bg-muted/40 p-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        {/* Navigation Pill Bar (3 Official Base UI Tabs) */}
+        <TabsList
+          aria-label="Studio inventory views"
+          className="no-scrollbar h-auto min-h-11 w-full flex-nowrap justify-start gap-1.5 overflow-x-auto rounded-xl border border-border/80 bg-secondary/60 p-1.5 sm:w-fit"
         >
           {visibleTabs.map((tab) => {
             const Icon = tab.icon
@@ -208,15 +285,14 @@ export function StudioHubClient({
             const count = tabCounts[tab.key]
 
             return (
-              <button
+              <TabsTrigger
                 key={tab.key}
-                type="button"
-                onClick={() => handleTabChange(tab.key)}
+                value={tab.key}
                 className={cn(
-                  "flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:bg-card/80 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
+                  "flex-none shrink-0 cursor-pointer gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors select-none motion-reduce:transition-none",
                   isActive
-                    ? "border border-gold-border bg-card text-primary shadow-xs"
-                    : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
+                    ? "border border-gold-border bg-card text-primary shadow-2xs"
+                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
                 )}
               >
                 <Icon
@@ -227,77 +303,62 @@ export function StudioHubClient({
                   aria-hidden="true"
                 />
                 <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    "ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : tab.key === "sync" && stagedSyncCount > 0
-                        ? "bg-gold text-gold-foreground"
-                        : "bg-muted text-muted-foreground"
-                  )}
+                <Badge
+                  variant={isActive ? "default" : "secondary"}
+                  className="ml-0.5 h-5 px-1.5 font-mono text-[10px] font-bold tabular-nums"
                 >
-                  {count}
-                </span>
-              </button>
+                  {count.toLocaleString("en-PK")}
+                </Badge>
+              </TabsTrigger>
             )
           })}
-        </div>
-      </div>
+        </TabsList>
 
-      {/* Tab Context Banner */}
-      <div className="flex items-center justify-between rounded-lg border border-border/60 bg-card px-4 py-2.5 shadow-2xs">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-semibold text-foreground">
-            {activeMeta.label}:
-          </span>
-          <span className="hidden text-muted-foreground sm:inline">
-            {activeMeta.description}
-          </span>
-        </div>
-        <Badge
-          variant="outline"
-          className="font-mono text-[11px] text-muted-foreground"
-        >
-          ?tab={activeTab}
-        </Badge>
+        <p className="text-xs text-muted-foreground">
+          {activeMeta.description}
+        </p>
       </div>
 
       {/* Active View */}
-      {activeTab === "packages" && (
-        <PackageWorkbenchClient
-          initialPackages={groupPackages}
-          airlines={airlines}
-          hotels={hotels}
-          departureCities={departureCities}
-          todayPktIso={todayPktIso}
-          isSuperAdmin={isSuperAdmin}
-          onSwitchToSync={
-            isSuperAdmin ? () => handleTabChange("sync") : undefined
-          }
-          builderOpen={builderOpen}
-          onBuilderOpenChange={setBuilderOpen}
-          editingPackage={editingPackage}
-          onEditingPackageChange={setEditingPackage}
-        />
-      )}
+      <TabsContent value="packages" className="mt-0">
+        {activeTab === "packages" && (
+          <PackageWorkbenchClient
+            initialPackages={groupPackages}
+            airlines={airlines}
+            hotels={hotels}
+            departureCities={departureCities}
+            todayPktIso={todayPktIso}
+            isSuperAdmin={isSuperAdmin}
+            onSwitchToSync={
+              isSuperAdmin ? () => handleTabChange("sync") : undefined
+            }
+          />
+        )}
+      </TabsContent>
 
-      {activeTab === "tickets" && (
-        <GroupTicketsWorkbenchClient
-          initialTickets={groupTickets}
-          airlines={airlines}
-          departureCities={departureCities}
-          todayPktIso={todayPktIso}
-          isSuperAdmin={isSuperAdmin}
-        />
-      )}
+      <TabsContent value="tickets" className="mt-0">
+        {activeTab === "tickets" && (
+          <GroupTicketsWorkbenchClient
+            initialTickets={groupTickets}
+            airlines={airlines}
+            departureCities={departureCities}
+            todayPktIso={todayPktIso}
+            isSuperAdmin={isSuperAdmin}
+          />
+        )}
+      </TabsContent>
 
-      {activeTab === "sync" && (
-        <VendorSyncInboxClient
-          initialItems={vendorSyncItems}
-          isSuperAdmin={isSuperAdmin}
-        />
+      {isSuperAdmin && (
+        <TabsContent value="sync" className="mt-0">
+          {activeTab === "sync" && (
+            <VendorSyncInboxClient
+              suppliers={suppliers}
+              initialItems={vendorSyncItems}
+              isSuperAdmin={isSuperAdmin}
+            />
+          )}
+        </TabsContent>
       )}
-    </div>
+    </Tabs>
   )
 }

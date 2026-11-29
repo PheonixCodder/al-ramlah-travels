@@ -14,8 +14,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertHotel } from "@/app/actions/catalog"
 import {
   Calendar,
@@ -217,17 +224,25 @@ function HotelFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: hotel ? "Hotel updated" : "Hotel added",
+          description: name,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save hotel. Please check your inputs.")
+        const msg = res.error || "Failed to save hotel. Please check your inputs."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save hotel. Please check your inputs.")
-      }
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to save hotel. Please check your inputs."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -246,9 +261,14 @@ function HotelFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4 py-2">
@@ -266,15 +286,19 @@ function HotelFormBody({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hotel-city">Haramain City</Label>
-            <select
+            <NativeSelect
               id="hotel-city"
               value={city}
               onChange={(e) => setCity(e.target.value as "makkah" | "madinah")}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="makkah">Makkah Al-Mukarramah</option>
-              <option value="madinah">Madinah Al-Munawwarah</option>
-            </select>
+              <NativeSelectOption value="makkah">
+                Makkah Al-Mukarramah
+              </NativeSelectOption>
+              <NativeSelectOption value="madinah">
+                Madinah Al-Munawwarah
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
         </div>
 
@@ -282,18 +306,18 @@ function HotelFormBody({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="hotel-stars">Star Rating</Label>
-            <select
+            <NativeSelect
               id="hotel-stars"
               value={starRating}
               onChange={(e) => setStarRating(Number(e.target.value))}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="5">5 Stars (Luxury)</option>
-              <option value="4">4 Stars (Premium)</option>
-              <option value="3">3 Stars (Standard)</option>
-              <option value="2">2 Stars</option>
-              <option value="1">Economy</option>
-            </select>
+              <NativeSelectOption value="5">5 Stars (Luxury)</NativeSelectOption>
+              <NativeSelectOption value="4">4 Stars (Premium)</NativeSelectOption>
+              <NativeSelectOption value="3">3 Stars (Standard)</NativeSelectOption>
+              <NativeSelectOption value="2">2 Stars</NativeSelectOption>
+              <NativeSelectOption value="1">Economy</NativeSelectOption>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hotel-meters">Distance (Meters)</Label>
@@ -308,17 +332,21 @@ function HotelFormBody({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hotel-access">Access Type</Label>
-            <select
+            <NativeSelect
               id="hotel-access"
               value={accessType}
               onChange={(e) =>
                 setAccessType(e.target.value as "walking" | "shuttle")
               }
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="walking">Direct Walking</option>
-              <option value="shuttle">Scheduled Shuttle</option>
-            </select>
+              <NativeSelectOption value="walking">
+                Direct Walking
+              </NativeSelectOption>
+              <NativeSelectOption value="shuttle">
+                Scheduled Shuttle
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
         </div>
 
@@ -501,15 +529,17 @@ function HotelFormBody({
               <span className="text-xs font-semibold text-foreground">
                 Hotel Dining &amp; Meal Supplements (SAR / Pax / Night)
               </span>
-              <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
-                <input
-                  type="checkbox"
+              <Label
+                htmlFor="hotel-offers-dining"
+                className="flex cursor-pointer items-center gap-1.5 text-xs font-medium"
+              >
+                <Checkbox
+                  id="hotel-offers-dining"
                   checked={offersDining}
-                  onChange={(e) => setOffersDining(e.target.checked)}
-                  className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  onCheckedChange={(checked) => setOffersDining(checked === true)}
                 />
                 <span>Offers Dining Plans</span>
-              </label>
+              </Label>
             </div>
             {offersDining && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -624,78 +654,96 @@ function HotelFormBody({
               Room Sharing Options
             </span>
             <div className="flex items-center gap-4 text-xs font-medium">
-              <label className="flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
+              <Label
+                htmlFor="hotel-allows-shared"
+                className="flex cursor-pointer items-center gap-1.5"
+              >
+                <Checkbox
+                  id="hotel-allows-shared"
                   checked={allowsSharedRooms}
-                  onChange={(e) => setAllowsSharedRooms(e.target.checked)}
-                  className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  onCheckedChange={(checked) =>
+                    setAllowsSharedRooms(checked === true)
+                  }
                 />
                 <span>Allows Shared</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
+              </Label>
+              <Label
+                htmlFor="hotel-allows-private"
+                className="flex cursor-pointer items-center gap-1.5"
+              >
+                <Checkbox
+                  id="hotel-allows-private"
                   checked={allowsPrivateRooms}
-                  onChange={(e) => setAllowsPrivateRooms(e.target.checked)}
-                  className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  onCheckedChange={(checked) =>
+                    setAllowsPrivateRooms(checked === true)
+                  }
                 />
                 <span>Allows Private</span>
-              </label>
+              </Label>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 pt-1 text-sm">
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="hotel-room-double"
+              className="flex cursor-pointer items-center gap-2 font-normal"
+            >
+              <Checkbox
+                id="hotel-room-double"
                 checked={doubleRoom}
-                onChange={(e) => setDoubleRoom(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setDoubleRoom(checked === true)}
               />
               <span>Double Room</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="hotel-room-triple"
+              className="flex cursor-pointer items-center gap-2 font-normal"
+            >
+              <Checkbox
+                id="hotel-room-triple"
                 checked={tripleRoom}
-                onChange={(e) => setTripleRoom(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setTripleRoom(checked === true)}
               />
               <span>Triple Room</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="hotel-room-quad"
+              className="flex cursor-pointer items-center gap-2 font-normal"
+            >
+              <Checkbox
+                id="hotel-room-quad"
                 checked={quadRoom}
-                onChange={(e) => setQuadRoom(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setQuadRoom(checked === true)}
               />
               <span>Quad Room</span>
-            </label>
+            </Label>
           </div>
         </div>
 
         {/* Visibility & Flags */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-3">
           <div className="flex items-center gap-6">
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="hotel-is-active"
+              className="flex cursor-pointer items-center gap-2 text-sm"
+            >
+              <Checkbox
+                id="hotel-is-active"
                 checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsActive(checked === true)}
               />
               <span className="font-medium">Active in Catalog</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="hotel-is-featured"
+              className="flex cursor-pointer items-center gap-2 text-sm"
+            >
+              <Checkbox
+                id="hotel-is-featured"
                 checked={isFeatured}
-                onChange={(e) => setIsFeatured(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsFeatured(checked === true)}
               />
               <span className="font-medium">Featured Hotel</span>
-            </label>
+            </Label>
           </div>
           <div className="flex items-center gap-2">
             <Label htmlFor="sort-order" className="text-xs">

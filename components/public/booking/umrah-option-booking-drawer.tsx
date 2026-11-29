@@ -1,0 +1,1356 @@
+"use client"
+
+import * as React from "react"
+import { useMemo, useState } from "react"
+import Link from "next/link"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useMutation } from "@tanstack/react-query"
+import { Controller, useForm, useWatch } from "react-hook-form"
+import { z } from "zod"
+import {
+  AlertCircle,
+  ArrowRight,
+  Building2,
+  Check,
+  CheckCircle2,
+  Copy,
+  FileUp,
+  MessageCircle,
+  Minus,
+  Plane,
+  Plus,
+  Search,
+  Star,
+} from "lucide-react"
+import {
+  createInstantCatalogBookingAction,
+  type InstantCatalogBookingResult,
+} from "@/app/actions/public-booking"
+import { useSafeQueryClient } from "@/components/providers/query-provider"
+import {
+  formatPkr,
+  normalizePublicPhone,
+  toWaMeUrl,
+} from "@/components/public/public-utils"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
+import { toast } from "@/components/ui/toast"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
+import { readStoredAttribution } from "@/lib/seo/utm"
+import type {
+  PublicFlightGroupCardDto,
+  PublicFlightHotelOptionDto,
+  UmrahRoomOccupancyKey,
+} from "@/lib/umrah/flight-matrix-engine"
+import { cn } from "@/lib/utils"
+
+export interface UmrahOptionBookingDrawerProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  flight: PublicFlightGroupCardDto | null
+  option: PublicFlightHotelOptionDto | null
+  initialRoomType?: UmrahRoomOccupancyKey
+  agencyWhatsapp?: string
+}
+
+interface RoomTierConfig {
+  key: UmrahRoomOccupancyKey
+  label: string
+  bedsLabel: string
+  pricePkr: number
+}
+
+const ROOM_TIER_META: ReadonlyArray<{
+  key: UmrahRoomOccupancyKey
+  label: string
+  bedsLabel: string
+}> = [
+  { key: "sharing", label: "Sharing", bedsLabel: "Shared Bed" },
+  { key: "quint", label: "Quint", bedsLabel: "5-Bed Room" },
+  { key: "quad", label: "Quad", bedsLabel: "4-Bed Room" },
+  { key: "triple", label: "Triple", bedsLabel: "3-Bed Room" },
+  { key: "double", label: "Double", bedsLabel: "2-Bed Room" },
+]
+
+function createSubmissionId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return `uopt_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`
+  }
+  return `uopt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+function formatShortDate(isoDate: string | null | undefined): string {
+  if (!isoDate) return "Flexible"
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return isoDate
+  const dt = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
+  )
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(dt)
+}
+
+function getOptionTiers(
+  option: PublicFlightHotelOptionDto | null
+): RoomTierConfig[] {
+  if (!option) {
+    return ROOM_TIER_META.map((m) => ({ ...m, pricePkr: 0 }))
+  }
+  const map: Record<UmrahRoomOccupancyKey, number> = {
+    sharing: option.sharingPricePkr,
+    quint: option.quintPricePkr,
+    quad: option.quadPricePkr,
+    triple: option.triplePricePkr,
+    double: option.doublePricePkr,
+  }
+  return ROOM_TIER_META.map((m) => ({
+    ...m,
+    pricePkr: Math.max(0, Math.round(map[m.key] ?? 0)),
+  }))
+}
+
+function resolveDefaultRoomTier(
+  tiers: ReadonlyArray<RoomTierConfig>,
+  preferred?: UmrahRoomOccupancyKey
+): UmrahRoomOccupancyKey {
+  if (preferred) {
+    const found = tiers.find((t) => t.key === preferred && t.pricePkr > 0)
+    if (found) return found.key
+  }
+  const cheapest = tiers
+    .filter((t) => t.pricePkr > 0)
+    .sort((a, b) => a.pricePkr - b.pricePkr)[0]
+  return cheapest?.key ?? preferred ?? "quad"
+}
+
+const umrahOptionBookingFormSchema = z
+  .object({
+    roomType: z.enum(["sharing", "quint", "quad", "triple", "double"]),
+    adults: z.number().int().min(1).max(30),
+    children: z.number().int().min(0).max(20),
+    infants: z.number().int().min(0).max(10),
+    customerName: z
+      .string()
+      .trim()
+      .min(2, "Full name is required (at least 2 characters).")
+      .max(120, "Full name must not exceed 120 characters."),
+    customerCity: z
+      .string()
+      .trim()
+      .min(2, "City is required.")
+      .max(100, "City cannot exceed 100 characters."),
+    customerPhone: z
+      .string()
+      .trim()
+      .refine((v) => normalizePublicPhone(v) !== null, {
+        message: "Enter a valid Pakistani or international phone number.",
+      }),
+    sameAsPhone: z.boolean(),
+    customerWhatsapp: z.string().trim(),
+    customerEmail: z
+      .string()
+      .trim()
+      .refine(
+        (v) => v.length === 0 || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+        "Enter a valid email address or leave blank."
+      ),
+    specialRequests: z
+      .string()
+      .max(1500, "Special requests must be 1,500 characters or fewer."),
+    honeypot: z.string(),
+  })
+  .superRefine((val, ctx) => {
+    const effectiveWa = val.sameAsPhone
+      ? val.customerPhone
+      : val.customerWhatsapp
+    if (normalizePublicPhone(effectiveWa) === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [val.sameAsPhone ? "customerPhone" : "customerWhatsapp"],
+        message: "Enter a valid WhatsApp number.",
+      })
+    }
+    if (val.infants > val.adults) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["infants"],
+        message: "Number of infants cannot exceed accompanying adults.",
+      })
+    }
+  })
+
+type UmrahOptionBookingFormValues = z.infer<typeof umrahOptionBookingFormSchema>
+
+interface SharedContactDraft {
+  customerName: string
+  setCustomerName: React.Dispatch<React.SetStateAction<string>>
+  customerPhone: string
+  setCustomerPhone: React.Dispatch<React.SetStateAction<string>>
+  sameAsPhone: boolean
+  setSameAsPhone: React.Dispatch<React.SetStateAction<boolean>>
+  customerWhatsapp: string
+  setCustomerWhatsapp: React.Dispatch<React.SetStateAction<string>>
+  customerCity: string
+  setCustomerCity: React.Dispatch<React.SetStateAction<string>>
+  customerEmail: string
+  setCustomerEmail: React.Dispatch<React.SetStateAction<string>>
+  specialRequests: string
+  setSpecialRequests: React.Dispatch<React.SetStateAction<string>>
+  honeypot: string
+  setHoneypot: React.Dispatch<React.SetStateAction<string>>
+}
+
+export function UmrahOptionBookingDrawer({
+  open,
+  onOpenChange,
+  flight,
+  option,
+  initialRoomType,
+  agencyWhatsapp = DEFAULT_COMPANY_INFO.primaryWhatsapp,
+}: UmrahOptionBookingDrawerProps): React.ReactElement {
+  const [customerName, setCustomerName] = useState("")
+  const [customerPhone, setCustomerPhone] = useState("")
+  const [sameAsPhone, setSameAsPhone] = useState(true)
+  const [customerWhatsapp, setCustomerWhatsapp] = useState("")
+  const [customerCity, setCustomerCity] = useState("Lahore")
+  const [customerEmail, setCustomerEmail] = useState("")
+  const [specialRequests, setSpecialRequests] = useState("")
+  const [honeypot, setHoneypot] = useState("")
+
+  const formResetKey = `${open ? "1" : "0"}:${flight?.packageId ?? ""}:${flight?.departureId ?? ""}:${option?.optionCode ?? ""}:${initialRoomType ?? ""}`
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="w-full overflow-y-auto overscroll-contain border-l border-border bg-card p-0 data-[side=right]:sm:max-w-lg"
+      >
+        {!flight || !option ? (
+          <div className="p-6 text-sm text-muted-foreground">
+            Select a hotel combination to continue booking.
+          </div>
+        ) : (
+          <UmrahOptionBookingForm
+            key={formResetKey}
+            flight={flight}
+            option={option}
+            initialRoomType={initialRoomType}
+            agencyWhatsapp={agencyWhatsapp}
+            contact={{
+              customerName,
+              setCustomerName,
+              customerPhone,
+              setCustomerPhone,
+              sameAsPhone,
+              setSameAsPhone,
+              customerWhatsapp,
+              setCustomerWhatsapp,
+              customerCity,
+              setCustomerCity,
+              customerEmail,
+              setCustomerEmail,
+              specialRequests,
+              setSpecialRequests,
+              honeypot,
+              setHoneypot,
+            }}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+interface UmrahOptionBookingFormProps {
+  flight: PublicFlightGroupCardDto
+  option: PublicFlightHotelOptionDto
+  initialRoomType?: UmrahRoomOccupancyKey
+  agencyWhatsapp: string
+  contact: SharedContactDraft
+}
+
+function UmrahOptionBookingForm({
+  flight,
+  option,
+  initialRoomType,
+  agencyWhatsapp,
+  contact,
+}: UmrahOptionBookingFormProps): React.ReactElement {
+  const queryClient = useSafeQueryClient()
+  const tiers = useMemo(() => getOptionTiers(option), [option])
+
+  const defaultAdults =
+    flight.packageMode === "with_flight" && flight.seatsRemaining === 1 ? 1 : 2
+
+  const form = useForm<UmrahOptionBookingFormValues>({
+    resolver: zodResolver(umrahOptionBookingFormSchema),
+    defaultValues: {
+      roomType: resolveDefaultRoomTier(tiers, initialRoomType),
+      adults: defaultAdults,
+      children: 0,
+      infants: 0,
+      customerName: contact.customerName,
+      customerPhone: contact.customerPhone,
+      sameAsPhone: contact.sameAsPhone,
+      customerWhatsapp: contact.customerWhatsapp,
+      customerCity: contact.customerCity,
+      customerEmail: contact.customerEmail,
+      specialRequests: contact.specialRequests,
+      honeypot: contact.honeypot,
+    },
+  })
+
+  const [submissionId, setSubmissionId] = useState<string>(() =>
+    createSubmissionId()
+  )
+  const [serverError, setServerError] = useState<string | null>(null)
+  const [copiedRef, setCopiedRef] = useState(false)
+  const [confirmation, setConfirmation] =
+    useState<InstantCatalogBookingResult | null>(null)
+
+  const roomType = useWatch({ control: form.control, name: "roomType" })
+  const adults = useWatch({ control: form.control, name: "adults" })
+  const children = useWatch({ control: form.control, name: "children" })
+  const infants = useWatch({ control: form.control, name: "infants" })
+  const sameAsPhone = useWatch({ control: form.control, name: "sameAsPhone" })
+
+  const activeTier = tiers.find((t) => t.key === roomType) ?? tiers[2]!
+  const hasBookableTier = tiers.some((t) => t.pricePkr > 0)
+  const isTierBookable = activeTier.pricePkr > 0
+  const isLandOnly = flight.packageMode === "land_only"
+  const seatsRemaining = flight.seatsRemaining
+  const isSoldOut = Boolean(
+    !isLandOnly &&
+    (seatsRemaining <= 0 || flight.departureStatus === "sold_out")
+  )
+
+  const bedAndSeatCount = adults + children
+  const isOverCapacity = Boolean(
+    !isLandOnly && bedAndSeatCount > seatsRemaining
+  )
+
+  const infantUnitPkr = option.infantPricePkr ?? flight.infantPricePkr ?? 0
+  const bedsSubtotalPkr = isTierBookable
+    ? bedAndSeatCount * activeTier.pricePkr
+    : 0
+  const infantsSubtotalPkr = infants * Math.max(0, infantUnitPkr)
+  const totalAgreedPkr = isTierBookable
+    ? bedsSubtotalPkr + infantsSubtotalPkr
+    : 0
+
+  const maxSeatedLimit = !isLandOnly
+    ? Math.max(1, Math.min(30, seatsRemaining))
+    : 30
+
+  function adjustAdults(delta: number) {
+    const next = Math.max(
+      1,
+      Math.min(maxSeatedLimit - children, adults + delta)
+    )
+    form.setValue("adults", next, { shouldValidate: true })
+    if (infants > next) {
+      form.setValue("infants", next, { shouldValidate: true })
+    }
+    setSubmissionId(createSubmissionId())
+  }
+
+  function adjustChildren(delta: number) {
+    const next = Math.max(
+      0,
+      Math.min(20, maxSeatedLimit - adults, children + delta)
+    )
+    form.setValue("children", next, { shouldValidate: true })
+    setSubmissionId(createSubmissionId())
+  }
+
+  function adjustInfants(delta: number) {
+    const next = Math.max(0, Math.min(10, adults, infants + delta))
+    form.setValue("infants", next, { shouldValidate: true })
+    setSubmissionId(createSubmissionId())
+  }
+
+  async function handleCopyReference(refCode: string) {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return
+    try {
+      await navigator.clipboard.writeText(refCode)
+      setCopiedRef(true)
+      toast.add({
+        title: "Reference copied",
+        description: `${refCode} copied to clipboard.`,
+        type: "success",
+      })
+      window.setTimeout(() => setCopiedRef(false), 2000)
+    } catch {
+      setCopiedRef(false)
+    }
+  }
+
+  const bookingMutation = useMutation(
+    {
+      mutationFn: async (values: UmrahOptionBookingFormValues) => {
+        const effectiveWa = values.sameAsPhone
+          ? values.customerPhone
+          : values.customerWhatsapp
+        const attribution = readStoredAttribution()
+        return createInstantCatalogBookingAction({
+          kind: "umrah_package",
+          packageId: flight.packageId,
+          departureId: flight.departureId,
+          optionCode: option.optionCode,
+          roomType: values.roomType,
+          adults: values.adults,
+          children: values.children,
+          infants: values.infants,
+          customerName: values.customerName.trim(),
+          customerPhone: values.customerPhone.trim(),
+          customerWhatsapp: effectiveWa.trim(),
+          customerCity: values.customerCity.trim(),
+          customerEmail: values.customerEmail.trim() || undefined,
+          specialRequests: values.specialRequests.trim() || undefined,
+          clientSubmissionId: submissionId,
+          honeypot: values.honeypot,
+          ...attribution,
+        })
+      },
+      onSuccess: (res) => {
+        if (!res.success || !res.referenceNumber) {
+          const message =
+            res.error ??
+            "Unable to submit reservation. Please review your details and try again."
+          setServerError(message)
+          if (res.fieldErrors) {
+            for (const [key, msg] of Object.entries(res.fieldErrors)) {
+              if (
+                key === "customerName" ||
+                key === "customerPhone" ||
+                key === "customerWhatsapp" ||
+                key === "customerCity" ||
+                key === "customerEmail" ||
+                key === "specialRequests"
+              ) {
+                form.setError(key, { message: msg })
+              }
+            }
+          }
+          toast.add({
+            title: "Could not complete booking",
+            description: message,
+            type: "error",
+          })
+          return
+        }
+
+        setServerError(null)
+        setConfirmation(res)
+        toast.add({
+          title: "Umrah Booking Hold Created",
+          description: `Reference ${res.referenceNumber} has been logged with our desk.`,
+          type: "success",
+        })
+      },
+      onError: (err) => {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Network error submitting booking. Please retry."
+        setServerError(message)
+        toast.add({
+          title: "Network error",
+          description: message,
+          type: "error",
+        })
+      },
+    },
+    queryClient
+  )
+
+  const onSubmit = form.handleSubmit((values) => {
+    if (
+      bookingMutation.isPending ||
+      isSoldOut ||
+      isOverCapacity ||
+      !isTierBookable
+    ) {
+      return
+    }
+    setServerError(null)
+    bookingMutation.mutate(values)
+  })
+
+  const inquiryWhatsappHref = useMemo(() => {
+    const hotelLabel = option.madinahHotelName
+      ? `${option.makkahHotelName} & ${option.madinahHotelName}`
+      : option.makkahHotelName
+    return toWaMeUrl(
+      agencyWhatsapp,
+      `Assalam-o-Alaikum Al Ramlah Travels! I would like a live PKR rate for ${flight.title} (${hotelLabel}, ${activeTier.label} tier) for ${adults} Adults, ${children} Children, ${infants} Infants.`
+    )
+  }, [
+    agencyWhatsapp,
+    flight.title,
+    option.makkahHotelName,
+    option.madinahHotelName,
+    activeTier.label,
+    adults,
+    children,
+    infants,
+  ])
+
+  return (
+    <>
+      {confirmation && confirmation.success && confirmation.referenceNumber ? (
+        <div className="flex flex-col gap-5 p-6">
+          <SheetHeader className="border-b border-border p-0 pb-4 text-left">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-status-success-bg text-status-success">
+                <CheckCircle2 className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <SheetTitle className="font-display text-xl font-bold text-primary">
+                  Booking Confirmed
+                </SheetTitle>
+                <SheetDescription className="text-xs text-muted-foreground">
+                  Soft hold created. Upload passports or verify on WhatsApp.
+                </SheetDescription>
+              </div>
+            </div>
+          </SheetHeader>
+
+          <div className="flex flex-col gap-3 rounded-2xl border border-gold-border bg-secondary/70 p-4">
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <div>
+                <span className="block text-xs font-medium text-muted-foreground">
+                  Booking Reference
+                </span>
+                <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                  {confirmation.referenceNumber}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void handleCopyReference(confirmation.referenceNumber!)
+                }
+                className="min-h-8 border-border bg-card text-xs font-semibold text-primary"
+              >
+                {copiedRef ? (
+                  <>
+                    <Check data-icon="inline-start" aria-hidden="true" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy data-icon="inline-start" aria-hidden="true" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </Button>
+            </div>
+
+            <div className="flex flex-col gap-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">
+                  Package &amp; Room
+                </span>
+                <span className="text-right font-semibold text-foreground">
+                  {activeTier.label} ({activeTier.bedsLabel})
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Hotels</span>
+                <span className="text-right font-medium text-foreground">
+                  {option.makkahHotelName}
+                  {option.madinahHotelName
+                    ? ` / ${option.madinahHotelName}`
+                    : ""}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Travellers</span>
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {adults}A {children}C {infants}I ({bedAndSeatCount} beds)
+                </span>
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-2 border-t border-border pt-2.5">
+                <span className="font-semibold text-foreground">
+                  Agreed Total (PKR)
+                </span>
+                <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                  {formatPkr(confirmation.agreedTotalPkr ?? totalAgreedPkr)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            {confirmation.documentPortalPath ? (
+              <Button
+                nativeButton={false}
+                render={<Link href={confirmation.documentPortalPath} />}
+                className="min-h-11 w-full bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary-hover sm:text-sm"
+              >
+                <FileUp data-icon="inline-start" aria-hidden="true" />
+                <span>Upload Passports</span>
+              </Button>
+            ) : null}
+
+            {confirmation.whatsappHref ? (
+              <a
+                href={confirmation.whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-primary bg-primary/10 px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
+              >
+                <MessageCircle className="size-4" aria-hidden="true" />
+                <span>Send Booking Reference on WhatsApp</span>
+              </a>
+            ) : null}
+
+            <Button
+              type="button"
+              variant="outline"
+              nativeButton={false}
+              render={
+                <Link
+                  href={
+                    confirmation.statusPath ||
+                    `/?trackRef=${encodeURIComponent(confirmation.referenceNumber)}#track-status`
+                  }
+                />
+              }
+              className="min-h-10 w-full border-border bg-background text-xs font-semibold text-foreground hover:bg-secondary"
+            >
+              <Search
+                data-icon="inline-start"
+                className="text-gold-text"
+                aria-hidden="true"
+              />
+              <span>Track Status</span>
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form
+          onSubmit={onSubmit}
+          className="flex flex-col gap-5 p-5 sm:p-6"
+          noValidate
+        >
+          {/* Header */}
+          <SheetHeader className="border-b border-border p-0 pr-8 pb-4 text-left">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant="outline"
+                className="border-gold-border bg-secondary text-xs font-bold text-gold-text"
+              >
+                <span className="font-mono tabular-nums">
+                  {flight.durationDays}
+                </span>{" "}
+                Days
+              </Badge>
+              {isLandOnly ? (
+                <Badge className="bg-secondary text-xs font-semibold text-primary">
+                  Land-Only
+                </Badge>
+              ) : (
+                <Badge
+                  className={cn(
+                    "font-mono text-xs font-semibold tabular-nums",
+                    isSoldOut
+                      ? "bg-status-danger-bg text-status-danger"
+                      : seatsRemaining <= 5
+                        ? "bg-status-warning-bg text-status-warning"
+                        : "bg-status-success-bg text-status-success"
+                  )}
+                >
+                  {isSoldOut ? "Sold Out" : `${seatsRemaining} seats left`}
+                </Badge>
+              )}
+            </div>
+            <SheetTitle className="mt-1 font-display text-xl font-bold text-primary">
+              Reserve Umrah Package
+            </SheetTitle>
+            <SheetDescription className="text-xs text-muted-foreground">
+              {flight.title}
+            </SheetDescription>
+          </SheetHeader>
+
+          {/* Hidden Honeypot */}
+          <Controller
+            name="honeypot"
+            control={form.control}
+            render={({ field }) => (
+              <div className="sr-only" aria-hidden="true">
+                <label htmlFor="uopt-website">Website</label>
+                <input
+                  id="uopt-website"
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={field.value}
+                  onChange={(e) => {
+                    field.onChange(e.target.value)
+                    contact.setHoneypot(e.target.value)
+                  }}
+                />
+              </div>
+            )}
+          />
+
+          {serverError ? (
+            <Alert
+              variant="destructive"
+              className="border-status-danger-border bg-status-danger-bg text-status-danger"
+            >
+              <AlertCircle aria-hidden="true" />
+              <AlertTitle>Booking Notice</AlertTitle>
+              <AlertDescription>{serverError}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {/* Compact Flight & Hotel Summary */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-border bg-secondary/55 p-3.5 text-xs">
+            {!isLandOnly ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <Plane className="size-3.5 text-primary" aria-hidden="true" />
+                  <span>{flight.airlineName ?? "Group Flight"}</span>
+                  {flight.outboundFlightNumber ? (
+                    <span className="font-mono text-muted-foreground tabular-nums">
+                      {flight.outboundFlightNumber}
+                      {flight.returnFlightNumber
+                        ? ` / ${flight.returnFlightNumber}`
+                        : ""}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-1.5 font-mono text-xs text-primary tabular-nums">
+                  <span>{flight.gatewayCode}</span>
+                  <ArrowRight className="size-3" aria-hidden="true" />
+                  <span>{flight.arrivalAirportCode ?? "JED"}</span>
+                  <span className="text-muted-foreground">
+                    ({formatShortDate(flight.outboundDate)}
+                    {flight.returnDate
+                      ? ` - ${formatShortDate(flight.returnDate)}`
+                      : ""}
+                    )
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-1.5 font-semibold text-primary">
+                  <Building2
+                    className="size-3.5 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>Makkah</span>
+                  <span className="font-mono text-muted-foreground tabular-nums">
+                    ({option.makkahNights}N)
+                  </span>
+                </div>
+                <span className="font-semibold text-foreground">
+                  {option.makkahHotelName}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                  {option.makkahStars ? (
+                    <span className="inline-flex items-center gap-0.5 font-mono text-gold-text tabular-nums">
+                      <Star
+                        className="size-3 fill-current"
+                        aria-hidden="true"
+                      />
+                      {option.makkahStars}
+                    </span>
+                  ) : null}
+                  <span>{option.makkahDistanceLabel}</span>
+                </div>
+              </div>
+
+              {option.madinahHotelName ? (
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5 font-semibold text-primary">
+                    <Building2
+                      className="size-3.5 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>Madinah</span>
+                    <span className="font-mono text-muted-foreground tabular-nums">
+                      ({option.madinahNights}N)
+                    </span>
+                  </div>
+                  <span className="font-semibold text-foreground">
+                    {option.madinahHotelName}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                    {option.madinahStars ? (
+                      <span className="inline-flex items-center gap-0.5 font-mono text-gold-text tabular-nums">
+                        <Star
+                          className="size-3 fill-current"
+                          aria-hidden="true"
+                        />
+                        {option.madinahStars}
+                      </span>
+                    ) : null}
+                    <span>{option.madinahDistanceLabel}</span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Room Tier Selector Pills */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label
+                id="uopt-room-tier-label"
+                className="text-xs font-semibold text-foreground"
+              >
+                Select Room Occupancy Tier
+              </Label>
+              <span className="text-xs text-muted-foreground">
+                PKR per adult/child bed
+              </span>
+            </div>
+
+            <Controller
+              name="roomType"
+              control={form.control}
+              render={({ field }) => (
+                <ToggleGroup
+                  multiple={false}
+                  spacing={2}
+                  value={[field.value]}
+                  onValueChange={(vals) => {
+                    const next = vals[0] as UmrahRoomOccupancyKey | undefined
+                    if (next) {
+                      const matched = tiers.find((t) => t.key === next)
+                      if (matched && matched.pricePkr > 0) {
+                        field.onChange(next)
+                        setSubmissionId(createSubmissionId())
+                      }
+                    }
+                  }}
+                  aria-labelledby="uopt-room-tier-label"
+                  className="grid w-full grid-cols-2 sm:grid-cols-3"
+                >
+                  {tiers.map((tier) => {
+                    const disabled = tier.pricePkr <= 0
+                    return (
+                      <ToggleGroupItem
+                        key={tier.key}
+                        value={tier.key}
+                        disabled={disabled}
+                        className="flex h-auto min-h-14 flex-col items-start justify-center rounded-xl border border-border bg-card px-3 py-2 text-left transition-colors hover:border-gold-border hover:bg-secondary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:bg-secondary/50 disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary/8 data-pressed:border-primary data-pressed:bg-primary/8 data-pressed:ring-1 data-pressed:ring-primary/30 motion-reduce:transition-none"
+                      >
+                        <span className="text-xs font-semibold text-foreground">
+                          {tier.label}
+                        </span>
+                        <span
+                          className={cn(
+                            "font-mono text-xs font-bold tabular-nums",
+                            disabled ? "text-gold-text" : "text-primary"
+                          )}
+                        >
+                          {disabled ? "On Request" : formatPkr(tier.pricePkr)}
+                        </span>
+                      </ToggleGroupItem>
+                    )
+                  })}
+                </ToggleGroup>
+              )}
+            />
+
+            {tiers.some((t) => t.pricePkr <= 0) ? (
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>Need an On Request room tier?</span>
+                <a
+                  href={inquiryWhatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-6 items-center gap-1 font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                >
+                  <MessageCircle className="size-3.5" aria-hidden="true" />
+                  <span>Ask on WhatsApp</span>
+                </a>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Traveller Steppers */}
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-foreground">Travellers</span>
+              <span className="text-muted-foreground">
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {bedAndSeatCount}
+                </span>{" "}
+                bed{bedAndSeatCount === 1 ? "" : "s"}
+                {!isLandOnly ? (
+                  <>
+                    {" "}
+                    of{" "}
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      {seatsRemaining}
+                    </span>{" "}
+                    seats
+                  </>
+                ) : (
+                  ""
+                )}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:gap-2">
+                <div>
+                  <span className="block text-xs font-semibold text-foreground">
+                    Adults (12+)
+                  </span>
+                  <span className="block font-mono text-xs text-muted-foreground tabular-nums">
+                    {isTierBookable
+                      ? formatPkr(activeTier.pricePkr)
+                      : "On Request"}
+                  </span>
+                </div>
+                <ButtonGroup
+                  aria-label="Adults count"
+                  className="w-full justify-between"
+                >
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Decrease Adults"
+                    disabled={adults <= 1}
+                    onClick={() => adjustAdults(-1)}
+                    className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                  >
+                    <Minus aria-hidden="true" />
+                  </Button>
+                  <ButtonGroupText className="flex-1 justify-center border-border bg-card font-mono text-sm font-bold text-foreground tabular-nums">
+                    {adults}
+                  </ButtonGroupText>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Increase Adults"
+                    disabled={adults + children >= maxSeatedLimit}
+                    onClick={() => adjustAdults(1)}
+                    className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                  >
+                    <Plus aria-hidden="true" />
+                  </Button>
+                </ButtonGroup>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:gap-2">
+                <div>
+                  <span className="block text-xs font-semibold text-foreground">
+                    Children (2-11)
+                  </span>
+                  <span className="block font-mono text-xs text-muted-foreground tabular-nums">
+                    {isTierBookable
+                      ? formatPkr(activeTier.pricePkr)
+                      : "On Request"}
+                  </span>
+                </div>
+                <ButtonGroup
+                  aria-label="Children count"
+                  className="w-full justify-between"
+                >
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Decrease Children"
+                    disabled={children <= 0}
+                    onClick={() => adjustChildren(-1)}
+                    className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                  >
+                    <Minus aria-hidden="true" />
+                  </Button>
+                  <ButtonGroupText className="flex-1 justify-center border-border bg-card font-mono text-sm font-bold text-foreground tabular-nums">
+                    {children}
+                  </ButtonGroupText>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Increase Children"
+                    disabled={
+                      adults + children >= maxSeatedLimit || children >= 20
+                    }
+                    onClick={() => adjustChildren(1)}
+                    className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                  >
+                    <Plus aria-hidden="true" />
+                  </Button>
+                </ButtonGroup>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:gap-2">
+                <div>
+                  <span className="block text-xs font-semibold text-foreground">
+                    Infants (&lt;2, lap)
+                  </span>
+                  <span className="block font-mono text-xs text-muted-foreground tabular-nums">
+                    {infantUnitPkr > 0
+                      ? formatPkr(infantUnitPkr)
+                      : "On Request"}
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    0 beds, 0 seats
+                  </span>
+                </div>
+                <ButtonGroup
+                  aria-label="Infants count"
+                  className="w-full justify-between"
+                >
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Decrease Infants"
+                    disabled={infants <= 0}
+                    onClick={() => adjustInfants(-1)}
+                    className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                  >
+                    <Minus aria-hidden="true" />
+                  </Button>
+                  <ButtonGroupText className="flex-1 justify-center border-border bg-card font-mono text-sm font-bold text-foreground tabular-nums">
+                    {infants}
+                  </ButtonGroupText>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Increase Infants"
+                    disabled={infants >= adults || infants >= 10}
+                    onClick={() => adjustInfants(1)}
+                    className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                  >
+                    <Plus aria-hidden="true" />
+                  </Button>
+                </ButtonGroup>
+              </div>
+            </div>
+
+            {isOverCapacity ? (
+              <Alert
+                variant="destructive"
+                className="border-status-danger-border bg-status-danger-bg text-status-danger"
+              >
+                <AlertCircle aria-hidden="true" />
+                <AlertTitle>Exceeds Seat Allotment</AlertTitle>
+                <AlertDescription>
+                  {bedAndSeatCount} seated travellers exceeds the{" "}
+                  {seatsRemaining} seat(s) remaining on this departure.
+                </AlertDescription>
+              </Alert>
+            ) : null}
+          </div>
+
+          {/* Live PKR Breakdown */}
+          <div className="flex flex-col gap-1.5 rounded-2xl border border-gold-border bg-accent/45 p-3.5 text-xs">
+            {isTierBookable ? (
+              <>
+                <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                  <span>
+                    ({adults} Adult{adults === 1 ? "" : "s"}
+                    {children > 0
+                      ? ` + ${children} Child${children === 1 ? "" : "ren"}`
+                      : ""}
+                    ) × {formatPkr(activeTier.pricePkr)}
+                  </span>
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
+                    {formatPkr(bedsSubtotalPkr)}
+                  </span>
+                </div>
+                {infants > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                    <span>
+                      {infants} Infant{infants === 1 ? "" : "s"} (0 beds) ×{" "}
+                      {infantUnitPkr > 0
+                        ? formatPkr(infantUnitPkr)
+                        : "On Request"}
+                    </span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      {infantUnitPkr > 0
+                        ? formatPkr(infantsSubtotalPkr)
+                        : "On Request"}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="mt-1 flex items-center justify-between gap-2 border-t border-gold-border/60 pt-2">
+                  <span className="font-bold text-primary">
+                    Total Agreed PKR
+                  </span>
+                  <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                    {formatPkr(totalAgreedPkr)}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-foreground">
+                  Selected Package Rate
+                </span>
+                <span className="font-semibold text-gold-text">On Request</span>
+              </div>
+            )}
+          </div>
+
+          {/* Customer Form */}
+          {hasBookableTier && !isSoldOut ? (
+            <FieldGroup className="gap-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Controller
+                  name="customerName"
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="uopt-name">Full Name *</FieldLabel>
+                      <Input
+                        {...field}
+                        id="uopt-name"
+                        placeholder="e.g. Muhammad Ahmed"
+                        aria-invalid={fieldState.invalid}
+                        onChange={(e) => {
+                          field.onChange(e.target.value)
+                          contact.setCustomerName(e.target.value)
+                        }}
+                        className="min-h-10 bg-card"
+                        required
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+
+                <Controller
+                  name="customerCity"
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="uopt-city">City *</FieldLabel>
+                      <Input
+                        {...field}
+                        id="uopt-city"
+                        placeholder="e.g. Lahore"
+                        aria-invalid={fieldState.invalid}
+                        onChange={(e) => {
+                          field.onChange(e.target.value)
+                          contact.setCustomerCity(e.target.value)
+                        }}
+                        className="min-h-10 bg-card"
+                        required
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+              </div>
+
+              <Controller
+                name="customerPhone"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="uopt-phone">Phone Number *</FieldLabel>
+                    <Input
+                      {...field}
+                      id="uopt-phone"
+                      type="tel"
+                      placeholder="0300 1234567"
+                      aria-invalid={fieldState.invalid}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        field.onChange(val)
+                        contact.setCustomerPhone(val)
+                        if (sameAsPhone) {
+                          form.setValue("customerWhatsapp", val)
+                          contact.setCustomerWhatsapp(val)
+                        }
+                      }}
+                      className="min-h-10 bg-card font-mono tabular-nums"
+                      required
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+
+              <div className="flex flex-col gap-2">
+                <Controller
+                  name="sameAsPhone"
+                  control={form.control}
+                  render={({ field }) => (
+                    <label className="inline-flex min-h-6 cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={(checked) => {
+                          const boolChecked = checked === true
+                          field.onChange(boolChecked)
+                          contact.setSameAsPhone(boolChecked)
+                          if (boolChecked) {
+                            const phoneNow = form.getValues("customerPhone")
+                            form.setValue("customerWhatsapp", phoneNow, {
+                              shouldValidate: true,
+                            })
+                            contact.setCustomerWhatsapp(phoneNow)
+                          }
+                        }}
+                      />
+                      <span>WhatsApp number is the same as phone</span>
+                    </label>
+                  )}
+                />
+
+                {!sameAsPhone ? (
+                  <Controller
+                    name="customerWhatsapp"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor="uopt-whatsapp">
+                          WhatsApp Number *
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id="uopt-whatsapp"
+                          type="tel"
+                          placeholder="0300 1234567"
+                          aria-invalid={fieldState.invalid}
+                          onChange={(e) => {
+                            field.onChange(e.target.value)
+                            contact.setCustomerWhatsapp(e.target.value)
+                          }}
+                          className="min-h-10 bg-card font-mono tabular-nums"
+                          required
+                        />
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
+                  />
+                ) : null}
+              </div>
+
+              <Controller
+                name="customerEmail"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="uopt-email">
+                      Email (Optional)
+                    </FieldLabel>
+                    <Input
+                      {...field}
+                      id="uopt-email"
+                      type="email"
+                      placeholder="pilgrim@example.com"
+                      aria-invalid={fieldState.invalid}
+                      onChange={(e) => {
+                        field.onChange(e.target.value)
+                        contact.setCustomerEmail(e.target.value)
+                      }}
+                      className="min-h-10 bg-card"
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+
+              <Controller
+                name="specialRequests"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="uopt-notes">
+                      Notes (Optional)
+                    </FieldLabel>
+                    <Textarea
+                      {...field}
+                      id="uopt-notes"
+                      rows={2}
+                      placeholder="Wheelchair support, adjoining family rooms, or special requests..."
+                      aria-invalid={fieldState.invalid}
+                      onChange={(e) => {
+                        field.onChange(e.target.value)
+                        contact.setSpecialRequests(e.target.value)
+                      }}
+                      className="bg-card"
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+
+              <Button
+                type="submit"
+                disabled={
+                  bookingMutation.isPending ||
+                  isOverCapacity ||
+                  !isTierBookable ||
+                  isSoldOut
+                }
+                className="min-h-11 w-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {bookingMutation.isPending ? (
+                  <>
+                    <Spinner data-icon="inline-start" aria-hidden="true" />
+                    <span>Confirming Booking…</span>
+                  </>
+                ) : (
+                  <span>Confirm Reservation ({formatPkr(totalAgreedPkr)})</span>
+                )}
+              </Button>
+            </FieldGroup>
+          ) : (
+            <a
+              href={inquiryWhatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+            >
+              <MessageCircle className="size-4" aria-hidden="true" />
+              <span>Inquire on WhatsApp</span>
+            </a>
+          )}
+        </form>
+      )}
+    </>
+  )
+}

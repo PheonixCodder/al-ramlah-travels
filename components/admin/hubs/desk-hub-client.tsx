@@ -27,7 +27,23 @@ import {
   type KanbanApplicationItem,
 } from "@/components/admin/hubs/applications-kanban-board"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
 // ==========================================
@@ -81,14 +97,14 @@ const SOURCE_FILTER_OPTIONS: Array<{ key: string; label: string }> = [
   { key: "hajj_inquiry", label: "Hajj Inquiry" },
 ]
 
-const STATUS_FILTER_OPTIONS: Array<{ key: string; label: string }> = [
-  { key: "all", label: "All Statuses" },
-  { key: "pending_quote", label: "Pending Quote" },
-  { key: "quoted", label: "Quoted" },
-  { key: "revision_requested", label: "Revision Requested" },
-  { key: "approved", label: "Approved" },
-  { key: "rejected", label: "Rejected" },
-  { key: "cancelled", label: "Cancelled" },
+const STATUS_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "all", label: "All Statuses" },
+  { value: "pending_quote", label: "Pending Quote" },
+  { value: "quoted", label: "Quoted" },
+  { value: "revision_requested", label: "Revision Requested" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+  { value: "cancelled", label: "Cancelled" },
 ]
 
 function UnreadInquiriesBadge({
@@ -323,96 +339,99 @@ export function DeskHubClient({
       </div>
 
       {/* 2-Tab Navigation Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-        <div
-          role="tablist"
-          aria-label="Bookings and inquiries sections"
-          className="flex items-center gap-2 overflow-x-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "pipeline"}
-            onClick={() => switchTab("pipeline")}
-            className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-80 motion-reduce:transition-none",
-              activeTab === "pipeline"
-                ? "bg-primary text-primary-foreground shadow-xs focus-visible:outline-gold"
-                : "border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-primary"
-            )}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          if (typeof value === "string") {
+            switchTab(resolveSimplifiedDeskTab(value))
+          }
+        }}
+        className="flex flex-col gap-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+          <TabsList
+            aria-label="Bookings and inquiries sections"
+            className="h-auto gap-2 overflow-x-auto bg-transparent p-0"
           >
-            <Kanban className="size-4" aria-hidden="true" />
-            <span>Bookings Pipeline</span>
-            {pendingCount > 0 && (
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 font-mono text-xs font-bold tabular-nums",
-                  activeTab === "pipeline"
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "border border-status-warning-border bg-status-warning-bg text-status-warning"
-                )}
-              >
-                {pendingCount}
-              </span>
-            )}
-          </button>
+            <TabsTrigger
+              value="pipeline"
+              className={cn(
+                "flex-none cursor-pointer gap-2 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap shadow-2xs transition-colors motion-reduce:transition-none",
+                activeTab === "pipeline"
+                  ? "bg-primary text-primary-foreground shadow-xs data-active:bg-primary data-active:text-primary-foreground"
+                  : "border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+              )}
+            >
+              <Kanban className="size-4" aria-hidden="true" />
+              <span>Bookings Pipeline</span>
+              {pendingCount > 0 && (
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-mono text-xs font-bold tabular-nums",
+                    activeTab === "pipeline"
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "border border-status-warning-border bg-status-warning-bg text-status-warning"
+                  )}
+                >
+                  {pendingCount}
+                </span>
+              )}
+            </TabsTrigger>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "inquiries"}
-            onClick={() => switchTab("inquiries")}
-            aria-label="Website & Hajj Inquiries"
-            className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-80 motion-reduce:transition-none",
-              activeTab === "inquiries"
-                ? "bg-primary text-primary-foreground shadow-xs focus-visible:outline-gold"
-                : "border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-primary"
-            )}
-          >
-            <FileText className="size-4" aria-hidden="true" />
-            <span>Web &amp; Hajj Leads</span>
-            <UnreadInquiriesBadge
-              count={unreadContactMessages}
-              isActive={activeTab === "inquiries"}
-            />
-          </button>
+            <TabsTrigger
+              value="inquiries"
+              aria-label="Website & Hajj Inquiries"
+              className={cn(
+                "flex-none cursor-pointer gap-2 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap shadow-2xs transition-colors motion-reduce:transition-none",
+                activeTab === "inquiries"
+                  ? "bg-primary text-primary-foreground shadow-xs data-active:bg-primary data-active:text-primary-foreground"
+                  : "border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+              )}
+            >
+              <FileText className="size-4" aria-hidden="true" />
+              <span>Web &amp; Hajj Leads</span>
+              <UnreadInquiriesBadge
+                count={unreadContactMessages}
+                isActive={activeTab === "inquiries"}
+              />
+            </TabsTrigger>
+          </TabsList>
         </div>
-      </div>
 
-      {/* TAB 1: BOOKINGS PIPELINE (KANBAN BOARD & TABLE VIEW) */}
-      {activeTab === "pipeline" && (
-        <div className="flex flex-col gap-6">
+        {/* TAB 1: BOOKINGS PIPELINE (KANBAN BOARD & TABLE VIEW) */}
+        <TabsContent value="pipeline" className="mt-0 flex flex-col gap-6">
           <ApplicationsKpiStrip data={kpiData} slaOverdueHours={slaHours} />
 
           {/* Controls Bar */}
           <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="relative flex-1 lg:max-w-md">
+              <div className="flex-1 lg:max-w-md">
                 <label htmlFor="desk-pipeline-search" className="sr-only">
                   Search booking reference, pilgrim name, phone, city, package, or ticket sector
                 </label>
-                <Search
-                  className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <Input
-                  id="desk-pipeline-search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search ART- ref, pilgrim name, phone, city, package…"
-                  className="pr-8 pl-9 text-sm"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    aria-label="Clear search query"
-                    onClick={() => setSearchQuery("")}
-                    className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                )}
+                <InputGroup className="h-9 bg-background">
+                  <InputGroupAddon align="inline-start">
+                    <Search aria-hidden="true" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="desk-pipeline-search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search ART- ref, pilgrim name, phone, city, package…"
+                    className="text-sm"
+                  />
+                  {searchQuery && (
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label="Clear search query"
+                        onClick={() => setSearchQuery("")}
+                      >
+                        <X aria-hidden="true" />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -423,58 +442,76 @@ export function DeskHubClient({
                   >
                     Status:
                   </label>
-                  <select
-                    id="desk-status-filter"
+                  <Select
+                    items={STATUS_FILTER_OPTIONS}
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    onValueChange={(value) => {
+                      if (value !== null) setStatusFilter(value)
+                    }}
                   >
-                    {STATUS_FILTER_OPTIONS.map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      id="desk-status-filter"
+                      size="default"
+                      className="cursor-pointer bg-background text-xs font-medium"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {STATUS_FILTER_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground">
-                  <input
-                    type="checkbox"
+                <label
+                  htmlFor="desk-overdue-checkbox"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground"
+                >
+                  <Checkbox
+                    id="desk-overdue-checkbox"
                     checked={onlyOverdue}
-                    onChange={(e) => setOnlyOverdue(e.target.checked)}
-                    className="size-3.5 accent-primary"
+                    onCheckedChange={(checked) =>
+                      setOnlyOverdue(Boolean(checked))
+                    }
                   />
                   <span>Overdue ({slaHours}h+)</span>
                 </label>
 
-                <div className="flex items-center rounded-xl border border-border bg-secondary/50 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setPipelineViewMode("kanban")}
-                    className={cn(
-                      "flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none",
-                      pipelineViewMode === "kanban"
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
+                <ToggleGroup
+                  multiple={false}
+                  value={[pipelineViewMode]}
+                  onValueChange={(vals) => {
+                    const next = vals[0]
+                    if (next === "kanban" || next === "table") {
+                      setPipelineViewMode(next)
+                    }
+                  }}
+                  variant="outline"
+                  size="sm"
+                  spacing={0}
+                  aria-label="Pipeline display mode"
+                  className="bg-secondary/40"
+                >
+                  <ToggleGroupItem
+                    value="kanban"
+                    className="cursor-pointer gap-1.5 px-3 text-xs font-semibold data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                   >
                     <Kanban className="size-3.5" aria-hidden="true" />
                     <span>Kanban Board</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPipelineViewMode("table")}
-                    className={cn(
-                      "flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none",
-                      pipelineViewMode === "table"
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="table"
+                    className="cursor-pointer gap-1.5 px-3 text-xs font-semibold data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                   >
                     <TableIcon className="size-3.5" aria-hidden="true" />
                     <span>Table View</span>
-                  </button>
-                </div>
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
             </div>
 
@@ -528,15 +565,13 @@ export function DeskHubClient({
           ) : (
             <ApplicationsTable applications={filteredApplications} />
           )}
-        </div>
-      )}
+        </TabsContent>
 
-      {/* TAB 2: WEBSITE CONTACT MESSAGES & HAJJ INQUIRIES */}
-      {activeTab === "inquiries" && (
-        <div className="flex flex-col gap-4">
+        {/* TAB 2: WEBSITE CONTACT MESSAGES & HAJJ INQUIRIES */}
+        <TabsContent value="inquiries" className="mt-0 flex flex-col gap-4">
           <MessagesClient initialMessages={contactMessages} />
-        </div>
-      )}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

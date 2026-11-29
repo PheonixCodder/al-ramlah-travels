@@ -4,6 +4,7 @@ import { and, desc, eq, ne, sql } from "drizzle-orm"
 import { db } from "@/db"
 import {
   agencySettings,
+  auditLogs,
   socialIntegrations,
   suppliers,
   user,
@@ -13,6 +14,7 @@ import { ConnectionsSettingsClient } from "@/components/admin/hubs/connections-s
 import type { SafeSocialIntegration } from "@/app/actions/social-scheduler"
 import type { AgencySettingsData } from "@/components/admin/catalog/settings-client"
 import type { UserAccountData } from "@/components/admin/catalog/users-client"
+import type { AuditLogRow } from "@/components/admin/settings/audit-logs-client"
 import { projectSafeSocialIntegrationDto } from "@/components/admin/settings/safe-settings-dto"
 import { evaluateSystemConfigHealth } from "@/components/admin/settings/config-health"
 import type {
@@ -134,6 +136,46 @@ export default async function AdminSettingsPage({
     }))
   }
 
+  // 4b. Fetch Latest 200 Immutable Audit Log Entries strictly for Super Admin
+  let auditLogRows: AuditLogRow[] = []
+  if (isSuperAdmin) {
+    try {
+      const rows = await db
+        .select({
+          id: auditLogs.id,
+          actorId: auditLogs.actorId,
+          actorRole: auditLogs.actorRole,
+          action: auditLogs.action,
+          entityType: auditLogs.entityType,
+          entityId: auditLogs.entityId,
+          beforeJson: auditLogs.beforeJson,
+          afterJson: auditLogs.afterJson,
+          ipHash: auditLogs.ipHash,
+          requestId: auditLogs.requestId,
+          createdAt: auditLogs.createdAt,
+        })
+        .from(auditLogs)
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(200)
+
+      auditLogRows = rows.map((row) => ({
+        id: row.id,
+        actorId: row.actorId,
+        actorRole: row.actorRole,
+        action: row.action,
+        entityType: row.entityType,
+        entityId: row.entityId,
+        beforeJson: row.beforeJson ?? null,
+        afterJson: row.afterJson ?? null,
+        ipHash: row.ipHash,
+        requestId: row.requestId,
+        createdAt: row.createdAt.toISOString(),
+      }))
+    } catch {
+      auditLogRows = []
+    }
+  }
+
   // 5. Evaluate 8-Subsystem Config Health (`OD-12`, zero secrets transmitted)
   const configHealth = evaluateSystemConfigHealth(process.env, {
     activeSocialCount: safeSocialIntegrations.filter((s) => s.isActive).length,
@@ -182,6 +224,7 @@ export default async function AdminSettingsPage({
       socialIntegrations={safeSocialIntegrations}
       configHealth={configHealth}
       staffUsers={staffUsers}
+      auditLogs={auditLogRows}
       currentUserId={currentUser.id}
       currentUserRole={currentUserRole}
       initialNowMs={getServerNowMs()}

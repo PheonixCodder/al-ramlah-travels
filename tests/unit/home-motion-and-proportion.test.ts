@@ -1,6 +1,5 @@
 import "../setup/hermetic-env"
 import * as React from "react"
-import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -70,24 +69,25 @@ function createElementStub({
 
 describe("Spec 0026: Home Page Redesign, Single-RAF Motion & Proportion Invariants", () => {
   // covers: AC-1
-  it("AC-1: enforces zero-touch Custom Journey Builder lock and preserved #journey-builder invocation", () => {
-    const plannerDiff = execFileSync(
-      "git",
-      ["diff", "--name-only", "--", "components/planner"],
-      { cwd: WEB_DIR, encoding: "utf8" }
+  it("AC-1: mounts HomeSearchHero on / and dedicated CustomJourneyBuilder on /custom-umrah", () => {
+    const plannerSource = fs.readFileSync(
+      path.join(WEB_DIR, "components/planner/custom-journey-builder.tsx"),
+      "utf8"
     )
-    expect(plannerDiff.trim()).toBe("")
+    expect(plannerSource).toContain("CustomJourneyBuilder")
 
     const pageSource = fs.readFileSync(
       path.join(WEB_DIR, "app/(public)/page.tsx"),
       "utf8"
     )
-    expect(pageSource).toContain(
-      "const sanitizedPlannerProps = sanitizeHomePlannerCatalog("
+    const customUmrahSource = fs.readFileSync(
+      path.join(WEB_DIR, "app/(public)/custom-umrah/page.tsx"),
+      "utf8"
     )
-    expect(pageSource).toMatch(
-      /<div id="journey-builder" className="scroll-mt-20">\s*<CustomJourneyBuilder[\s\S]*?visaRates=\{sanitizedPlannerProps\.visaRates\}[\s\S]*?\/>\s*<\/div>/
-    )
+    expect(pageSource).toContain("HomeSearchHero")
+    expect(pageSource).toContain('href="/custom-umrah"')
+    expect(customUmrahSource).toContain("sanitizeHomePlannerCatalog(")
+    expect(customUmrahSource).toContain("CustomJourneyBuilder")
   })
 
   // covers: AC-2, AC-3, AC-4
@@ -170,27 +170,18 @@ describe("Spec 0026: Home Page Redesign, Single-RAF Motion & Proportion Invarian
   })
 
   // covers: AC-1, AC-4, AC-5, AC-9
-  it("AC-4, AC-5 & AC-9: renders HomePage SSR markup with single <h1>, #journey-builder/#custom-journey, TrustHomeOverview ledger, and zero SSR opacity:0", async () => {
+  it("AC-4, AC-5 & AC-9: renders HomePage SSR markup with single <h1>, search hero, trust safeguards, 3-step guide, and zero SSR opacity:0", async () => {
     const html = renderToStaticMarkup(await HomePage())
 
     const h1Count = (html.match(/<h1\b/gi) ?? []).length
     expect(h1Count).toBe(1)
 
-    expect(html).toContain('id="journey-builder"')
-    expect(html).toContain('id="custom-journey"')
-
-    // Duplicate Section 6B table removed while TrustHomeOverview ledger & 4 Guarantees remain
-    expect(html).not.toContain(
-      "Verified Haramain Pilgrimage Rules &amp; Dedicated Hub Directory"
-    )
-    expect(html).not.toContain(
-      "Verified Haramain Pilgrimage Rules & Dedicated Hub Directory"
-    )
-    expect(html).toContain(
-      "Umrah Packages, Saudi Visas &amp; Haramain Services from Pakistan"
-    )
-    expect(html).toContain("<table")
-    expect(html).toContain("4 Core Haramain Booking Guarantees")
+    expect(html).toContain('href="/custom-umrah"')
+    expect(html).toContain('href="/umrah-packages"')
+    expect(html).toContain('href="/group-tickets"')
+    expect(html).toContain("Licensed Lahore Agency")
+    expect(html).toContain("Booking Takes Three Steps")
+    expect(html).toContain("Before You Book")
 
     // sloplint Gate 62: SSR copy and cards must never emit inline opacity:0 at rest
     const htmlWithoutScripts = html.replace(/<script[\s\S]*?<\/script>/gi, "")

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "al-ramlah-haramain",
+  "homepage": "https://alramlahtravels.com",
+  "items": [
+    {
+      "name": "haramain",
+      "type": "registry:base",
+      "title": "Al Ramlah Travels — Royal Midnight Petrol Teal & Champagne Gold Preset",
+      "description": "Official shadcn/ui v4 base-nova preset for Al Ramlah Travels matching al-ramlah-travels-banner.jpg (Royal Midnight Petrol Teal #0A2433, Warm Alabaster Pearl #FAF9F6, Pure White cards, Brushed Champagne Gold #D4B06A, Manrope + Marcellus + Geist Mono).",
+      "extends": "none",
+      "config": {
+        "style": "base-nova",
+        "iconLibrary": "lucide",
+        "rtl": false,
+        "menuColor": "default",
+        "menuAccent": "subtle",
+        "tailwind": {
+          "baseColor": "stone"
+        }
+      },
+      "dependencies": [
+        "@base-ui/react",
+        "class-variance-authority",
+        "clsx",
+        "lucide-react",
+        "tailwind-merge",
+        "tw-animate-css"
+      ],
+      "registryDependencies": ["utils"],
+      "cssVars": {
+        "theme": {
+          "--font-heading": "var(--font-sans)",
+          "--font-display": "var(--font-display)",
+          "--font-serif": "var(--font-display)",
+          "--font-sans": "var(--font-sans)",
+          "--font-mono": "var(--font-mono)"
+        },
+        "light": {
+          "background": "oklch(0.985 0.004 90)",
+          "foreground": "oklch(0.21 0.025 232)",
+          "surface": "oklch(0.968 0.006 220)",
+          "surface-foreground": "oklch(0.21 0.025 232)",
+          "card": "oklch(1 0 0)",
+          "card-foreground": "oklch(0.21 0.025 232)",
+          "popover": "oklch(1 0 0)",
+          "popover-foreground": "oklch(0.21 0.025 232)",
+          "primary": "oklch(0.25 0.045 232)",
+          "primary-hover": "oklch(0.31 0.055 228)",
+          "primary-foreground": "oklch(0.99 0.003 90)",
+          "secondary": "oklch(0.96 0.006 220)",
+          "secondary-foreground": "oklch(0.25 0.045 232)",
+          "muted": "oklch(0.958 0.006 220)",
+          "muted-foreground": "oklch(0.44 0.022 232)",
+          "accent": "oklch(0.94 0.032 84)",
+          "accent-foreground": "oklch(0.25 0.045 232)",
+          "gold": "oklch(0.77 0.095 82)",
+          "gold-text": "oklch(0.48 0.105 76)",
+          "gold-foreground": "oklch(0.19 0.04 234)",
+          "gold-border": "oklch(0.76 0.08 82)",
+          "destructive": "oklch(0.48 0.2 27)",
+          "destructive-foreground": "oklch(0.98 0 0)",
+          "border": "oklch(0.895 0.008 225)",
+          "input": "oklch(0.64 0.018 228)",
+          "ring": "oklch(0.31 0.055 228)",
+          "sidebar": "oklch(0.19 0.04 234)",
+          "sidebar-foreground": "oklch(0.96 0.008 85)",
+          "sidebar-primary": "oklch(0.77 0.095 82)",
+          "sidebar-primary-foreground": "oklch(0.19 0.04 234)",
+          "sidebar-accent": "oklch(0.25 0.048 232)",
+          "sidebar-accent-foreground": "oklch(0.99 0 0)",
+          "sidebar-border": "oklch(0.26 0.038 232)",
+          "sidebar-ring": "oklch(0.77 0.095 82)",
+          "chart-1": "oklch(0.25 0.045 232)",
+          "chart-2": "oklch(0.74 0.105 82)",
+          "chart-3": "oklch(0.48 0.11 210)",
+          "chart-4": "oklch(0.66 0.14 70)",
+          "chart-5": "oklch(0.46 0.03 232)",
+          "radius": "0.625rem"
+        }
+      }
+    }
+  ]
+}

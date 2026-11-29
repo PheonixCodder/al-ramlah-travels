@@ -13,6 +13,17 @@ import {
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { ArabicText } from "@/components/public/arabic-text"
 import { toWaMeUrl } from "@/components/public/public-utils"
+import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import {
   FALLBACK_PUBLIC_HOTELS_BY_CITY,
   formatMealPlansSummary,
@@ -129,156 +140,182 @@ export function GuidesHotelsSpokeView({
           </p>
         </div>
 
-        <div
-          tabIndex={0}
-          className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <table className="w-full min-w-[920px] border-collapse text-left text-sm">
-            <caption className="sr-only">
-              Verified {config.cityLabel} hotel roster with Haram proximity,
-              pedestrian or shuttle access, room configurations, and meal plans
-            </caption>
-            <thead>
-              <tr className="border-b border-border bg-primary text-xs font-semibold text-primary-foreground">
-                <th scope="col" className="px-4 py-3.5">
-                  Property &amp; Star Class
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Distance &amp; Haram Access
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Room Splits &amp; Dining Plans
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Tariff Policy
-                </th>
-                <th scope="col" className="px-4 py-3.5 text-right">
-                  Custom Quote Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {displayHotels.map((hotel) => {
-                const deepLinkHref = `/?preset=hotels_only&hotelId=${encodeURIComponent(
-                  hotel.id
-                )}#journey-builder`
-                return (
-                  <tr
-                    key={hotel.id}
-                    className="align-top transition-colors hover:bg-background/80 motion-reduce:transition-none"
+        <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+          <div
+            tabIndex={0}
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Table className="min-w-[920px] text-left text-sm">
+              <TableCaption className="sr-only">
+                Verified {config.cityLabel} hotel roster with Haram proximity,
+                pedestrian or shuttle access, room configurations, and meal plans
+              </TableCaption>
+              <TableHeader className="bg-primary">
+                <TableRow className="border-border bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary">
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
                   >
-                    <td className="px-4 py-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-primary">
-                          {hotel.name}
-                        </span>
-                        {hotel.isFeatured ? (
-                          <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text">
-                            Curated Pick
+                    Property &amp; Star Class
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Distance &amp; Haram Access
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Room Splits &amp; Dining Plans
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Tariff Policy
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-right text-primary-foreground"
+                  >
+                    Custom Quote Action
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {displayHotels.map((hotel) => {
+                  const deepLinkHref = `/?preset=hotels_only&hotelId=${encodeURIComponent(
+                    hotel.id
+                  )}#journey-builder`
+                  return (
+                    <TableRow
+                      key={hotel.id}
+                      className="border-border align-top hover:bg-background/80"
+                    >
+                      <TableCell className="whitespace-normal px-4 py-4 align-top">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-primary">
+                            {hotel.name}
                           </span>
-                        ) : null}
-                      </div>
-                      <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-gold-text">
-                        <Star
-                          className="size-3.5 fill-current"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          <span className="font-mono font-bold tabular-nums">
-                            {hotel.starRating}
-                          </span>
-                          -Star {config.cityLabel} Hotel
-                        </span>
-                      </div>
-                      {hotel.locationNotes ? (
-                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                          {hotel.locationNotes}
-                        </p>
-                      ) : null}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      <div className="text-xs font-bold text-primary">
-                        <span className="font-mono tabular-nums">
-                          {hotel.distanceMeters}
-                        </span>
-                        m, {hotel.distanceLabel}
-                      </div>
-                      <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-0.5 text-xs font-semibold text-foreground">
-                        {hotel.accessType === "walking" ? (
-                          <>
-                            <Footprints
-                              className="size-3.5 text-primary"
-                              aria-hidden="true"
-                            />
-                            Pedestrian Walk
-                          </>
-                        ) : (
-                          <>
-                            <Bus
-                              className="size-3.5 text-gold-text"
-                              aria-hidden="true"
-                            />
-                            24/7 Haram Shuttle
-                          </>
-                        )}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                      <div>
-                        <strong className="text-primary">Occupancy:</strong>{" "}
-                        {formatRoomTypesSummary(
-                          hotel.availableRoomTypes,
-                          hotel.allowsSharedRooms
-                        )}
-                      </div>
-                      <div className="mt-1 text-muted-foreground">
-                        <strong className="text-primary">Meals:</strong>{" "}
-                        {formatMealPlansSummary(hotel.availableMealPlans)}
-                      </div>
-                      {hotel.amenities.length > 0 ? (
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          {hotel.amenities.slice(0, 3).map((amenity) => (
-                            <span
-                              key={amenity}
-                              className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground"
+                          {hotel.isFeatured ? (
+                            <Badge
+                              variant="secondary"
+                              className="h-auto rounded-md px-2 py-0.5 text-xs font-semibold text-gold-text"
                             >
-                              {amenity}
-                            </span>
-                          ))}
+                              Curated Pick
+                            </Badge>
+                          ) : null}
                         </div>
-                      ) : null}
-                    </td>
+                        <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-gold-text">
+                          <Star
+                            className="size-3.5 fill-current"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            <span className="font-mono font-bold tabular-nums">
+                              {hotel.starRating}
+                            </span>
+                            -Star {config.cityLabel} Hotel
+                          </span>
+                        </div>
+                        {hotel.locationNotes ? (
+                          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                            {hotel.locationNotes}
+                          </p>
+                        ) : null}
+                      </TableCell>
 
-                    <td className="px-4 py-4">
-                      <span className="inline-flex items-center rounded-md border border-gold-border bg-background px-2.5 py-1 text-xs font-semibold text-gold-text">
-                        {LIVE_RATE_CONFIRMATION_LABEL}
-                      </span>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Adults + Children beds (Infants ={" "}
-                        <span className="font-mono font-semibold tabular-nums">
-                          0
-                        </span>{" "}
-                        beds)
-                      </p>
-                    </td>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top">
+                        <div className="text-xs font-bold text-primary">
+                          <span className="font-mono tabular-nums">
+                            {hotel.distanceMeters}
+                          </span>
+                          m, {hotel.distanceLabel}
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className="mt-1.5 h-auto gap-1.5 rounded-md border-border bg-background px-2 py-0.5 text-xs font-semibold text-foreground"
+                        >
+                          {hotel.accessType === "walking" ? (
+                            <>
+                              <Footprints
+                                className="size-3.5 text-primary"
+                                aria-hidden="true"
+                              />
+                              Pedestrian Walk
+                            </>
+                          ) : (
+                            <>
+                              <Bus
+                                className="size-3.5 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              24/7 Haram Shuttle
+                            </>
+                          )}
+                        </Badge>
+                      </TableCell>
 
-                    <td className="px-4 py-4 text-right">
-                      <Link
-                        href={deepLinkHref}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                      >
-                        Select in Planner
-                        <ArrowRight className="size-3.5" aria-hidden="true" />
-                      </Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                        <div>
+                          <strong className="text-primary">Occupancy:</strong>{" "}
+                          {formatRoomTypesSummary(
+                            hotel.availableRoomTypes,
+                            hotel.allowsSharedRooms
+                          )}
+                        </div>
+                        <div className="mt-1 text-muted-foreground">
+                          <strong className="text-primary">Meals:</strong>{" "}
+                          {formatMealPlansSummary(hotel.availableMealPlans)}
+                        </div>
+                        {hotel.amenities.length > 0 ? (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {hotel.amenities.slice(0, 3).map((amenity) => (
+                              <span
+                                key={amenity}
+                                className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground"
+                              >
+                                {amenity}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </TableCell>
+
+                      <TableCell className="whitespace-normal px-4 py-4 align-top">
+                        <Badge
+                          variant="outline"
+                          className="h-auto rounded-md border-gold-border bg-background px-2.5 py-1 text-xs font-semibold text-gold-text"
+                        >
+                          {LIVE_RATE_CONFIRMATION_LABEL}
+                        </Badge>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Adults + Children beds (Infants ={" "}
+                          <span className="font-mono font-semibold tabular-nums">
+                            0
+                          </span>{" "}
+                          beds)
+                        </p>
+                      </TableCell>
+
+                      <TableCell className="whitespace-normal px-4 py-4 text-right align-top">
+                        <Link
+                          href={deepLinkHref}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                        >
+                          Select in Planner
+                          <ArrowRight className="size-3.5" aria-hidden="true" />
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
       </section>
 
       {/* City-Specific Precinct / Gate Orientation Guide */}
@@ -293,75 +330,98 @@ export function GuidesHotelsSpokeView({
             </p>
           </div>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <table className="w-full min-w-[820px] border-collapse text-left text-sm">
-              <caption className="sr-only">
-                {config.cityLabel} Haram precinct zones, walking distance bands,
-                primary mosque gates, and wheelchair accessibility
-              </caption>
-              <thead>
-                <tr className="border-b border-border bg-secondary text-xs font-semibold text-primary">
-                  <th scope="col" className="px-4 py-3.5">
-                    {config.cityLabel} Precinct / Zone
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Distance Band
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Primary Mosque Gates
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Wheelchair &amp; Senior Ease
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Best Suited For
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {config.zones.map((zone) => (
-                  <tr key={zone.zoneName} className="align-top">
-                    <td className="px-4 py-4 font-semibold text-primary">
-                      {zone.zoneName}
-                    </td>
-                    <td className="px-4 py-4 text-xs font-bold text-gold-text tabular-nums">
-                      {zone.distanceBand}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                      {zone.haramGateFocus}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                      {zone.elderlyAccessibility}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-muted-foreground">
-                      {zone.pilgrimRecommendation}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+            <div
+              tabIndex={0}
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Table className="min-w-[820px] text-left text-sm">
+                <TableCaption className="sr-only">
+                  {config.cityLabel} Haram precinct zones, walking distance bands,
+                  primary mosque gates, and wheelchair accessibility
+                </TableCaption>
+                <TableHeader className="bg-secondary">
+                  <TableRow className="border-border bg-secondary text-xs font-semibold text-primary hover:bg-secondary">
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      {config.cityLabel} Precinct / Zone
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Distance Band
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Primary Mosque Gates
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Wheelchair &amp; Senior Ease
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Best Suited For
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {config.zones.map((zone) => (
+                    <TableRow
+                      key={zone.zoneName}
+                      className="border-border align-top hover:bg-secondary/40"
+                    >
+                      <TableCell className="whitespace-normal px-4 py-4 align-top font-semibold text-primary">
+                        {zone.zoneName}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs font-bold text-gold-text tabular-nums">
+                        {zone.distanceBand}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                        {zone.haramGateFocus}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                        {zone.elderlyAccessibility}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-muted-foreground">
+                        {zone.pilgrimRecommendation}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
 
           {/* 3 City-Specific Operational Rule Cards */}
           <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
             {config.operationalCallouts.map((card) => (
-              <div
+              <Card
                 key={card.heading}
-                className="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-5 shadow-xs"
+                className="gap-2.5 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs"
               >
                 <h3 className="font-display text-base font-bold text-primary">
                   {card.heading}
                 </h3>
-                <span className="inline-flex self-start rounded-md bg-secondary px-2.5 py-0.5 text-xs font-semibold text-gold-text">
+                <Badge
+                  variant="secondary"
+                  className="h-auto self-start rounded-md px-2.5 py-0.5 text-xs font-semibold text-gold-text"
+                >
                   {card.badge}
-                </span>
+                </Badge>
                 <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
                   {card.body}
                 </p>
-              </div>
+              </Card>
             ))}
           </div>
         </div>
@@ -381,22 +441,21 @@ export function GuidesHotelsSpokeView({
 
         <div className="space-y-4">
           {config.faqs.map((faq) => (
-            <article
-              key={faq.question}
-              className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6"
-            >
-              <h3 className="font-display text-base font-bold text-primary sm:text-lg">
-                {faq.question}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">
-                {faq.answer}
-              </p>
+            <article key={faq.question}>
+              <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
+                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                  {faq.question}
+                </h3>
+                <p className="text-sm leading-relaxed text-foreground">
+                  {faq.answer}
+                </p>
+              </Card>
             </article>
           ))}
         </div>
 
         {/* Cross-Link Footer Card */}
-        <div className="mt-12 rounded-3xl border border-border bg-secondary p-6 sm:p-8">
+        <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1.5">
               <h3 className="font-display text-lg font-bold text-primary sm:text-xl">
@@ -468,7 +527,7 @@ export function GuidesHotelsSpokeView({
               </Link>
             </div>
           </div>
-        </div>
+        </Card>
       </section>
     </div>
   )

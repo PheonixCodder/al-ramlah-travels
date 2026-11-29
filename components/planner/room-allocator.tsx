@@ -1,10 +1,14 @@
 "use client"
 
 import React, { useMemo } from "react"
+import { BedDouble, Info, Sparkles, Users2 } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
 import { calculatePrivateRoomSplits } from "@/lib/domain/room-splitter"
-import { usePlanner, type PlannerHotelItem } from "./planner-context"
-import { BedDouble, Sparkles, Users2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { usePlanner, type PlannerHotelItem } from "./planner-context"
 
 interface RoomAllocatorProps {
   hotel?: PlannerHotelItem
@@ -73,167 +77,187 @@ export function RoomAllocator({
     )
   }
 
+  const allSplitOptions = [
+    {
+      key: "primary",
+      alloc: splits.primaryAllocation,
+      isRecommended: true,
+    },
+    ...splits.validAlternatives.map((alt, idx) => ({
+      key: `alt-${idx}`,
+      alloc: alt,
+      isRecommended: false,
+    })),
+  ]
+
+  const activeSplitKey =
+    allSplitOptions.find((opt) => isCurrentSplit(opt.alloc))?.key ?? "primary"
+
   return (
-    <div className="w-full rounded-xl border border-[#E6DEC8] bg-[#FAF7F0]/40 p-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-          <BedDouble className="size-3.5 text-[#C5A059]" />
-          Room Type Selection
+    <div className="w-full rounded-xl border border-border bg-secondary/50 p-4">
+      <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+          <BedDouble className="size-4 text-gold-text" aria-hidden="true" />
+          <span>Room Type Selection</span>
         </span>
-        <div className="flex items-center gap-1.5 self-start sm:self-auto">
+
+        <ToggleGroup
+          multiple={false}
+          value={[roomCategory]}
+          onValueChange={(vals) => {
+            const next = vals[0]
+            if (next === "private" && allowsPrivate) {
+              onCategoryChange("private")
+            } else if (next === "shared" && allowsShared) {
+              onCategoryChange("shared")
+              onSharedRoomTypeChange?.("sharing")
+            }
+          }}
+          className="self-start sm:self-auto"
+        >
           {allowsPrivate && (
-            <button
-              type="button"
-              onClick={() => onCategoryChange("private")}
+            <ToggleGroupItem
+              value="private"
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                "gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors motion-reduce:transition-none",
                 roomCategory === "private"
-                  ? "bg-[#0A3622] text-white shadow-xs"
-                  : "bg-white border border-[#E6DEC8] text-[#1A1D1A] hover:bg-[#F5EFE6]"
+                  ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                  : "border border-border bg-card text-foreground hover:bg-muted"
               )}
             >
-              <BedDouble className="size-3.5" />
-              Private Rooms
-            </button>
+              <BedDouble className="size-3.5" aria-hidden="true" />
+              <span>Private Rooms</span>
+            </ToggleGroupItem>
           )}
           {allowsShared && (
-            <button
-              type="button"
-              onClick={() => {
-                onCategoryChange("shared")
-                onSharedRoomTypeChange?.("sharing")
-              }}
+            <ToggleGroupItem
+              value="shared"
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                "gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors motion-reduce:transition-none",
                 roomCategory === "shared"
-                  ? "bg-[#0A3622] text-white shadow-xs"
-                  : "bg-white border border-[#E6DEC8] text-[#1A1D1A] hover:bg-[#F5EFE6]"
+                  ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                  : "border border-border bg-card text-foreground hover:bg-muted"
               )}
             >
-              <Users2 className="size-3.5" />
-              Shared Room Beds
-            </button>
+              <Users2 className="size-3.5" aria-hidden="true" />
+              <span>Shared Room Beds</span>
+            </ToggleGroupItem>
           )}
-        </div>
+        </ToggleGroup>
       </div>
 
       {roomCategory === "shared" && allowsShared ? (
-        <div className="rounded-xl border border-[#C5A059]/40 bg-white p-4 shadow-2xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="rounded-xl border border-gold-border/60 bg-card p-4 shadow-2xs">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
               <div className="flex items-center gap-2">
-                <Users2 className="size-4 text-[#0A3622]" />
-                <h4 className="text-xs sm:text-sm font-bold text-[#0A3622] tabular-nums">
-                  {bedAndSeatCount} Shared Bed{bedAndSeatCount > 1 ? "s" : ""} Reserved
+                <Users2 className="size-4 text-primary" aria-hidden="true" />
+                <h4 className="text-xs font-bold text-primary tabular-nums sm:text-sm">
+                  {bedAndSeatCount} Shared Bed{bedAndSeatCount > 1 ? "s" : ""}{" "}
+                  Reserved
                 </h4>
               </div>
-              <p className="text-[11px] text-[#686E65] mt-1 leading-relaxed">
-                Individual beds in separate men&apos;s and women&apos;s shared rooms.
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Individual beds in separate men&apos;s and women&apos;s shared
+                rooms.
               </p>
             </div>
 
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FAF7F0] border border-[#C5A059] px-3 py-1 text-[11px] font-bold text-[#7A5C1E] self-start sm:self-auto shrink-0">
-              <Sparkles className="size-3 text-[#C5A059]" />
-              Live Rate — Confirmed upon submission
-            </span>
+            <Badge
+              variant="outline"
+              className="shrink-0 self-start border-gold-border bg-secondary px-3 py-1 text-xs font-bold text-gold-text sm:self-auto"
+            >
+              <Sparkles className="size-3 text-gold-text" aria-hidden="true" />
+              <span>{LIVE_RATE_CONFIRMATION_LABEL}</span>
+            </Badge>
           </div>
 
           {(travellers.children > 0 || travellers.infants > 0) && (
-            <div className="mt-3 flex items-start gap-2 rounded-lg bg-[#FAF7F0] border border-[#E6DEC8] p-2.5 text-[11px] text-[#7A5C1E] leading-relaxed">
-              <span className="font-bold shrink-0">Note for Families:</span>
-              <span>
+            <Alert className="mt-3 rounded-lg border-border bg-secondary p-2.5">
+              <Info className="size-4 text-gold-text" aria-hidden="true" />
+              <AlertTitle className="text-xs font-bold text-gold-text">
+                Note for Families
+              </AlertTitle>
+              <AlertDescription className="text-xs leading-relaxed text-gold-text">
                 You are travelling with{" "}
-                {travellers.children > 0 ? `${travellers.children} child(ren)` : ""}
-                {travellers.children > 0 && travellers.infants > 0 ? " and " : ""}
-                {travellers.infants > 0 ? `${travellers.infants} infant(s)` : ""}. For comfort and family privacy together,{" "}
+                {travellers.children > 0
+                  ? `${travellers.children} child(ren)`
+                  : ""}
+                {travellers.children > 0 && travellers.infants > 0
+                  ? " and "
+                  : ""}
+                {travellers.infants > 0
+                  ? `${travellers.infants} infant(s)`
+                  : ""}
+                . For comfort and family privacy together,{" "}
                 <strong>Private Rooms</strong> are strongly recommended.
-              </span>
-            </div>
+              </AlertDescription>
+            </Alert>
           )}
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-[11px] text-[#686E65]">
+          <p className="text-xs text-muted-foreground">
             Intelligent room allocation for{" "}
-            <strong className="tabular-nums">
+            <strong className="text-foreground tabular-nums">
               {bedAndSeatCount} passenger{bedAndSeatCount > 1 ? "s" : ""}
             </strong>{" "}
             (Quad, Triple &amp; Double combinations):
           </p>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {/* Primary Allocation Pill */}
-            <button
-              type="button"
-              onClick={() =>
+          <ToggleGroup
+            multiple={false}
+            value={[activeSplitKey]}
+            onValueChange={(vals) => {
+              const selectedKey = vals[0]
+              const found = allSplitOptions.find((o) => o.key === selectedKey)
+              if (found) {
                 onPrivateAllocationChange({
-                  double: splits.primaryAllocation.double,
-                  triple: splits.primaryAllocation.triple,
-                  quad: splits.primaryAllocation.quad,
+                  double: found.alloc.double,
+                  triple: found.alloc.triple,
+                  quad: found.alloc.quad,
                 })
               }
-              className={cn(
-                "flex items-center gap-2 rounded-xl border px-3.5 py-2 text-left transition-all",
-                isCurrentSplit(splits.primaryAllocation)
-                  ? "border-[#0A3622] bg-[#0A3622] text-white shadow-xs"
-                  : "border-[#E6DEC8] bg-white text-[#1A1D1A] hover:border-[#C5A059]"
-              )}
-            >
-              <span className="text-xs font-semibold tabular-nums">
-                {formatRoomSplitLabel(splits.primaryAllocation)}
-              </span>
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide tabular-nums",
-                  isCurrentSplit(splits.primaryAllocation)
-                    ? "bg-[#C5A059] text-[#0A3622]"
-                    : "bg-[#D1FAE5] text-[#065F46]"
-                )}
-              >
-                Recommended ({splits.primaryAllocation.totalRooms} Room
-                {splits.primaryAllocation.totalRooms > 1 ? "s" : ""})
-              </span>
-            </button>
-
-            {/* Alternative Valid Splits */}
-            {splits.validAlternatives.map((alt, idx) => {
-              const isSelected = isCurrentSplit(alt)
+            }}
+            className="flex flex-wrap items-center gap-2 pt-1"
+          >
+            {allSplitOptions.map((opt) => {
+              const isSelected = isCurrentSplit(opt.alloc)
               return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() =>
-                    onPrivateAllocationChange({
-                      double: alt.double,
-                      triple: alt.triple,
-                      quad: alt.quad,
-                    })
-                  }
+                <ToggleGroupItem
+                  key={opt.key}
+                  value={opt.key}
                   className={cn(
-                    "flex items-center gap-2 rounded-xl border px-3.5 py-2 text-left transition-all",
+                    "h-auto gap-2 rounded-xl border px-3.5 py-2 text-left transition-colors active:opacity-95 motion-reduce:transition-none",
                     isSelected
-                      ? "border-[#0A3622] bg-[#0A3622] text-white shadow-xs"
-                      : "border-[#E6DEC8] bg-white text-[#1A1D1A] hover:border-[#C5A059]"
+                      ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                      : "border-border bg-card text-foreground hover:border-gold-border"
                   )}
                 >
                   <span className="text-xs font-semibold tabular-nums">
-                    {formatRoomSplitLabel(alt)}
+                    {formatRoomSplitLabel(opt.alloc)}
                   </span>
-                  <span
+                  <Badge
+                    variant="secondary"
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[9px] font-semibold tabular-nums",
-                      isSelected
-                        ? "bg-[#FAF7F0] text-[#0A3622]"
-                        : "bg-[#F5EFE6] text-[#686E65]"
+                      "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
+                      opt.isRecommended
+                        ? isSelected
+                          ? "bg-gold text-gold-foreground"
+                          : "bg-status-success-bg text-status-success"
+                        : isSelected
+                          ? "bg-secondary text-primary"
+                          : "bg-muted text-muted-foreground"
                     )}
                   >
-                    Alternative ({alt.totalRooms} Room
-                    {alt.totalRooms > 1 ? "s" : ""})
-                  </span>
-                </button>
+                    {opt.isRecommended ? "Recommended" : "Alternative"} (
+                    {opt.alloc.totalRooms} Room
+                    {opt.alloc.totalRooms > 1 ? "s" : ""})
+                  </Badge>
+                </ToggleGroupItem>
               )
             })}
-          </div>
+          </ToggleGroup>
         </div>
       )}
     </div>

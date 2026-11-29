@@ -3,12 +3,20 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { asc, desc, eq, inArray } from "drizzle-orm"
-import { ArrowLeft, ChevronRight } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { z } from "zod"
 
 import { getAdminApplicationDocumentPortalData } from "@/app/actions/pilgrim-documents"
 import { ApplicationDossier } from "@/components/admin/applications/application-dossier"
 import { BookingPricingAndPaymentCard } from "@/components/admin/applications/booking-pricing-and-payment-card"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { requireAdmin } from "@/lib/auth-guard"
@@ -228,39 +236,37 @@ export default async function ApplicationDetailPage({
     <div className="flex flex-col gap-6">
       {/* Breadcrumb & Navigation */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1 rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Overview
-          </Link>
-          <ChevronRight
-            className="size-3 text-muted-foreground/60"
-            aria-hidden="true"
-          />
-          <Link
-            href="/admin/applications"
-            className="inline-flex items-center gap-1 rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            <span>Applications</span>
-          </Link>
-          <ChevronRight
-            className="size-3 text-muted-foreground/60"
-            aria-hidden="true"
-          />
-          <span className="font-mono font-semibold text-foreground tabular-nums">
-            {application.referenceNumber}
-          </span>
-          <ChevronRight
-            className="size-3 text-muted-foreground/60"
-            aria-hidden="true"
-          />
-          <span className="font-medium text-primary">
-            Booking &amp; Payments
-          </span>
-        </div>
+        <Breadcrumb>
+          <BreadcrumbList className="text-xs">
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link href="/admin" />}>
+                Overview
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={<Link href="/admin/applications" />}
+                className="inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                <span>Applications</span>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <span className="font-mono font-semibold text-foreground tabular-nums">
+                {application.referenceNumber}
+              </span>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="font-medium text-primary">
+                Booking &amp; Payments
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       </div>
 
       {/* Main 2-Column Responsive Workspace */}

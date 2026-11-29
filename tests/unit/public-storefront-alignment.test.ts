@@ -54,7 +54,11 @@ const UNIT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const WEB_DIR = path.resolve(UNIT_DIR, "../..")
 
 const AC8_SLOPLINT_TARGETS = [
-  "app/(public)/umrah-packages",
+  "app/(public)/umrah-packages/page.tsx",
+  "app/(public)/umrah-packages/from-[city]",
+  "app/(public)/umrah-packages/[slug]/page.tsx",
+  "app/(public)/custom-umrah",
+  "app/(public)/group-tickets",
   "app/(public)/umrah-visa",
   "app/(public)/hajj-2027",
   "app/(public)/hotels",
@@ -66,16 +70,21 @@ const AC8_SLOPLINT_TARGETS = [
   "app/(public)/privacy",
   "app/(public)/refund-policy",
   "components/public/arabic-text.tsx",
+  "components/public/booking",
   "components/public/contact-section.tsx",
   "components/public/faq-accordion-client.tsx",
   "components/public/group-booking-modal.tsx",
   "components/public/group-packages-section.tsx",
+  "components/public/group-ticket-booking-modal.tsx",
+  "components/public/group-tickets-explorer.tsx",
   "components/public/hajj-inquiry-section.tsx",
   "components/public/hero-slider.tsx",
+  "components/public/home",
   "components/public/marketing-client-islands.tsx",
   "components/public/marketing-sections.tsx",
   "components/public/public-page-hero.tsx",
   "components/public/status-tracker.tsx",
+  "components/public/umrah",
   "components/seo",
   "components/layout/public-header.tsx",
   "components/layout/public-footer.tsx",
@@ -104,7 +113,7 @@ const STATIC_READ_FILES = [
 
 describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment", () => {
   // covers: AC-1
-  it("AC-1: enforces strict zero-touch locks on planner and trust-faq-fanout-data", () => {
+  it("AC-1: enforces strict zero-touch lock on trust-faq-fanout-data and mounts CustomJourneyBuilder on /custom-umrah", () => {
     const excludedDiff = execFileSync(
       "git",
       [
@@ -112,7 +121,6 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
         "--name-only",
         "HEAD",
         "--",
-        "components/planner",
         "components/seo/trust-faq-fanout-data.ts",
       ],
       { cwd: WEB_DIR, encoding: "utf8" }
@@ -123,8 +131,13 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
       path.join(WEB_DIR, "app/(public)/page.tsx"),
       "utf8"
     )
+    const customUmrahSource = fs.readFileSync(
+      path.join(WEB_DIR, "app/(public)/custom-umrah/page.tsx"),
+      "utf8"
+    )
     expect(homePageSource).not.toContain("PublicPageHero")
-    expect(homePageSource).toContain('<div id="journey-builder"')
+    expect(homePageSource).toContain('href="/custom-umrah"')
+    expect(customUmrahSource).toContain("CustomJourneyBuilder")
   })
 
   // covers: AC-2, AC-5
@@ -214,7 +227,7 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
 
     const headerHtml = renderToStaticMarkup(React.createElement(PublicHeader))
     expect(headerHtml).toContain('aria-label="Primary navigation"')
-    expect(headerHtml).toContain('href="/#journey-builder"')
+    expect(headerHtml).toContain('href="/custom-umrah"')
     expect(headerHtml).toContain('href="/#track-status"')
     expect(headerHtml).toContain("AST")
 

@@ -1,10 +1,13 @@
 import { cache } from "react"
-import { and, asc, desc, eq, gte, ne } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { parseMultiHotelOptionsJsonb } from "@/db/schema/jsonb-parsers"
 import { getCachedCompanyInfo } from "@/lib/seo/company-info-loader"
-import { resolveUmrahGatewayCity } from "@/lib/seo/slugs"
+import {
+  resolveAnyPakistanGatewayCity,
+  resolveUmrahGatewayCity,
+} from "@/lib/seo/slugs"
 
 export { getCachedCompanyInfo }
 
@@ -15,6 +18,39 @@ export function getTodayPktIso(): string {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date())
+}
+
+const SYNCED_VIA_PREFIX_RE = /^\s*synced\s+via\s+[^(]+(?:\(([^)]+)\))?.*$/i
+const VENDOR_IDENTITY_WORD_RE =
+  /\b(?:saer(?:\.pk)?|upsky(?:\s+group\s+of\s+travels)?|the\s+flight\s+centre|tfc(?:\s+tours)?)\b/gi
+
+/**
+ * Strips legacy `"Synced via <Vendor>"` annotations and vendor brand words from public hotel location notes.
+ */
+export function sanitizePublicLocationNotes(
+  raw: string | null | undefined
+): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  const syncedMatch = SYNCED_VIA_PREFIX_RE.exec(trimmed)
+  if (syncedMatch) {
+    const road = syncedMatch[1]?.replace(VENDOR_IDENTITY_WORD_RE, "").trim()
+    return road ? road : null
+  }
+
+  if (/synced\s+via/i.test(trimmed)) {
+    const parenMatch = /\(([^)]+)\)/.exec(trimmed)
+    const road = parenMatch?.[1]?.replace(VENDOR_IDENTITY_WORD_RE, "").trim()
+    return road ? road : null
+  }
+
+  const cleaned = trimmed
+    .replace(VENDOR_IDENTITY_WORD_RE, "")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+  return cleaned || null
 }
 
 export interface PublicHotelDto {
@@ -70,7 +106,7 @@ function toPublicHotelDto(
     mealsAvailable: row.offersDining,
     validFrom: row.validFrom,
     validUntil: row.validUntil,
-    locationNotes: row.locationNotes,
+    locationNotes: sanitizePublicLocationNotes(row.locationNotes),
     isFeatured: row.isFeatured,
     sortOrder: row.sortOrder,
     updatedAt: row.updatedAt,
@@ -301,34 +337,92 @@ function toPublicGroupPackageDto(
 
 /**
  * 1. Cached loader for all active Umrah group packages (`with_flight` & `land_only`, wholesale net & SAR stripped).
+ * Uses flat parallel queries + Map stitching so 350+ active packages hydrate cleanly without heavy lateral joins.
  */
 export const getPublicGroupPackages = cache(
   async (): Promise<PublicGroupPackageDto[]> => {
     try {
       const todayPktIso = getTodayPktIso()
-      const rows = await db.query.groupPackages.findMany({
-        where: eq(schema.groupPackages.isActive, true),
-        orderBy: [
-          desc(schema.groupPackages.isFeatured),
-          asc(schema.groupPackages.sortOrder),
-        ],
-        with: {
-          airline: true,
-          makkahHotel: true,
-          madinahHotel: true,
-          departures: {
-            where: and(
+      const [pkgRows, depRows, airlineRows, cityRows] = await Promise.all([
+        db
+          .select()
+          .from(schema.groupPackages)
+          .where(eq(schema.groupPackages.isActive, true))
+          .orderBy(
+            desc(schema.groupPackages.isFeatured),
+            asc(schema.groupPackages.sortOrder)
+          ),
+        db
+          .select()
+          .from(schema.groupDepartures)
+          .where(
+            and(
               ne(schema.groupDepartures.status, "closed"),
               gte(schema.groupDepartures.departureDate, todayPktIso)
-            ),
-            orderBy: [asc(schema.groupDepartures.departureDate)],
-            with: {
-              departureCity: true,
-            },
-          },
-        },
-      })
-      return rows.map(toPublicGroupPackageDto)
+            )
+          )
+          .orderBy(asc(schema.groupDepartures.departureDate)),
+        db.select().from(schema.airlines),
+        db.select().from(schema.departureCities),
+      ])
+
+      if (pkgRows.length === 0) {
+        return []
+      }
+
+      const hotelIds = Array.from(
+        new Set(
+          pkgRows
+            .flatMap((pkg) => [pkg.makkahHotelId, pkg.madinahHotelId])
+            .filter((id): id is string => Boolean(id))
+        )
+      )
+
+      const hotelRows =
+        hotelIds.length > 0
+          ? await db
+              .select()
+              .from(schema.hotels)
+              .where(inArray(schema.hotels.id, hotelIds))
+          : []
+
+      const airlineMap = new Map(airlineRows.map((a) => [a.id, a]))
+      const cityMap = new Map(cityRows.map((c) => [c.id, c]))
+      const hotelMap = new Map(hotelRows.map((h) => [h.id, h]))
+
+      const depsByPackage = new Map<
+        string,
+        Array<
+          typeof schema.groupDepartures.$inferSelect & {
+            departureCity: typeof schema.departureCities.$inferSelect | null
+          }
+        >
+      >()
+
+      for (const dep of depRows) {
+        const list = depsByPackage.get(dep.packageId) ?? []
+        list.push({
+          ...dep,
+          departureCity: cityMap.get(dep.departureCityId) ?? null,
+        })
+        depsByPackage.set(dep.packageId, list)
+      }
+
+      return pkgRows.map((row) =>
+        toPublicGroupPackageDto({
+          ...row,
+          airline: row.airlineId
+            ? (airlineMap.get(row.airlineId) ?? null)
+            : null,
+          makkahHotel: row.makkahHotelId
+            ? (hotelMap.get(row.makkahHotelId) ?? null)
+            : null,
+          madinahHotel: row.madinahHotelId
+            ? (hotelMap.get(row.madinahHotelId) ?? null)
+            : null,
+          departures: depsByPackage.get(row.id) ?? [],
+        })
+      )
     } catch {
       return []
     }
@@ -378,7 +472,9 @@ export const getPublicGroupPackageBySlug = cache(
  */
 export const getPublicGroupPackagesByCity = cache(
   async (citySlugOrCode: string): Promise<PublicGroupPackageDto[]> => {
-    const gateway = resolveUmrahGatewayCity(citySlugOrCode)
+    const gateway =
+      resolveAnyPakistanGatewayCity(citySlugOrCode) ??
+      resolveUmrahGatewayCity(citySlugOrCode)
     const targetCode = (
       gateway?.airportCode ?? citySlugOrCode.trim().toUpperCase()
     ).trim()
@@ -389,8 +485,7 @@ export const getPublicGroupPackagesByCity = cache(
       .map((pkg) => ({
         ...pkg,
         departures: pkg.departures.filter(
-          (dep) =>
-            dep.departureCity?.airportCode.toUpperCase() === targetCode
+          (dep) => dep.departureCity?.airportCode.toUpperCase() === targetCode
         ),
       }))
       .filter((pkg) => pkg.departures.length > 0)
@@ -614,12 +709,7 @@ export const getPublicZiyaratCatalog = cache(
 )
 
 export type PublicFaqCategory =
-  | "general"
-  | "visa"
-  | "hotels"
-  | "transport"
-  | "packages"
-  | "hajj"
+  "general" | "visa" | "hotels" | "transport" | "packages" | "hajj"
 
 export interface PublicFaqDto {
   id: string
@@ -750,11 +840,7 @@ export const getPublicTestimonials = cache(
 )
 
 export type PublicGroupTicketCategory =
-  | "umrah"
-  | "ksa_one_way"
-  | "uae_one_way"
-  | "gulf_other"
-  | "uk_other"
+  "umrah" | "ksa_one_way" | "uae_one_way" | "gulf_other" | "uk_other"
 
 export interface PublicGroupTicketDto {
   id: string

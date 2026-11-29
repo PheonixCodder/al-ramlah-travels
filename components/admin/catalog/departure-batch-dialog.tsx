@@ -16,6 +16,12 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertGroupDeparture } from "@/app/actions/groups"
 import { Loader2, Plane, Plus } from "lucide-react"
 
@@ -174,6 +180,11 @@ function DepartureBatchFormBody({
         baggageAllowance: baggageAllowance || undefined,
       })
       if (res.success && res.data) {
+        toast.add({
+          title: batch ? "Batch updated" : "Batch scheduled",
+          description: batchCode,
+          type: "success",
+        })
         onSuccess(res.data as DepartureBatchData)
         router.refresh()
       } else {
@@ -182,13 +193,13 @@ function DepartureBatchFormBody({
             ? res.error
             : "Failed to save departure batch."
         setError(maybeError)
+        toast.add({ title: "Save failed", description: maybeError, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save departure batch.")
-      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to save departure batch."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -207,9 +218,14 @@ function DepartureBatchFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5 py-2">
@@ -227,19 +243,19 @@ function DepartureBatchFormBody({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="b-city">Departure Gateway</Label>
-            <select
+            <NativeSelect
               id="b-city"
               value={departureCityId}
               onChange={(e) => setDepartureCityId(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
               required
             >
               {cities.map((c) => (
-                <option key={c.id} value={c.id}>
+                <NativeSelectOption key={c.id} value={c.id}>
                   {c.cityName} ({c.airportCode})
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
 
@@ -293,22 +309,29 @@ function DepartureBatchFormBody({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="b-status">Status</Label>
-            <select
+            <NativeSelect
               id="b-status"
               value={status}
               onChange={(e) =>
                 setStatus(
                   e.target.value as
-                    "open" | "filling_fast" | "sold_out" | "closed"
+                    | "open"
+                    | "filling_fast"
+                    | "sold_out"
+                    | "closed"
                 )
               }
-              className="w-full rounded-md border border-input bg-background px-2.5 py-2 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
             >
-              <option value="open">Open</option>
-              <option value="filling_fast">Filling Fast (80%+)</option>
-              <option value="sold_out">Sold Out (100%)</option>
-              <option value="closed">Closed</option>
-            </select>
+              <NativeSelectOption value="open">Open</NativeSelectOption>
+              <NativeSelectOption value="filling_fast">
+                Filling Fast (80%+)
+              </NativeSelectOption>
+              <NativeSelectOption value="sold_out">
+                Sold Out (100%)
+              </NativeSelectOption>
+              <NativeSelectOption value="closed">Closed</NativeSelectOption>
+            </NativeSelect>
           </div>
         </div>
 

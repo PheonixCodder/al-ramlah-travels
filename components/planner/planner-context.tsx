@@ -1062,8 +1062,14 @@ export function PlannerProvider({
     ziyarat: true,
   })
 
+  const hasCityLegs = useMemo(
+    () => computeHasCityLegs(pillars, presetMode),
+    [pillars, presetMode]
+  )
+
   // Dynamic Step-by-Step Wizard State
-  const [activeStepId, setActiveStepIdState] = useState<WizardStepId>("setup")
+  const [activeStepIdState, setActiveStepIdState] =
+    useState<WizardStepId>("setup")
 
   const wizardSteps: WizardStep[] = useMemo(() => {
     const steps: WizardStep[] = []
@@ -1134,11 +1140,11 @@ export function PlannerProvider({
     return steps
   }, [pillars.flights, pillars.hotels, pillars.transport, pillars.ziyarat])
 
-  useEffect(() => {
-    if (!wizardSteps.some((s) => s.id === activeStepId)) {
-      setActiveStepIdState("setup")
-    }
-  }, [wizardSteps, activeStepId])
+  const activeStepId = useMemo<WizardStepId>(() => {
+    return wizardSteps.some((s) => s.id === activeStepIdState)
+      ? activeStepIdState
+      : "setup"
+  }, [wizardSteps, activeStepIdState])
 
   const [arrivalDate, setArrivalDateState] = useState<string>(initialArrival)
   const [departureDate, setDepartureDateState] =
@@ -1235,61 +1241,328 @@ export function PlannerProvider({
   const [useSameVehicle, setUseSameVehicleState] = useState<boolean>(true)
   const [globalVehicleId, setGlobalVehicleIdState] =
     useState<string>(defaultRoadVehicle)
-  const [segments, setSegments] = useState<TransportSegmentConfig[]>([])
+
+  type TransportOnlyPref = {
+    serviceType?: "private" | "shared"
+    vehicleId?: string
+    pickupTime?: string
+    enabled?: boolean
+    scheduledDate?: string
+  }
+  type ItineraryLegPref = {
+    sectorCodeOverride?: string
+    serviceType?: "private" | "shared"
+    vehicleId?: string
+    pickupTime?: string
+  }
+  type StationTransferPref = {
+    code: "MAK_TRN" | "MED_TRN"
+    vehicleId: string
+    pickupTime: string
+    scheduledDate: string
+  }
+
+  const [transportOnlyPrefs, setTransportOnlyPrefs] = useState<
+    Record<string, TransportOnlyPref>
+  >({})
+  const [itineraryLegPrefs, setItineraryLegPrefs] = useState<
+    Record<number, ItineraryLegPref>
+  >({})
+  const [stationTransferPrefs, setStationTransferPrefs] = useState<
+    StationTransferPref[]
+  >([])
 
   // Ziyarat State
-  const [ziyaratScope, setZiyaratScope] = useState<
+  const [ziyaratScopeState, setZiyaratScopeState] = useState<
     "makkah_only" | "madinah_only" | "both"
   >("both")
-  const [selectedPlaceIds, setSelectedPlaceIds] = useState<string[]>(() =>
-    catalog.ziyaratPlaces.map((p) => p.id)
+  const [selectedPlaceIdsState, setSelectedPlaceIdsState] = useState<
+    string[] | null
+  >(() =>
+    catalog.ziyaratPlaces.length > 0
+      ? catalog.ziyaratPlaces.map((p) => p.id)
+      : null
   )
   const [fallbackVehicleId, setFallbackVehicleId] =
     useState<string>(defaultRoadVehicle)
 
   // Step-6 Contact Draft (in-memory only — NEVER persisted to sessionStorage)
   const initialCityLabel = useMemo(() => {
-    const dep = catalog.departureCities.find((c) => c.id === defaultDepartureCity)
+    const dep = catalog.departureCities.find(
+      (c) => c.id === defaultDepartureCity
+    )
     return dep?.cityName?.split("/")[0]?.trim() || "Lahore"
   }, [catalog.departureCities, defaultDepartureCity])
 
-  const [contactDraft, setContactDraft] = useState<PlannerContactDraft>({
-    customerName: "",
-    customerPhone: "",
-    customerWhatsapp: "",
-    customerCity: initialCityLabel,
-    cityTouched: false,
-    customerEmail: "",
-    specialRequests: "",
-    sameAsPhone: true,
-  })
+  const [contactDraftState, setContactDraftState] =
+    useState<PlannerContactDraft>({
+      customerName: "",
+      customerPhone: "",
+      customerWhatsapp: "",
+      customerCity: initialCityLabel,
+      cityTouched: false,
+      customerEmail: "",
+      specialRequests: "",
+      sameAsPhone: true,
+    })
+
+  const contactDraft = useMemo<PlannerContactDraft>(() => {
+    if (contactDraftState.cityTouched) return contactDraftState
+    const dep = catalog.departureCities.find(
+      (c) => c.id === flights.departureCityId
+    )
+    const derivedCity = dep?.cityName?.split("/")[0]?.trim()
+    if (!derivedCity || derivedCity === contactDraftState.customerCity) {
+      return contactDraftState
+    }
+    return { ...contactDraftState, customerCity: derivedCity }
+  }, [catalog.departureCities, flights.departureCityId, contactDraftState])
+
+  const effectiveZiyaratScope = useMemo<
+    "makkah_only" | "madinah_only" | "both"
+  >(() => {
+    if (hasCityLegs) {
+      if (citySequence === "makkah_only") return "makkah_only"
+      if (citySequence === "madinah_only") return "madinah_only"
+    }
+    return ziyaratScopeState
+  }, [hasCityLegs, citySequence, ziyaratScopeState])
+
+  const selectedPlaceIds = useMemo<string[]>(() => {
+    const activeCities: Array<"makkah" | "madinah"> =
+      effectiveZiyaratScope === "both"
+        ? ["makkah", "madinah"]
+        : effectiveZiyaratScope === "makkah_only"
+          ? ["makkah"]
+          : ["madinah"]
+
+    if (selectedPlaceIdsState === null || selectedPlaceIdsState.length === 0) {
+      return catalog.ziyaratPlaces
+        .filter((p) => activeCities.includes(p.city))
+        .map((p) => p.id)
+    }
+
+    const scoped = selectedPlaceIdsState.filter((id) => {
+      const place = catalog.ziyaratPlaces.find((p) => p.id === id)
+      return place ? activeCities.includes(place.city) : true
+    })
+
+    if (scoped.length === 0) {
+      return catalog.ziyaratPlaces
+        .filter((p) => activeCities.includes(p.city))
+        .map((p) => p.id)
+    }
+
+    return scoped
+  }, [selectedPlaceIdsState, catalog.ziyaratPlaces, effectiveZiyaratScope])
+
+  const segments = useMemo<TransportSegmentConfig[]>(() => {
+    const sectors = catalog.transportSectors
+    if (sectors.length === 0) return []
+    const vehicleToUse = globalVehicleId || defaultVehicle
+
+    if (presetMode === "transport_only") {
+      return sectors.map((sector, idx) => {
+        const pref = transportOnlyPrefs[sector.id]
+        const defaultEnabled = ["JED_MAK", "MAK_MED", "MED_AIR"].includes(
+          sector.code
+        )
+
+        let scheduledDate = pref?.scheduledDate
+        if (!scheduledDate) {
+          if (
+            sector.code === "JED_MAK" ||
+            sector.code === "AIR_MED" ||
+            sector.code === "JED_MED"
+          ) {
+            scheduledDate = arrivalDate
+          } else if (
+            sector.code === "MAK_MED" ||
+            sector.code === "MED_MAK" ||
+            sector.code === "MAK_BADR_MED"
+          ) {
+            scheduledDate = addDaysToDateString(arrivalDate, 5)
+          } else {
+            scheduledDate = departureDate
+          }
+        }
+
+        const serviceType = useSameVehicle
+          ? "private"
+          : (pref?.serviceType ?? "private")
+        return {
+          segmentOrder: idx + 1,
+          sectorId: sector.id,
+          serviceType,
+          vehicleId: useSameVehicle
+            ? vehicleToUse
+            : (pref?.vehicleId ?? vehicleToUse),
+          pickupTime:
+            serviceType === "shared" ? "" : (pref?.pickupTime || "10:00"),
+          enabled: pref?.enabled !== undefined ? pref.enabled : defaultEnabled,
+          scheduledDate,
+        }
+      })
+    }
+
+    const neededSectorDefs: Array<{ code: string; defaultDate: string }> = []
+    const stay1 = stays[0]
+    const stay2 = stays[1]
+    const stay3 = stays[2]
+
+    const stay1In = stay1?.checkInDate || arrivalDate
+    const stay1Out = stay1?.checkOutDate || addDaysToDateString(stay1In, 7)
+    const stay2Out = stay2?.checkOutDate || departureDate
+    const stay3Out = stay3?.checkOutDate || departureDate
+
+    if (citySequence === "makkah_madinah") {
+      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
+      neededSectorDefs.push({ code: "MAK_MED", defaultDate: stay1Out })
+      neededSectorDefs.push({
+        code: exitAirport === "JED" ? "MED_JED" : "MED_AIR",
+        defaultDate: stay2Out,
+      })
+    } else if (citySequence === "makkah_madinah_jeddah") {
+      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
+      neededSectorDefs.push({ code: "MAK_MED", defaultDate: stay1Out })
+      neededSectorDefs.push({ code: "MED_JED", defaultDate: stay2Out })
+    } else if (citySequence === "madinah_makkah") {
+      neededSectorDefs.push({
+        code: entryAirport === "JED" ? "JED_MED" : "AIR_MED",
+        defaultDate: stay1In,
+      })
+      neededSectorDefs.push({ code: "MED_MAK", defaultDate: stay1Out })
+      neededSectorDefs.push({ code: "MAK_JED", defaultDate: stay2Out })
+    } else if (citySequence === "makkah_madinah_makkah") {
+      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
+      neededSectorDefs.push({ code: "MAK_MED", defaultDate: stay1Out })
+      neededSectorDefs.push({
+        code: "MED_MAK",
+        defaultDate: stay2?.checkOutDate || addDaysToDateString(stay1Out, 5),
+      })
+      neededSectorDefs.push({ code: "MAK_JED", defaultDate: stay3Out })
+    } else if (citySequence === "makkah_only") {
+      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
+      neededSectorDefs.push({ code: "MAK_JED", defaultDate: stay1Out })
+    } else if (citySequence === "madinah_only") {
+      neededSectorDefs.push({
+        code: entryAirport === "JED" ? "JED_MED" : "AIR_MED",
+        defaultDate: stay1In,
+      })
+      neededSectorDefs.push({
+        code: exitAirport === "JED" ? "MED_JED" : "MED_AIR",
+        defaultDate: stay1Out,
+      })
+    }
+
+    const primarySegments = neededSectorDefs
+      .map((item, idx) => {
+        const order = idx + 1
+        const pref = itineraryLegPrefs[order]
+        let sector = sectors.find((s) => s.code === item.code)
+        if (
+          item.code === "MAK_MED" &&
+          (pref?.sectorCodeOverride === "MAK_MED" ||
+            pref?.sectorCodeOverride === "MAK_BADR_MED")
+        ) {
+          const overrideSector = sectors.find(
+            (s) => s.code === pref.sectorCodeOverride
+          )
+          if (overrideSector) {
+            sector = overrideSector
+          }
+        }
+        if (!sector) sector = sectors[idx % sectors.length]
+        if (!sector) return null
+
+        const serviceType = useSameVehicle
+          ? "private"
+          : (pref?.serviceType ?? "private")
+        return {
+          segmentOrder: order,
+          sectorId: sector.id,
+          serviceType,
+          vehicleId: useSameVehicle
+            ? vehicleToUse
+            : (pref?.vehicleId ?? vehicleToUse),
+          pickupTime:
+            serviceType === "shared" ? "" : (pref?.pickupTime || "10:00"),
+          enabled: true,
+          scheduledDate: item.defaultDate,
+        }
+      })
+      .filter((s): s is TransportSegmentConfig => s !== null)
+
+    const combined = [...primarySegments]
+    stationTransferPrefs.forEach((st) => {
+      const sec = sectors.find((s) => s.code === st.code)
+      if (!sec) return
+      combined.push({
+        segmentOrder: combined.length + 1,
+        sectorId: sec.id,
+        serviceType: "private",
+        vehicleId: st.vehicleId || defaultRoadVehicle,
+        pickupTime: st.pickupTime || "08:00",
+        enabled: true,
+        scheduledDate: st.scheduledDate || arrivalDate,
+      })
+    })
+
+    return pruneOrphanedStationTransfers(
+      combined,
+      sectors,
+      catalog.vehicles,
+      presetMode
+    )
+  }, [
+    catalog.transportSectors,
+    catalog.vehicles,
+    citySequence,
+    entryAirport,
+    exitAirport,
+    presetMode,
+    defaultVehicle,
+    defaultRoadVehicle,
+    stays,
+    arrivalDate,
+    departureDate,
+    globalVehicleId,
+    useSameVehicle,
+    transportOnlyPrefs,
+    itineraryLegPrefs,
+    stationTransferPrefs,
+  ])
+
+  const { effectiveArrivalDate, effectiveDepartureDate } = useMemo(() => {
+    if (presetMode !== "transport_only") {
+      return {
+        effectiveArrivalDate: arrivalDate,
+        effectiveDepartureDate: departureDate,
+      }
+    }
+    const enabledDates = segments
+      .filter((s) => s.enabled && s.scheduledDate)
+      .map((s) => s.scheduledDate)
+    if (enabledDates.length === 0) {
+      return {
+        effectiveArrivalDate: arrivalDate,
+        effectiveDepartureDate: departureDate,
+      }
+    }
+    const sorted = [...enabledDates].sort()
+    return {
+      effectiveArrivalDate: sorted[0] ?? arrivalDate,
+      effectiveDepartureDate: sorted[sorted.length - 1] ?? departureDate,
+    }
+  }, [presetMode, segments, arrivalDate, departureDate])
 
   const [clientSubmissionId, setClientSubmissionId] = useState<string>(() =>
     generateClientSubmissionId()
   )
 
-  // Sync default contact city from departure city until user edits city manually
-  useEffect(() => {
-    if (contactDraft.cityTouched) return
-    const dep = catalog.departureCities.find(
-      (c) => c.id === flights.departureCityId
-    )
-    const derivedCity = dep?.cityName?.split("/")[0]?.trim()
-    if (derivedCity && derivedCity !== contactDraft.customerCity) {
-      setContactDraft((prev) =>
-        prev.cityTouched ? prev : { ...prev, customerCity: derivedCity }
-      )
-    }
-  }, [
-    catalog.departureCities,
-    flights.departureCityId,
-    contactDraft.cityTouched,
-    contactDraft.customerCity,
-  ])
-
   const updateContactDraft = useCallback(
     (updates: Partial<PlannerContactDraft>) => {
-      setContactDraft((prev) => {
+      setContactDraftState((prev) => {
         const next = { ...prev, ...updates }
         if (next.sameAsPhone && updates.customerPhone !== undefined) {
           next.customerWhatsapp = updates.customerPhone
@@ -1312,7 +1585,15 @@ export function PlannerProvider({
   }, [])
 
   const applyResolvedPrefillState = useCallback(
-    (resolved: ResolvablePlannerState, shouldScroll: boolean) => {
+    (
+      resolved: ResolvablePlannerState,
+      shouldScroll: boolean,
+      transportExtras?: {
+        useSameVehicle?: boolean
+        globalVehicleId?: string
+        fallbackVehicleId?: string
+      }
+    ) => {
       setPresetModeState(resolved.presetMode)
       setPillars(resolved.pillars)
       setArrivalDateState(resolved.arrivalDate)
@@ -1325,10 +1606,19 @@ export function PlannerProvider({
       setExitAirportState(resolved.exitAirport)
       setStays(resolved.stays)
       setFlights(resolved.flights)
-      setZiyaratScope(resolved.ziyaratScope)
-      setSelectedPlaceIds(resolved.selectedPlaceIds)
+      setZiyaratScopeState(resolved.ziyaratScope)
+      setSelectedPlaceIdsState(resolved.selectedPlaceIds)
       setActiveStepIdState(resolved.activeStepId)
-      setContactDraft((prev) =>
+      if (transportExtras?.useSameVehicle !== undefined) {
+        setUseSameVehicleState(transportExtras.useSameVehicle)
+      }
+      if (transportExtras?.globalVehicleId) {
+        setGlobalVehicleIdState(transportExtras.globalVehicleId)
+      }
+      if (transportExtras?.fallbackVehicleId) {
+        setFallbackVehicleId(transportExtras.fallbackVehicleId)
+      }
+      setContactDraftState((prev) =>
         prev.cityTouched
           ? prev
           : { ...prev, customerCity: resolved.customerCity }
@@ -1349,8 +1639,8 @@ export function PlannerProvider({
   const latestStateRef = useRef<ResolvablePlannerState>({
     presetMode,
     pillars,
-    arrivalDate,
-    departureDate,
+    arrivalDate: effectiveArrivalDate,
+    departureDate: effectiveDepartureDate,
     adults,
     children,
     infants,
@@ -1359,7 +1649,7 @@ export function PlannerProvider({
     exitAirport,
     stays,
     flights,
-    ziyaratScope,
+    ziyaratScope: effectiveZiyaratScope,
     selectedPlaceIds,
     customerCity: contactDraft.customerCity,
     activeStepId,
@@ -1368,8 +1658,8 @@ export function PlannerProvider({
     latestStateRef.current = {
       presetMode,
       pillars,
-      arrivalDate,
-      departureDate,
+      arrivalDate: effectiveArrivalDate,
+      departureDate: effectiveDepartureDate,
       adults,
       children,
       infants,
@@ -1378,7 +1668,7 @@ export function PlannerProvider({
       exitAirport,
       stays,
       flights,
-      ziyaratScope,
+      ziyaratScope: effectiveZiyaratScope,
       selectedPlaceIds,
       customerCity: contactDraft.customerCity,
       activeStepId,
@@ -1392,12 +1682,19 @@ export function PlannerProvider({
     if (typeof window === "undefined") return
 
     let baseState: ResolvablePlannerState = { ...latestStateRef.current }
+    let hasStorageHydration = false
+    const transportExtras: {
+      useSameVehicle?: boolean
+      globalVehicleId?: string
+      fallbackVehicleId?: string
+    } = {}
 
     try {
       const raw = window.sessionStorage.getItem(PLANNER_DRAFT_STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<StoredNonPiiPlannerDraft>
         if (parsed.v === 1) {
+          hasStorageHydration = true
           const todayPkt = getTodayPktIso()
           if (
             parsed.presetMode &&
@@ -1461,18 +1758,39 @@ export function PlannerProvider({
 
           if (Array.isArray(parsed.stays) && parsed.stays.length > 0) {
             baseState.stays = parsed.stays
+          } else {
+            const hydratedBedCount = Math.max(
+              1,
+              baseState.adults + baseState.children
+            )
+            if (hydratedBedCount !== 2) {
+              baseState.stays = baseState.stays.map((s) => {
+                const hotel = catalog.hotels.find((h) => h.id === s.hotelId)
+                const split = calculatePrivateRoomSplits(
+                  hydratedBedCount,
+                  hotel?.availableRoomTypes
+                ).primaryAllocation
+                return {
+                  ...s,
+                  roomCategory:
+                    hydratedBedCount === 1 ? "private" : s.roomCategory,
+                  privateRoomAllocation: split,
+                }
+              })
+            }
           }
+
           if (parsed.flights && typeof parsed.flights === "object") {
             baseState.flights = { ...baseState.flights, ...parsed.flights }
           }
           if (typeof parsed.useSameVehicle === "boolean") {
-            setUseSameVehicleState(parsed.useSameVehicle)
+            transportExtras.useSameVehicle = parsed.useSameVehicle
           }
           if (
             typeof parsed.globalVehicleId === "string" &&
             parsed.globalVehicleId
           ) {
-            setGlobalVehicleIdState(parsed.globalVehicleId)
+            transportExtras.globalVehicleId = parsed.globalVehicleId
           }
           if (parsed.ziyaratScope) {
             baseState.ziyaratScope = parsed.ziyaratScope
@@ -1487,7 +1805,7 @@ export function PlannerProvider({
             typeof parsed.fallbackVehicleId === "string" &&
             parsed.fallbackVehicleId
           ) {
-            setFallbackVehicleId(parsed.fallbackVehicleId)
+            transportExtras.fallbackVehicleId = parsed.fallbackVehicleId
           }
         }
       }
@@ -1500,9 +1818,9 @@ export function PlannerProvider({
     if (prefill.hasAnyOverride) {
       lastAppliedUrlSearchRef.current = initialSearch
       baseState = resolvePlannerPrefillState(baseState, prefill, catalog)
-      applyResolvedPrefillState(baseState, true)
-    } else {
-      applyResolvedPrefillState(baseState, false)
+      applyResolvedPrefillState(baseState, true, transportExtras)
+    } else if (hasStorageHydration) {
+      applyResolvedPrefillState(baseState, false, transportExtras)
     }
   }, [applyResolvedPrefillState, catalog])
 
@@ -1531,8 +1849,8 @@ export function PlannerProvider({
       const snapshot = buildNonPiiPlannerDraftSnapshot({
         presetMode,
         pillars,
-        arrivalDate,
-        departureDate,
+        arrivalDate: effectiveArrivalDate,
+        departureDate: effectiveDepartureDate,
         adults,
         children,
         infants,
@@ -1543,7 +1861,7 @@ export function PlannerProvider({
         flights,
         useSameVehicle,
         globalVehicleId,
-        ziyaratScope,
+        ziyaratScope: effectiveZiyaratScope,
         selectedPlaceIds,
         fallbackVehicleId,
       })
@@ -1557,8 +1875,8 @@ export function PlannerProvider({
   }, [
     presetMode,
     pillars,
-    arrivalDate,
-    departureDate,
+    effectiveArrivalDate,
+    effectiveDepartureDate,
     adults,
     children,
     infants,
@@ -1569,36 +1887,14 @@ export function PlannerProvider({
     flights,
     useSameVehicle,
     globalVehicleId,
-    ziyaratScope,
+    effectiveZiyaratScope,
     selectedPlaceIds,
     fallbackVehicleId,
   ])
 
-  // Auto-initialize ziyarat places if catalog was populated after initial render
-  useEffect(() => {
-    if (catalog.ziyaratPlaces.length > 0) {
-      setSelectedPlaceIds((prev) => {
-        if (prev.length === 0) {
-          const places = catalog.ziyaratPlaces.filter((p) => {
-            if (ziyaratScope === "both") return true
-            if (ziyaratScope === "makkah_only") return p.city === "makkah"
-            return p.city === "madinah"
-          })
-          return places.map((p) => p.id)
-        }
-        return prev
-      })
-    }
-  }, [catalog.ziyaratPlaces, ziyaratScope])
-
-  const hasCityLegs = useMemo(
-    () => computeHasCityLegs(pillars, presetMode),
-    [pillars, presetMode]
-  )
-
   const syncPlacesForScope = useCallback(
     (targetScope: "makkah_only" | "madinah_only" | "both") => {
-      setSelectedPlaceIds((prev) => {
+      setSelectedPlaceIdsState((prev) => {
         const activeCities: Array<"makkah" | "madinah"> =
           targetScope === "both"
             ? ["makkah", "madinah"]
@@ -1607,10 +1903,11 @@ export function PlannerProvider({
               : ["madinah"]
 
         const nextSelected: string[] = []
+        const prevList = prev ?? []
 
         for (const city of activeCities) {
           const cityPlaces = catalog.ziyaratPlaces.filter((p) => p.city === city)
-          const existingInCity = prev.filter((id) =>
+          const existingInCity = prevList.filter((id) =>
             cityPlaces.some((p) => p.id === id)
           )
 
@@ -1644,27 +1941,11 @@ export function PlannerProvider({
           targetScope = "madinah_only"
         }
       }
-      setZiyaratScope(targetScope)
+      setZiyaratScopeState(targetScope)
       syncPlacesForScope(targetScope)
     },
     [hasCityLegs, citySequence, syncPlacesForScope]
   )
-
-  // Auto-sync Ziyarat scope with single-city sequence when city legs are present
-  useEffect(() => {
-    if (hasCityLegs) {
-      if (citySequence === "makkah_only" && ziyaratScope !== "makkah_only") {
-        setZiyaratScope("makkah_only")
-        syncPlacesForScope("makkah_only")
-      } else if (
-        citySequence === "madinah_only" &&
-        ziyaratScope !== "madinah_only"
-      ) {
-        setZiyaratScope("madinah_only")
-        syncPlacesForScope("madinah_only")
-      }
-    }
-  }, [hasCityLegs, citySequence, ziyaratScope, syncPlacesForScope])
 
   // Sync stays when sequence or dates change
   const recomputeStays = useCallback(
@@ -1704,9 +1985,18 @@ export function PlannerProvider({
         setEntryAirportState("MED")
         setExitAirportState("MED")
       }
+      if (hasCityLegs) {
+        if (seq === "makkah_only") {
+          setZiyaratScopeState("makkah_only")
+          syncPlacesForScope("makkah_only")
+        } else if (seq === "madinah_only") {
+          setZiyaratScopeState("madinah_only")
+          syncPlacesForScope("madinah_only")
+        }
+      }
       recomputeStays(seq, arrivalDate, stays)
     },
-    [arrivalDate, recomputeStays, stays]
+    [arrivalDate, hasCityLegs, recomputeStays, stays, syncPlacesForScope]
   )
 
   const setEntryAirport = useCallback(
@@ -1793,229 +2083,6 @@ export function PlannerProvider({
     [arrivalDate, citySequence, hasCityLegs, stays]
   )
 
-  // Auto-reallocate private rooms when bed count changes
-  useEffect(() => {
-    setStays((prev) =>
-      prev.map((s) => {
-        const hotel = catalog.hotels.find((h) => h.id === s.hotelId)
-        const split = calculatePrivateRoomSplits(
-          bedAndSeatCount,
-          hotel?.availableRoomTypes
-        ).primaryAllocation
-        return {
-          ...s,
-          roomCategory: bedAndSeatCount === 1 ? "private" : s.roomCategory,
-          privateRoomAllocation: split,
-        }
-      })
-    )
-  }, [bedAndSeatCount, catalog.hotels])
-
-  // Transport Segments Auto-Generation / Synchronization
-  useEffect(() => {
-    const sectors = catalog.transportSectors
-    const vehicleToUse = globalVehicleId || defaultVehicle
-
-    if (presetMode === "transport_only") {
-      setSegments((prevSegments) => {
-        const prevMap = new Map(prevSegments.map((s) => [s.sectorId, s]))
-        return sectors.map((sector, idx) => {
-          const existing = prevMap.get(sector.id)
-          const defaultEnabled = ["JED_MAK", "MAK_MED", "MED_AIR"].includes(
-            sector.code
-          )
-
-          let scheduledDate = existing?.scheduledDate
-          if (!scheduledDate) {
-            if (
-              sector.code === "JED_MAK" ||
-              sector.code === "AIR_MED" ||
-              sector.code === "JED_MED"
-            ) {
-              scheduledDate = arrivalDate
-            } else if (
-              sector.code === "MAK_MED" ||
-              sector.code === "MED_MAK" ||
-              sector.code === "MAK_BADR_MED"
-            ) {
-              scheduledDate = addDaysToDateString(arrivalDate, 5)
-            } else {
-              scheduledDate = departureDate
-            }
-          }
-
-          const serviceType = existing?.serviceType ?? "private"
-          return {
-            segmentOrder: idx + 1,
-            sectorId: sector.id,
-            serviceType,
-            vehicleId: useSameVehicle
-              ? vehicleToUse
-              : (existing?.vehicleId ?? vehicleToUse),
-            pickupTime:
-              serviceType === "shared"
-                ? ""
-                : (existing?.pickupTime || "10:00"),
-            enabled:
-              existing !== undefined ? existing.enabled : defaultEnabled,
-            scheduledDate,
-          }
-        })
-      })
-      return
-    }
-
-    const neededSectorDefs: Array<{ code: string; defaultDate: string }> = []
-    const stay1 = stays[0]
-    const stay2 = stays[1]
-    const stay3 = stays[2]
-
-    const stay1In = stay1?.checkInDate || arrivalDate
-    const stay1Out = stay1?.checkOutDate || addDaysToDateString(stay1In, 7)
-    const stay2Out = stay2?.checkOutDate || departureDate
-    const stay3Out = stay3?.checkOutDate || departureDate
-
-    if (citySequence === "makkah_madinah") {
-      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
-      neededSectorDefs.push({ code: "MAK_MED", defaultDate: stay1Out })
-      neededSectorDefs.push({
-        code: exitAirport === "JED" ? "MED_JED" : "MED_AIR",
-        defaultDate: stay2Out,
-      })
-    } else if (citySequence === "makkah_madinah_jeddah") {
-      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
-      neededSectorDefs.push({ code: "MAK_MED", defaultDate: stay1Out })
-      neededSectorDefs.push({ code: "MED_JED", defaultDate: stay2Out })
-    } else if (citySequence === "madinah_makkah") {
-      neededSectorDefs.push({
-        code: entryAirport === "JED" ? "JED_MED" : "AIR_MED",
-        defaultDate: stay1In,
-      })
-      neededSectorDefs.push({ code: "MED_MAK", defaultDate: stay1Out })
-      neededSectorDefs.push({ code: "MAK_JED", defaultDate: stay2Out })
-    } else if (citySequence === "makkah_madinah_makkah") {
-      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
-      neededSectorDefs.push({ code: "MAK_MED", defaultDate: stay1Out })
-      neededSectorDefs.push({
-        code: "MED_MAK",
-        defaultDate:
-          stay2?.checkOutDate || addDaysToDateString(stay1Out, 5),
-      })
-      neededSectorDefs.push({ code: "MAK_JED", defaultDate: stay3Out })
-    } else if (citySequence === "makkah_only") {
-      neededSectorDefs.push({ code: "JED_MAK", defaultDate: stay1In })
-      neededSectorDefs.push({ code: "MAK_JED", defaultDate: stay1Out })
-    } else if (citySequence === "madinah_only") {
-      neededSectorDefs.push({
-        code: entryAirport === "JED" ? "JED_MED" : "AIR_MED",
-        defaultDate: stay1In,
-      })
-      neededSectorDefs.push({
-        code: exitAirport === "JED" ? "MED_JED" : "MED_AIR",
-        defaultDate: stay1Out,
-      })
-    }
-
-    setSegments((prevSegments) => {
-      const prevMap = new Map(prevSegments.map((s) => [s.segmentOrder, s]))
-      const existingStationTransfers = prevSegments.filter((s) => {
-        const sec = sectors.find((ts) => ts.id === s.sectorId)
-        return (
-          sec &&
-          (sec.code === "MAK_TRN" || sec.code === "MED_TRN") &&
-          s.enabled !== false
-        )
-      })
-
-      const primarySegments = neededSectorDefs
-        .map((item, idx) => {
-          const order = idx + 1
-          const existing = prevMap.get(order)
-          let sector = sectors.find((s) => s.code === item.code)
-          if (existing) {
-            const existingSector = sectors.find(
-              (s) => s.id === existing.sectorId
-            )
-            if (
-              item.code === "MAK_MED" &&
-              existingSector &&
-              (existingSector.code === "MAK_MED" ||
-                existingSector.code === "MAK_BADR_MED")
-            ) {
-              sector = existingSector
-            }
-          }
-          if (!sector) sector = sectors[idx % sectors.length]
-          if (!sector) return null
-
-          const serviceType = existing?.serviceType ?? "private"
-          return {
-            segmentOrder: order,
-            sectorId: sector.id,
-            serviceType,
-            vehicleId: useSameVehicle
-              ? vehicleToUse
-              : (existing?.vehicleId ?? vehicleToUse),
-            pickupTime:
-              serviceType === "shared"
-                ? ""
-                : (existing?.pickupTime || "10:00"),
-            enabled: true,
-            scheduledDate: item.defaultDate,
-          }
-        })
-        .filter((s): s is TransportSegmentConfig => s !== null)
-
-      const combined = [...primarySegments]
-      existingStationTransfers.forEach((st) => {
-        combined.push({
-          ...st,
-          segmentOrder: combined.length + 1,
-        })
-      })
-
-      return pruneOrphanedStationTransfers(
-        combined,
-        sectors,
-        catalog.vehicles,
-        presetMode
-      )
-    })
-  }, [
-    catalog.transportSectors,
-    catalog.vehicles,
-    citySequence,
-    entryAirport,
-    exitAirport,
-    presetMode,
-    defaultVehicle,
-    stays,
-    arrivalDate,
-    departureDate,
-    globalVehicleId,
-    useSameVehicle,
-  ])
-
-  // Sync dates from enabled transport segments in transport_only mode
-  useEffect(() => {
-    if (presetMode !== "transport_only") return
-    const enabledSegmentsWithDates = segments
-      .filter((s) => s.enabled && s.scheduledDate)
-      .map((s) => s.scheduledDate)
-
-    if (enabledSegmentsWithDates.length > 0) {
-      const sorted = [...enabledSegmentsWithDates].sort()
-      const earliest = sorted[0]
-      const latest = sorted[sorted.length - 1]
-      if (earliest && earliest !== arrivalDate) {
-        setArrivalDateState(earliest)
-      }
-      if (latest && latest !== departureDate) {
-        setDepartureDateState(latest)
-      }
-    }
-  }, [presetMode, segments, arrivalDate, departureDate])
-
   // Sync global vehicle change across segments if useSameVehicle is true
   const setGlobalVehicleId = useCallback(
     (id: string) => {
@@ -2025,50 +2092,72 @@ export function PlannerProvider({
 
       setGlobalVehicleIdState(validId)
       if (useSameVehicle) {
-        setSegments((prev) =>
-          pruneOrphanedStationTransfers(
-            prev.map((s) => ({
-              ...s,
+        setItineraryLegPrefs((prev) => {
+          const next: Record<number, ItineraryLegPref> = {}
+          for (const [k, v] of Object.entries(prev)) {
+            next[Number(k)] = {
+              ...v,
               vehicleId: validId,
               serviceType: "private",
-              pickupTime: s.pickupTime || "10:00",
-            })),
-            catalog.transportSectors,
-            catalog.vehicles,
-            presetMode
-          )
-        )
+              pickupTime: v.pickupTime || "10:00",
+            }
+          }
+          return next
+        })
+        setTransportOnlyPrefs((prev) => {
+          const next: Record<string, TransportOnlyPref> = {}
+          for (const [k, v] of Object.entries(prev)) {
+            next[k] = {
+              ...v,
+              vehicleId: validId,
+              serviceType: "private",
+              pickupTime: v.pickupTime || "10:00",
+            }
+          }
+          return next
+        })
+        if (presetMode !== "transport_only") {
+          setStationTransferPrefs([])
+        }
       }
     },
-    [
-      catalog.transportSectors,
-      catalog.vehicles,
-      defaultRoadVehicle,
-      presetMode,
-      useSameVehicle,
-    ]
+    [catalog.vehicles, defaultRoadVehicle, presetMode, useSameVehicle]
   )
 
   const setUseSameVehicle = useCallback(
     (val: boolean) => {
       setUseSameVehicleState(val)
       if (val && globalVehicleId) {
-        setSegments((prev) =>
-          pruneOrphanedStationTransfers(
-            prev.map((s) => ({
-              ...s,
+        setItineraryLegPrefs((prev) => {
+          const next: Record<number, ItineraryLegPref> = {}
+          for (const [k, v] of Object.entries(prev)) {
+            next[Number(k)] = {
+              ...v,
               vehicleId: globalVehicleId,
               serviceType: "private",
-              pickupTime: s.pickupTime || "10:00",
-            })),
-            catalog.transportSectors,
-            catalog.vehicles,
-            presetMode
-          )
-        )
+              pickupTime: v.pickupTime || "10:00",
+            }
+          }
+          return next
+        })
+        setTransportOnlyPrefs((prev) => {
+          const next: Record<string, TransportOnlyPref> = {}
+          for (const [k, v] of Object.entries(prev)) {
+            next[k] = {
+              ...v,
+              vehicleId: globalVehicleId,
+              serviceType: "private",
+              pickupTime: v.pickupTime || "10:00",
+            }
+          }
+          return next
+        })
+        if (presetMode !== "transport_only") {
+          setStationTransferPrefs([])
+        }
       }
     },
-    [catalog.transportSectors, catalog.vehicles, globalVehicleId, presetMode]
+    [globalVehicleId, presetMode]
   )
 
   const syncDatesForModeAndPillars = useCallback(
@@ -2079,7 +2168,15 @@ export function PlannerProvider({
         setArrivalDateState(safeArrival)
       }
 
-      if (computeHasCityLegs(nextPillars, nextMode)) {
+      const nextHasCityLegs = computeHasCityLegs(nextPillars, nextMode)
+      if (nextHasCityLegs) {
+        if (citySequence === "makkah_only") {
+          setZiyaratScopeState("makkah_only")
+          syncPlacesForScope("makkah_only")
+        } else if (citySequence === "madinah_only") {
+          setZiyaratScopeState("madinah_only")
+          syncPlacesForScope("madinah_only")
+        }
         recomputeStays(citySequence, safeArrival, stays)
       } else if (nextMode !== "transport_only") {
         if (getDaysBetween(safeArrival, departureDate) < 1) {
@@ -2087,7 +2184,14 @@ export function PlannerProvider({
         }
       }
     },
-    [arrivalDate, citySequence, departureDate, recomputeStays, stays]
+    [
+      arrivalDate,
+      citySequence,
+      departureDate,
+      recomputeStays,
+      stays,
+      syncPlacesForScope,
+    ]
   )
 
   const setPresetMode = useCallback(
@@ -2096,9 +2200,17 @@ export function PlannerProvider({
       const nextPillars =
         mode === "custom_mix" ? pillars : pillarsForPresetMode(mode)
       setPillars(nextPillars)
+      if (
+        (activeStepIdState === "flights" && !nextPillars.flights) ||
+        (activeStepIdState === "hotels" && !nextPillars.hotels) ||
+        (activeStepIdState === "transport" && !nextPillars.transport) ||
+        (activeStepIdState === "ziyarat" && !nextPillars.ziyarat)
+      ) {
+        setActiveStepIdState("setup")
+      }
       syncDatesForModeAndPillars(mode, nextPillars)
     },
-    [pillars, syncDatesForModeAndPillars]
+    [activeStepIdState, pillars, syncDatesForModeAndPillars]
   )
 
   const togglePillar = useCallback(
@@ -2118,30 +2230,59 @@ export function PlannerProvider({
 
       setPillars(next)
       setPresetModeState(nextMode)
+      if (!nextVal && activeStepIdState === pillar) {
+        setActiveStepIdState("setup")
+      }
       syncDatesForModeAndPillars(nextMode, next)
     },
-    [pillars, syncDatesForModeAndPillars]
+    [activeStepIdState, pillars, syncDatesForModeAndPillars]
   )
 
   const setTravellers = useCallback(
     (counts: { adults?: number; children?: number; infants?: number }) => {
+      const nextAdults =
+        counts.adults !== undefined
+          ? Math.max(1, Math.min(30, counts.adults))
+          : adults
+      const nextChildren =
+        counts.children !== undefined
+          ? Math.max(0, Math.min(20, counts.children))
+          : children
+
       if (counts.adults !== undefined) {
-        const safeAdults = Math.max(1, Math.min(30, counts.adults))
-        setAdults(safeAdults)
-        setInfants((prevInfants) => Math.min(prevInfants, safeAdults))
+        setAdults(nextAdults)
+        setInfants((prevInfants) => Math.min(prevInfants, nextAdults))
       }
       if (counts.children !== undefined) {
-        setChildren(Math.max(0, Math.min(20, counts.children)))
+        setChildren(nextChildren)
       }
       if (counts.infants !== undefined) {
         setInfants((prev) => {
           const maxInfants =
-            counts.adults !== undefined ? Math.max(1, counts.adults) : adults
+            counts.adults !== undefined ? Math.max(1, nextAdults) : adults
           return Math.max(0, Math.min(maxInfants, counts.infants ?? prev))
         })
       }
+
+      const nextBedCount = Math.max(1, nextAdults + nextChildren)
+      if (nextBedCount !== bedAndSeatCount) {
+        setStays((prev) =>
+          prev.map((s) => {
+            const hotel = catalog.hotels.find((h) => h.id === s.hotelId)
+            const split = calculatePrivateRoomSplits(
+              nextBedCount,
+              hotel?.availableRoomTypes
+            ).primaryAllocation
+            return {
+              ...s,
+              roomCategory: nextBedCount === 1 ? "private" : s.roomCategory,
+              privateRoomAllocation: split,
+            }
+          })
+        )
+      }
     },
-    [adults]
+    [adults, bedAndSeatCount, catalog.hotels, children]
   )
 
   const updateStay = useCallback(
@@ -2291,89 +2432,128 @@ export function PlannerProvider({
         setUseSameVehicleState(false)
       }
 
-      setSegments((prev) => {
-        if (updates.enabled === false) {
-          if (presetMode !== "transport_only") {
-            return prev
-          }
-          const currentlyEnabled = prev.filter((s) => s.enabled !== false).length
-          if (currentlyEnabled <= 1) {
-            return prev
+      const currentSeg = segments.find((s) => s.segmentOrder === segmentOrder)
+      if (!currentSeg) return
+
+      if (updates.enabled === false) {
+        if (presetMode !== "transport_only") return
+        const currentlyEnabled = segments.filter(
+          (s) => s.enabled !== false
+        ).length
+        if (currentlyEnabled <= 1) return
+      }
+
+      const next = { ...currentSeg, ...updates }
+      const sector = catalog.transportSectors.find(
+        (sec) => sec.id === next.sectorId
+      )
+
+      if (sector) {
+        const isPrivate = next.serviceType === "private"
+        const candidateVehicle = catalog.vehicles.find(
+          (v) => v.id === next.vehicleId
+        )
+
+        let isValid = false
+        if (candidateVehicle) {
+          if (isPrivate) {
+            isValid =
+              candidateVehicle.category !== "train" &&
+              candidateVehicle.bookingMode !== "shared_only"
+          } else if (candidateVehicle.category === "train") {
+            isValid = Boolean(sector.supportsTrain)
+          } else {
+            isValid = candidateVehicle.bookingMode !== "private_only"
           }
         }
 
-        const mapped = prev.map((s) => {
-          if (s.segmentOrder !== segmentOrder) return s
+        if (!isValid) {
+          const fallback = catalog.vehicles.find((v) => {
+            if (isPrivate) {
+              return (
+                v.category !== "train" &&
+                v.bookingMode !== "shared_only" &&
+                (v.isActive === undefined || v.isActive)
+              )
+            }
+            return sector.supportsTrain && v.category === "train"
+              ? true
+              : v.bookingMode !== "private_only" &&
+                  (v.isActive === undefined || v.isActive)
+          })
+          if (fallback) {
+            next.vehicleId = fallback.id
+          }
+        }
+      }
 
-          const next = { ...s, ...updates }
-          const sector = catalog.transportSectors.find(
-            (sec) => sec.id === next.sectorId
+      if (next.serviceType === "shared") {
+        next.pickupTime = ""
+      } else if (!next.pickupTime) {
+        next.pickupTime = "10:00"
+      }
+
+      if (presetMode === "transport_only") {
+        setTransportOnlyPrefs((prev) => ({
+          ...prev,
+          [next.sectorId]: {
+            serviceType: next.serviceType,
+            vehicleId: next.vehicleId,
+            pickupTime: next.pickupTime,
+            enabled: next.enabled,
+            scheduledDate: next.scheduledDate,
+          },
+        }))
+        return
+      }
+
+      if (sector && (sector.code === "MAK_TRN" || sector.code === "MED_TRN")) {
+        const trnCode = sector.code as "MAK_TRN" | "MED_TRN"
+        setStationTransferPrefs((prev) =>
+          prev.map((st) =>
+            st.code === trnCode
+              ? {
+                  ...st,
+                  vehicleId: next.vehicleId,
+                  pickupTime: next.pickupTime || "08:00",
+                  scheduledDate: next.scheduledDate,
+                }
+              : st
           )
-
-          if (sector) {
-            const isPrivate = next.serviceType === "private"
-            const candidateVehicle = catalog.vehicles.find(
-              (v) => v.id === next.vehicleId
-            )
-
-            let isValid = false
-            if (candidateVehicle) {
-              if (isPrivate) {
-                isValid =
-                  candidateVehicle.category !== "train" &&
-                  candidateVehicle.bookingMode !== "shared_only"
-              } else {
-                if (candidateVehicle.category === "train") {
-                  isValid = Boolean(sector.supportsTrain)
-                } else {
-                  isValid = candidateVehicle.bookingMode !== "private_only"
-                }
-              }
-            }
-
-            if (!isValid) {
-              const fallback = catalog.vehicles.find((v) => {
-                if (isPrivate) {
-                  return (
-                    v.category !== "train" &&
-                    v.bookingMode !== "shared_only" &&
-                    (v.isActive === undefined || v.isActive)
-                  )
-                } else {
-                  return sector.supportsTrain && v.category === "train"
-                    ? true
-                    : v.bookingMode !== "private_only" &&
-                        (v.isActive === undefined || v.isActive)
-                }
-              })
-              if (fallback) {
-                next.vehicleId = fallback.id
-              }
-            }
-          }
-
-          if (next.serviceType === "shared") {
-            next.pickupTime = ""
-          } else if (!next.pickupTime) {
-            next.pickupTime = "10:00"
-          }
-
-          return next
-        })
-
-        return pruneOrphanedStationTransfers(
-          mapped,
-          catalog.transportSectors,
-          catalog.vehicles,
-          presetMode
         )
+        return
+      }
+
+      setItineraryLegPrefs((prev) => ({
+        ...prev,
+        [segmentOrder]: {
+          ...prev[segmentOrder],
+          serviceType: next.serviceType,
+          vehicleId: next.vehicleId,
+          pickupTime: next.pickupTime,
+        },
+      }))
+
+      // Prune orphaned station transfers if no train leg remains active
+      const updatedSegments = segments.map((s) =>
+        s.segmentOrder === segmentOrder ? next : s
+      )
+      const stillHasTrain = updatedSegments.some((seg) => {
+        if (seg.enabled === false) return false
+        const veh = catalog.vehicles.find((v) => v.id === seg.vehicleId)
+        return veh?.category === "train"
       })
+      if (!stillHasTrain && stationTransferPrefs.length > 0) {
+        setStationTransferPrefs([])
+      }
     },
     [
       catalog.transportSectors,
       catalog.vehicles,
       globalVehicleId,
       presetMode,
+      segments,
+      stationTransferPrefs.length,
       useSameVehicle,
     ]
   )
@@ -2385,44 +2565,52 @@ export function PlannerProvider({
       )
       if (!targetSector) return
 
-      setSegments((prev) => {
-        const currentSegment = prev.find((s) => s.sectorId === sectorId)
-        const isCurrentlyEnabled = currentSegment?.enabled ?? false
+      const currentSegment = segments.find((s) => s.sectorId === sectorId)
+      const isCurrentlyEnabled = currentSegment?.enabled ?? false
 
-        if (isCurrentlyEnabled) {
-          const enabledCount = prev.filter((s) => s.enabled !== false).length
-          if (enabledCount <= 1) {
-            return prev
+      if (isCurrentlyEnabled) {
+        const enabledCount = segments.filter((s) => s.enabled !== false).length
+        if (enabledCount <= 1) {
+          return
+        }
+      }
+
+      const makMedSector = catalog.transportSectors.find(
+        (s) => s.code === "MAK_MED"
+      )
+      const badrSector = catalog.transportSectors.find(
+        (s) => s.code === "MAK_BADR_MED"
+      )
+
+      const isEnablingBadr =
+        !isCurrentlyEnabled && targetSector.code === "MAK_BADR_MED"
+      const isEnablingMakMed =
+        !isCurrentlyEnabled && targetSector.code === "MAK_MED"
+
+      setTransportOnlyPrefs((prev) => {
+        const next: Record<string, TransportOnlyPref> = {
+          ...prev,
+          [sectorId]: {
+            ...prev[sectorId],
+            enabled: !isCurrentlyEnabled,
+          },
+        }
+        if (isEnablingBadr && makMedSector) {
+          next[makMedSector.id] = {
+            ...next[makMedSector.id],
+            enabled: false,
           }
         }
-
-        const makMedSector = catalog.transportSectors.find(
-          (s) => s.code === "MAK_MED"
-        )
-        const badrSector = catalog.transportSectors.find(
-          (s) => s.code === "MAK_BADR_MED"
-        )
-
-        const isEnablingBadr =
-          !isCurrentlyEnabled && targetSector.code === "MAK_BADR_MED"
-        const isEnablingMakMed =
-          !isCurrentlyEnabled && targetSector.code === "MAK_MED"
-
-        return prev.map((s) => {
-          if (s.sectorId === sectorId) {
-            return { ...s, enabled: !isCurrentlyEnabled }
+        if (isEnablingMakMed && badrSector) {
+          next[badrSector.id] = {
+            ...next[badrSector.id],
+            enabled: false,
           }
-          if (isEnablingBadr && makMedSector && s.sectorId === makMedSector.id) {
-            return { ...s, enabled: false }
-          }
-          if (isEnablingMakMed && badrSector && s.sectorId === badrSector.id) {
-            return { ...s, enabled: false }
-          }
-          return s
-        })
+        }
+        return next
       })
     },
-    [catalog.transportSectors]
+    [catalog.transportSectors, segments]
   )
 
   const switchIntercityRoute = useCallback(
@@ -2431,45 +2619,51 @@ export function PlannerProvider({
         (s) => s.code === newSectorCode
       )
       if (!targetSector) return
-      setSegments((prev) => {
-        const mapped = prev.map((s) => {
-          if (s.segmentOrder !== segmentOrder) return s
-          const isBadr = targetSector.code === "MAK_BADR_MED"
-          const serviceType = isBadr ? "private" : s.serviceType
-          let vehicleId = s.vehicleId
-          if (isBadr) {
-            const v = catalog.vehicles.find((veh) => veh.id === vehicleId)
-            if (
-              !v ||
-              v.category === "train" ||
-              v.bookingMode === "shared_only"
-            ) {
-              vehicleId = defaultRoadVehicle
-            }
-          }
-          return {
-            ...s,
-            sectorId: targetSector.id,
-            serviceType,
-            vehicleId,
-            pickupTime:
-              serviceType === "shared" ? "" : (s.pickupTime || "10:00"),
-          }
-        })
 
-        return pruneOrphanedStationTransfers(
-          mapped,
-          catalog.transportSectors,
-          catalog.vehicles,
-          presetMode
-        )
-      })
+      const currentSeg = segments.find((s) => s.segmentOrder === segmentOrder)
+      const isBadr = targetSector.code === "MAK_BADR_MED"
+      const serviceType = isBadr
+        ? "private"
+        : (currentSeg?.serviceType ?? "private")
+      let vehicleId = currentSeg?.vehicleId ?? defaultRoadVehicle
+      if (isBadr) {
+        const v = catalog.vehicles.find((veh) => veh.id === vehicleId)
+        if (!v || v.category === "train" || v.bookingMode === "shared_only") {
+          vehicleId = defaultRoadVehicle
+        }
+      }
+      const pickupTime =
+        serviceType === "shared" ? "" : (currentSeg?.pickupTime || "10:00")
+
+      setItineraryLegPrefs((prev) => ({
+        ...prev,
+        [segmentOrder]: {
+          ...prev[segmentOrder],
+          sectorCodeOverride: targetSector.code,
+          serviceType,
+          vehicleId,
+          pickupTime,
+        },
+      }))
+
+      if (isBadr && stationTransferPrefs.length > 0) {
+        const updatedHasTrain = segments.some((seg) => {
+          if (seg.segmentOrder === segmentOrder) return false
+          if (seg.enabled === false) return false
+          const veh = catalog.vehicles.find((v) => v.id === seg.vehicleId)
+          return veh?.category === "train"
+        })
+        if (!updatedHasTrain) {
+          setStationTransferPrefs([])
+        }
+      }
     },
     [
       catalog.transportSectors,
       catalog.vehicles,
       defaultRoadVehicle,
-      presetMode,
+      segments,
+      stationTransferPrefs.length,
     ]
   )
 
@@ -2483,90 +2677,99 @@ export function PlannerProvider({
       )
       if (!makTrnSector || !medTrnSector) return
 
-      setSegments((prev) => {
-        const existingMakTrn = prev.find((s) => s.sectorId === makTrnSector.id)
-        const existingMedTrn = prev.find((s) => s.sectorId === medTrnSector.id)
+      const existingMakTrn = segments.find((s) => s.sectorId === makTrnSector.id)
+      const existingMedTrn = segments.find((s) => s.sectorId === medTrnSector.id)
 
-        const isCurrentlyActive =
-          (existingMakTrn && existingMakTrn.enabled !== false) ||
-          (existingMedTrn && existingMedTrn.enabled !== false)
+      const isCurrentlyActive =
+        (existingMakTrn && existingMakTrn.enabled !== false) ||
+        (existingMedTrn && existingMedTrn.enabled !== false)
 
-        if (isCurrentlyActive) {
-          if (presetMode === "transport_only") {
-            return prev.map((s) =>
-              s.sectorId === makTrnSector.id || s.sectorId === medTrnSector.id
-                ? { ...s, enabled: false }
-                : s
-            )
-          } else {
-            const filtered = prev.filter(
-              (s) =>
-                s.sectorId !== makTrnSector.id && s.sectorId !== medTrnSector.id
-            )
-            return filtered.map((s, idx) => ({ ...s, segmentOrder: idx + 1 }))
-          }
-        } else {
-          if (existingMakTrn || existingMedTrn) {
-            return prev.map((s) => {
-              if (
-                s.sectorId === makTrnSector.id ||
-                s.sectorId === medTrnSector.id
-              ) {
-                return {
-                  ...s,
-                  enabled: true,
-                  serviceType: "private",
-                  vehicleId:
-                    s.vehicleId && s.vehicleId !== ""
-                      ? s.vehicleId
-                      : defaultRoadVehicle,
-                  pickupTime: s.pickupTime || "08:00",
-                  scheduledDate:
-                    scheduledDate || s.scheduledDate || arrivalDate,
-                }
-              }
-              return s
-            })
-          } else {
-            const newMak: TransportSegmentConfig = {
-              segmentOrder: prev.length + 1,
-              sectorId: makTrnSector.id,
-              serviceType: "private",
-              vehicleId: defaultRoadVehicle,
-              pickupTime: "08:00",
-              enabled: true,
-              scheduledDate: scheduledDate || arrivalDate,
-            }
-            const newMed: TransportSegmentConfig = {
-              segmentOrder: prev.length + 2,
-              sectorId: medTrnSector.id,
-              serviceType: "private",
-              vehicleId: defaultRoadVehicle,
-              pickupTime: "12:00",
-              enabled: true,
-              scheduledDate: scheduledDate || arrivalDate,
-            }
-            const combined = [...prev, newMak, newMed]
-            return combined.map((s, idx) => ({ ...s, segmentOrder: idx + 1 }))
-          }
-        }
-      })
+      if (presetMode === "transport_only") {
+        setTransportOnlyPrefs((prev) => ({
+          ...prev,
+          [makTrnSector.id]: {
+            ...prev[makTrnSector.id],
+            enabled: !isCurrentlyActive,
+            serviceType: "private",
+            vehicleId:
+              prev[makTrnSector.id]?.vehicleId || defaultRoadVehicle,
+            pickupTime: prev[makTrnSector.id]?.pickupTime || "08:00",
+            scheduledDate:
+              scheduledDate ||
+              prev[makTrnSector.id]?.scheduledDate ||
+              arrivalDate,
+          },
+          [medTrnSector.id]: {
+            ...prev[medTrnSector.id],
+            enabled: !isCurrentlyActive,
+            serviceType: "private",
+            vehicleId:
+              prev[medTrnSector.id]?.vehicleId || defaultRoadVehicle,
+            pickupTime: prev[medTrnSector.id]?.pickupTime || "12:00",
+            scheduledDate:
+              scheduledDate ||
+              prev[medTrnSector.id]?.scheduledDate ||
+              arrivalDate,
+          },
+        }))
+        return
+      }
+
+      if (isCurrentlyActive) {
+        setStationTransferPrefs([])
+      } else {
+        setStationTransferPrefs([
+          {
+            code: "MAK_TRN",
+            vehicleId: defaultRoadVehicle,
+            pickupTime: "08:00",
+            scheduledDate: scheduledDate || arrivalDate,
+          },
+          {
+            code: "MED_TRN",
+            vehicleId: defaultRoadVehicle,
+            pickupTime: "12:00",
+            scheduledDate: scheduledDate || arrivalDate,
+          },
+        ])
+      }
     },
-    [catalog.transportSectors, defaultRoadVehicle, presetMode, arrivalDate]
+    [
+      arrivalDate,
+      catalog.transportSectors,
+      defaultRoadVehicle,
+      presetMode,
+      segments,
+    ]
   )
 
-  const toggleZiyaratPlace = useCallback((id: string) => {
-    setSelectedPlaceIds((prev) => {
-      if (prev.includes(id)) {
-        if (prev.length <= 1) {
-          return prev
+  const toggleZiyaratPlace = useCallback(
+    (id: string) => {
+      setSelectedPlaceIdsState((prev) => {
+        const activeCities: Array<"makkah" | "madinah"> =
+          effectiveZiyaratScope === "both"
+            ? ["makkah", "madinah"]
+            : effectiveZiyaratScope === "makkah_only"
+              ? ["makkah"]
+              : ["madinah"]
+        const current =
+          prev && prev.length > 0
+            ? prev
+            : catalog.ziyaratPlaces
+                .filter((p) => activeCities.includes(p.city))
+                .map((p) => p.id)
+
+        if (current.includes(id)) {
+          if (current.length <= 1) {
+            return current
+          }
+          return current.filter((p) => p !== id)
         }
-        return prev.filter((p) => p !== id)
-      } else {
-        return [...prev, id]
-      }
-    })
-  }, [])
+        return [...current, id]
+      })
+    },
+    [catalog.ziyaratPlaces, effectiveZiyaratScope]
+  )
 
   const selectAllZiyaratPlaces = useCallback(
     (city?: "makkah" | "madinah") => {
@@ -2574,8 +2777,9 @@ export function PlannerProvider({
         const cityPlaceIds = catalog.ziyaratPlaces
           .filter((p) => p.city === city)
           .map((p) => p.id)
-        setSelectedPlaceIds((prev) => {
-          const otherCityIds = prev.filter((id) => {
+        setSelectedPlaceIdsState((prev) => {
+          const prevList = prev ?? []
+          const otherCityIds = prevList.filter((id) => {
             const pl = catalog.ziyaratPlaces.find((p) => p.id === id)
             return pl && pl.city !== city
           })
@@ -2583,14 +2787,14 @@ export function PlannerProvider({
         })
       } else {
         const places = catalog.ziyaratPlaces.filter((p) => {
-          if (ziyaratScope === "both") return true
-          if (ziyaratScope === "makkah_only") return p.city === "makkah"
+          if (effectiveZiyaratScope === "both") return true
+          if (effectiveZiyaratScope === "makkah_only") return p.city === "makkah"
           return p.city === "madinah"
         })
-        setSelectedPlaceIds(places.map((p) => p.id))
+        setSelectedPlaceIdsState(places.map((p) => p.id))
       }
     },
-    [catalog.ziyaratPlaces, ziyaratScope]
+    [catalog.ziyaratPlaces, effectiveZiyaratScope]
   )
 
   const visaRatesTiers: VisaRateTiers = useMemo(() => {
@@ -2611,8 +2815,8 @@ export function PlannerProvider({
   const visaCalc = useMemo(
     () =>
       calculateVisaTierAndCost(
-        arrivalDate,
-        departureDate,
+        effectiveArrivalDate,
+        effectiveDepartureDate,
         totalPassportCount,
         visaRatesTiers,
         {
@@ -2621,8 +2825,8 @@ export function PlannerProvider({
         }
       ),
     [
-      arrivalDate,
-      departureDate,
+      effectiveArrivalDate,
+      effectiveDepartureDate,
       totalPassportCount,
       visaRatesTiers,
       pillars.hotels,
@@ -2716,8 +2920,8 @@ export function PlannerProvider({
     pillars,
     hasCityLegs,
     dates: {
-      arrivalDate,
-      departureDate,
+      arrivalDate: effectiveArrivalDate,
+      departureDate: effectiveDepartureDate,
       totalKsaDays: visaCalc.totalKsaDays,
     },
     travellers: {
@@ -2740,7 +2944,7 @@ export function PlannerProvider({
       segments,
     },
     ziyarat: {
-      scope: ziyaratScope,
+      scope: effectiveZiyaratScope,
       selectedPlaceIds,
       fallbackVehicleId,
     },

@@ -2,7 +2,12 @@ import type { MetadataRoute } from "next"
 import { eq, sql } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
+import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
 import { CANONICAL_ORIGIN } from "@/lib/seo/metadata"
+import {
+  ALL_PAKISTAN_GATEWAY_CITIES,
+  ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
+} from "@/lib/seo/slugs"
 
 export const revalidate = 3600
 
@@ -188,7 +193,11 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const snap = await loadSitemapFreshness()
+  const [snap, corridors] = await Promise.all([
+    loadSitemapFreshness(),
+    getPopularPublicTicketCorridors(100).catch(() => []),
+  ])
+
   const homeLastMod = maxDate(
     snap.agencyUpdatedAt,
     snap.umrahUpdatedAt,
@@ -196,6 +205,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     snap.hajjUpdatedAt,
     snap.visaUpdatedAt
   )
+
+  const gatewayEntries: MetadataRoute.Sitemap =
+    ALL_PAKISTAN_GATEWAY_CITY_SLUGS.map((citySlug) => ({
+      url: `${CANONICAL_ORIGIN}/umrah-packages/${ALL_PAKISTAN_GATEWAY_CITIES[citySlug].routeSegment}`,
+      lastModified: snap.umrahUpdatedAt,
+      changeFrequency: "daily",
+      priority: 0.9,
+    }))
 
   const staticAndHubEntries: MetadataRoute.Sitemap = [
     {
@@ -211,23 +228,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.95,
     },
     {
-      url: `${CANONICAL_ORIGIN}/umrah-packages/from-lahore`,
+      url: `${CANONICAL_ORIGIN}/custom-umrah`,
       lastModified: snap.umrahUpdatedAt,
-      changeFrequency: "daily",
+      changeFrequency: "weekly",
       priority: 0.9,
     },
-    {
-      url: `${CANONICAL_ORIGIN}/umrah-packages/from-karachi`,
-      lastModified: snap.umrahUpdatedAt,
-      changeFrequency: "daily",
-      priority: 0.9,
-    },
-    {
-      url: `${CANONICAL_ORIGIN}/umrah-packages/from-islamabad`,
-      lastModified: snap.umrahUpdatedAt,
-      changeFrequency: "daily",
-      priority: 0.9,
-    },
+    ...gatewayEntries,
     {
       url: `${CANONICAL_ORIGIN}/group-tickets`,
       lastModified: snap.groupTicketsUpdatedAt,
@@ -323,5 +329,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })
   )
 
-  return [...staticAndHubEntries, ...packageEntries]
+  const corridorEntries: MetadataRoute.Sitemap = corridors.map((corridor) => ({
+    url: `${CANONICAL_ORIGIN}/group-tickets/${encodeURIComponent(corridor.routeSlug)}`,
+    lastModified: snap.groupTicketsUpdatedAt,
+    changeFrequency: "daily",
+    priority: 0.86,
+  }))
+
+  return [...staticAndHubEntries, ...packageEntries, ...corridorEntries]
 }

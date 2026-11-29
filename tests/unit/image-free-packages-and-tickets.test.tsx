@@ -345,7 +345,14 @@ describe("Spec 0032: 100% Image-Free Package Cards, Group Tickets Explorer & SEO
       })
     )
 
-    expect(html).not.toContain("<img")
+    // Only authentic local airline carrier logos (`/airlines/*.png`) may appear; zero flyer/poster images
+    const imgSrcs = Array.from(html.matchAll(/<img\b[^>]*src="([^"]+)"/gi)).map(
+      (m) => m[1]
+    )
+    expect(imgSrcs.length).toBeGreaterThan(0)
+    for (const src of imgSrcs) {
+      expect(src).toMatch(/^\/airlines\/[a-z0-9]+\.png$/i)
+    }
     expect(html).toContain("Umrah Return")
     expect(html).toContain("KSA One-Way")
     expect(html).toContain("UAE One-Way")

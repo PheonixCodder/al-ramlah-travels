@@ -28,6 +28,31 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
+import {
   ArrowDown,
   ArrowUp,
   Edit2,
@@ -89,6 +114,12 @@ export function ContentClient({
   )
   const [newGalleryUrl, setNewGalleryUrl] = useState<string>("")
   const [savingGallery, setSavingGallery] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: "slide" | "review" | "faq"
+    id: string
+    title: string
+  } | null>(null)
+  const [isDeletingTarget, setIsDeletingTarget] = useState(false)
 
   const [prevSubTab, setPrevSubTab] = useState(initialSubTab)
   if (prevSubTab !== initialSubTab) {
@@ -146,9 +177,16 @@ export function ContentClient({
       const res = await toggleHeroSlideActive(id, next)
       if (!res.success) {
         setSlides(initialSlides)
+        const msg = res.error || "Failed to update slide visibility."
         setCmsFeedback({
           tone: "error",
-          text: res.error || "Failed to update slide visibility.",
+          text: msg,
+        })
+        toast.add({ title: "Update failed", description: msg, type: "error" })
+      } else {
+        toast.add({
+          title: next ? "Slide activated" : "Slide hidden",
+          type: "success",
         })
       }
     })
@@ -173,33 +211,20 @@ export function ContentClient({
         orderedIds,
       })
       if (!res.success) {
+        const msg = res.error || "Failed to reorder hero slides."
         setCmsFeedback({
           tone: "error",
-          text: res.error || "Failed to reorder hero slides.",
+          text: msg,
         })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleSlideDelete(id: string, title: string) {
-    if (!window.confirm(`Delete slide "${title}"?`)) return
-    setCmsFeedback(null)
-    const prev = slides
-    setSlides((list) => list.filter((s) => s.id !== id))
-    startTransition(async () => {
-      const res = await deleteHeroSlide(id)
-      if (!res.success) {
-        setSlides(prev)
-        setCmsFeedback({
-          tone: "error",
-          text: res.error || "Failed to delete hero slide.",
-        })
-        return
-      }
-      router.refresh()
-    })
+  function requestSlideDelete(id: string, title: string) {
+    setDeleteTarget({ kind: "slide", id, title })
   }
 
   // Reviews Handlers
@@ -213,9 +238,16 @@ export function ContentClient({
       const res = await toggleTestimonialActive(id, next)
       if (!res.success) {
         setTestimonials(initialTestimonials)
+        const msg = res.error || "Failed to update review visibility."
         setCmsFeedback({
           tone: "error",
-          text: res.error || "Failed to update review visibility.",
+          text: msg,
+        })
+        toast.add({ title: "Update failed", description: msg, type: "error" })
+      } else {
+        toast.add({
+          title: next ? "Review published" : "Review set to draft",
+          type: "success",
         })
       }
     })
@@ -240,33 +272,20 @@ export function ContentClient({
         orderedIds,
       })
       if (!res.success) {
+        const msg = res.error || "Failed to reorder pilgrim reviews."
         setCmsFeedback({
           tone: "error",
-          text: res.error || "Failed to reorder pilgrim reviews.",
+          text: msg,
         })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleReviewDelete(id: string, name: string) {
-    if (!window.confirm(`Delete review from "${name}"?`)) return
-    setCmsFeedback(null)
-    const prev = testimonials
-    setTestimonials((list) => list.filter((t) => t.id !== id))
-    startTransition(async () => {
-      const res = await deleteTestimonial(id)
-      if (!res.success) {
-        setTestimonials(prev)
-        setCmsFeedback({
-          tone: "error",
-          text: res.error || "Failed to delete pilgrim review.",
-        })
-        return
-      }
-      router.refresh()
-    })
+  function requestReviewDelete(id: string, name: string) {
+    setDeleteTarget({ kind: "review", id, title: name })
   }
 
   // FAQs Handlers
@@ -280,9 +299,16 @@ export function ContentClient({
       const res = await toggleFaqActive(id, next)
       if (!res.success) {
         setFaqs(initialFaqs)
+        const msg = res.error || "Failed to update FAQ visibility."
         setCmsFeedback({
           tone: "error",
-          text: res.error || "Failed to update FAQ visibility.",
+          text: msg,
+        })
+        toast.add({ title: "Update failed", description: msg, type: "error" })
+      } else {
+        toast.add({
+          title: next ? "FAQ visible" : "FAQ hidden",
+          type: "success",
         })
       }
     })
@@ -307,33 +333,71 @@ export function ContentClient({
         orderedIds,
       })
       if (!res.success) {
+        const msg = res.error || "Failed to reorder FAQs."
         setCmsFeedback({
           tone: "error",
-          text: res.error || "Failed to reorder FAQs.",
+          text: msg,
         })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleFaqDelete(id: string, q: string) {
-    if (!window.confirm(`Delete FAQ "${q}"?`)) return
+  function requestFaqDelete(id: string, q: string) {
+    setDeleteTarget({ kind: "faq", id, title: q })
+  }
+
+  async function confirmDeleteTarget() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setIsDeletingTarget(true)
     setCmsFeedback(null)
-    const prev = faqs
-    setFaqs((list) => list.filter((f) => f.id !== id))
-    startTransition(async () => {
-      const res = await deleteFaq(id)
-      if (!res.success) {
-        setFaqs(prev)
-        setCmsFeedback({
-          tone: "error",
-          text: res.error || "Failed to delete FAQ.",
-        })
-        return
+
+    try {
+      if (target.kind === "slide") {
+        const prev = slides
+        setSlides((list) => list.filter((s) => s.id !== target.id))
+        const res = await deleteHeroSlide(target.id)
+        if (!res.success) {
+          setSlides(prev)
+          const msg = res.error || "Failed to delete hero slide."
+          setCmsFeedback({ tone: "error", text: msg })
+          toast.add({ title: "Delete failed", description: msg, type: "error" })
+          return
+        }
+        toast.add({ title: "Hero slide deleted", description: target.title, type: "success" })
+      } else if (target.kind === "review") {
+        const prev = testimonials
+        setTestimonials((list) => list.filter((t) => t.id !== target.id))
+        const res = await deleteTestimonial(target.id)
+        if (!res.success) {
+          setTestimonials(prev)
+          const msg = res.error || "Failed to delete pilgrim review."
+          setCmsFeedback({ tone: "error", text: msg })
+          toast.add({ title: "Delete failed", description: msg, type: "error" })
+          return
+        }
+        toast.add({ title: "Review deleted", description: target.title, type: "success" })
+      } else {
+        const prev = faqs
+        setFaqs((list) => list.filter((f) => f.id !== target.id))
+        const res = await deleteFaq(target.id)
+        if (!res.success) {
+          setFaqs(prev)
+          const msg = res.error || "Failed to delete FAQ."
+          setCmsFeedback({ tone: "error", text: msg })
+          toast.add({ title: "Delete failed", description: msg, type: "error" })
+          return
+        }
+        toast.add({ title: "FAQ deleted", description: target.title, type: "success" })
       }
+      setDeleteTarget(null)
       router.refresh()
-    })
+    } finally {
+      setIsDeletingTarget(false)
+    }
   }
 
   // Gallery Handlers
@@ -396,15 +460,21 @@ export function ContentClient({
         tone: "success",
         text: "Property gallery photos saved.",
       })
+      toast.add({
+        title: "Property gallery saved",
+        type: "success",
+      })
       router.refresh()
     } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to save property gallery."
       setCmsFeedback({
         tone: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Failed to save property gallery.",
+        text: msg,
       })
+      toast.add({ title: "Gallery save failed", description: msg, type: "error" })
     } finally {
       setSavingGallery(false)
     }
@@ -416,7 +486,11 @@ export function ContentClient({
   )
 
   return (
-    <div className="space-y-6">
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => setActiveTab(v as CmsSubTab)}
+      className="space-y-6"
+    >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -448,71 +522,58 @@ export function ContentClient({
       </div>
 
       {cmsFeedback && (
-        <div
-          className={`rounded-xl border p-3 text-xs font-medium ${
+        <Alert
+          variant={cmsFeedback.tone === "error" ? "destructive" : "default"}
+          className={
             cmsFeedback.tone === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : "border-status-success-border bg-status-success-bg text-status-success"
-          }`}
+          }
         >
-          {cmsFeedback.text}
-        </div>
+          <AlertDescription className="text-xs font-medium text-current">
+            {cmsFeedback.text}
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab("slides")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "slides"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+      {/* Official Base UI Tabs */}
+      <TabsList
+        variant="line"
+        className="flex h-auto w-full flex-wrap justify-start gap-2 border-b border-border pb-3"
+      >
+        <TabsTrigger
+          value="slides"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <Sliders className="size-4" aria-hidden="true" />
           <span>Hero Slides ({slides.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("reviews")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "reviews"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+        </TabsTrigger>
+        <TabsTrigger
+          value="reviews"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <MessageSquareQuote className="size-4" aria-hidden="true" />
           <span>Pilgrim Reviews ({testimonials.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("faqs")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "faqs"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+        </TabsTrigger>
+        <TabsTrigger
+          value="faqs"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <HelpCircle className="size-4" aria-hidden="true" />
           <span>FAQs ({faqs.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("gallery")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "gallery"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+        </TabsTrigger>
+        <TabsTrigger
+          value="gallery"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <Images className="size-4" aria-hidden="true" />
           <span>Property Gallery ({totalGalleryImages})</span>
-        </button>
-      </div>
+        </TabsTrigger>
+      </TabsList>
 
       {/* Hero Slides Tab */}
-      {activeTab === "slides" && (
+      <TabsContent value="slides" className="mt-0">
+        {activeTab === "slides" && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {slides.map((s, idx) => (
             <div
@@ -652,7 +713,7 @@ export function ContentClient({
                         size="icon-xs"
                         aria-label={`Delete slide ${s.title}`}
                         onClick={() =>
-                          s.id && handleSlideDelete(s.id, s.title)
+                          s.id && requestSlideDelete(s.id, s.title)
                         }
                         className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
@@ -676,8 +737,10 @@ export function ContentClient({
           ))}
         </div>
       )}
+      </TabsContent>
 
       {/* Pilgrim Reviews Tab */}
+      <TabsContent value="reviews" className="mt-0">
       {activeTab === "reviews" && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {testimonials.map((t, idx) => (
@@ -776,7 +839,7 @@ export function ContentClient({
                         variant="ghost"
                         size="icon-xs"
                         onClick={() =>
-                          t.id && handleReviewDelete(t.id, t.pilgrimName)
+                          t.id && requestReviewDelete(t.id, t.pilgrimName)
                         }
                         className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
@@ -800,8 +863,10 @@ export function ContentClient({
           ))}
         </div>
       )}
+      </TabsContent>
 
       {/* FAQs Tab */}
+      <TabsContent value="faqs" className="mt-0">
       {activeTab === "faqs" && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {faqs.map((f, idx) => (
@@ -878,7 +943,7 @@ export function ContentClient({
                         variant="ghost"
                         size="icon-xs"
                         onClick={() =>
-                          f.id && handleFaqDelete(f.id, f.question)
+                          f.id && requestFaqDelete(f.id, f.question)
                         }
                         className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
@@ -902,15 +967,25 @@ export function ContentClient({
           ))}
         </div>
       )}
+      </TabsContent>
 
       {/* Property Photo Gallery Manager Tab */}
+      <TabsContent value="gallery" className="mt-0">
       {activeTab === "gallery" && (
         <div className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-xs">
           {hotels.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Add at least one hotel in the Hotels Catalog tab first to curate
-              property photo galleries.
-            </p>
+            <Empty className="border border-dashed border-border p-8">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Images className="size-5 text-muted-foreground" aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle>No hotels available</EmptyTitle>
+                <EmptyDescription className="text-xs">
+                  Add at least one hotel in the Hotels Catalog tab first to
+                  curate property photo galleries.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <form onSubmit={handleSaveHotelGallery} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -918,19 +993,19 @@ export function ContentClient({
                   <Label htmlFor="gallery-hotel-select">
                     Select Haramain Property
                   </Label>
-                  <select
+                  <NativeSelect
                     id="gallery-hotel-select"
                     value={selectedHotelId}
                     onChange={(e) => handleSelectGalleryHotel(e.target.value)}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="w-full [&_select]:h-9 [&_select]:bg-background"
                   >
                     {hotels.map((h) => (
-                      <option key={h.id} value={h.id}>
+                      <NativeSelectOption key={h.id} value={h.id}>
                         {h.name} ({h.city === "makkah" ? "Makkah" : "Madinah"} ·{" "}
                         {h.galleryUrls?.length ?? 0} gallery photos)
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="space-y-1.5">
@@ -974,9 +1049,13 @@ export function ContentClient({
               )}
 
               {galleryUrls.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                  No additional gallery photos attached to this property yet.
-                </div>
+                <Empty className="rounded-xl border border-dashed border-border p-6">
+                  <EmptyHeader>
+                    <EmptyTitle className="text-xs font-medium text-muted-foreground">
+                      No additional gallery photos attached to this property yet.
+                    </EmptyTitle>
+                  </EmptyHeader>
+                </Empty>
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {galleryUrls.map((url, idx) => (
@@ -1065,6 +1144,50 @@ export function ContentClient({
           )}
         </div>
       )}
-    </div>
+      </TabsContent>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingTarget) setDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              Delete{" "}
+              {deleteTarget?.kind === "slide"
+                ? "hero slide"
+                : deleteTarget?.kind === "review"
+                  ? "pilgrim review"
+                  : "FAQ"}
+              ?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes{" "}
+              <span className="font-semibold text-foreground">
+                &ldquo;{deleteTarget?.title}&rdquo;
+              </span>{" "}
+              from your public website CMS.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeletingTarget}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeletingTarget}
+              onClick={confirmDeleteTarget}
+            >
+              {isDeletingTarget ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Tabs>
   )
 }

@@ -14,8 +14,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertDepartureCity } from "@/app/actions/catalog"
 import { Loader2, Plus } from "lucide-react"
 
@@ -65,17 +68,23 @@ function DepartureCityFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: city ? "Gateway updated" : "Gateway created",
+          description: cityName,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save departure gateway.")
+        const msg = res.error || "Failed to save departure gateway."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save departure gateway.")
-      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to save departure gateway."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -94,9 +103,14 @@ function DepartureCityFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5 py-2">
@@ -137,15 +151,17 @@ function DepartureCityFormBody({
         </div>
 
         <div className="flex items-center justify-between border-t border-border pt-3">
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          <Label
+            htmlFor="dc-active"
+            className="flex cursor-pointer items-center gap-2 text-xs"
+          >
+            <Checkbox
+              id="dc-active"
               checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) => setIsActive(checked === true)}
             />
             <span className="font-medium">Active Gateway</span>
-          </label>
+          </Label>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="dc-sort" className="text-xs">
               Sort:

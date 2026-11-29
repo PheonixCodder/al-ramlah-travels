@@ -280,8 +280,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     {
       name: "Saudia (Saudi Arabian Airlines)",
       iataCode: "SV",
-      logoUrl:
-        "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=128",
+      logoUrl: "/airlines/sv.png",
       isDirectAvailable: true,
       isConnectingAvailable: false,
       sortOrder: 1,
@@ -289,8 +288,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     {
       name: "Pakistan International Airlines (PIA)",
       iataCode: "PK",
-      logoUrl:
-        "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=128",
+      logoUrl: "/airlines/pk.png",
       isDirectAvailable: true,
       isConnectingAvailable: true,
       sortOrder: 2,
@@ -298,8 +296,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     {
       name: "Emirates",
       iataCode: "EK",
-      logoUrl:
-        "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=128",
+      logoUrl: "/airlines/ek.png",
       isDirectAvailable: false,
       isConnectingAvailable: true,
       sortOrder: 3,
@@ -307,8 +304,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     {
       name: "Qatar Airways",
       iataCode: "QR",
-      logoUrl:
-        "https://images.unsplash.com/photo-1520437358207-323b43b50729?w=128",
+      logoUrl: "/airlines/qr.png",
       isDirectAvailable: false,
       isConnectingAvailable: true,
       sortOrder: 4,
@@ -316,8 +312,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     {
       name: "Airblue",
       iataCode: "PA",
-      logoUrl:
-        "https://images.unsplash.com/photo-1506015391300-4802dc74de2e?w=128",
+      logoUrl: "/airlines/pa.png",
       isDirectAvailable: true,
       isConnectingAvailable: false,
       sortOrder: 5,
@@ -325,11 +320,82 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     {
       name: "SereneAir",
       iataCode: "ER",
-      logoUrl:
-        "https://images.unsplash.com/photo-1474302770737-173ee21bab63?w=128",
+      logoUrl: "/airlines/er.png",
       isDirectAvailable: true,
       isConnectingAvailable: false,
       sortOrder: 6,
+    },
+    {
+      name: "AirSial",
+      iataCode: "PF",
+      logoUrl: "/airlines/pf.png",
+      isDirectAvailable: true,
+      isConnectingAvailable: false,
+      sortOrder: 7,
+    },
+    {
+      name: "Fly Jinnah",
+      iataCode: "9P",
+      logoUrl: "/airlines/9p.png",
+      isDirectAvailable: true,
+      isConnectingAvailable: false,
+      sortOrder: 8,
+    },
+    {
+      name: "flynas",
+      iataCode: "XY",
+      logoUrl: "/airlines/xy.png",
+      isDirectAvailable: true,
+      isConnectingAvailable: false,
+      sortOrder: 9,
+    },
+    {
+      name: "flyadeal",
+      iataCode: "F3",
+      logoUrl: "/airlines/f3.png",
+      isDirectAvailable: true,
+      isConnectingAvailable: false,
+      sortOrder: 10,
+    },
+    {
+      name: "flydubai",
+      iataCode: "FZ",
+      logoUrl: "/airlines/fz.png",
+      isDirectAvailable: false,
+      isConnectingAvailable: true,
+      sortOrder: 11,
+    },
+    {
+      name: "Air Arabia",
+      iataCode: "G9",
+      logoUrl: "/airlines/g9.png",
+      isDirectAvailable: false,
+      isConnectingAvailable: true,
+      sortOrder: 12,
+    },
+    {
+      name: "SalamAir",
+      iataCode: "OV",
+      logoUrl: "/airlines/ov.png",
+      isDirectAvailable: false,
+      isConnectingAvailable: true,
+      sortOrder: 13,
+    },
+    {
+      name: "Jazeera Airways",
+      iataCode: "J9",
+      logoUrl: "/airlines/j9.png",
+      isDirectAvailable: false,
+      isConnectingAvailable: true,
+      sortOrder: 14,
+    },
+    {
+      name: "Riyadh Air",
+      iataCode: "RX",
+      logoUrl: "/airlines/rx.png",
+      isDirectAvailable: true,
+      isConnectingAvailable: false,
+      sortOrder: 15,
     },
   ]
 
@@ -339,10 +405,14 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       .values(a)
       .onConflictDoUpdate({
         target: schema.airlines.iataCode,
-        set: { name: a.name, isDirectAvailable: a.isDirectAvailable },
+        set: {
+          name: a.name,
+          logoUrl: a.logoUrl,
+          isDirectAvailable: a.isDirectAvailable,
+        },
       })
   }
-  console.log("   ✅ 6 major carriers seeded.")
+  console.log("   ✅ 15 official airline carriers seeded with local logos.")
 
   // ==========================================
   // 6. HOTELS (MAKKAH & MADINAH 1★, 2★, 3★, 4★, 5★)

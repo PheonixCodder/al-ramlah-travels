@@ -14,8 +14,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertAirline } from "@/app/actions/catalog"
 import { Loader2, Plus } from "lucide-react"
 
@@ -75,17 +78,22 @@ function AirlineFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: airline ? "Airline updated" : "Airline created",
+          description: name,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save airline.")
+        const msg = res.error || "Failed to save airline."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save airline.")
-      }
+      const msg = err instanceof Error ? err.message : "Failed to save airline."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -103,9 +111,14 @@ function AirlineFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5 py-2">
@@ -145,36 +158,46 @@ function AirlineFormBody({
         </div>
 
         <div className="flex flex-wrap gap-4 border-t border-border pt-3 text-sm">
-          <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
+          <Label
+            htmlFor="a-direct"
+            className="flex cursor-pointer items-center gap-2 font-normal"
+          >
+            <Checkbox
+              id="a-direct"
               checked={isDirectAvailable}
-              onChange={(e) => setIsDirectAvailable(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) =>
+                setIsDirectAvailable(checked === true)
+              }
             />
             <span>Direct Flight Option</span>
-          </label>
-          <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
+          </Label>
+          <Label
+            htmlFor="a-connecting"
+            className="flex cursor-pointer items-center gap-2 font-normal"
+          >
+            <Checkbox
+              id="a-connecting"
               checked={isConnectingAvailable}
-              onChange={(e) => setIsConnectingAvailable(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) =>
+                setIsConnectingAvailable(checked === true)
+              }
             />
             <span>Connecting Flight Option</span>
-          </label>
+          </Label>
         </div>
 
         <div className="flex items-center justify-between border-t border-border pt-3">
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          <Label
+            htmlFor="a-active"
+            className="flex cursor-pointer items-center gap-2 text-xs"
+          >
+            <Checkbox
+              id="a-active"
               checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) => setIsActive(checked === true)}
             />
             <span className="font-medium">Active Partner</span>
-          </label>
+          </Label>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="a-sort" className="text-xs">
               Sort:

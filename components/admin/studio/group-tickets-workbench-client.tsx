@@ -2,26 +2,41 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { useMutation } from "@tanstack/react-query"
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Edit2,
   Loader2,
   Luggage,
-  Plane,
   Plus,
-  Search,
   Trash2,
   Utensils,
-  XCircle,
 } from "lucide-react"
+import { deleteGroupTicket, upsertGroupTicket } from "@/app/actions/groups"
+import { toggleInventoryActiveAction } from "@/app/actions/vendor-sync"
+import { useSafeQueryClient } from "@/components/providers/query-provider"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import {
-  deleteGroupTicket,
-  toggleGroupTicketActive,
-  upsertGroupTicket,
-} from "@/app/actions/groups"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DataTable,
+  DataTableColumnHeader,
+  createDataTableColumnHelper,
+  type DataTableColumnDef,
+} from "@/components/ui/data-table"
 import {
   Dialog,
   DialogContent,
@@ -32,7 +47,18 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { toast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
 export interface GroupTicketRecord {
@@ -92,12 +118,37 @@ export interface GroupTicketsWorkbenchClientProps {
 }
 
 const CATEGORY_LABELS: Record<GroupTicketRecord["category"], string> = {
-  umrah: "Umrah Sectors",
+  umrah: "Umrah",
   ksa_one_way: "KSA One-Way",
-  uae_one_way: "UAE One-Way",
-  gulf_other: "Gulf Sectors",
-  uk_other: "UK & Other",
+  uae_one_way: "UAE",
+  gulf_other: "Gulf",
+  uk_other: "UK",
 }
+
+const CATEGORY_TABS: Array<{ key: string; label: string }> = [
+  { key: "all", label: "All Categories" },
+  { key: "umrah", label: "Umrah" },
+  { key: "ksa_one_way", label: "KSA One-Way" },
+  { key: "uae_one_way", label: "UAE" },
+  { key: "gulf_other", label: "Gulf" },
+  { key: "uk_other", label: "UK" },
+]
+
+const STATUS_FILTER_ITEMS = [
+  { value: "all", label: "All Statuses" },
+  { value: "open", label: "Open" },
+  { value: "filling_fast", label: "Filling Fast" },
+  { value: "sold_out", label: "Sold Out" },
+  { value: "closed", label: "Closed" },
+]
+
+const VISIBILITY_FILTER_ITEMS = [
+  { value: "all", label: "All Visibility" },
+  { value: "live", label: "Live" },
+  { value: "hidden", label: "Hidden" },
+]
+
+const ticketColumnHelper = createDataTableColumnHelper<GroupTicketRecord>()
 
 const STATUS_BADGE_MAP: Record<GroupTicketRecord["status"], string> = {
   open: "border-status-success-border bg-status-success-bg text-status-success",
@@ -301,16 +352,19 @@ function GroupTicketFormBody({
       </DialogHeader>
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs font-medium text-status-danger"
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg p-2.5 text-xs font-medium text-status-danger"
         >
-          {error}
-        </div>
+          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="text-xs text-current">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-code" className="text-xs font-semibold">
             Ticket Code *
           </Label>
@@ -323,26 +377,34 @@ function GroupTicketFormBody({
             required
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-category" className="text-xs font-semibold">
             Sector Category
           </Label>
-          <select
+          <NativeSelect
             id="gt-category"
             value={category}
             onChange={(e) =>
               setCategory(e.target.value as GroupTicketRecord["category"])
             }
-            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full [&_select]:h-8 [&_select]:bg-card [&_select]:text-xs"
           >
-            <option value="umrah">Umrah Sectors</option>
-            <option value="ksa_one_way">KSA One-Way</option>
-            <option value="uae_one_way">UAE One-Way</option>
-            <option value="gulf_other">Gulf Sectors</option>
-            <option value="uk_other">UK &amp; Other</option>
-          </select>
+            <NativeSelectOption value="umrah">Umrah Sectors</NativeSelectOption>
+            <NativeSelectOption value="ksa_one_way">
+              KSA One-Way
+            </NativeSelectOption>
+            <NativeSelectOption value="uae_one_way">
+              UAE One-Way
+            </NativeSelectOption>
+            <NativeSelectOption value="gulf_other">
+              Gulf Sectors
+            </NativeSelectOption>
+            <NativeSelectOption value="uk_other">
+              UK &amp; Other
+            </NativeSelectOption>
+          </NativeSelect>
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-slug" className="text-xs font-semibold">
             Slug (optional)
           </Label>
@@ -357,11 +419,11 @@ function GroupTicketFormBody({
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-city" className="text-xs font-semibold">
             Gateway City
           </Label>
-          <select
+          <NativeSelect
             id="gt-city"
             value={departureCityId}
             onChange={(e) => {
@@ -377,17 +439,17 @@ function GroupTicketFormBody({
                 )
               }
             }}
-            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full [&_select]:h-8 [&_select]:bg-card [&_select]:text-xs"
           >
-            <option value="">Custom Origin</option>
+            <NativeSelectOption value="">Custom Origin</NativeSelectOption>
             {departureCities.map((c) => (
-              <option key={c.id} value={c.id}>
+              <NativeSelectOption key={c.id} value={c.id}>
                 {c.cityName} ({c.airportCode})
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-origin" className="text-xs font-semibold">
             Origin IATA *
           </Label>
@@ -400,7 +462,7 @@ function GroupTicketFormBody({
             required
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-dest" className="text-xs font-semibold">
             Dest IATA *
           </Label>
@@ -413,7 +475,7 @@ function GroupTicketFormBody({
             required
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-sector" className="text-xs font-semibold">
             Sector Label *
           </Label>
@@ -429,11 +491,11 @@ function GroupTicketFormBody({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-airline" className="text-xs font-semibold">
             Airline Partner
           </Label>
-          <select
+          <NativeSelect
             id="gt-airline"
             value={airlineId}
             onChange={(e) => {
@@ -442,17 +504,19 @@ function GroupTicketFormBody({
               const matched = airlines.find((a) => a.id === nextId)
               if (matched) setAirlineNameSnapshot(matched.name)
             }}
-            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full [&_select]:h-8 [&_select]:bg-card [&_select]:text-xs"
           >
-            <option value="">Custom / Snapshot Carrier</option>
+            <NativeSelectOption value="">
+              Custom / Snapshot Carrier
+            </NativeSelectOption>
             {airlines.map((a) => (
-              <option key={a.id} value={a.id}>
+              <NativeSelectOption key={a.id} value={a.id}>
                 {a.name} ({a.iataCode})
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-airline-name" className="text-xs font-semibold">
             Display Airline Name *
           </Label>
@@ -497,7 +561,7 @@ function GroupTicketFormBody({
       </div>
 
       <div className="grid grid-cols-1 gap-3 rounded-lg bg-secondary/40 p-3 sm:grid-cols-3">
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-out-flt" className="text-xs font-semibold">
             Outbound Flight *
           </Label>
@@ -511,7 +575,7 @@ function GroupTicketFormBody({
             required
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-out-date" className="text-xs font-semibold">
             Outbound Date *
           </Label>
@@ -524,7 +588,7 @@ function GroupTicketFormBody({
             required
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-out-time" className="text-xs font-semibold">
             Departure Time
           </Label>
@@ -539,7 +603,7 @@ function GroupTicketFormBody({
 
         {isRoundTrip && (
           <>
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="gt-ret-flt" className="text-xs font-semibold">
                 Return Flight
               </Label>
@@ -552,7 +616,7 @@ function GroupTicketFormBody({
                 className="h-8 bg-card font-mono text-xs"
               />
             </div>
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="gt-ret-date" className="text-xs font-semibold">
                 Return Date
               </Label>
@@ -564,7 +628,7 @@ function GroupTicketFormBody({
                 className="h-8 bg-card font-mono text-xs"
               />
             </div>
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="gt-ret-time" className="text-xs font-semibold">
                 Return Time
               </Label>
@@ -581,7 +645,7 @@ function GroupTicketFormBody({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-        <div className="space-y-1 sm:col-span-2">
+        <div className="flex flex-col gap-1 sm:col-span-2">
           <Label htmlFor="gt-baggage" className="text-xs font-semibold">
             Baggage Allowance
           </Label>
@@ -592,7 +656,7 @@ function GroupTicketFormBody({
             className="h-8 text-xs"
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-total-seats" className="text-xs font-semibold">
             Total Seats *
           </Label>
@@ -610,28 +674,30 @@ function GroupTicketFormBody({
             required
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-status" className="text-xs font-semibold">
             Status
           </Label>
-          <select
+          <NativeSelect
             id="gt-status"
             value={status}
             onChange={(e) =>
               setStatus(e.target.value as GroupTicketRecord["status"])
             }
-            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full [&_select]:h-8 [&_select]:bg-card [&_select]:text-xs"
           >
-            <option value="open">Open</option>
-            <option value="filling_fast">Filling Fast</option>
-            <option value="sold_out">Sold Out</option>
-            <option value="closed">Closed</option>
-          </select>
+            <NativeSelectOption value="open">Open</NativeSelectOption>
+            <NativeSelectOption value="filling_fast">
+              Filling Fast
+            </NativeSelectOption>
+            <NativeSelectOption value="sold_out">Sold Out</NativeSelectOption>
+            <NativeSelectOption value="closed">Closed</NativeSelectOption>
+          </NativeSelect>
         </div>
       </div>
 
       {ticket && (
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-booked-seats" className="text-xs font-semibold">
             Booked Seats (Locked)
           </Label>
@@ -647,7 +713,7 @@ function GroupTicketFormBody({
       )}
 
       <div className="grid grid-cols-1 gap-3 rounded-lg bg-secondary/50 p-3 sm:grid-cols-3">
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-adult-pkr" className="text-xs font-semibold">
             Adult Retail (PKR) *
           </Label>
@@ -665,7 +731,7 @@ function GroupTicketFormBody({
             required
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-child-pkr" className="text-xs font-semibold">
             Child Retail (PKR)
           </Label>
@@ -682,7 +748,7 @@ function GroupTicketFormBody({
             className="h-8 bg-card font-mono text-xs tabular-nums"
           />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="gt-infant-pkr" className="text-xs font-semibold">
             Infant Retail (PKR)
           </Label>
@@ -702,7 +768,7 @@ function GroupTicketFormBody({
       </div>
 
       {isSuperAdmin && (
-        <div className="space-y-1 rounded-lg border border-dashed border-gold-border bg-accent/30 p-3">
+        <div className="flex flex-col gap-1 rounded-lg border border-dashed border-gold-border bg-accent/30 p-3">
           <Label htmlFor="gt-net-adult" className="text-xs font-semibold">
             Super Admin · Vendor Net Adult Cost (PKR, optional)
           </Label>
@@ -727,7 +793,7 @@ function GroupTicketFormBody({
               onCheckedChange={setIsActive}
             />
             <Label htmlFor="gt-active" className="cursor-pointer text-xs">
-              Active on Website
+              Live on Website
             </Label>
           </div>
           <div className="flex items-center gap-2">
@@ -792,6 +858,7 @@ export function GroupTicketsWorkbenchClient({
   todayPktIso,
   isSuperAdmin = false,
 }: GroupTicketsWorkbenchClientProps) {
+  const queryClient = useSafeQueryClient()
   const router = useRouter()
   const [tickets, setTickets] =
     React.useState<GroupTicketRecord[]>(initialTickets)
@@ -801,9 +868,15 @@ export function GroupTicketsWorkbenchClient({
     setTickets(initialTickets)
   }
 
-  const [searchQuery, setSearchQuery] = React.useState("")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("all")
+  const [originFilter, setOriginFilter] = React.useState<string>("all")
+  const [airlineFilter, setAirlineFilter] = React.useState<string>("all")
   const [statusFilter, setStatusFilter] = React.useState<string>("all")
+  const [visibilityFilter, setVisibilityFilter] = React.useState<
+    "all" | "live" | "hidden"
+  >("all")
+  const [supplierFilter, setSupplierFilter] = React.useState<string>("all")
+
   const [notice, setNotice] = React.useState<{
     type: "success" | "info" | "error"
     text: string
@@ -814,118 +887,586 @@ export function GroupTicketsWorkbenchClient({
   const [dialogSession, setDialogSession] = React.useState(0)
   const [deleteTarget, setDeleteTarget] =
     React.useState<GroupTicketRecord | null>(null)
-  const [busyId, setBusyId] = React.useState<string | null>(null)
 
-  const metrics = React.useMemo(() => {
-    let openCount = 0
-    let seatsAvailable = 0
-    let roundTripCount = 0
+  const originOptions = React.useMemo(() => {
+    const codes = new Set<string>()
+    for (const c of departureCities) {
+      if (c.airportCode) codes.add(c.airportCode.toUpperCase())
+    }
     for (const t of tickets) {
-      if (t.isActive && (t.status === "open" || t.status === "filling_fast")) {
-        openCount += 1
-        seatsAvailable += Math.max(0, t.totalSeats - t.bookedSeats)
+      if (t.originCode) codes.add(t.originCode.toUpperCase())
+    }
+    return Array.from(codes).sort((a, b) => a.localeCompare(b))
+  }, [tickets, departureCities])
+
+  const originSelectItems = React.useMemo(
+    () => [
+      { value: "all", label: "All Origins" },
+      ...originOptions.map((code) => ({ value: code, label: code })),
+    ],
+    [originOptions]
+  )
+
+  const airlineOptions = React.useMemo(() => {
+    const map = new Map<string, string>()
+    for (const t of tickets) {
+      const name = t.airline?.name ?? t.airlineNameSnapshot
+      if (name) {
+        map.set(name.toLowerCase(), name)
       }
-      if (t.isRoundTrip) roundTripCount += 1
     }
-    return {
-      total: tickets.length,
-      openCount,
-      seatsAvailable,
-      roundTripCount,
+    for (const a of airlines) {
+      if (a.name && !map.has(a.name.toLowerCase())) {
+        map.set(a.name.toLowerCase(), a.name)
+      }
     }
-  }, [tickets])
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b))
+  }, [tickets, airlines])
+
+  const airlineSelectItems = React.useMemo(
+    () => [
+      { value: "all", label: "All Airlines" },
+      ...airlineOptions.map((name) => ({ value: name, label: name })),
+    ],
+    [airlineOptions]
+  )
+
+  const supplierOptions = React.useMemo(() => {
+    if (!isSuperAdmin) return []
+    const map = new Map<string, { id: string; name: string }>()
+    for (const t of tickets) {
+      if (t.supplier) {
+        map.set(t.supplier.id, {
+          id: t.supplier.id,
+          name: t.supplier.name,
+        })
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+  }, [tickets, isSuperAdmin])
+
+  const supplierSelectItems = React.useMemo(
+    () => [
+      { value: "all", label: "All Suppliers" },
+      ...supplierOptions.map((s) => ({ value: s.id, label: s.name })),
+      { value: "manual", label: "Manual" },
+    ],
+    [supplierOptions]
+  )
 
   const filteredTickets = React.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
     return tickets.filter((t) => {
-      if (categoryFilter !== "all" && t.category !== categoryFilter)
+      if (categoryFilter !== "all" && t.category !== categoryFilter) {
         return false
-      if (statusFilter !== "all" && t.status !== statusFilter) return false
-      if (!q) return true
-      return (
-        t.ticketCode.toLowerCase().includes(q) ||
-        t.sector.toLowerCase().includes(q) ||
-        t.originCode.toLowerCase().includes(q) ||
-        t.destinationCode.toLowerCase().includes(q) ||
-        t.airlineNameSnapshot.toLowerCase().includes(q) ||
-        t.outboundFlightNumber.toLowerCase().includes(q)
-      )
-    })
-  }, [tickets, searchQuery, categoryFilter, statusFilter])
-
-  async function handleToggleActive(t: GroupTicketRecord) {
-    setBusyId(`toggle-${t.id}`)
-    const next = !t.isActive
-    try {
-      const res = await toggleGroupTicketActive(t.id, next)
-      if (!res.success) {
-        setNotice({
-          type: "error",
-          text: res.error || "Failed to toggle ticket.",
-        })
-        return
       }
-      setTickets((prev) =>
-        prev.map((item) =>
-          item.id === t.id ? { ...item, isActive: next } : item
-        )
-      )
-      setNotice({
-        type: "info",
-        text: `Group ticket ${t.ticketCode} is now ${next ? "Active" : "Hidden"}.`,
-      })
-      router.refresh()
-    } finally {
-      setBusyId(null)
-    }
-  }
+      if (
+        originFilter !== "all" &&
+        t.originCode.toUpperCase() !== originFilter
+      ) {
+        return false
+      }
+      if (airlineFilter !== "all") {
+        const ticketAirline = (
+          t.airline?.name ??
+          t.airlineNameSnapshot ??
+          ""
+        ).toLowerCase()
+        if (ticketAirline !== airlineFilter.toLowerCase()) {
+          return false
+        }
+      }
+      if (statusFilter !== "all" && t.status !== statusFilter) {
+        return false
+      }
+      if (visibilityFilter === "live" && !t.isActive) return false
+      if (visibilityFilter === "hidden" && t.isActive) return false
 
-  async function executeDelete() {
-    if (!deleteTarget) return
-    const target = deleteTarget
-    setBusyId(`del-${target.id}`)
-    try {
-      const res = await deleteGroupTicket(target.id)
-      if (res.softDeleted) {
+      if (isSuperAdmin && supplierFilter !== "all") {
+        if (supplierFilter === "manual") {
+          if (t.supplierId || t.supplier) return false
+        } else if (
+          t.supplier?.id !== supplierFilter &&
+          t.supplierId !== supplierFilter
+        ) {
+          return false
+        }
+      }
+
+      return true
+    })
+  }, [
+    tickets,
+    categoryFilter,
+    originFilter,
+    airlineFilter,
+    statusFilter,
+    visibilityFilter,
+    supplierFilter,
+    isSuperAdmin,
+  ])
+
+  const hasActiveFilters =
+    categoryFilter !== "all" ||
+    originFilter !== "all" ||
+    airlineFilter !== "all" ||
+    statusFilter !== "all" ||
+    visibilityFilter !== "all" ||
+    supplierFilter !== "all"
+
+  const resetAllFilters = React.useCallback(() => {
+    setCategoryFilter("all")
+    setOriginFilter("all")
+    setAirlineFilter("all")
+    setStatusFilter("all")
+    setVisibilityFilter("all")
+    setSupplierFilter("all")
+  }, [])
+
+  const toggleMutation = useMutation(
+    {
+      mutationFn: async ({
+        ticket,
+        nextActive,
+      }: {
+        ticket: GroupTicketRecord
+        nextActive: boolean
+      }) => {
+        const res = await toggleInventoryActiveAction({
+          itemType: "group_ticket",
+          id: ticket.id,
+          isActive: nextActive,
+        })
+        if (!res.success) {
+          throw new Error(res.error || "Failed to toggle ticket visibility.")
+        }
+        return { ticket, nextActive }
+      },
+      onMutate: () => {
+        setNotice(null)
+      },
+      onSuccess: ({ ticket, nextActive }) => {
         setTickets((prev) =>
           prev.map((item) =>
-            item.id === target.id
-              ? { ...item, isActive: false, status: "closed" }
-              : item
+            item.id === ticket.id ? { ...item, isActive: nextActive } : item
           )
         )
-        setNotice({ type: "info", text: res.error })
-        setDeleteTarget(null)
+        const text = `Group ticket ${ticket.ticketCode} (${ticket.sector}) is now ${nextActive ? "Live on Website" : "Hidden"}.`
+        setNotice({ type: "info", text })
+        toast.add({
+          title: nextActive ? "Ticket block published" : "Ticket block hidden",
+          description: text,
+          type: "success",
+        })
         router.refresh()
-        return
-      }
-      if (!res.success) {
-        setNotice({
+      },
+      onError: (err) => {
+        const text =
+          err instanceof Error
+            ? err.message
+            : "Failed to toggle ticket visibility."
+        setNotice({ type: "error", text })
+        toast.add({
+          title: "Visibility toggle failed",
+          description: text,
           type: "error",
-          text: res.error || "Failed to delete ticket.",
+        })
+      },
+    },
+    queryClient
+  )
+
+  const deleteMutation = useMutation(
+    {
+      mutationFn: async (target: GroupTicketRecord) => {
+        const res = await deleteGroupTicket(target.id)
+        return { target, res }
+      },
+      onMutate: () => {
+        setNotice(null)
+      },
+      onSuccess: ({ target, res }) => {
+        if (res.softDeleted) {
+          setTickets((prev) =>
+            prev.map((item) =>
+              item.id === target.id
+                ? { ...item, isActive: false, status: "closed" }
+                : item
+            )
+          )
+          setNotice({ type: "info", text: res.error })
+          toast.add({
+            title: "Ticket block archived",
+            description: res.error,
+            type: "info",
+          })
+          setDeleteTarget(null)
+          router.refresh()
+          return
+        }
+        if (!res.success) {
+          const text = res.error || "Failed to delete ticket."
+          setNotice({ type: "error", text })
+          toast.add({ title: "Delete failed", description: text, type: "error" })
+          setDeleteTarget(null)
+          return
+        }
+        setTickets((prev) => prev.filter((item) => item.id !== target.id))
+        const text = `Deleted group ticket ${target.ticketCode}.`
+        setNotice({ type: "success", text })
+        toast.add({
+          title: "Ticket block deleted",
+          description: text,
+          type: "success",
         })
         setDeleteTarget(null)
-        return
-      }
-      setTickets((prev) => prev.filter((item) => item.id !== target.id))
-      setNotice({
-        type: "success",
-        text: `Deleted group ticket ${target.ticketCode}.`,
-      })
-      setDeleteTarget(null)
-      router.refresh()
-    } finally {
-      setBusyId(null)
-    }
-  }
+        router.refresh()
+      },
+      onError: (err) => {
+        const text =
+          err instanceof Error ? err.message : "Failed to delete ticket."
+        setNotice({ type: "error", text })
+        toast.add({ title: "Delete failed", description: text, type: "error" })
+        setDeleteTarget(null)
+      },
+    },
+    queryClient
+  )
+
+  const columns = React.useMemo<DataTableColumnDef<GroupTicketRecord>[]>(
+    () => [
+      ticketColumnHelper.accessor(
+        (row): unknown =>
+          `${row.outboundDate} ${row.returnDate ?? ""} ${row.ticketCode}`,
+        {
+          id: "outboundDate",
+          sortFn: (rowA, rowB) =>
+            rowA.original.outboundDate.localeCompare(
+              rowB.original.outboundDate
+            ),
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Date & Trip" />
+          ),
+          cell: ({ row }) => {
+            const t = row.original
+            return (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono font-bold text-foreground tabular-nums">
+                    {t.outboundDate}
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className="border-border bg-secondary/50 text-[10px] font-semibold text-foreground"
+                  >
+                    {t.isRoundTrip ? "Round-Trip" : "One-Way"}
+                  </Badge>
+                </div>
+                {t.isRoundTrip && t.returnDate && (
+                  <span className="text-[11px] text-muted-foreground">
+                    Return:{" "}
+                    <span className="font-mono tabular-nums">
+                      {t.returnDate}
+                    </span>
+                  </span>
+                )}
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {t.ticketCode}
+                </span>
+              </div>
+            )
+          },
+        }
+      ),
+      ticketColumnHelper.accessor(
+        (row): unknown =>
+          `${row.airline?.name ?? row.airlineNameSnapshot} ${row.airline?.iataCode ?? ""} ${row.outboundFlightNumber} ${row.returnFlightNumber ?? ""}`,
+        {
+          id: "airline",
+          sortFn: (rowA, rowB) =>
+            (
+              rowA.original.airline?.name ?? rowA.original.airlineNameSnapshot
+            ).localeCompare(
+              rowB.original.airline?.name ?? rowB.original.airlineNameSnapshot
+            ),
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Airline & Flight #" />
+          ),
+          cell: ({ row }) => {
+            const t = row.original
+            return (
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {t.airline?.iataCode && (
+                    <span className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
+                      {t.airline.iataCode}
+                    </span>
+                  )}
+                  <span className="font-semibold text-foreground">
+                    {t.airline?.name ?? t.airlineNameSnapshot}
+                  </span>
+                  {isSuperAdmin && t.supplier && (
+                    <Badge
+                      variant="outline"
+                      className="border-gold-border/70 bg-accent/35 font-mono text-[10px] font-semibold text-gold-text"
+                    >
+                      {t.supplier.codePrefix}
+                    </Badge>
+                  )}
+                </div>
+                <span className="font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                  {t.outboundFlightNumber}
+                  {t.outboundTime ? ` (${t.outboundTime})` : ""}
+                  {t.isRoundTrip && t.returnFlightNumber
+                    ? ` / ${t.returnFlightNumber}${t.returnTime ? ` (${t.returnTime})` : ""}`
+                    : ""}
+                </span>
+              </div>
+            )
+          },
+        }
+      ),
+      ticketColumnHelper.accessor(
+        (row): unknown =>
+          `${row.originCode} ${row.destinationCode} ${row.sector} ${CATEGORY_LABELS[row.category]}`,
+        {
+          id: "sector",
+          sortFn: (rowA, rowB) =>
+            rowA.original.sector.localeCompare(rowB.original.sector),
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Sector" />
+          ),
+          cell: ({ row }) => {
+            const t = row.original
+            return (
+              <div className="flex flex-col gap-1">
+                <span className="font-mono font-bold text-primary">
+                  {t.originCode} → {t.destinationCode}
+                </span>
+                <Badge
+                  variant="outline"
+                  className="w-fit text-[10px] font-medium text-muted-foreground"
+                >
+                  {CATEGORY_LABELS[t.category]}
+                </Badge>
+              </div>
+            )
+          },
+        }
+      ),
+      ticketColumnHelper.display({
+        id: "baggageMeal",
+        header: "Baggage & Meal",
+        cell: ({ row }) => {
+          const t = row.original
+          return (
+            <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <Luggage className="size-3 shrink-0" aria-hidden="true" />
+                <span>{t.baggageAllowance || "Standard"}</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Utensils className="size-3 shrink-0" aria-hidden="true" />
+                <span>{t.mealIncluded ? "Meal Included" : "No Meal"}</span>
+              </span>
+            </div>
+          )
+        },
+      }),
+      ticketColumnHelper.accessor(
+        (row): unknown => Math.max(0, row.totalSeats - row.bookedSeats),
+        {
+          id: "seatsLeft",
+          sortFn: (rowA, rowB) =>
+            Math.max(0, rowA.original.totalSeats - rowA.original.bookedSeats) -
+            Math.max(0, rowB.original.totalSeats - rowB.original.bookedSeats),
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Seats Left" />
+          ),
+          cell: ({ row }) => {
+            const t = row.original
+            const remaining = Math.max(0, t.totalSeats - t.bookedSeats)
+            return (
+              <div className="flex flex-col gap-1">
+                <span className="font-mono tabular-nums">
+                  <strong className="font-bold text-foreground">
+                    {remaining}
+                  </strong>{" "}
+                  <span className="text-muted-foreground">
+                    / {t.totalSeats}
+                  </span>
+                </span>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "w-fit text-[10px] font-semibold capitalize",
+                    STATUS_BADGE_MAP[t.status]
+                  )}
+                >
+                  {t.status.replace("_", " ")}
+                </Badge>
+              </div>
+            )
+          },
+        }
+      ),
+      ticketColumnHelper.accessor((row): unknown => row.adultPricePkr, {
+        id: "adultPricePkr",
+        sortFn: (rowA, rowB) =>
+          rowA.original.adultPricePkr - rowB.original.adultPricePkr,
+        header: ({ column }) => (
+          <div className="flex justify-end">
+            <DataTableColumnHeader column={column} title="Pricing" />
+          </div>
+        ),
+        cell: ({ row }) => {
+          const t = row.original
+          const netAdult = t.netAdultPkr ?? null
+          const hasNet = isSuperAdmin && netAdult !== null && netAdult > 0
+          const profit = hasNet ? t.adultPricePkr - netAdult : null
+          return (
+            <div className="flex flex-col items-end gap-0.5">
+              {hasNet && profit !== null ? (
+                <>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="text-muted-foreground">
+                      Net{" "}
+                      <span className="font-mono tabular-nums">
+                        {netAdult.toLocaleString("en-PK")}
+                      </span>
+                    </span>
+                    <span className="text-muted-foreground">→</span>
+                    <span className="text-xs font-bold text-primary">
+                      PKR{" "}
+                      <span className="font-mono tabular-nums">
+                        {t.adultPricePkr.toLocaleString("en-PK")}
+                      </span>
+                    </span>
+                  </div>
+                  <span className="rounded-full border border-status-success-border bg-status-success-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-success">
+                    <span className="font-mono tabular-nums">
+                      +{profit.toLocaleString("en-PK")}
+                    </span>{" "}
+                    profit
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs font-bold text-primary">
+                  Adt: PKR{" "}
+                  <span className="font-mono tabular-nums">
+                    {t.adultPricePkr.toLocaleString("en-PK")}
+                  </span>
+                </span>
+              )}
+              <span className="text-[10px] text-muted-foreground">
+                Chd:{" "}
+                {t.childPricePkr > 0 ? (
+                  <span className="font-mono tabular-nums">
+                    {t.childPricePkr.toLocaleString("en-PK")}
+                  </span>
+                ) : (
+                  "Adult"
+                )}{" "}
+                · Inf:{" "}
+                {t.infantPricePkr > 0 ? (
+                  <span className="font-mono tabular-nums">
+                    {t.infantPricePkr.toLocaleString("en-PK")}
+                  </span>
+                ) : (
+                  "On Req"
+                )}
+              </span>
+            </div>
+          )
+        },
+      }),
+      ticketColumnHelper.accessor((row): unknown => row.isActive, {
+        id: "isActive",
+        sortFn: (rowA, rowB) =>
+          Number(rowB.original.isActive) - Number(rowA.original.isActive),
+        header: ({ column }) => (
+          <div className="flex justify-center">
+            <DataTableColumnHeader column={column} title="Live / Hidden" />
+          </div>
+        ),
+        cell: ({ row }) => {
+          const t = row.original
+          const isToggleBusy =
+            toggleMutation.isPending &&
+            toggleMutation.variables?.ticket.id === t.id
+          return (
+            <div className="flex justify-center">
+              <div className="inline-flex items-center gap-2">
+                <Switch
+                  checked={t.isActive}
+                  disabled={isToggleBusy}
+                  aria-label={`Toggle ${t.ticketCode} visibility`}
+                  onCheckedChange={() =>
+                    toggleMutation.mutate({
+                      ticket: t,
+                      nextActive: !t.isActive,
+                    })
+                  }
+                />
+                <span
+                  className={cn(
+                    "text-[11px] font-semibold",
+                    t.isActive ? "text-status-success" : "text-muted-foreground"
+                  )}
+                >
+                  {t.isActive ? "Live" : "Hidden"}
+                </span>
+              </div>
+            </div>
+          )
+        },
+      }),
+      ticketColumnHelper.display({
+        id: "actions",
+        header: () => <div className="text-right font-medium">Edit</div>,
+        cell: ({ row }) => {
+          const t = row.original
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={`Edit ticket ${t.ticketCode}`}
+                onClick={() => {
+                  setEditingTicket(t)
+                  setDialogSession((n) => n + 1)
+                  setDialogOpen(true)
+                }}
+                className="cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Edit2 className="size-3.5" aria-hidden="true" />
+              </Button>
+
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={`Delete ticket ${t.ticketCode}`}
+                onClick={() => setDeleteTarget(t)}
+                className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          )
+        },
+      }),
+    ],
+    [isSuperAdmin, toggleMutation]
+  )
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {notice && (
-        <div
-          role="status"
+        <Alert
+          variant={notice.type === "error" ? "destructive" : "default"}
           className={cn(
-            "flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium",
+            "px-4 py-2.5 text-xs font-medium",
             notice.type === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : notice.type === "info"
@@ -933,354 +1474,247 @@ export function GroupTicketsWorkbenchClient({
                 : "border-status-success-border bg-status-success-bg text-status-success"
           )}
         >
-          <div className="flex items-center gap-2">
-            {notice.type === "error" ? (
-              <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>{notice.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="cursor-pointer underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Dismiss
-          </button>
-        </div>
+          {notice.type === "error" ? (
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          )}
+          <AlertDescription className="text-xs text-current">
+            {notice.text}
+          </AlertDescription>
+          <AlertAction>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="cursor-pointer text-xs font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Dismiss
+            </button>
+          </AlertAction>
+        </Alert>
       )}
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Ticket Blocks
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-foreground tabular-nums">
-            {metrics.total}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Active &amp; Bookable
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-status-success tabular-nums">
-            {metrics.openCount}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Available Seats
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-primary tabular-nums">
-            {metrics.seatsAvailable}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Round-Trip / One-Way
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-foreground tabular-nums">
-            {metrics.roundTripCount} / {metrics.total - metrics.roundTripCount}
-          </div>
-        </div>
-      </div>
-
-      {/* Filter Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1 sm:max-w-md">
-            <Search
-              className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search ticket code, sector, airline, flight #…"
-              aria-label="Search group tickets"
-              className="h-9 pl-9 text-xs"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter by ticket status"
-              className="h-9 cursor-pointer rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <option value="all">All Statuses</option>
-              <option value="open">Open</option>
-              <option value="filling_fast">Filling Fast</option>
-              <option value="sold_out">Sold Out</option>
-              <option value="closed">Closed</option>
-            </select>
-
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setEditingTicket(null)
-                setDialogSession((n) => n + 1)
-                setDialogOpen(true)
-              }}
-              className="h-9 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Plus className="size-3.5 text-gold" aria-hidden="true" />
-              <span>Add Group Ticket</span>
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
-          {(
-            [
-              { key: "all", label: "All Categories" },
-              { key: "umrah", label: "Umrah Sectors" },
-              { key: "ksa_one_way", label: "KSA One-Way" },
-              { key: "uae_one_way", label: "UAE One-Way" },
-              { key: "gulf_other", label: "Gulf Sectors" },
-              { key: "uk_other", label: "UK & Other" },
-            ] as const
-          ).map((cat) => {
-            const active = categoryFilter === cat.key
-            return (
-              <button
+      {/* Sector Category Tabs & Meta Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <Tabs
+          value={categoryFilter}
+          onValueChange={(value) => {
+            if (typeof value === "string") {
+              setCategoryFilter(value)
+            }
+          }}
+        >
+          <TabsList
+            aria-label="Filter group tickets by category"
+            className="no-scrollbar h-auto flex-nowrap overflow-x-auto bg-secondary/70 p-1"
+          >
+            {CATEGORY_TABS.map((cat) => (
+              <TabsTrigger
                 key={cat.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCategoryFilter(cat.key)}
+                value={cat.key}
                 className={cn(
-                  "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                  active
-                    ? "bg-primary font-semibold text-primary-foreground"
-                    : "bg-secondary text-foreground hover:bg-accent"
+                  "flex-none cursor-pointer px-2.5 py-1 text-xs font-medium",
+                  categoryFilter === cat.key &&
+                    "bg-primary font-semibold text-primary-foreground"
                 )}
               >
                 {cat.label}
-              </button>
-            )
-          })}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {filteredTickets.length.toLocaleString("en-PK")}
+            </span>{" "}
+            blocks
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="cursor-pointer font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Clear
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Table */}
-      {filteredTickets.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card p-10 text-center">
-          <Plane className="size-8 text-gold-text" aria-hidden="true" />
-          <p className="text-sm font-bold text-foreground">
-            No group tickets match your filter
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Add a manual group airline seat block or publish synced blocks from
-            Vendor Sync Inbox.
-          </p>
-        </div>
-      ) : (
-        <div
-          tabIndex={0}
-          className="overflow-x-auto rounded-xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <table className="w-full min-w-[860px] text-left text-xs">
-            <thead>
-              <tr className="border-b border-border bg-secondary/60 text-xs font-semibold text-muted-foreground">
-                <th className="px-3.5 py-3">Code &amp; Sector</th>
-                <th className="px-3.5 py-3">Flight &amp; Dates</th>
-                <th className="px-3.5 py-3">Inclusions</th>
-                <th className="px-3.5 py-3">Retail Tariff (PKR)</th>
-                <th className="px-3.5 py-3">Seats</th>
-                <th className="px-3.5 py-3">Status</th>
-                <th className="px-3.5 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/70">
-              {filteredTickets.map((t) => {
-                const remaining = Math.max(0, t.totalSeats - t.bookedSeats)
-                return (
-                  <tr
-                    key={t.id}
-                    className={cn(
-                      "transition-colors hover:bg-secondary/25 motion-reduce:transition-none",
-                      !t.isActive && "opacity-60"
-                    )}
-                  >
-                    <td className="px-3.5 py-3 align-middle">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-foreground tabular-nums">
-                            {t.ticketCode}
-                          </span>
-                          <Badge variant="outline" className="text-[10px]">
-                            {CATEGORY_LABELS[t.category]}
-                          </Badge>
-                        </div>
-                        <span className="font-semibold text-primary">
-                          {t.sector} ({t.isRoundTrip ? "Round Trip" : "One Way"}
-                          )
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          {t.airlineNameSnapshot}
-                          {t.supplier ? ` · ${t.supplier.codePrefix}` : ""}
-                        </span>
-                      </div>
-                    </td>
+      {/* TanStack DataTable */}
+      <DataTable
+        data={filteredTickets}
+        columns={columns}
+        getRowId={(row) => row.id}
+        searchPlaceholder="Search flight #, sector, ticket code, airline…"
+        defaultPageSize={20}
+        pageSizeOptions={[20, 50, 100]}
+        initialSorting={[{ id: "outboundDate", desc: false }]}
+        emptyTitle="No group ticket blocks match your filters"
+        emptyDescription="Clear active filters or add a manual airline seat block."
+        emptyAction={
+          hasActiveFilters ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={resetAllFilters}
+              className="cursor-pointer text-xs"
+            >
+              Clear Filters
+            </Button>
+          ) : undefined
+        }
+        toolbarSlot={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              items={originSelectItems}
+              value={originFilter}
+              onValueChange={(value) => {
+                if (value !== null) setOriginFilter(value)
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Filter by origin airport"
+                className="cursor-pointer bg-card text-xs font-medium"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {originSelectItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
-                    <td className="px-3.5 py-3 align-middle">
-                      <div className="flex flex-col gap-0.5 font-mono text-[11px]">
-                        <span className="font-bold text-foreground">
-                          {t.outboundFlightNumber} · {t.outboundDate}
-                          {t.outboundTime ? ` (${t.outboundTime})` : ""}
-                        </span>
-                        {t.isRoundTrip && t.returnFlightNumber && (
-                          <span className="text-muted-foreground">
-                            {t.returnFlightNumber} · {t.returnDate ?? "TBD"}
-                            {t.returnTime ? ` (${t.returnTime})` : ""}
-                          </span>
-                        )}
-                      </div>
-                    </td>
+            <Select
+              items={airlineSelectItems}
+              value={airlineFilter}
+              onValueChange={(value) => {
+                if (value !== null) setAirlineFilter(value)
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Filter by airline"
+                className="max-w-[170px] cursor-pointer bg-card text-xs font-medium"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {airlineSelectItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
-                    <td className="px-3.5 py-3 align-middle">
-                      <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
-                        {t.baggageAllowance && (
-                          <span className="inline-flex items-center gap-1">
-                            <Luggage className="size-3" aria-hidden="true" />
-                            <span>{t.baggageAllowance}</span>
-                          </span>
-                        )}
-                        <span className="inline-flex items-center gap-1">
-                          <Utensils className="size-3" aria-hidden="true" />
-                          <span>
-                            {t.mealIncluded ? "Meal Included" : "No Meal"}
-                          </span>
-                        </span>
-                      </div>
-                    </td>
+            <Select
+              items={STATUS_FILTER_ITEMS}
+              value={statusFilter}
+              onValueChange={(value) => {
+                if (value !== null) setStatusFilter(value)
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Filter by seat status"
+                className="cursor-pointer bg-card text-xs font-medium"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {STATUS_FILTER_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
-                    <td className="px-3.5 py-3 align-middle">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-bold text-primary">
-                          Adt: PKR{" "}
-                          <span className="font-mono tabular-nums">
-                            {t.adultPricePkr.toLocaleString("en-PK")}
-                          </span>
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          Chd:{" "}
-                          {t.childPricePkr > 0 ? (
-                            <>
-                              PKR{" "}
-                              <span className="font-mono tabular-nums">
-                                {t.childPricePkr.toLocaleString("en-PK")}
-                              </span>
-                            </>
-                          ) : (
-                            "Adult Rate"
-                          )}{" "}
-                          · Inf: PKR{" "}
-                          <span className="font-mono tabular-nums">
-                            {t.infantPricePkr.toLocaleString("en-PK")}
-                          </span>
-                        </span>
-                        {isSuperAdmin && t.netAdultPkr ? (
-                          <span className="text-[10px] font-semibold text-gold-text">
-                            Net Adt: PKR{" "}
-                            <span className="font-mono tabular-nums">
-                              {t.netAdultPkr.toLocaleString("en-PK")}
-                            </span>
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
+            <Select
+              items={VISIBILITY_FILTER_ITEMS}
+              value={visibilityFilter}
+              onValueChange={(value) => {
+                if (value === "all" || value === "live" || value === "hidden") {
+                  setVisibilityFilter(value)
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Filter by visibility"
+                className="cursor-pointer bg-card text-xs font-medium"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {VISIBILITY_FILTER_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
-                    <td className="px-3.5 py-3 align-middle font-mono tabular-nums">
-                      <span className="font-bold text-foreground">
-                        {remaining}
-                      </span>{" "}
-                      <span className="text-muted-foreground">
-                        / {t.totalSeats}
-                      </span>
-                    </td>
-
-                    <td className="px-3.5 py-3 align-middle">
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "text-[11px] font-semibold capitalize",
-                          STATUS_BADGE_MAP[t.status]
-                        )}
-                      >
-                        {t.status.replace("_", " ")}
-                      </Badge>
-                    </td>
-
-                    <td className="px-3.5 py-3 text-right align-middle">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="ghost"
-                          disabled={busyId === `toggle-${t.id}`}
-                          onClick={() => handleToggleActive(t)}
-                          className="cursor-pointer gap-1 text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        >
-                          {t.isActive ? (
-                            <>
-                              <CheckCircle2
-                                className="size-3 text-status-success"
-                                aria-hidden="true"
-                              />
-                              <span className="text-status-success">
-                                Active
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <XCircle
-                                className="size-3 text-muted-foreground"
-                                aria-hidden="true"
-                              />
-                              <span>Hidden</span>
-                            </>
-                          )}
-                        </Button>
-
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          aria-label={`Edit ticket ${t.ticketCode}`}
-                          onClick={() => {
-                            setEditingTicket(t)
-                            setDialogSession((n) => n + 1)
-                            setDialogOpen(true)
-                          }}
-                          className="cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        >
-                          <Edit2 className="size-3.5" aria-hidden="true" />
-                        </Button>
-
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          aria-label={`Delete ticket ${t.ticketCode}`}
-                          onClick={() => setDeleteTarget(t)}
-                          className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            {isSuperAdmin && (
+              <Select
+                items={supplierSelectItems}
+                value={supplierFilter}
+                onValueChange={(value) => {
+                  if (value !== null) setSupplierFilter(value)
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label="Filter by supplier"
+                  className="cursor-pointer bg-card text-xs font-medium"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {supplierSelectItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        }
+        toolbarActionsSlot={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setEditingTicket(null)
+              setDialogSession((n) => n + 1)
+              setDialogOpen(true)
+            }}
+            className="h-8 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Plus className="size-3.5 text-gold" aria-hidden="true" />
+            <span>New Ticket Block</span>
+          </Button>
+        }
+      />
 
       {/* Add / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -1304,9 +1738,12 @@ export function GroupTicketsWorkbenchClient({
                 return [saved, ...prev]
               })
               setDialogOpen(false)
-              setNotice({
+              const savedText = `Saved group ticket ${saved.ticketCode} (${saved.sector}).`
+              setNotice({ type: "success", text: savedText })
+              toast.add({
+                title: "Group ticket saved",
+                description: savedText,
                 type: "success",
-                text: `Saved group ticket ${saved.ticketCode} (${saved.sector}).`,
               })
               router.refresh()
             }}
@@ -1314,53 +1751,57 @@ export function GroupTicketsWorkbenchClient({
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog
+      {/* Delete Confirmation AlertDialog */}
+      <AlertDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
+          if (!open && !deleteMutation.isPending) {
+            setDeleteTarget(null)
+          }
         }}
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-status-danger">
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <AlertTriangle aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle className="text-base font-bold text-status-danger">
               Delete Group Ticket
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-muted-foreground">
               {deleteTarget
                 ? `Delete group ticket "${deleteTarget.ticketCode}" (${deleteTarget.sector})? Tickets linked to existing bookings are deactivated and closed safely instead.`
                 : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={Boolean(busyId)}
-              onClick={() => setDeleteTarget(null)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={deleteMutation.isPending}
+              className="cursor-pointer text-xs"
             >
               Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
+            </AlertDialogCancel>
+            <AlertDialogAction
               variant="destructive"
-              disabled={Boolean(busyId)}
-              onClick={executeDelete}
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (deleteTarget) {
+                  deleteMutation.mutate(deleteTarget)
+                }
+              }}
               className="cursor-pointer gap-1.5 text-xs font-semibold"
             >
-              {busyId?.startsWith("del-") && (
+              {deleteMutation.isPending && (
                 <Loader2
                   className="size-3.5 animate-spin motion-reduce:animate-none"
                   aria-hidden="true"
                 />
               )}
               <span>Confirm Delete</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
   FieldDescription,
@@ -23,7 +24,13 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import {
   deleteUnreferencedHeroMediaAction,
   upsertFaq,
@@ -828,15 +835,17 @@ function HeroSlideFormBody({
         </FieldGroup>
 
         <div className="flex items-center justify-between border-t border-border pt-3">
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          <Label
+            htmlFor="hs-active"
+            className="flex cursor-pointer items-center gap-2 text-xs"
+          >
+            <Checkbox
+              id="hs-active"
               checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) => setIsActive(checked === true)}
             />
             <span className="font-medium">Active in Slider</span>
-          </label>
+          </Label>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="hs-sort" className="text-xs">
               Sort:
@@ -976,14 +985,23 @@ function TestimonialFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: testimonial ? "Review updated" : "Review added",
+          description: pilgrimName,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save testimonial.")
+        const msg = res.error || "Failed to save testimonial."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) setError(err.message)
-      else setError("Failed to save testimonial.")
+      const msg =
+        err instanceof Error ? err.message : "Failed to save testimonial."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -1001,9 +1019,14 @@ function TestimonialFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3 py-2">
@@ -1056,18 +1079,18 @@ function TestimonialFormBody({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <Label htmlFor="t-stars">Rating (1 to 5)</Label>
-            <select
+            <NativeSelect
               id="t-stars"
               value={rating}
               onChange={(e) => setRating(Number(e.target.value))}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value={5}>5 Stars</option>
-              <option value={4}>4 Stars</option>
-              <option value={3}>3 Stars</option>
-              <option value={2}>2 Stars</option>
-              <option value={1}>1 Star</option>
-            </select>
+              <NativeSelectOption value={5}>5 Stars</NativeSelectOption>
+              <NativeSelectOption value={4}>4 Stars</NativeSelectOption>
+              <NativeSelectOption value={3}>3 Stars</NativeSelectOption>
+              <NativeSelectOption value={2}>2 Stars</NativeSelectOption>
+              <NativeSelectOption value={1}>1 Star</NativeSelectOption>
+            </NativeSelect>
           </div>
           <div className="space-y-1">
             <Label htmlFor="t-avatar">Avatar / Photo URL</Label>
@@ -1082,26 +1105,30 @@ function TestimonialFormBody({
 
         <div className="flex items-center justify-between border-t border-border pt-3">
           <div className="flex items-center gap-3">
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="t-active"
+              className="flex cursor-pointer items-center gap-2 text-xs font-normal"
+            >
+              <Checkbox
+                id="t-active"
                 checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsActive(checked === true)}
               />
               <span>Active</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="t-featured"
+              className="flex cursor-pointer items-center gap-2 text-xs"
+            >
+              <Checkbox
+                id="t-featured"
                 checked={isFeatured}
-                onChange={(e) => setIsFeatured(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsFeatured(checked === true)}
               />
               <span className="font-semibold text-status-success">
                 Featured
               </span>
-            </label>
+            </Label>
           </div>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="t-sort" className="text-xs">
@@ -1229,14 +1256,22 @@ function FaqFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: faq ? "FAQ updated" : "FAQ created",
+          description: question,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save FAQ.")
+        const msg = res.error || "Failed to save FAQ."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) setError(err.message)
-      else setError("Failed to save FAQ.")
+      const msg = err instanceof Error ? err.message : "Failed to save FAQ."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -1253,15 +1288,20 @@ function FaqFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3 py-2">
         <div className="space-y-1">
           <Label htmlFor="f-cat">Category</Label>
-          <select
+          <NativeSelect
             id="f-cat"
             value={category}
             onChange={(e) =>
@@ -1275,15 +1315,27 @@ function FaqFormBody({
                   | "hajj"
               )
             }
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full [&_select]:h-9 [&_select]:bg-background"
           >
-            <option value="general">General Inquiries</option>
-            <option value="visa">Saudi Visa &amp; Passports</option>
-            <option value="hotels">Hotels &amp; Room Sharing</option>
-            <option value="transport">Vehicles &amp; Bullet Train</option>
-            <option value="packages">Group Packages</option>
-            <option value="hajj">Hajj 2027 Pre-Registration</option>
-          </select>
+            <NativeSelectOption value="general">
+              General Inquiries
+            </NativeSelectOption>
+            <NativeSelectOption value="visa">
+              Saudi Visa &amp; Passports
+            </NativeSelectOption>
+            <NativeSelectOption value="hotels">
+              Hotels &amp; Room Sharing
+            </NativeSelectOption>
+            <NativeSelectOption value="transport">
+              Vehicles &amp; Bullet Train
+            </NativeSelectOption>
+            <NativeSelectOption value="packages">
+              Group Packages
+            </NativeSelectOption>
+            <NativeSelectOption value="hajj">
+              Hajj 2027 Pre-Registration
+            </NativeSelectOption>
+          </NativeSelect>
         </div>
 
         <div className="space-y-1">
@@ -1310,15 +1362,17 @@ function FaqFormBody({
         </div>
 
         <div className="flex items-center justify-between border-t border-border pt-3">
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          <Label
+            htmlFor="f-active"
+            className="flex cursor-pointer items-center gap-2 text-xs"
+          >
+            <Checkbox
+              id="f-active"
               checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) => setIsActive(checked === true)}
             />
             <span className="font-medium">Active on Landing Page</span>
-          </label>
+          </Label>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="f-sort" className="text-xs">
               Sort:

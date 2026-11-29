@@ -41,12 +41,17 @@ import {
   Plane,
   Phone,
   ArrowUpRight,
+  Eye,
   X,
   GripVertical,
 } from "lucide-react"
 
+import { ApplicationQuickDrawer } from "@/components/admin/applications/application-quick-drawer"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { toast } from "@/components/ui/toast"
 import { TabularPrice } from "@/components/layout/status-badge"
 import { updateApplicationStatus } from "@/app/actions/quotes"
 import { formatWhatsAppPhone } from "@/lib/phone"
@@ -94,6 +99,9 @@ export interface KanbanApplicationItem {
   agreedTotalPkr?: number
   amountPaidPkr?: number
   paymentStatus?: string
+  ksaArrivalDate?: string | null
+  ksaDepartureDate?: string | null
+  totalKsaDays?: number | null
   createdAt: Date | string
   quotes?: {
     id: string
@@ -350,6 +358,8 @@ export function ApplicationsKanbanBoard({
     message: string
     cardRef?: string
   } | null>(null)
+  const [quickPreviewCard, setQuickPreviewCard] =
+    React.useState<KanbanApplicationItem | null>(null)
   const [isTransitioning, startTransition] = React.useTransition()
 
   const pointerSensor = useSensor(PointerSensor, {
@@ -390,12 +400,20 @@ export function ApplicationsKanbanBoard({
           })
 
           if (!res.success) {
+            const message =
+              res.error ||
+              "Status transition was rejected. Please review quote worksheet and seat allocations."
             setColumns(snapshotToRevert)
             setErrorBanner({
-              message:
-                res.error ||
-                "Status transition was rejected. Please review quote worksheet and seat allocations.",
+              message,
               cardRef: app?.referenceNumber,
+            })
+            toast.add({
+              title: app?.referenceNumber
+                ? `Action blocked for ${app.referenceNumber}`
+                : "Status move blocked",
+              description: message,
+              type: "error",
             })
           } else {
             setErrorBanner(null)
@@ -411,15 +429,29 @@ export function ApplicationsKanbanBoard({
                 },
               }
             })
+            toast.add({
+              title: "Stage updated",
+              description: `${app?.referenceNumber ?? "Application"} moved to ${
+                KANBAN_COLUMNS.find((c) => c.id === targetStatus)?.title ??
+                targetStatus
+              }.`,
+              type: "success",
+            })
           }
         } catch (err) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : "Failed to execute column transition."
           setColumns(snapshotToRevert)
           setErrorBanner({
-            message:
-              err instanceof Error
-                ? err.message
-                : "Failed to execute column transition.",
+            message,
             cardRef: app?.referenceNumber,
+          })
+          toast.add({
+            title: "Status update failed",
+            description: message,
+            type: "error",
           })
         } finally {
           setPreDragSnapshot(null)
@@ -594,32 +626,30 @@ export function ApplicationsKanbanBoard({
     <div className="flex flex-col gap-4">
       {/* Inline Rollback Error Banner */}
       {errorBanner && (
-        <div
-          role="alert"
-          className="relative flex items-center justify-between rounded-xl border border-status-danger-border bg-status-danger-bg p-3.5 text-xs text-status-danger shadow-sm animate-in fade-in-50 duration-200 motion-reduce:animate-none"
+        <Alert
+          variant="destructive"
+          className="rounded-xl border-status-danger-border bg-status-danger-bg p-3.5 text-xs text-status-danger shadow-sm animate-in fade-in-50 duration-200 motion-reduce:animate-none"
         >
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-background/70 text-status-danger">
-              <AlertTriangle className="size-4" aria-hidden="true" />
-            </div>
-            <div>
-              <span className="font-semibold text-status-danger">
-                {errorBanner.cardRef
-                  ? `Action Blocked for [${errorBanner.cardRef}]: `
-                  : "Action Blocked: "}
-              </span>
-              <span>{errorBanner.message}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setErrorBanner(null)}
-            className="inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-md p-1 text-status-danger transition-colors hover:bg-background/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-            aria-label="Dismiss alert"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </div>
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="text-xs text-status-danger">
+            <span className="font-semibold text-status-danger">
+              {errorBanner.cardRef
+                ? `Action Blocked for [${errorBanner.cardRef}]: `
+                : "Action Blocked: "}
+            </span>
+            <span>{errorBanner.message}</span>
+          </AlertDescription>
+          <AlertAction>
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              className="inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-md p-1 text-status-danger transition-colors hover:bg-background/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+              aria-label="Dismiss alert"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </AlertAction>
+        </Alert>
       )}
 
       {/* DndContext & Board Columns */}
@@ -662,6 +692,7 @@ export function ApplicationsKanbanBoard({
                   nowMs={nowMs}
                   isTransitioning={isTransitioning}
                   onSelectStatusChange={handleSelectStatusChange}
+                  onQuickView={setQuickPreviewCard}
                 />
               )
             })}
@@ -682,6 +713,16 @@ export function ApplicationsKanbanBoard({
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      <ApplicationQuickDrawer
+        application={quickPreviewCard}
+        open={Boolean(quickPreviewCard)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setQuickPreviewCard(null)
+        }}
+        slaHours={slaHours}
+        nowMs={nowMs}
+      />
     </div>
   )
 }
@@ -698,6 +739,7 @@ interface KanbanColumnProps {
   nowMs: number
   isTransitioning: boolean
   onSelectStatusChange: (appId: string, targetCol: KanbanColumnId) => void
+  onQuickView: (card: KanbanApplicationItem) => void
 }
 
 function KanbanColumn({
@@ -708,6 +750,7 @@ function KanbanColumn({
   nowMs,
   isTransitioning,
   onSelectStatusChange,
+  onQuickView,
 }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: config.id,
@@ -772,6 +815,7 @@ function KanbanColumn({
               nowMs={nowMs}
               isTransitioning={isTransitioning}
               onSelectStatusChange={onSelectStatusChange}
+              onQuickView={onQuickView}
             />
           ))}
 
@@ -796,12 +840,14 @@ function SortableKanbanCard({
   nowMs,
   isTransitioning,
   onSelectStatusChange,
+  onQuickView,
 }: {
   card: KanbanApplicationItem
   slaHours: number
   nowMs: number
   isTransitioning: boolean
   onSelectStatusChange: (appId: string, targetCol: KanbanColumnId) => void
+  onQuickView: (card: KanbanApplicationItem) => void
 }) {
   const {
     attributes,
@@ -830,6 +876,7 @@ function SortableKanbanCard({
         dragListeners={listeners}
         isTransitioning={isTransitioning}
         onSelectStatusChange={onSelectStatusChange}
+        onQuickView={onQuickView}
       />
     </div>
   )
@@ -849,6 +896,7 @@ function KanbanCardItem({
   dragListeners,
   isTransitioning = false,
   onSelectStatusChange,
+  onQuickView,
 }: {
   card: KanbanApplicationItem
   slaHours: number
@@ -859,6 +907,7 @@ function KanbanCardItem({
   dragListeners?: SyntheticListenerMap
   isTransitioning?: boolean
   onSelectStatusChange?: (appId: string, targetCol: KanbanColumnId) => void
+  onQuickView?: (card: KanbanApplicationItem) => void
 }) {
   const latestQuote = card.quotes?.[0]
   const grandTotal =
@@ -1059,8 +1108,9 @@ function KanbanCardItem({
           >
             Stage
           </label>
-          <select
+          <NativeSelect
             id={`kanban-move-${card.id}`}
+            size="sm"
             aria-label={`Move application ${card.referenceNumber} to status`}
             value={currentColumn}
             disabled={isTransitioning}
@@ -1070,14 +1120,14 @@ function KanbanCardItem({
                 e.target.value as KanbanColumnId
               )
             }
-            className="h-7 min-h-7 min-w-6 rounded-md border border-input bg-background px-1.5 text-[11px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+            className="[&_select]:h-7 [&_select]:min-h-7 [&_select]:min-w-6 [&_select]:bg-background [&_select]:px-1.5 [&_select]:text-[11px] [&_select]:font-medium"
           >
             {KANBAN_COLUMNS.map((col) => (
-              <option key={col.id} value={col.id}>
+              <NativeSelectOption key={col.id} value={col.id}>
                 {col.title}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       )}
 
@@ -1106,6 +1156,20 @@ function KanbanCardItem({
 
         {/* 1-Click Action Buttons */}
         <div className="flex items-center gap-1.5">
+          {!isOverlay && onQuickView && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              aria-label={`Quick view application ${card.referenceNumber}`}
+              title="Quick dossier preview"
+              onClick={() => onQuickView(card)}
+              className="h-7 min-h-7 min-w-6 cursor-pointer border-border/80 text-muted-foreground hover:border-primary/50 hover:text-primary"
+            >
+              <Eye className="size-3.5" aria-hidden="true" />
+            </Button>
+          )}
+
           {voucherReady && (
             <Button
               variant="outline"

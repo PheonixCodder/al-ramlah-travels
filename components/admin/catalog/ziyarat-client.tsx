@@ -12,6 +12,26 @@ import {
 } from "@/app/actions/catalog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import {
   ArrowDown,
   ArrowUp,
@@ -43,6 +63,11 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
     tone: "error" | "info"
     text: string
   } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string
+    name: string
+  } | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [, startTransition] = useTransition()
 
   const filteredPlaces = places.filter(
@@ -58,12 +83,15 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
         setPlaces((prev) =>
           prev.map((p) => (p.id === id ? { ...p, isActive: next } : p))
         )
+        toast.add({
+          title: next ? "Ziyarat site active" : "Ziyarat site hidden",
+          type: "success",
+        })
         router.refresh()
       } else {
-        setNotice({
-          tone: "error",
-          text: res.error || "Unable to update Ziyarat site visibility.",
-        })
+        const msg = res.error || "Unable to update Ziyarat site visibility."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
       }
     })
   }
@@ -88,44 +116,50 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
         orderedIds,
       })
       if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to reorder Ziyarat sites.",
-        })
+        const msg = res.error || "Failed to reorder Ziyarat sites."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleDelete(id: string, name: string) {
-    if (!window.confirm(`Delete Ziyarat place "${name}"?`)) return
+  function requestDelete(id: string, name: string) {
+    setDeleteTarget({ id, name })
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setIsDeleting(true)
     setNotice(null)
-    startTransition(async () => {
-      const res = await deleteZiyaratPlace(id)
+
+    try {
+      const res = await deleteZiyaratPlace(target.id)
       if (res.softDeleted) {
         setPlaces((prev) =>
-          prev.map((p) => (p.id === id ? { ...p, isActive: false } : p))
+          prev.map((p) => (p.id === target.id ? { ...p, isActive: false } : p))
         )
-        setNotice({
-          tone: "info",
-          text:
-            res.error ||
-            "Ziyarat landmark is referenced by pilgrim applications, so it was deactivated instead.",
-        })
-        router.refresh()
+        const msg =
+          res.error ||
+          "Ziyarat landmark is referenced by pilgrim applications, so it was deactivated instead."
+        setNotice({ tone: "info", text: msg })
+        toast.add({ title: "Ziyarat deactivated", description: msg, type: "info" })
+      } else if (!res.success) {
+        const msg = res.error || "Failed to delete Ziyarat site."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Delete failed", description: msg, type: "error" })
         return
+      } else {
+        setPlaces((prev) => prev.filter((p) => p.id !== target.id))
+        toast.add({ title: "Ziyarat site deleted", description: target.name, type: "success" })
       }
-      if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to delete Ziyarat site.",
-        })
-        return
-      }
-      setPlaces((prev) => prev.filter((p) => p.id !== id))
+      setDeleteTarget(null)
       router.refresh()
-    })
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   return (
@@ -146,65 +180,68 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
       </div>
 
       {notice && (
-        <div
-          className={`rounded-xl border p-3 text-xs font-medium ${
+        <Alert
+          variant={notice.tone === "error" ? "destructive" : "default"}
+          className={
             notice.tone === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : "border-status-warning-border bg-status-warning-bg text-status-warning"
-          }`}
+          }
         >
-          {notice.text}
-        </div>
+          <AlertDescription className="text-xs font-medium text-current">
+            {notice.text}
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* City Switcher */}
-      <div className="flex w-fit items-center gap-1 rounded-lg bg-muted p-1 text-xs">
-        <button
-          type="button"
-          onClick={() => setActiveCity("all")}
-          className={`cursor-pointer rounded-md px-3.5 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeCity === "all"
-              ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          All Sites ({places.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveCity("makkah")}
-          className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3.5 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeCity === "makkah"
-              ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <span
-            className={`size-2 rounded-full ${
-              activeCity === "makkah" ? "bg-gold" : "bg-status-success"
-            }`}
-          />
-          Makkah Sites ({places.filter((p) => p.city === "makkah").length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveCity("madinah")}
-          className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3.5 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeCity === "madinah"
-              ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <span
-            className={`size-2 rounded-full ${
-              activeCity === "madinah" ? "bg-gold" : "bg-status-warning"
-            }`}
-          />
-          Madinah Sites ({places.filter((p) => p.city === "madinah").length})
-        </button>
-      </div>
+      {/* Official Base UI City Switcher */}
+      <Tabs
+        value={activeCity}
+        onValueChange={(v) => setActiveCity(v as "all" | "makkah" | "madinah")}
+      >
+        <TabsList className="h-auto w-fit rounded-lg bg-muted p-1 text-xs">
+          <TabsTrigger
+            value="all"
+            className="h-auto flex-none cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+          >
+            All Sites ({places.length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="makkah"
+            className="flex h-auto flex-none cursor-pointer items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+          >
+            <span
+              className={`size-2 rounded-full ${
+                activeCity === "makkah" ? "bg-gold" : "bg-status-success"
+              }`}
+            />
+            Makkah Sites ({places.filter((p) => p.city === "makkah").length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="madinah"
+            className="flex h-auto flex-none cursor-pointer items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+          >
+            <span
+              className={`size-2 rounded-full ${
+                activeCity === "madinah" ? "bg-gold" : "bg-status-warning"
+              }`}
+            />
+            Madinah Sites ({places.filter((p) => p.city === "madinah").length})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* Places Grid */}
+      {filteredPlaces.length === 0 ? (
+        <Empty className="rounded-2xl border border-dashed border-border py-12">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Compass className="size-5 text-muted-foreground" aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>No Ziyarat landmarks in this view</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      ) : (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {filteredPlaces.map((place) => {
           const globalIdx = places.findIndex((p) => p.id === place.id)
@@ -339,7 +376,7 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
                     variant="ghost"
                     size="icon-xs"
                     onClick={() =>
-                      place.id && handleDelete(place.id, place.name)
+                      place.id && requestDelete(place.id, place.name)
                     }
                     className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     title="Delete Site"
@@ -352,6 +389,40 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
           )
         })}
       </div>
+      )}
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Delete Ziyarat site?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes{" "}
+              <span className="font-semibold text-foreground">
+                &ldquo;{deleteTarget?.name}&rdquo;
+              </span>{" "}
+              from your Ziyarat sites list. Referenced landmarks are deactivated.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={confirmDelete}
+            >
+              {isDeleting ? "Deleting…" : "Delete Site"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

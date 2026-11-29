@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
 export const DEFAULT_SLA_OVERDUE_HOURS = 2
@@ -153,9 +154,10 @@ export function StatusBadge({
 
   return (
     <div className={cn("inline-flex items-center gap-1.5", className)}>
-      <span
+      <Badge
+        variant="outline"
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium shadow-2xs select-none",
+          "gap-1.5 rounded-full px-2.5 shadow-2xs select-none",
           config.bgClass,
           config.textClass,
           config.borderClass
@@ -166,12 +168,13 @@ export function StatusBadge({
           className={cn("size-1.5 shrink-0 rounded-full", config.dotClass)}
         />
         <span>{config.label}</span>
-      </span>
+      </Badge>
 
       {isOverdue && showSlaWarning && (
-        <span
+        <Badge
+          variant="outline"
           title={`Quote is overdue SLA (more than ${effectiveSlaHours} ${effectiveSlaHours === 1 ? "hour" : "hours"} in pending queue)`}
-          className="inline-flex items-center gap-1 rounded-full border border-status-danger-border bg-status-danger-bg px-2 py-0.5 text-[11px] font-semibold text-status-danger tabular-nums shadow-2xs select-none"
+          className="gap-1 rounded-full border-status-danger-border bg-status-danger-bg px-2 py-0.5 text-[11px] font-semibold text-status-danger tabular-nums shadow-2xs select-none"
         >
           <span
             aria-hidden="true"
@@ -180,7 +183,7 @@ export function StatusBadge({
           <span className="font-mono tabular-nums">
             SLA Overdue ({effectiveSlaHours}h+)
           </span>
-        </span>
+        </Badge>
       )}
     </div>
   )

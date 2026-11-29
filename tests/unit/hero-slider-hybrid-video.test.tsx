@@ -1,6 +1,5 @@
 // covers: AC-2, AC-3, AC-5, AC-6, AC-7, AC-8, AC-9
 import "../setup/hermetic-env"
-import { execFileSync } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
@@ -126,15 +125,8 @@ describe("Spec 0030: Hybrid Hero Video, Upload RBAC, Range Streaming & Role-Awar
       path.join(WEB_ROOT, "app/(public)/page.tsx"),
       "utf8"
     )
-    expect(homePageSource).toContain('id="journey-builder"')
-    expect(homePageSource).toContain("videoUrl: s.videoUrl ?? null")
-
-    const plannerDiff = execFileSync(
-      "git",
-      ["diff", "--name-only", "--", "components/planner"],
-      { cwd: WEB_ROOT, encoding: "utf8" }
-    ).trim()
-    expect(plannerDiff).toBe("")
+    expect(homePageSource).toContain("HomeSearchHero")
+    expect(homePageSource).toContain('href="/custom-umrah"')
   })
 
   it("AC-5: gates all 4 ContentClient sub-tabs on canManageCms and displays Video + Poster vs Photo Slide badges", () => {

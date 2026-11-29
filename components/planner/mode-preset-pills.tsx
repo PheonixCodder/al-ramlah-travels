@@ -1,9 +1,10 @@
 "use client"
 
 import React from "react"
-import { usePlanner, type PlannerPresetMode } from "./planner-context"
 import { Sparkles, FileText, Plane, Building2, Car, Sliders } from "lucide-react"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
+import { usePlanner, type PlannerPresetMode } from "./planner-context"
 
 interface PresetOption {
   id: PlannerPresetMode
@@ -56,70 +57,81 @@ export function ModePresetPills() {
 
   return (
     <div className="w-full">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold tracking-wider text-[#7A5C1E] uppercase">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+        <span className="text-xs font-semibold text-gold-text">
           Journey Mode Presets
         </span>
-        <span className="text-xs text-[#686E65]">
+        <span className="text-xs text-muted-foreground">
           Select a curated preset or customize individual services below
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <ToggleGroup
+        multiple={false}
+        value={[presetMode]}
+        onValueChange={(vals) => {
+          const next = vals[0]
+          if (next) {
+            setPresetMode(next as PlannerPresetMode)
+          }
+        }}
+        className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-3"
+      >
         {PRESETS.map((preset) => {
           const Icon = preset.icon
           const isActive = presetMode === preset.id
 
           return (
-            <button
+            <ToggleGroupItem
               key={preset.id}
-              type="button"
-              onClick={() => setPresetMode(preset.id)}
+              value={preset.id}
               className={cn(
-                "group relative flex flex-col items-start justify-between rounded-xl border p-3.5 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059]",
+                "group relative flex h-auto w-full flex-col items-start justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 motion-reduce:transition-none",
                 isActive
-                  ? "border-[#0A3622] bg-[#0A3622] text-white shadow-md shadow-[#0A3622]/15"
-                  : "border-[#E6DEC8] bg-[#FAF7F0] text-[#1A1D1A] hover:border-[#C5A059] hover:bg-white"
+                  ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/15 hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                  : "border-border bg-secondary text-foreground hover:border-gold-border hover:bg-card"
               )}
             >
-              <div className="flex w-full items-center justify-between mb-2">
+              <div className="mb-2 flex w-full items-center justify-between">
                 <div
                   className={cn(
-                    "flex size-7 items-center justify-center rounded-lg transition-colors",
+                    "flex size-7 items-center justify-center rounded-lg transition-colors motion-reduce:transition-none",
                     isActive
-                      ? "bg-[#C5A059] text-[#0A3622]"
-                      : "bg-[#F5EFE6] text-[#7A5C1E] group-hover:bg-[#C5A059]/20"
+                      ? "bg-gold text-gold-foreground"
+                      : "bg-muted text-gold-text group-hover:bg-accent"
                   )}
                 >
                   <Icon className="size-4" />
                 </div>
                 {isActive && (
-                  <span className="size-2 rounded-full bg-[#C5A059] ring-4 ring-[#C5A059]/30" />
+                  <span className="size-2 rounded-full bg-gold ring-4 ring-gold/30" />
                 )}
               </div>
 
               <div>
                 <h4
                   className={cn(
-                    "font-medium text-xs sm:text-sm leading-tight",
-                    isActive ? "text-white" : "text-[#1A1D1A]"
+                    "text-xs leading-tight font-semibold sm:text-sm",
+                    isActive ? "text-primary-foreground" : "text-foreground"
                   )}
                 >
                   {preset.label}
                 </h4>
                 <p
                   className={cn(
-                    "text-[10px] mt-0.5 tracking-tight",
-                    isActive ? "text-[#FAF7F0]/80" : "text-[#686E65]"
+                    "mt-0.5 text-xs tracking-tight",
+                    isActive
+                      ? "text-primary-foreground/85"
+                      : "text-muted-foreground"
                   )}
                 >
                   {preset.subtitle}
                 </p>
               </div>
-            </button>
+            </ToggleGroupItem>
           )
         })}
-      </div>
+      </ToggleGroup>
     </div>
   )
 }

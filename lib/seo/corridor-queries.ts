@@ -1,0 +1,498 @@
+import { cache } from "react"
+import {
+  getPublicGroupTickets,
+  type PublicGroupTicketCategory,
+  type PublicGroupTicketDto,
+} from "@/lib/seo/public-queries"
+import {
+  ALL_PAKISTAN_GATEWAY_CITIES,
+  ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
+  buildCorridorRouteSlug,
+  parseCorridorRouteSlug,
+  resolveAirportDirectoryEntry,
+  resolveAnyPakistanGatewayCity,
+  type PakistanGatewayCityInfo,
+  type ParsedCorridorRouteSlug,
+} from "@/lib/seo/slugs"
+import {
+  queryPublicUmrahFlightBoard,
+  type UmrahBoardResultDto,
+} from "@/lib/umrah/flight-matrix-engine"
+
+export interface PopularTicketCorridorDto {
+  routeSlug: string
+  originCode: string
+  originCityName: string
+  destCode: string
+  destCityName: string
+  lowestAdultPkr: number
+  flightBlocksCount: number
+  totalOpenSeats: number
+  isDirectAvailable: boolean
+  airlines: string[]
+  categories: PublicGroupTicketCategory[]
+}
+
+export interface TicketCorridorDateBreakdown {
+  date: string
+  lowestAdultPkr: number
+  flightsCount: number
+  seatsCount: number
+  isCheapest: boolean
+}
+
+export interface TicketCorridorAirlineBreakdown {
+  airlineName: string
+  airlineIata: string | null
+  flightsCount: number
+  baggageSummary: string | null
+  lowestAdultPkr: number
+}
+
+export interface TicketCorridorPageData {
+  corridor: ParsedCorridorRouteSlug
+  stats: {
+    lowestAdultPkr: number | null
+    flightBlocksCount: number
+    totalOpenSeats: number
+    airlinesCount: number
+    earliestDate: string | null
+  }
+  tickets: PublicGroupTicketDto[]
+  priceByDate: TicketCorridorDateBreakdown[]
+  priceByAirline: TicketCorridorAirlineBreakdown[]
+  relatedFromOrigin: PopularTicketCorridorDto[]
+  relatedToDestination: PopularTicketCorridorDto[]
+}
+
+export interface UmrahGatewayCorridorDateBreakdown {
+  date: string
+  returnDate: string | null
+  lowestPackagePkr: number
+  flightsCount: number
+  seatsCount: number
+  isCheapest: boolean
+}
+
+export interface UmrahGatewayCorridorAirlineBreakdown {
+  airlineName: string
+  airlineIata: string | null
+  flightsCount: number
+  lowestPackagePkr: number
+  durations: number[]
+}
+
+export interface UmrahGatewayCorridorPageData {
+  gateway: PakistanGatewayCityInfo
+  stats: {
+    lowestPackagePkr: number | null
+    upcomingFlightsCount: number
+    totalCombinationsCount: number
+    closestHaramMeters: number | null
+  }
+  priceByDate: UmrahGatewayCorridorDateBreakdown[]
+  priceByAirline: UmrahGatewayCorridorAirlineBreakdown[]
+  boardInitialData: UmrahBoardResultDto
+  otherGateways: PakistanGatewayCityInfo[]
+}
+
+function buildPopularCorridorsFromTickets(
+  tickets: readonly PublicGroupTicketDto[]
+): PopularTicketCorridorDto[] {
+  const grouped = new Map<
+    string,
+    {
+      originCode: string
+      originCityName: string
+      destCode: string
+      destCityName: string
+      lowestAdultPkr: number
+      flightBlocksCount: number
+      totalOpenSeats: number
+      isDirectAvailable: boolean
+      airlines: Set<string>
+      categories: Set<PublicGroupTicketCategory>
+    }
+  >()
+
+  for (const ticket of tickets) {
+    const originCode = ticket.originCode.trim().toUpperCase()
+    const destCode = ticket.destinationCode.trim().toUpperCase()
+    if (!originCode || !destCode) continue
+
+    const key = `${originCode}::${destCode}`
+    const originEntry = resolveAirportDirectoryEntry(originCode)
+    const destEntry = resolveAirportDirectoryEntry(destCode)
+    const airlineLabel = ticket.airline?.name ?? ticket.airlineNameSnapshot
+    const openSeats =
+      ticket.status === "sold_out" || ticket.status === "closed"
+        ? 0
+        : Math.max(0, ticket.seatsRemaining)
+    const isDirect = ticket.airline?.isDirectAvailable ?? true
+
+    const existing = grouped.get(key)
+    if (existing) {
+      existing.flightBlocksCount += 1
+      existing.totalOpenSeats += openSeats
+      if (
+        ticket.adultPricePkr > 0 &&
+        ticket.adultPricePkr < existing.lowestAdultPkr
+      ) {
+        existing.lowestAdultPkr = ticket.adultPricePkr
+      }
+      if (isDirect) existing.isDirectAvailable = true
+      if (airlineLabel) existing.airlines.add(airlineLabel)
+      existing.categories.add(ticket.category)
+    } else {
+      grouped.set(key, {
+        originCode,
+        originCityName:
+          originEntry?.cityName ?? ticket.departureCity?.cityName ?? originCode,
+        destCode,
+        destCityName: destEntry?.cityName ?? destCode,
+        lowestAdultPkr:
+          ticket.adultPricePkr > 0
+            ? ticket.adultPricePkr
+            : Number.MAX_SAFE_INTEGER,
+        flightBlocksCount: 1,
+        totalOpenSeats: openSeats,
+        isDirectAvailable: isDirect,
+        airlines: new Set(airlineLabel ? [airlineLabel] : []),
+        categories: new Set([ticket.category]),
+      })
+    }
+  }
+
+  return Array.from(grouped.values())
+    .filter((g) => g.lowestAdultPkr < Number.MAX_SAFE_INTEGER)
+    .map((g) => ({
+      routeSlug: buildCorridorRouteSlug(g.originCode, g.destCode),
+      originCode: g.originCode,
+      originCityName: g.originCityName,
+      destCode: g.destCode,
+      destCityName: g.destCityName,
+      lowestAdultPkr: g.lowestAdultPkr,
+      flightBlocksCount: g.flightBlocksCount,
+      totalOpenSeats: g.totalOpenSeats,
+      isDirectAvailable: g.isDirectAvailable,
+      airlines: Array.from(g.airlines).sort(),
+      categories: Array.from(g.categories),
+    }))
+    .sort(
+      (a, b) =>
+        b.flightBlocksCount - a.flightBlocksCount ||
+        b.totalOpenSeats - a.totalOpenSeats ||
+        a.lowestAdultPkr - b.lowestAdultPkr
+    )
+}
+
+export const getPopularPublicTicketCorridors = cache(
+  async (limit = 24): Promise<PopularTicketCorridorDto[]> => {
+    const tickets = await getPublicGroupTickets()
+    const corridors = buildPopularCorridorsFromTickets(tickets)
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)))
+    return corridors.slice(0, safeLimit)
+  }
+)
+
+export const getTicketCorridorPageData = cache(
+  async (routeSlug: string): Promise<TicketCorridorPageData | null> => {
+    const parsed = parseCorridorRouteSlug(routeSlug)
+    if (!parsed) {
+      return null
+    }
+
+    const allTickets = await getPublicGroupTickets()
+    const allCorridors = buildPopularCorridorsFromTickets(allTickets)
+
+    const matchingTickets = allTickets
+      .filter(
+        (t) =>
+          t.originCode.trim().toUpperCase() === parsed.originCode &&
+          t.destinationCode.trim().toUpperCase() === parsed.destCode
+      )
+      .sort(
+        (a, b) =>
+          a.outboundDate.localeCompare(b.outboundDate) ||
+          a.adultPricePkr - b.adultPricePkr
+      )
+
+    let lowestAdultPkr: number | null = null
+    let totalOpenSeats = 0
+    const dateMap = new Map<
+      string,
+      { lowestAdultPkr: number; flightsCount: number; seatsCount: number }
+    >()
+    const airlineMap = new Map<
+      string,
+      {
+        airlineName: string
+        airlineIata: string | null
+        flightsCount: number
+        baggageSummary: string | null
+        lowestAdultPkr: number
+      }
+    >()
+
+    for (const t of matchingTickets) {
+      const openSeats =
+        t.status === "sold_out" || t.status === "closed"
+          ? 0
+          : Math.max(0, t.seatsRemaining)
+      totalOpenSeats += openSeats
+
+      if (
+        t.adultPricePkr > 0 &&
+        (lowestAdultPkr === null || t.adultPricePkr < lowestAdultPkr)
+      ) {
+        lowestAdultPkr = t.adultPricePkr
+      }
+
+      const existingDate = dateMap.get(t.outboundDate)
+      if (existingDate) {
+        existingDate.flightsCount += 1
+        existingDate.seatsCount += openSeats
+        if (
+          t.adultPricePkr > 0 &&
+          t.adultPricePkr < existingDate.lowestAdultPkr
+        ) {
+          existingDate.lowestAdultPkr = t.adultPricePkr
+        }
+      } else {
+        dateMap.set(t.outboundDate, {
+          lowestAdultPkr: t.adultPricePkr,
+          flightsCount: 1,
+          seatsCount: openSeats,
+        })
+      }
+
+      const airlineName = t.airline?.name ?? t.airlineNameSnapshot
+      const airlineIata = t.airline?.iataCode ?? null
+      const airlineKey = (airlineIata ?? airlineName).trim().toUpperCase()
+      const existingAirline = airlineMap.get(airlineKey)
+      if (existingAirline) {
+        existingAirline.flightsCount += 1
+        if (!existingAirline.baggageSummary && t.baggageAllowance) {
+          existingAirline.baggageSummary = t.baggageAllowance
+        }
+        if (
+          t.adultPricePkr > 0 &&
+          t.adultPricePkr < existingAirline.lowestAdultPkr
+        ) {
+          existingAirline.lowestAdultPkr = t.adultPricePkr
+        }
+      } else {
+        airlineMap.set(airlineKey, {
+          airlineName,
+          airlineIata,
+          flightsCount: 1,
+          baggageSummary: t.baggageAllowance ?? null,
+          lowestAdultPkr: t.adultPricePkr,
+        })
+      }
+    }
+
+    const priceByDate: TicketCorridorDateBreakdown[] = Array.from(
+      dateMap.entries()
+    )
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, info]) => ({
+        date,
+        lowestAdultPkr: info.lowestAdultPkr,
+        flightsCount: info.flightsCount,
+        seatsCount: info.seatsCount,
+        isCheapest:
+          lowestAdultPkr !== null && info.lowestAdultPkr === lowestAdultPkr,
+      }))
+
+    const priceByAirline: TicketCorridorAirlineBreakdown[] = Array.from(
+      airlineMap.values()
+    ).sort((a, b) => a.lowestAdultPkr - b.lowestAdultPkr)
+
+    const relatedFromOrigin = allCorridors
+      .filter(
+        (c) =>
+          c.originCode === parsed.originCode && c.routeSlug !== parsed.routeSlug
+      )
+      .slice(0, 8)
+
+    const relatedToDestination = allCorridors
+      .filter(
+        (c) =>
+          c.destCode === parsed.destCode && c.routeSlug !== parsed.routeSlug
+      )
+      .slice(0, 8)
+
+    return {
+      corridor: parsed,
+      stats: {
+        lowestAdultPkr,
+        flightBlocksCount: matchingTickets.length,
+        totalOpenSeats,
+        airlinesCount: priceByAirline.length,
+        earliestDate: matchingTickets[0]?.outboundDate ?? null,
+      },
+      tickets: matchingTickets,
+      priceByDate,
+      priceByAirline,
+      relatedFromOrigin,
+      relatedToDestination,
+    }
+  }
+)
+
+export const getUmrahGatewayCorridorPageData = cache(
+  async (
+    citySlugOrFromSegment: string
+  ): Promise<UmrahGatewayCorridorPageData | null> => {
+    const gateway = resolveAnyPakistanGatewayCity(citySlugOrFromSegment)
+    if (!gateway) {
+      return null
+    }
+
+    const allCityResult = await queryPublicUmrahFlightBoard({
+      departureCities: [gateway.airportCode],
+      page: 1,
+      pageSize: 500,
+    })
+
+    let lowestPackagePkr: number | null = null
+    let closestHaramMeters: number | null = null
+    const dateMap = new Map<
+      string,
+      {
+        returnDate: string | null
+        lowestPackagePkr: number
+        flightsCount: number
+        seatsCount: number
+      }
+    >()
+    const airlineMap = new Map<
+      string,
+      {
+        airlineName: string
+        airlineIata: string | null
+        flightsCount: number
+        lowestPackagePkr: number
+        durations: Set<number>
+      }
+    >()
+
+    for (const flight of allCityResult.flights) {
+      const price = flight.lowestMatchingPkr
+      if (price !== null && price > 0) {
+        if (lowestPackagePkr === null || price < lowestPackagePkr) {
+          lowestPackagePkr = price
+        }
+      }
+
+      if (flight.closestMakkahMeters !== null) {
+        if (
+          closestHaramMeters === null ||
+          flight.closestMakkahMeters < closestHaramMeters
+        ) {
+          closestHaramMeters = flight.closestMakkahMeters
+        }
+      }
+
+      const openSeats =
+        flight.departureStatus === "sold_out"
+          ? 0
+          : Math.max(0, flight.seatsRemaining)
+
+      if (flight.outboundDate && price !== null && price > 0) {
+        const existingDate = dateMap.get(flight.outboundDate)
+        if (existingDate) {
+          existingDate.flightsCount += 1
+          existingDate.seatsCount += openSeats
+          if (price < existingDate.lowestPackagePkr) {
+            existingDate.lowestPackagePkr = price
+          }
+        } else {
+          dateMap.set(flight.outboundDate, {
+            returnDate: flight.returnDate,
+            lowestPackagePkr: price,
+            flightsCount: 1,
+            seatsCount: openSeats,
+          })
+        }
+      }
+
+      if (flight.airlineName && price !== null && price > 0) {
+        const aKey = (flight.airlineIataCode ?? flight.airlineName)
+          .trim()
+          .toUpperCase()
+        const existingAirline = airlineMap.get(aKey)
+        if (existingAirline) {
+          existingAirline.flightsCount += 1
+          existingAirline.durations.add(flight.durationDays)
+          if (price < existingAirline.lowestPackagePkr) {
+            existingAirline.lowestPackagePkr = price
+          }
+        } else {
+          airlineMap.set(aKey, {
+            airlineName: flight.airlineName,
+            airlineIata: flight.airlineIataCode,
+            flightsCount: 1,
+            lowestPackagePkr: price,
+            durations: new Set([flight.durationDays]),
+          })
+        }
+      }
+    }
+
+    const priceByDate: UmrahGatewayCorridorDateBreakdown[] = Array.from(
+      dateMap.entries()
+    )
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, info]) => ({
+        date,
+        returnDate: info.returnDate,
+        lowestPackagePkr: info.lowestPackagePkr,
+        flightsCount: info.flightsCount,
+        seatsCount: info.seatsCount,
+        isCheapest:
+          lowestPackagePkr !== null &&
+          info.lowestPackagePkr === lowestPackagePkr,
+      }))
+
+    const priceByAirline: UmrahGatewayCorridorAirlineBreakdown[] = Array.from(
+      airlineMap.values()
+    )
+      .map((a) => ({
+        airlineName: a.airlineName,
+        airlineIata: a.airlineIata,
+        flightsCount: a.flightsCount,
+        lowestPackagePkr: a.lowestPackagePkr,
+        durations: Array.from(a.durations).sort((x, y) => x - y),
+      }))
+      .sort((a, b) => a.lowestPackagePkr - b.lowestPackagePkr)
+
+    const initialFlights = allCityResult.flights.slice(0, 20)
+    const boardInitialData: UmrahBoardResultDto = {
+      ...allCityResult,
+      flights: initialFlights,
+      page: 1,
+      pageSize: 20,
+      hasMore: allCityResult.flights.length > 20,
+    }
+
+    const otherGateways = ALL_PAKISTAN_GATEWAY_CITY_SLUGS.filter(
+      (s) => s !== gateway.slug
+    ).map((s) => ALL_PAKISTAN_GATEWAY_CITIES[s])
+
+    return {
+      gateway,
+      stats: {
+        lowestPackagePkr,
+        upcomingFlightsCount: allCityResult.totalFlights,
+        totalCombinationsCount: allCityResult.totalMatchingCombinations,
+        closestHaramMeters,
+      },
+      priceByDate,
+      priceByAirline,
+      boardInitialData,
+      otherGateways,
+    }
+  }
+)

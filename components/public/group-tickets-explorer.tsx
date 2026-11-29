@@ -1,29 +1,96 @@
 "use client"
 
 import * as React from "react"
-import { useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { format } from "date-fns"
 import {
   ArrowLeftRight,
   ArrowRight,
+  Calendar as CalendarIcon,
+  ChevronDown,
+  ChevronUp,
   Compass,
+  Filter,
   LayoutGrid,
   Luggage,
   MessageCircle,
+  Pencil,
   Plane,
   RotateCcw,
+  Search,
   Table2,
   Ticket,
   Utensils,
+  X,
 } from "lucide-react"
+import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type {
   PublicGroupTicketCategory,
   PublicGroupTicketDto,
 } from "@/lib/seo/public-queries"
+import {
+  buildCorridorRouteSlug,
+  resolveAirportDirectoryEntry,
+} from "@/lib/seo/slugs"
+import { formatAirlineShortName } from "@/lib/umrah/display-formatters"
+import { cn } from "@/lib/utils"
 
 const LazyGroupTicketBookingModal = dynamic(() =>
   import("@/components/public/group-ticket-booking-modal").then(
@@ -31,9 +98,12 @@ const LazyGroupTicketBookingModal = dynamic(() =>
   )
 )
 
-type CategoryFilterKey = "all" | PublicGroupTicketCategory
-type SortKey = "recommended" | "earliest" | "lowest_fare" | "most_seats"
+export type CategoryFilterKey = "all" | PublicGroupTicketCategory
+export type TripTypeFilterKey = "all" | "return" | "oneway"
+export type SortKey = "lowest_fare" | "earliest" | "most_seats"
 type ViewModeKey = "cards" | "matrix"
+
+const PAGE_BATCH_SIZE = 25
 
 const CATEGORY_FILTERS: ReadonlyArray<{
   key: CategoryFilterKey
@@ -47,14 +117,48 @@ const CATEGORY_FILTERS: ReadonlyArray<{
   { key: "uk_other", label: "UK" },
 ]
 
-const STANDARD_ORIGIN_ORDER = ["LHE", "KHI", "ISB", "MUX", "PEW", "SKT"]
-
 const CATEGORY_BADGE_LABELS: Record<PublicGroupTicketCategory, string> = {
   umrah: "Umrah Return",
   ksa_one_way: "KSA One-Way",
   uae_one_way: "UAE One-Way",
-  gulf_other: "Gulf Sector",
-  uk_other: "UK Sector",
+  gulf_other: "Gulf",
+  uk_other: "UK",
+}
+
+const STANDARD_ORIGIN_ORDER = [
+  "LHE",
+  "KHI",
+  "ISB",
+  "MUX",
+  "SKT",
+  "LYP",
+  "PEW",
+  "UET",
+]
+const STANDARD_DEST_ORDER = [
+  "JED",
+  "MED",
+  "RUH",
+  "DMM",
+  "DXB",
+  "SHJ",
+  "AUH",
+  "MCT",
+  "BAH",
+  "DOH",
+  "KWI",
+  "LHR",
+  "MAN",
+]
+
+function parseIsoCalendarDate(isoDate: string): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return undefined
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (!year || !month || !day) return undefined
+  return new Date(year, month - 1, day)
 }
 
 function formatFlightDate(isoDate: string | null | undefined): string {
@@ -72,26 +176,188 @@ function formatFlightDate(isoDate: string | null | undefined): string {
   }).format(date)
 }
 
+function formatShortChipDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return isoDate
+  const date = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
+  )
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(date)
+}
+
+function hasCheckedBaggageIncluded(
+  allowance: string | null | undefined
+): boolean {
+  const text = (allowance ?? "").trim().toLowerCase()
+  if (!text) return false
+  if (text === "0 kg" || text === "no bag" || text === "hand carry only") {
+    return false
+  }
+  return true
+}
+
+function toggleCode(list: string[], code: string): string[] {
+  return list.includes(code)
+    ? list.filter((item) => item !== code)
+    : [...list, code]
+}
+
+interface HydratedUrlFilters {
+  origin?: string
+  dest?: string
+  category?: CategoryFilterKey
+  trip?: TripTypeFilterKey
+  date?: string
+}
+
+function normalizeCategoryParam(
+  raw: string | null
+): CategoryFilterKey | undefined {
+  if (!raw) return undefined
+  const val = raw.trim().toLowerCase()
+  if (
+    val === "all" ||
+    val === "umrah" ||
+    val === "ksa_one_way" ||
+    val === "uae_one_way" ||
+    val === "gulf_other" ||
+    val === "uk_other"
+  ) {
+    return val
+  }
+  return undefined
+}
+
+function normalizeTripParam(raw: string | null): TripTypeFilterKey | undefined {
+  if (!raw) return undefined
+  const val = raw.trim().toLowerCase()
+  if (val === "return" || val === "round_trip") return "return"
+  if (val === "oneway" || val === "one_way") return "oneway"
+  if (val === "all") return "all"
+  return undefined
+}
+
+function GroupTicketsUrlHydrator({
+  onHydrate,
+}: {
+  onHydrate: (filters: HydratedUrlFilters) => void
+}): null {
+  const searchParams = useSearchParams()
+  const serialized = searchParams?.toString() ?? ""
+
+  useEffect(() => {
+    if (!serialized) return
+    const params = new URLSearchParams(serialized)
+    const originRaw = params.get("origin")?.trim().toUpperCase()
+    const destRaw = params.get("dest")?.trim().toUpperCase()
+    const dateRaw = params.get("date")?.trim()
+
+    onHydrate({
+      origin: originRaw && /^[A-Z]{3}$/.test(originRaw) ? originRaw : undefined,
+      dest: destRaw && /^[A-Z]{3}$/.test(destRaw) ? destRaw : undefined,
+      category: normalizeCategoryParam(params.get("category")),
+      trip: normalizeTripParam(params.get("trip")),
+      date:
+        dateRaw && /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : undefined,
+    })
+  }, [onHydrate, serialized])
+
+  return null
+}
+
 export interface GroupTicketsExplorerProps {
   tickets: ReadonlyArray<PublicGroupTicketDto>
   agencyWhatsapp?: string
+  lockedOrigin?: string
+  lockedDestination?: string
+  initialOrigin?: string
+  initialDestination?: string
+  initialCategory?: CategoryFilterKey
+  initialTripType?: TripTypeFilterKey
+  initialDate?: string
 }
 
 export function GroupTicketsExplorer({
   tickets,
   agencyWhatsapp,
+  lockedOrigin,
+  lockedDestination,
+  initialOrigin,
+  initialDestination,
+  initialCategory = "all",
+  initialTripType = "all",
+  initialDate = "",
 }: GroupTicketsExplorerProps): React.ReactElement {
+  const normalizedLockedOrigin = lockedOrigin?.trim().toUpperCase() || undefined
+  const normalizedLockedDest =
+    lockedDestination?.trim().toUpperCase() || undefined
+
   const [categoryFilter, setCategoryFilter] =
-    useState<CategoryFilterKey>("all")
-  const [originFilter, setOriginFilter] = useState<string>("ALL")
-  const [airlineFilter, setAirlineFilter] = useState<string>("all")
+    useState<CategoryFilterKey>(initialCategory)
+  const [tripTypeFilter, setTripTypeFilter] =
+    useState<TripTypeFilterKey>(initialTripType)
+  const [selectedOrigins, setSelectedOrigins] = useState<string[]>(() => {
+    if (normalizedLockedOrigin) return [normalizedLockedOrigin]
+    const clean = initialOrigin?.trim().toUpperCase()
+    return clean && clean !== "ALL" ? [clean] : []
+  })
+  const [selectedDestinations, setSelectedDestinations] = useState<string[]>(
+    () => {
+      if (normalizedLockedDest) return [normalizedLockedDest]
+      const clean = initialDestination?.trim().toUpperCase()
+      return clean && clean !== "ALL" ? [clean] : []
+    }
+  )
+  const [selectedDate, setSelectedDate] = useState<string>(initialDate)
+  const [datePopoverOpen, setDatePopoverOpen] = useState<boolean>(false)
+  const [searchQuery, setSearchQuery] = useState<string>("")
+  const [selectedAirlines, setSelectedAirlines] = useState<string[]>([])
+  const [baggageOnly, setBaggageOnly] = useState<boolean>(false)
   const [mealOnly, setMealOnly] = useState<boolean>(false)
-  const [sortBy, setSortBy] = useState<SortKey>("recommended")
+  const [sortBy, setSortBy] = useState<SortKey>("lowest_fare")
   const [viewMode, setViewMode] = useState<ViewModeKey>("cards")
+  const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_BATCH_SIZE)
+  const [expandedTicketIds, setExpandedTicketIds] = useState<
+    Record<string, boolean>
+  >({})
+  const [editSearchOpen, setEditSearchOpen] = useState<boolean>(false)
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false)
 
   const [selectedTicket, setSelectedTicket] =
     useState<PublicGroupTicketDto | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+
+  const selectedDateObj = useMemo(
+    () => (selectedDate ? parseIsoCalendarDate(selectedDate) : undefined),
+    [selectedDate]
+  )
+
+  const handleHydrateFromUrl = useCallback(
+    (hydrated: HydratedUrlFilters) => {
+      if (!normalizedLockedOrigin && hydrated.origin) {
+        setSelectedOrigins([hydrated.origin])
+      }
+      if (!normalizedLockedDest && hydrated.dest) {
+        setSelectedDestinations([hydrated.dest])
+      }
+      if (hydrated.category) {
+        setCategoryFilter(hydrated.category)
+      }
+      if (hydrated.trip) {
+        setTripTypeFilter(hydrated.trip)
+      }
+      if (hydrated.date) {
+        setSelectedDate(hydrated.date)
+      }
+      setVisibleLimit(PAGE_BATCH_SIZE)
+    },
+    [normalizedLockedOrigin, normalizedLockedDest]
+  )
 
   const categoryCounts = useMemo(() => {
     const counts: Record<CategoryFilterKey, number> = {
@@ -108,728 +374,1701 @@ export function GroupTicketsExplorer({
     return counts
   }, [tickets])
 
-  const availableOrigins = useMemo(() => {
-    const present = new Set(
-      tickets.map((t) => t.originCode.trim().toUpperCase()).filter(Boolean)
-    )
-    const ordered = STANDARD_ORIGIN_ORDER.filter((code) => present.has(code))
-    const extras = Array.from(present)
-      .filter((code) => !STANDARD_ORIGIN_ORDER.includes(code))
-      .sort()
-    const merged = ordered.length > 0 ? [...ordered, ...extras] : STANDARD_ORIGIN_ORDER
-    return Array.from(new Set(merged))
+  const originFacets = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const t of tickets) {
+      const code = t.originCode.trim().toUpperCase()
+      if (!code) continue
+      counts.set(code, (counts.get(code) ?? 0) + 1)
+    }
+    return Array.from(counts.entries()).sort((a, b) => {
+      const idxA = STANDARD_ORIGIN_ORDER.indexOf(a[0])
+      const idxB = STANDARD_ORIGIN_ORDER.indexOf(b[0])
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB
+      if (idxA !== -1) return -1
+      if (idxB !== -1) return 1
+      return b[1] - a[1] || a[0].localeCompare(b[0])
+    })
   }, [tickets])
 
-  const availableAirlines = useMemo(() => {
-    const map = new Map<string, string>()
+  const destinationFacets = useMemo(() => {
+    const counts = new Map<string, number>()
     for (const t of tickets) {
-      const key = (t.airline?.name ?? t.airlineNameSnapshot).trim()
-      if (key && !map.has(key)) {
-        const suffix = t.airline?.iataCode ? ` (${t.airline.iataCode})` : ""
-        map.set(key, `${key}${suffix}`)
+      const code = t.destinationCode.trim().toUpperCase()
+      if (!code) continue
+      counts.set(code, (counts.get(code) ?? 0) + 1)
+    }
+    return Array.from(counts.entries()).sort((a, b) => {
+      const idxA = STANDARD_DEST_ORDER.indexOf(a[0])
+      const idxB = STANDARD_DEST_ORDER.indexOf(b[0])
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB
+      if (idxA !== -1) return -1
+      if (idxB !== -1) return 1
+      return b[1] - a[1] || a[0].localeCompare(b[0])
+    })
+  }, [tickets])
+
+  const originSelectItems = useMemo(
+    () => [
+      { value: "ALL", label: "All Pakistan Origins" },
+      ...originFacets.map(([code]) => {
+        const entry = resolveAirportDirectoryEntry(code)
+        return {
+          value: code,
+          label: entry ? `${entry.cityName} (${code})` : code,
+        }
+      }),
+    ],
+    [originFacets]
+  )
+
+  const destSelectItems = useMemo(
+    () => [
+      { value: "ALL", label: "All Destinations" },
+      ...destinationFacets.map(([code]) => {
+        const entry = resolveAirportDirectoryEntry(code)
+        return {
+          value: code,
+          label: entry ? `${entry.cityName} (${code})` : code,
+        }
+      }),
+    ],
+    [destinationFacets]
+  )
+
+  const categorySelectItems = useMemo(
+    () =>
+      CATEGORY_FILTERS.map((c) => ({
+        value: c.key,
+        label: c.label,
+      })),
+    []
+  )
+
+  const airlineFacets = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        label: string
+        iataCode: string | null
+        logoUrl: string | null
+        count: number
+        lowestPkr: number
+      }
+    >()
+    for (const t of tickets) {
+      const carrier = (t.airline?.name ?? t.airlineNameSnapshot).trim()
+      if (!carrier) continue
+      const existing = map.get(carrier)
+      const candidatePrice =
+        t.adultPricePkr > 0 ? t.adultPricePkr : Number.MAX_SAFE_INTEGER
+      if (existing) {
+        existing.count += 1
+        if (candidatePrice < existing.lowestPkr) {
+          existing.lowestPkr = candidatePrice
+        }
+      } else {
+        map.set(carrier, {
+          label: formatAirlineShortName(carrier, t.airline?.iataCode),
+          iataCode: t.airline?.iataCode ?? null,
+          logoUrl: t.airline?.logoUrl ?? null,
+          count: 1,
+          lowestPkr: candidatePrice,
+        })
       }
     }
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]))
+    return Array.from(map.entries()).sort(
+      (a, b) => a[1].lowestPkr - b[1].lowestPkr || a[0].localeCompare(b[0])
+    )
   }, [tickets])
 
+  const dateStripOptions = useMemo(() => {
+    const map = new Map<string, { count: number; lowestPkr: number }>()
+    for (const t of tickets) {
+      if (
+        normalizedLockedOrigin &&
+        t.originCode.trim().toUpperCase() !== normalizedLockedOrigin
+      ) {
+        continue
+      }
+      if (
+        !normalizedLockedOrigin &&
+        selectedOrigins.length > 0 &&
+        !selectedOrigins.includes(t.originCode.trim().toUpperCase())
+      ) {
+        continue
+      }
+      if (
+        normalizedLockedDest &&
+        t.destinationCode.trim().toUpperCase() !== normalizedLockedDest
+      ) {
+        continue
+      }
+      if (
+        !normalizedLockedDest &&
+        selectedDestinations.length > 0 &&
+        !selectedDestinations.includes(t.destinationCode.trim().toUpperCase())
+      ) {
+        continue
+      }
+      if (!t.outboundDate) continue
+      const existing = map.get(t.outboundDate)
+      const price =
+        t.adultPricePkr > 0 ? t.adultPricePkr : Number.MAX_SAFE_INTEGER
+      if (existing) {
+        existing.count += 1
+        if (price < existing.lowestPkr) existing.lowestPkr = price
+      } else {
+        map.set(t.outboundDate, { count: 1, lowestPkr: price })
+      }
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(0, 14)
+  }, [
+    tickets,
+    normalizedLockedOrigin,
+    normalizedLockedDest,
+    selectedOrigins,
+    selectedDestinations,
+  ])
+
   const filteredTickets = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase()
     const matching = tickets.filter((ticket) => {
       if (categoryFilter !== "all" && ticket.category !== categoryFilter) {
         return false
       }
+      if (tripTypeFilter === "return" && !ticket.isRoundTrip) {
+        return false
+      }
+      if (tripTypeFilter === "oneway" && ticket.isRoundTrip) {
+        return false
+      }
+      const originCode = ticket.originCode.trim().toUpperCase()
+      if (normalizedLockedOrigin && originCode !== normalizedLockedOrigin) {
+        return false
+      }
       if (
-        originFilter !== "ALL" &&
-        ticket.originCode.trim().toUpperCase() !== originFilter
+        !normalizedLockedOrigin &&
+        selectedOrigins.length > 0 &&
+        !selectedOrigins.includes(originCode)
       ) {
         return false
       }
-      if (airlineFilter !== "all") {
+      const destCode = ticket.destinationCode.trim().toUpperCase()
+      if (normalizedLockedDest && destCode !== normalizedLockedDest) {
+        return false
+      }
+      if (
+        !normalizedLockedDest &&
+        selectedDestinations.length > 0 &&
+        !selectedDestinations.includes(destCode)
+      ) {
+        return false
+      }
+      if (selectedDate && ticket.outboundDate !== selectedDate) {
+        return false
+      }
+      if (selectedAirlines.length > 0) {
         const carrier = (
           ticket.airline?.name ?? ticket.airlineNameSnapshot
         ).trim()
-        if (carrier !== airlineFilter) return false
+        if (!selectedAirlines.includes(carrier)) return false
+      }
+      if (baggageOnly && !hasCheckedBaggageIncluded(ticket.baggageAllowance)) {
+        return false
       }
       if (mealOnly && !ticket.mealIncluded) {
         return false
       }
+      if (normalizedQuery) {
+        const carrierName = ticket.airline?.name ?? ticket.airlineNameSnapshot
+        const hay = [
+          carrierName,
+          ticket.airline?.iataCode ?? "",
+          ticket.ticketCode,
+          ticket.sector,
+          ticket.originCode,
+          ticket.destinationCode,
+          ticket.outboundFlightNumber,
+          ticket.returnFlightNumber ?? "",
+        ]
+          .join(" ")
+          .toLowerCase()
+        if (!hay.includes(normalizedQuery)) {
+          return false
+        }
+      }
       return true
     })
 
-    if (sortBy === "recommended") {
-      return matching
-    }
-
     const sorted = [...matching]
     if (sortBy === "earliest") {
-      sorted.sort((a, b) => a.outboundDate.localeCompare(b.outboundDate))
-    } else if (sortBy === "lowest_fare") {
+      sorted.sort(
+        (a, b) =>
+          a.outboundDate.localeCompare(b.outboundDate) ||
+          (a.outboundTime ?? "").localeCompare(b.outboundTime ?? "")
+      )
+    } else if (sortBy === "most_seats") {
+      sorted.sort((a, b) => b.seatsRemaining - a.seatsRemaining)
+    } else {
       sorted.sort((a, b) => {
         const priceA =
           a.adultPricePkr > 0 ? a.adultPricePkr : Number.MAX_SAFE_INTEGER
         const priceB =
           b.adultPricePkr > 0 ? b.adultPricePkr : Number.MAX_SAFE_INTEGER
-        return priceA - priceB
+        return priceA - priceB || a.outboundDate.localeCompare(b.outboundDate)
       })
-    } else if (sortBy === "most_seats") {
-      sorted.sort((a, b) => b.seatsRemaining - a.seatsRemaining)
     }
     return sorted
-  }, [tickets, categoryFilter, originFilter, airlineFilter, mealOnly, sortBy])
+  }, [
+    tickets,
+    searchQuery,
+    categoryFilter,
+    tripTypeFilter,
+    normalizedLockedOrigin,
+    normalizedLockedDest,
+    selectedOrigins,
+    selectedDestinations,
+    selectedDate,
+    selectedAirlines,
+    baggageOnly,
+    mealOnly,
+    sortBy,
+  ])
 
-  const hasActiveFilters =
-    categoryFilter !== "all" ||
-    originFilter !== "ALL" ||
-    airlineFilter !== "all" ||
-    mealOnly ||
-    sortBy !== "recommended"
+  const lowestFilteredAdultPkr = useMemo(() => {
+    let min = Number.MAX_SAFE_INTEGER
+    for (const t of filteredTickets) {
+      if (t.adultPricePkr > 0 && t.adultPricePkr < min) {
+        min = t.adultPricePkr
+      }
+    }
+    return min < Number.MAX_SAFE_INTEGER ? min : null
+  }, [filteredTickets])
+
+  const earliestDateSummary = useMemo(() => {
+    if (filteredTickets.length === 0) return null
+    let min = filteredTickets[0]?.outboundDate ?? ""
+    for (const t of filteredTickets) {
+      if (t.outboundDate && t.outboundDate < min) {
+        min = t.outboundDate
+      }
+    }
+    return min || null
+  }, [filteredTickets])
+
+  const mostSeatsCount = useMemo(() => {
+    let max = 0
+    for (const t of filteredTickets) {
+      if (t.seatsRemaining > max) max = t.seatsRemaining
+    }
+    return max
+  }, [filteredTickets])
+
+  const activeFiltersCount = useMemo(() => {
+    let count = 0
+    if (categoryFilter !== "all") count += 1
+    if (tripTypeFilter !== "all") count += 1
+    if (!normalizedLockedOrigin && selectedOrigins.length > 0) count += 1
+    if (!normalizedLockedDest && selectedDestinations.length > 0) count += 1
+    if (selectedDate) count += 1
+    if (searchQuery.trim()) count += 1
+    if (selectedAirlines.length > 0) count += 1
+    if (baggageOnly) count += 1
+    if (mealOnly) count += 1
+    return count
+  }, [
+    categoryFilter,
+    tripTypeFilter,
+    normalizedLockedOrigin,
+    normalizedLockedDest,
+    selectedOrigins,
+    selectedDestinations,
+    selectedDate,
+    searchQuery,
+    selectedAirlines,
+    baggageOnly,
+    mealOnly,
+  ])
+
+  const hasActiveFilters = activeFiltersCount > 0 || sortBy !== "lowest_fare"
 
   const resetFilters = () => {
     setCategoryFilter("all")
-    setOriginFilter("ALL")
-    setAirlineFilter("all")
+    setTripTypeFilter("all")
+    if (!normalizedLockedOrigin) setSelectedOrigins([])
+    if (!normalizedLockedDest) setSelectedDestinations([])
+    setSelectedDate("")
+    setSearchQuery("")
+    setSelectedAirlines([])
+    setBaggageOnly(false)
     setMealOnly(false)
-    setSortBy("recommended")
+    setSortBy("lowest_fare")
+    setVisibleLimit(PAGE_BATCH_SIZE)
   }
+
+  const routeOriginLabel = normalizedLockedOrigin
+    ? (resolveAirportDirectoryEntry(normalizedLockedOrigin)?.cityName ??
+      normalizedLockedOrigin)
+    : selectedOrigins.length === 1
+      ? (resolveAirportDirectoryEntry(selectedOrigins[0])?.cityName ??
+        selectedOrigins[0])
+      : "All Pakistan Gateways"
+
+  const routeDestLabel = normalizedLockedDest
+    ? (resolveAirportDirectoryEntry(normalizedLockedDest)?.cityName ??
+      normalizedLockedDest)
+    : selectedDestinations.length === 1
+      ? (resolveAirportDirectoryEntry(selectedDestinations[0])?.cityName ??
+        selectedDestinations[0])
+      : "KSA, UAE, Gulf & UK"
+
+  const visibleCards = useMemo(
+    () => filteredTickets.slice(0, visibleLimit),
+    [filteredTickets, visibleLimit]
+  )
+  const remainingCount = Math.max(
+    0,
+    filteredTickets.length - visibleCards.length
+  )
 
   const waUrl = toWaMeUrl(
     agencyWhatsapp,
     "Assalam-o-Alaikum Al Ramlah Travels, please share today's confirmed group air ticket inventory and PKR seat fares."
   )
 
-  const isCardsView = viewMode === "cards"
-  const isMatrixView = viewMode === "matrix"
+  const renderSidebarFilters = (idPrefix: string) => (
+    <div className="flex flex-col gap-5">
+      {/* Sector Category */}
+      <div className="flex flex-col gap-2">
+        <span
+          id={`${idPrefix}-sector-category-heading`}
+          className="text-xs font-bold text-foreground"
+        >
+          Sector Category
+        </span>
+        <ToggleGroup
+          multiple={false}
+          orientation="vertical"
+          spacing={1}
+          value={[categoryFilter]}
+          onValueChange={(vals) => {
+            const next = vals[0] as CategoryFilterKey | undefined
+            if (next) {
+              setCategoryFilter(next)
+              setVisibleLimit(PAGE_BATCH_SIZE)
+            }
+          }}
+          aria-labelledby={`${idPrefix}-sector-category-heading`}
+          className="w-full"
+        >
+          {CATEGORY_FILTERS.map((cat) => (
+            <ToggleGroupItem
+              key={cat.key}
+              value={cat.key}
+              className="flex min-h-9 w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <span>{cat.label}</span>
+              <span className="text-xs font-bold tabular-nums opacity-85">
+                {categoryCounts[cat.key]}
+              </span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+
+      {/* Trip Type */}
+      <div className="flex flex-col gap-2 border-t border-border pt-4">
+        <span
+          id={`${idPrefix}-trip-type-heading`}
+          className="text-xs font-bold text-foreground"
+        >
+          Trip Type
+        </span>
+        <ToggleGroup
+          multiple={false}
+          spacing={1}
+          value={[tripTypeFilter]}
+          onValueChange={(vals) => {
+            const next = vals[0] as TripTypeFilterKey | undefined
+            if (next) {
+              setTripTypeFilter(next)
+              setVisibleLimit(PAGE_BATCH_SIZE)
+            }
+          }}
+          aria-labelledby={`${idPrefix}-trip-type-heading`}
+          className="grid w-full grid-cols-3 rounded-xl bg-secondary/70 p-1"
+        >
+          <ToggleGroupItem
+            value="all"
+            className="min-h-8 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+          >
+            All Trips
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="return"
+            className="min-h-8 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+          >
+            Return
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="oneway"
+            className="min-h-8 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+          >
+            One-Way
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+
+      {/* Departing From */}
+      {!normalizedLockedOrigin && originFacets.length > 0 ? (
+        <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <span className="text-xs font-bold text-foreground">
+            Departing From
+          </span>
+          <div className="flex flex-col gap-2">
+            {originFacets.map(([code, count]) => {
+              const entry = resolveAirportDirectoryEntry(code)
+              const checkboxId = `${idPrefix}-origin-${code}`
+              const checked = selectedOrigins.includes(code)
+              return (
+                <label
+                  key={code}
+                  htmlFor={checkboxId}
+                  className="flex cursor-pointer items-center justify-between gap-2 text-xs text-foreground"
+                >
+                  <span className="flex items-center gap-2">
+                    <Checkbox
+                      id={checkboxId}
+                      checked={checked}
+                      onCheckedChange={() => {
+                        setSelectedOrigins((prev) => toggleCode(prev, code))
+                        setVisibleLimit(PAGE_BATCH_SIZE)
+                      }}
+                    />
+                    <span className="font-medium">
+                      {entry ? `${entry.cityName} (${code})` : code}
+                    </span>
+                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {count}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Destination */}
+      {!normalizedLockedDest && destinationFacets.length > 0 ? (
+        <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <span className="text-xs font-bold text-foreground">Destination</span>
+          <div className="flex flex-col gap-2">
+            {destinationFacets.map(([code, count]) => {
+              const entry = resolveAirportDirectoryEntry(code)
+              const checkboxId = `${idPrefix}-dest-${code}`
+              const checked = selectedDestinations.includes(code)
+              return (
+                <label
+                  key={code}
+                  htmlFor={checkboxId}
+                  className="flex cursor-pointer items-center justify-between gap-2 text-xs text-foreground"
+                >
+                  <span className="flex items-center gap-2">
+                    <Checkbox
+                      id={checkboxId}
+                      checked={checked}
+                      onCheckedChange={() => {
+                        setSelectedDestinations((prev) =>
+                          toggleCode(prev, code)
+                        )
+                        setVisibleLimit(PAGE_BATCH_SIZE)
+                      }}
+                    />
+                    <span className="font-medium">
+                      {entry ? `${entry.cityName} (${code})` : code}
+                    </span>
+                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {count}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Fare Includes */}
+      <div className="flex flex-col gap-2 border-t border-border pt-4">
+        <span className="text-xs font-bold text-foreground">Fare Includes</span>
+        <div className="flex flex-col gap-2">
+          <label
+            htmlFor={`${idPrefix}-baggage-only`}
+            className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
+          >
+            <Checkbox
+              id={`${idPrefix}-baggage-only`}
+              checked={baggageOnly}
+              onCheckedChange={(checked) => {
+                setBaggageOnly(checked === true)
+                setVisibleLimit(PAGE_BATCH_SIZE)
+              }}
+            />
+            <span className="font-medium">Checked Baggage</span>
+          </label>
+          <label
+            htmlFor={`${idPrefix}-meal-only`}
+            className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
+          >
+            <Checkbox
+              id={`${idPrefix}-meal-only`}
+              checked={mealOnly}
+              onCheckedChange={(checked) => {
+                setMealOnly(checked === true)
+                setVisibleLimit(PAGE_BATCH_SIZE)
+              }}
+            />
+            <span className="font-medium">Meal Included</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Airlines */}
+      {airlineFacets.length > 0 ? (
+        <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <span className="text-xs font-bold text-foreground">Airlines</span>
+          <div className="flex flex-col gap-2">
+            {airlineFacets.map(([carrier, info]) => {
+              const checkboxId = `${idPrefix}-air-${carrier.replace(/\s+/g, "-")}`
+              const checked = selectedAirlines.includes(carrier)
+              return (
+                <label
+                  key={carrier}
+                  htmlFor={checkboxId}
+                  className="flex cursor-pointer items-center justify-between gap-2 text-xs text-foreground"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Checkbox
+                      id={checkboxId}
+                      checked={checked}
+                      onCheckedChange={() => {
+                        setSelectedAirlines((prev) => toggleCode(prev, carrier))
+                        setVisibleLimit(PAGE_BATCH_SIZE)
+                      }}
+                    />
+                    <AirlineLogo
+                      iataCode={info.iataCode}
+                      airlineName={info.label}
+                      logoUrl={info.logoUrl}
+                      size="xs"
+                    />
+                    <span className="truncate font-medium">{info.label}</span>
+                  </span>
+                  <span className="shrink-0 text-xs font-semibold text-primary tabular-nums">
+                    {info.lowestPkr < Number.MAX_SAFE_INTEGER
+                      ? formatPkr(info.lowestPkr)
+                      : String(info.count)}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
 
   return (
     <section
       aria-labelledby="tickets-explorer-heading"
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-5"
     >
+      <Suspense fallback={null}>
+        <GroupTicketsUrlHydrator onHydrate={handleHydrateFromUrl} />
+      </Suspense>
+
+      {/* Top Section Heading + View Switcher */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div className="flex flex-col gap-1">
           <h2
             id="tickets-explorer-heading"
-            className="font-display text-2xl font-bold text-primary sm:text-3xl"
+            className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl"
           >
-            Live Group Seat Inventory &amp; PKR Fare Blocks
+            Confirmed Group Flight Schedule &amp; PKR Fares
           </h2>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Filter confirmed Umrah return, Saudi Arabia, UAE, Gulf, and UK
-            airline seat blocks by Pakistani departure airport and carrier.
+            Compare direct and 1-stop airline group seat allocations in real
+            time with checked baggage, flight numbers, and live seat counts.
           </p>
         </div>
 
-        <span
-          aria-live="polite"
-          className="shrink-0 text-xs font-semibold text-muted-foreground tabular-nums"
-        >
-          Showing{" "}
-          <span className="font-mono font-bold text-primary">
-            {filteredTickets.length}
-          </span>{" "}
-          of{" "}
-          <span className="font-mono font-bold text-foreground">
-            {tickets.length}
-          </span>{" "}
-          {tickets.length === 1 ? "flight block" : "flight blocks"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span
+            aria-live="polite"
+            className="text-xs font-semibold text-muted-foreground tabular-nums"
+          >
+            Showing{" "}
+            <span className="font-bold text-primary">
+              {filteredTickets.length}
+            </span>{" "}
+            of{" "}
+            <span className="font-bold text-foreground">{tickets.length}</span>{" "}
+            {tickets.length === 1 ? "departure" : "departures"}
+          </span>
+
+          <ToggleGroup
+            multiple={false}
+            spacing={1}
+            value={[viewMode]}
+            onValueChange={(vals) => {
+              const next = vals[0]
+              if (next === "cards" || next === "matrix") {
+                setViewMode(next)
+              }
+            }}
+            aria-label="Choose group ticket display view"
+            className="rounded-xl border border-border bg-secondary/70 p-1"
+          >
+            <ToggleGroupItem
+              value="cards"
+              className="min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <LayoutGrid data-icon="inline-start" aria-hidden="true" />
+              <span>Flight Cards</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="matrix"
+              className="min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <Table2 data-icon="inline-start" aria-hidden="true" />
+              <span>Fare Matrix</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </div>
 
-      {/* Filter & View Bar */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
-        {/* Row 1: Route Categories + Cards/Matrix Switcher */}
-        <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div
-            role="group"
-            aria-label="Filter group air tickets by route category"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {CATEGORY_FILTERS.map((cat) => {
-              const isSelected = categoryFilter === cat.key
-              const count = categoryCounts[cat.key]
-              return (
-                <button
-                  key={cat.key}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setCategoryFilter(cat.key)}
-                  className={
-                    isSelected
-                      ? "inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                      : "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-secondary/70 px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-gold-border hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                  }
-                >
-                  <span>{cat.label}</span>
-                  <span
-                    className={
-                      isSelected
-                        ? "rounded-full bg-white/15 px-1.5 py-0.5 font-mono text-xs font-bold text-white tabular-nums"
-                        : "rounded-full bg-background px-1.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground tabular-nums"
-                    }
-                  >
-                    {count}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-
-          <div
-            role="group"
-            aria-label="Choose group ticket display view"
-            className="inline-flex self-start rounded-xl border border-border bg-secondary/70 p-1 lg:self-auto"
-          >
-            <button
-              type="button"
-              aria-pressed={isCardsView}
-              onClick={() => setViewMode("cards")}
-              className={
-                isCardsView
-                  ? "inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                  : "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-              }
-            >
-              <LayoutGrid className="size-3.5" aria-hidden="true" />
-              <span>Flight Cards</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={isMatrixView}
-              onClick={() => setViewMode("matrix")}
-              className={
-                isMatrixView
-                  ? "inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                  : "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-              }
-            >
-              <Table2 className="size-3.5" aria-hidden="true" />
-              <span>Fare Matrix</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Row 2: Origin Gateway Pills + Airline, Meal & Sort */}
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-foreground">
-              Origin Airport:
+      {/* Compact Route Summary & Search Strip */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs">
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
+            <span className="inline-flex items-center gap-1.5 font-bold text-primary">
+              <Plane className="size-4 text-gold-text" aria-hidden="true" />
+              <span>{routeOriginLabel}</span>
+              <ArrowRight
+                className="size-3.5 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>{routeDestLabel}</span>
             </span>
-            <div
-              role="group"
-              aria-label="Filter group air tickets by Pakistani origin airport"
-              className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-secondary/60 p-1"
-            >
-              <button
-                type="button"
-                aria-pressed={originFilter === "ALL"}
-                onClick={() => setOriginFilter("ALL")}
-                className={
-                  originFilter === "ALL"
-                    ? "inline-flex min-h-8 items-center rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                    : "inline-flex min-h-8 items-center rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                }
+            <Badge variant="secondary" className="font-semibold">
+              {tripTypeFilter === "return"
+                ? "Round-Trip"
+                : tripTypeFilter === "oneway"
+                  ? "One-Way"
+                  : "All Trips"}
+            </Badge>
+            <Badge variant="secondary" className="font-semibold text-primary">
+              Confirmed Departures
+            </Badge>
+            {selectedDate ? (
+              <Badge
+                variant="outline"
+                className="border-border bg-secondary/75 text-xs font-semibold text-foreground tabular-nums"
               >
-                All Origins
-              </button>
-              {availableOrigins.map((code) => {
-                const active = originFilter === code
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setOriginFilter(code)}
-                    className={
-                      active
-                        ? "inline-flex min-h-8 items-center rounded-lg bg-primary px-2.5 py-1 font-mono text-xs font-semibold text-primary-foreground tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                        : "inline-flex min-h-8 items-center rounded-lg px-2.5 py-1 font-mono text-xs font-medium text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                    }
-                  >
-                    {code}
-                  </button>
-                )
-              })}
-            </div>
+                <CalendarIcon
+                  data-icon="inline-start"
+                  className="text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>{formatFlightDate(selectedDate)}</span>
+              </Badge>
+            ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <select
-              aria-label="Filter by airline carrier"
-              value={airlineFilter}
-              onChange={(e) => setAirlineFilter(e.target.value)}
-              className="min-h-10 rounded-xl border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <option value="all">All Airlines</option>
-              {availableAirlines.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="h-10 w-full bg-background sm:w-56">
+              <InputGroupAddon align="inline-start">
+                <Search aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                aria-label="Search airline, flight code, or airport"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setVisibleLimit(PAGE_BATCH_SIZE)
+                }}
+                placeholder="Search flight no., airline…"
+                className="text-xs"
+              />
+              {searchQuery ? (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    aria-label="Clear flight search"
+                    onClick={() => {
+                      setSearchQuery("")
+                      setVisibleLimit(PAGE_BATCH_SIZE)
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              ) : null}
+            </InputGroup>
 
-            <button
+            <Button
               type="button"
-              aria-pressed={mealOnly}
-              onClick={() => setMealOnly((prev) => !prev)}
-              className={
-                mealOnly
-                  ? "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-primary bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                  : "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-gold-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-              }
+              variant="outline"
+              onClick={() => setMobileFiltersOpen(true)}
+              className="min-h-10 rounded-xl border-border bg-background px-3 text-xs font-semibold text-foreground lg:hidden"
             >
-              <Utensils className="size-3.5" aria-hidden="true" />
-              <span>Meal Included</span>
-            </button>
+              <Filter
+                data-icon="inline-start"
+                className="text-primary"
+                aria-hidden="true"
+              />
+              <span>Filters</span>
+              {activeFiltersCount > 0 ? (
+                <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground tabular-nums">
+                  {activeFiltersCount}
+                </span>
+              ) : null}
+            </Button>
 
-            <select
-              aria-label="Sort confirmed group tickets"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="min-h-10 rounded-xl border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <Button
+              type="button"
+              variant="secondary"
+              aria-expanded={editSearchOpen}
+              onClick={() => setEditSearchOpen((prev) => !prev)}
+              className="min-h-10 rounded-xl border border-border px-3.5 text-xs font-semibold text-primary hover:border-primary"
             >
-              <option value="recommended">Sort: Featured &amp; Upcoming</option>
-              <option value="earliest">Sort: Earliest Flight</option>
-              <option value="lowest_fare">Sort: Lowest Adult Fare</option>
-              <option value="most_seats">Sort: Most Seats Open</option>
-            </select>
+              <Pencil data-icon="inline-start" aria-hidden="true" />
+              <span>{editSearchOpen ? "Hide search" : "Edit search"}</span>
+            </Button>
 
             {hasActiveFilters ? (
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={resetFilters}
-                className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                className="min-h-10 rounded-xl border-border bg-background px-3 text-xs font-semibold text-primary hover:border-primary"
               >
-                <RotateCcw className="size-3.5" aria-hidden="true" />
+                <RotateCcw data-icon="inline-start" aria-hidden="true" />
                 <span>Reset</span>
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
-      </div>
 
-      {/* Flight Block Cards Grid View */}
-      <div
-        hidden={viewMode !== "cards"}
-        aria-hidden={viewMode !== "cards" ? true : undefined}
-      >
-        {filteredTickets.length > 0 ? (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {filteredTickets.map((ticket) => {
-              const carrierName =
-                ticket.airline?.name ?? ticket.airlineNameSnapshot
-              const isSoldOut =
-                ticket.seatsRemaining <= 0 || ticket.status === "sold_out"
-              const isFillingFast =
-                !isSoldOut &&
-                (ticket.status === "filling_fast" || ticket.seatsRemaining <= 5)
-              const adultRateText =
-                ticket.adultPricePkr > 0
-                  ? formatPkr(ticket.adultPricePkr)
-                  : "On Request"
-              const childRate =
-                ticket.childPricePkr > 0
-                  ? ticket.childPricePkr
-                  : ticket.adultPricePkr
-              const childRateText =
-                childRate > 0 ? formatPkr(childRate) : "On Request"
-              const infantRateText =
-                ticket.infantPricePkr > 0
-                  ? formatPkr(ticket.infantPricePkr)
-                  : "On Request"
-              const canBook = !isSoldOut && ticket.adultPricePkr > 0
-
-              return (
-                <article
-                  key={ticket.id}
-                  className="@container flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-colors hover:border-gold-border motion-reduce:transition-none"
+        {/* Inline Quick Search Editor */}
+        {editSearchOpen ? (
+          <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-4">
+            {!normalizedLockedOrigin ? (
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="explorer-quick-origin"
+                  className="text-xs font-semibold text-muted-foreground"
                 >
-                  {/* Deep Haramain Emerald Specification Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-sidebar px-5 py-3.5 text-sidebar-foreground">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-sidebar-accent px-2.5 py-0.5 text-xs font-semibold text-gold">
-                        <Plane className="size-3.5" aria-hidden="true" />
-                        <span>
-                          {carrierName}
-                          {ticket.airline?.iataCode
-                            ? ` (${ticket.airline.iataCode})`
-                            : ""}
-                        </span>
-                      </span>
-                      <span className="font-mono text-xs font-semibold text-sidebar-foreground/85 tabular-nums">
-                        {ticket.ticketCode}
-                      </span>
-                    </div>
+                  Origin Airport
+                </label>
+                <Select
+                  items={originSelectItems}
+                  value={selectedOrigins[0] ?? "ALL"}
+                  onValueChange={(v) => {
+                    if (v !== null) {
+                      setSelectedOrigins(v === "ALL" ? [] : [v])
+                      setVisibleLimit(PAGE_BATCH_SIZE)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id="explorer-quick-origin"
+                    className="h-11 w-full rounded-xl bg-background px-3 text-xs font-semibold text-foreground data-[size=default]:h-11"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {originSelectItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 text-xs font-medium text-sidebar-foreground">
-                        {ticket.isRoundTrip ? "Round-Trip" : "One-Way"}
-                      </span>
-                      {isSoldOut ? (
-                        <span className="rounded-full bg-status-danger-bg px-2.5 py-0.5 text-xs font-bold text-status-danger">
-                          Sold Out
-                        </span>
-                      ) : isFillingFast ? (
-                        <span className="rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-bold text-status-warning tabular-nums">
-                          <span className="font-mono">
-                            {ticket.seatsRemaining}
-                          </span>{" "}
-                          Seats Left
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success tabular-nums">
-                          <span className="font-mono">
-                            {ticket.seatsRemaining}
-                          </span>{" "}
-                          Seats Open
-                        </span>
+            {!normalizedLockedDest ? (
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="explorer-quick-dest"
+                  className="text-xs font-semibold text-muted-foreground"
+                >
+                  Destination Airport
+                </label>
+                <Select
+                  items={destSelectItems}
+                  value={selectedDestinations[0] ?? "ALL"}
+                  onValueChange={(v) => {
+                    if (v !== null) {
+                      setSelectedDestinations(v === "ALL" ? [] : [v])
+                      setVisibleLimit(PAGE_BATCH_SIZE)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id="explorer-quick-dest"
+                    className="h-11 w-full rounded-xl bg-background px-3 text-xs font-semibold text-foreground data-[size=default]:h-11"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {destSelectItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="explorer-quick-category"
+                className="text-xs font-semibold text-muted-foreground"
+              >
+                Sector Category
+              </label>
+              <Select
+                items={categorySelectItems}
+                value={categoryFilter}
+                onValueChange={(v) => {
+                  if (v !== null) {
+                    setCategoryFilter(v as CategoryFilterKey)
+                    setVisibleLimit(PAGE_BATCH_SIZE)
+                  }
+                }}
+              >
+                <SelectTrigger
+                  id="explorer-quick-category"
+                  className="h-11 w-full rounded-xl bg-background px-3 text-xs font-semibold text-foreground data-[size=default]:h-11"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    {categorySelectItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="explorer-quick-date"
+                className="text-xs font-semibold text-muted-foreground"
+              >
+                Departure Date
+              </label>
+              <Popover open={datePopoverOpen} onOpenChange={setDatePopoverOpen}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      id="explorer-quick-date"
+                      type="button"
+                      variant="outline"
+                      className={cn(
+                        "h-11 w-full justify-start rounded-xl bg-background px-3 text-left text-xs font-semibold",
+                        !selectedDateObj && "text-muted-foreground"
                       )}
-                    </div>
-                  </div>
-
-                  {/* Card Body */}
-                  <div className="flex flex-1 flex-col gap-4 p-5">
-                    {/* Route Headline */}
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xl font-bold text-primary tabular-nums">
-                            {ticket.originCode}
-                          </span>
-                          {ticket.isRoundTrip ? (
-                            <ArrowLeftRight
-                              className="size-4 text-gold-text"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <ArrowRight
-                              className="size-4 text-gold-text"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="font-mono text-xl font-bold text-primary tabular-nums">
-                            {ticket.destinationCode}
-                          </span>
-                        </div>
-                        <h3 className="font-display text-base font-bold text-foreground">
-                          {ticket.sector}
-                        </h3>
-                      </div>
-
-                      <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-gold-text">
-                        {CATEGORY_BADGE_LABELS[ticket.category]}
-                      </span>
-                    </div>
-
-                    {/* Outbound & Optional Return Flight Legs (Borderless recessed wells inside outer card) */}
-                    <div
-                      className={
-                        ticket.isRoundTrip
-                          ? "grid grid-cols-1 gap-2.5 @sm:grid-cols-2"
-                          : "grid grid-cols-1 gap-2.5"
-                      }
-                    >
-                      <div className="flex flex-col gap-1 rounded-xl bg-secondary/65 p-3.5 text-xs">
-                        <span className="font-semibold text-gold-text">
-                          Outbound Flight
-                        </span>
-                        <span className="font-mono text-sm font-bold text-primary tabular-nums">
-                          {ticket.outboundFlightNumber}
-                        </span>
-                        <span className="font-mono text-foreground tabular-nums">
-                          {formatFlightDate(ticket.outboundDate)}
-                          {ticket.outboundTime ? ` at ${ticket.outboundTime}` : ""}
-                        </span>
-                      </div>
-
-                      {ticket.isRoundTrip ? (
-                        <div className="flex flex-col gap-1 rounded-xl bg-secondary/65 p-3.5 text-xs">
-                          <span className="font-semibold text-gold-text">
-                            Return Flight
-                          </span>
-                          <span className="font-mono text-sm font-bold text-primary tabular-nums">
-                            {ticket.returnFlightNumber || "Return Leg"}
-                          </span>
-                          <span className="font-mono text-foreground tabular-nums">
-                            {formatFlightDate(ticket.returnDate)}
-                            {ticket.returnTime ? ` at ${ticket.returnTime}` : ""}
-                          </span>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* Baggage & Meal Indicators */}
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-secondary/70 px-2.5 py-1 font-medium text-foreground">
-                        <Luggage
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {ticket.baggageAllowance || "Standard Baggage"}
-                        </span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-secondary/70 px-2.5 py-1 font-medium text-foreground">
-                        <Utensils
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {ticket.mealIncluded
-                            ? "In-Flight Meal Included"
-                            : "Meal Optional / Excluded"}
-                        </span>
-                      </span>
-                    </div>
-
-                    {/* 3-Column PKR Fare Strip */}
-                    <div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl bg-secondary/65 text-center">
-                      <div className="flex flex-col gap-0.5 px-2.5 py-2.5">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          Adult (12+ yrs)
-                        </span>
-                        <span className="font-mono text-xs font-bold text-primary tabular-nums sm:text-sm">
-                          {adultRateText}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-0.5 px-2.5 py-2.5">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          Child (2–11 yrs)
-                        </span>
-                        <span className="font-mono text-xs font-bold text-foreground tabular-nums sm:text-sm">
-                          {childRateText}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-0.5 px-2.5 py-2.5">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          Infant (&lt;2 yrs)
-                        </span>
-                        <span className="font-mono text-xs font-bold text-foreground tabular-nums sm:text-sm">
-                          {infantRateText}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Footer Price & Action */}
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
-                      <div className="flex flex-col">
-                        <span className="text-xs text-muted-foreground">
-                          Confirmed Adult Fare
-                        </span>
-                        <span className="font-mono text-lg font-bold text-primary tabular-nums">
-                          {adultRateText}
-                        </span>
-                      </div>
-
+                    />
+                  }
+                >
+                  <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+                  <span className="truncate tabular-nums">
+                    {selectedDateObj
+                      ? format(selectedDateObj, "dd MMM yyyy")
+                      : "Any Departure Date"}
+                  </span>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    selected={selectedDateObj}
+                    onSelect={(day) => {
+                      setSelectedDate(day ? format(day, "yyyy-MM-dd") : "")
+                      setVisibleLimit(PAGE_BATCH_SIZE)
+                      setDatePopoverOpen(false)
+                    }}
+                  />
+                  {selectedDate ? (
+                    <div className="border-t border-border p-2">
                       <Button
                         type="button"
-                        disabled={!canBook}
+                        variant="ghost"
+                        size="sm"
                         onClick={() => {
-                          setSelectedTicket(ticket)
-                          setModalOpen(true)
+                          setSelectedDate("")
+                          setVisibleLimit(PAGE_BATCH_SIZE)
+                          setDatePopoverOpen(false)
                         }}
-                        className="min-h-10 gap-1.5 bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="w-full text-xs text-muted-foreground"
                       >
-                        <Ticket className="size-3.5" aria-hidden="true" />
-                        <span>{isSoldOut ? "Sold Out" : "Reserve Seats"}</span>
+                        Clear date filter
                       </Button>
                     </div>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        ) : (
-          <div className="flex flex-col items-start justify-between gap-5 rounded-2xl border border-border bg-card p-7 shadow-xs sm:p-9 lg:flex-row lg:items-center">
-            <div className="flex max-w-2xl flex-col gap-2">
-              <ArabicText className="text-lg font-semibold text-gold-text">
-                بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-              </ArabicText>
-              <h3 className="font-display text-xl font-bold text-primary sm:text-2xl">
-                {tickets.length === 0
-                  ? "New Confirmed Group Seat Blocks Updating Shortly"
-                  : "No Group Tickets Match Your Selected Filters"}
-              </h3>
-              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                {tickets.length === 0
-                  ? "Our Askari 10, Lahore Cantt ticketing desk is currently confirming fresh Umrah, KSA, UAE, Gulf, and UK seat allotments. Request bespoke fares via the Journey Builder or message our ticketing team on WhatsApp."
-                  : "Clear one or more sector, airport, or airline filters to view all active seat blocks, or message our ticketing desk directly on WhatsApp."}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  onClick={resetFilters}
-                  className="min-h-11 bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 sm:text-sm"
-                >
-                  <RotateCcw className="size-4" aria-hidden="true" />
-                  <span>Reset Filters</span>
-                </Button>
-              ) : null}
-              <Link
-                href="/?preset=flight_visa#journey-builder"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
-              >
-                <Compass className="size-4" aria-hidden="true" />
-                <span>Request Custom Flight Quote</span>
-              </Link>
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-5 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
-              >
-                <MessageCircle className="size-4" aria-hidden="true" />
-                <span>WhatsApp Ticketing Desk</span>
-              </a>
+                  ) : null}
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
-        )}
+        ) : null}
+
+        {/* Horizontal Date Fare Strip */}
+        {dateStripOptions.length > 0 ? (
+          <ToggleGroup
+            multiple={false}
+            spacing={2}
+            value={[selectedDate || "__ALL__"]}
+            onValueChange={(vals) => {
+              const next = vals[0]
+              if (next === "__ALL__") {
+                setSelectedDate("")
+              } else if (next) {
+                setSelectedDate(next)
+              }
+              setVisibleLimit(PAGE_BATCH_SIZE)
+            }}
+            aria-label="Filter departure dates"
+            className="w-full overflow-x-auto border-t border-border pt-3 pb-1"
+          >
+            <ToggleGroupItem
+              value="__ALL__"
+              className="flex h-auto shrink-0 flex-col items-start rounded-xl bg-secondary/75 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <span className="block font-semibold">All Dates</span>
+              <span className="text-xs tabular-nums opacity-85">
+                {tickets.length} flights
+              </span>
+            </ToggleGroupItem>
+
+            {dateStripOptions.map(([isoDate, info]) => (
+              <ToggleGroupItem
+                key={isoDate}
+                value={isoDate}
+                className="flex h-auto shrink-0 flex-col items-start rounded-xl bg-secondary/65 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:font-semibold data-pressed:text-primary-foreground motion-reduce:transition-none"
+              >
+                <span className="block font-semibold">
+                  {formatShortChipDate(isoDate)}
+                </span>
+                <span className="text-xs font-bold tabular-nums opacity-95">
+                  {info.lowestPkr < Number.MAX_SAFE_INTEGER
+                    ? formatPkr(info.lowestPkr)
+                    : `${info.count} flights`}
+                </span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        ) : null}
       </div>
 
-      {/* Semantic Fare Matrix Table (Always in SSR DOM for crawlers & comparison) */}
-      <div
-        hidden={viewMode !== "matrix"}
-        aria-hidden={viewMode !== "matrix" ? true : undefined}
-      >
-        <div
-          tabIndex={0}
-          className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      {/* Main Split Workspace: Left Faceted Sidebar + Right Schedule Feed */}
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        {/* Desktop Faceted Sidebar */}
+        <aside
+          aria-label="Filter confirmed flights"
+          className="hidden w-full shrink-0 rounded-2xl border border-border bg-card p-5 shadow-xs lg:block lg:w-[264px]"
         >
-          <table className="w-full min-w-[820px] border-collapse text-left text-xs sm:text-sm">
-            <caption className="border-b border-border bg-secondary/65 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
-              Confirmed Group Airline Seat Blocks &amp; Published PKR Fares from
-              Pakistan
-            </caption>
-            <thead className="border-b border-border bg-secondary text-primary">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-bold">
-                  Sector &amp; Carrier
-                </th>
-                <th scope="col" className="px-3.5 py-3 font-bold">
-                  Outbound
-                </th>
-                <th scope="col" className="px-3.5 py-3 font-bold">
-                  Return
-                </th>
-                <th scope="col" className="px-3.5 py-3 font-bold">
-                  Baggage / Meal
-                </th>
-                <th scope="col" className="px-3.5 py-3 text-right font-bold">
-                  Adult (PKR)
-                </th>
-                <th scope="col" className="px-3.5 py-3 text-right font-bold">
-                  Child (PKR)
-                </th>
-                <th scope="col" className="px-3.5 py-3 text-right font-bold">
-                  Seats Left
-                </th>
-                <th scope="col" className="px-4 py-3 text-right font-bold">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-foreground">
-              {filteredTickets.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-4 py-6 text-center text-xs text-muted-foreground"
-                  >
-                    No active confirmed group ticket blocks match the current
-                    filter.
-                  </td>
-                </tr>
-              ) : (
-                filteredTickets.map((ticket) => {
-                  const carrier =
+          <div className="mb-4 flex items-center justify-between gap-2 border-b border-border pb-3">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary">
+              <Filter className="size-4 text-gold-text" aria-hidden="true" />
+              <span>Filter Flights</span>
+            </span>
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={resetFilters}
+                className="h-auto px-1 py-0 text-xs font-semibold text-primary"
+              >
+                Reset all
+              </Button>
+            ) : null}
+          </div>
+          {renderSidebarFilters("desktop")}
+        </aside>
+
+        {/* Mobile Filter Sheet */}
+        <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+          <SheetContent
+            side="left"
+            className="w-[300px] overflow-y-auto bg-card p-0 sm:w-[340px]"
+          >
+            <SheetHeader className="border-b border-border px-5 py-4">
+              <SheetTitle className="text-lg font-bold tracking-[-0.02em] text-foreground">
+                Filter Departures
+              </SheetTitle>
+              <SheetDescription className="text-xs text-muted-foreground">
+                Narrow down confirmed group air tickets by sector, origin,
+                destination, baggage, meal, or airline.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="p-5">{renderSidebarFilters("mobile")}</div>
+          </SheetContent>
+        </Sheet>
+
+        {/* Right Feed: Sort Tabs + Schedule Cards + Matrix Table */}
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {/* 3-Tab Quick Sort Bar */}
+          <ToggleGroup
+            multiple={false}
+            spacing={2}
+            value={[sortBy]}
+            onValueChange={(vals) => {
+              const next = vals[0] as SortKey | undefined
+              if (next) setSortBy(next)
+            }}
+            aria-label="Sort confirmed group air tickets"
+            className="grid w-full grid-cols-1 rounded-2xl border border-border bg-card p-1.5 shadow-xs sm:grid-cols-3"
+          >
+            <ToggleGroupItem
+              value="lowest_fare"
+              className="flex h-auto min-h-12 flex-col items-start justify-center rounded-xl px-3.5 py-2 text-left text-foreground transition-colors hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <span className="text-xs font-bold">Cheapest</span>
+              <span className="text-xs tabular-nums opacity-85">
+                {lowestFilteredAdultPkr !== null
+                  ? formatPkr(lowestFilteredAdultPkr)
+                  : "On Request"}
+              </span>
+            </ToggleGroupItem>
+
+            <ToggleGroupItem
+              value="earliest"
+              className="flex h-auto min-h-12 flex-col items-start justify-center rounded-xl px-3.5 py-2 text-left text-foreground transition-colors hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <span className="text-xs font-bold">Earliest Departure</span>
+              <span className="text-xs tabular-nums opacity-85">
+                {earliestDateSummary
+                  ? formatFlightDate(earliestDateSummary)
+                  : "Any Date"}
+              </span>
+            </ToggleGroupItem>
+
+            <ToggleGroupItem
+              value="most_seats"
+              className="flex h-auto min-h-12 flex-col items-start justify-center rounded-xl px-3.5 py-2 text-left text-foreground transition-colors hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <span className="text-xs font-bold">Most Seats</span>
+              <span className="text-xs tabular-nums opacity-85">
+                {mostSeatsCount > 0
+                  ? `Up to ${mostSeatsCount} seats`
+                  : "Check status"}
+              </span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+
+          {/* Flight Schedule Cards View */}
+          <div
+            hidden={viewMode !== "cards"}
+            aria-hidden={viewMode !== "cards" ? true : undefined}
+            className="flex flex-col gap-3.5"
+          >
+            {visibleCards.length > 0 ? (
+              <>
+                {visibleCards.map((ticket) => {
+                  const carrierName =
                     ticket.airline?.name ?? ticket.airlineNameSnapshot
+                  const shortCarrier = formatAirlineShortName(
+                    carrierName,
+                    ticket.airline?.iataCode
+                  )
                   const isSoldOut =
                     ticket.seatsRemaining <= 0 || ticket.status === "sold_out"
-                  const childFare =
+                  const isFillingFast =
+                    !isSoldOut &&
+                    (ticket.status === "filling_fast" ||
+                      ticket.seatsRemaining <= 5)
+                  const adultRateText =
+                    ticket.adultPricePkr > 0
+                      ? formatPkr(ticket.adultPricePkr)
+                      : "On Request"
+                  const childRate =
                     ticket.childPricePkr > 0
                       ? ticket.childPricePkr
                       : ticket.adultPricePkr
-                  return (
-                    <tr
-                      key={ticket.id}
-                      className="transition-colors hover:bg-secondary/50 motion-reduce:transition-none"
-                    >
-                      <td className="px-4 py-3.5 align-top">
-                        <span className="block font-bold text-primary">
-                          {ticket.originCode} to {ticket.destinationCode} (
-                          {ticket.isRoundTrip ? "RT" : "OW"})
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {carrier} · {ticket.ticketCode}
-                        </span>
-                      </td>
-                      <td className="px-3.5 py-3.5 align-top font-mono text-xs tabular-nums">
-                        <span className="block font-semibold text-foreground">
-                          {ticket.outboundFlightNumber}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {formatFlightDate(ticket.outboundDate)}
-                        </span>
-                      </td>
-                      <td className="px-3.5 py-3.5 align-top text-xs tabular-nums">
-                        {ticket.isRoundTrip && ticket.returnDate ? (
-                          <>
-                            <span className="block font-mono font-semibold text-foreground">
-                              {ticket.returnFlightNumber || "Return Leg"}
-                            </span>
-                            <span className="font-mono text-muted-foreground">
-                              {formatFlightDate(ticket.returnDate)}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-muted-foreground">One-Way</span>
-                        )}
-                      </td>
-                      <td className="px-3.5 py-3.5 align-top text-xs text-muted-foreground">
-                        <span className="block text-foreground">
-                          {ticket.baggageAllowance || "Standard Baggage"}
-                        </span>
-                        <span>
-                          {ticket.mealIncluded ? "Meal Included" : "No Meal"}
-                        </span>
-                      </td>
-                      <td className="px-3.5 py-3.5 text-right align-top font-mono font-bold text-primary tabular-nums">
-                        {ticket.adultPricePkr > 0
-                          ? formatPkr(ticket.adultPricePkr)
-                          : "On Request"}
-                      </td>
-                      <td className="px-3.5 py-3.5 text-right align-top font-mono font-semibold tabular-nums">
-                        {childFare > 0 ? formatPkr(childFare) : "On Request"}
-                      </td>
-                      <td className="px-3.5 py-3.5 text-right align-top text-xs font-semibold tabular-nums">
-                        {isSoldOut ? (
-                          <span className="text-status-danger">Sold Out</span>
-                        ) : (
-                          <span className="font-mono text-primary">
-                            {ticket.seatsRemaining}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-right align-top">
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={isSoldOut || ticket.adultPricePkr <= 0}
-                          onClick={() => {
-                            setSelectedTicket(ticket)
-                            setModalOpen(true)
-                          }}
-                          className="bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Reserve
-                        </Button>
-                      </td>
-                    </tr>
+                  const childRateText =
+                    childRate > 0 ? formatPkr(childRate) : "On Request"
+                  const infantRateText =
+                    ticket.infantPricePkr > 0
+                      ? formatPkr(ticket.infantPricePkr)
+                      : "On Request"
+                  const canBook = !isSoldOut && ticket.adultPricePkr > 0
+                  const isCheapest =
+                    lowestFilteredAdultPkr !== null &&
+                    ticket.adultPricePkr === lowestFilteredAdultPkr
+                  const isExpanded = Boolean(expandedTicketIds[ticket.id])
+                  const corridorSlug = buildCorridorRouteSlug(
+                    ticket.originCode,
+                    ticket.destinationCode
                   )
-                })
-              )}
-            </tbody>
-          </table>
+
+                  return (
+                    <article
+                      key={ticket.id}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-colors hover:border-gold-border motion-reduce:transition-none"
+                    >
+                      <div className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:justify-between">
+                        {/* Left: Carrier & Sector */}
+                        <div className="flex min-w-0 flex-col gap-1.5 md:w-52 md:shrink-0">
+                          <div className="flex items-center gap-2">
+                            <AirlineLogo
+                              iataCode={ticket.airline?.iataCode}
+                              airlineName={shortCarrier}
+                              logoUrl={ticket.airline?.logoUrl}
+                              size="sm"
+                            />
+                            <span className="truncate text-sm font-bold text-foreground">
+                              {shortCarrier}
+                            </span>
+                          </div>
+
+                          <span className="font-mono text-xs font-semibold text-primary tabular-nums">
+                            {ticket.outboundFlightNumber}
+                            {ticket.isRoundTrip && ticket.returnFlightNumber
+                              ? ` / ${ticket.returnFlightNumber}`
+                              : ""}
+                          </span>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="secondary">
+                              {CATEGORY_BADGE_LABELS[ticket.category]}
+                            </Badge>
+                            {isCheapest ? (
+                              <Badge className="bg-status-success-bg text-status-success">
+                                Cheapest
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {/* Center: Route Timeline & Inclusions */}
+                        <div className="flex min-w-0 flex-1 flex-col gap-2.5 md:border-x md:border-border md:px-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                                {ticket.originCode}
+                              </span>
+                              {ticket.isRoundTrip ? (
+                                <ArrowLeftRight
+                                  className="size-4 text-gold-text"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <ArrowRight
+                                  className="size-4 text-gold-text"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                                {ticket.destinationCode}
+                              </span>
+                            </div>
+
+                            {isSoldOut ? (
+                              <span className="rounded-full bg-status-danger-bg px-2.5 py-0.5 text-xs font-bold text-status-danger">
+                                Sold Out
+                              </span>
+                            ) : isFillingFast ? (
+                              <span className="rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-bold text-status-warning tabular-nums">
+                                {ticket.seatsRemaining} Seats Left
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success tabular-nums">
+                                {ticket.seatsRemaining} Seats Open
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground tabular-nums">
+                            <span>
+                              Out:{" "}
+                              <span className="font-medium">
+                                {formatFlightDate(ticket.outboundDate)}
+                                {ticket.outboundTime
+                                  ? ` ${ticket.outboundTime}`
+                                  : ""}
+                              </span>
+                            </span>
+                            {ticket.isRoundTrip ? (
+                              <span>
+                                Return:{" "}
+                                <span className="font-medium">
+                                  {formatFlightDate(ticket.returnDate)}
+                                  {ticket.returnTime
+                                    ? ` ${ticket.returnTime}`
+                                    : ""}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">
+                                One-Way
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-secondary/75 px-2.5 py-1 font-medium text-foreground">
+                              <Luggage
+                                className="size-3.5 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {ticket.baggageAllowance || "Standard Baggage"}
+                              </span>
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-secondary/75 px-2.5 py-1 font-medium text-foreground">
+                              <Utensils
+                                className="size-3.5 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {ticket.mealIncluded
+                                  ? "In-Flight Meal Included"
+                                  : "Meal Optional / Excluded"}
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Right: Price & Select CTA */}
+                        <div className="flex flex-row items-center justify-between gap-3 border-t border-border pt-3 md:w-44 md:shrink-0 md:flex-col md:items-end md:border-t-0 md:pt-0">
+                          <div className="flex flex-col md:items-end">
+                            <span className="text-lg font-bold text-primary tabular-nums sm:text-xl">
+                              {adultRateText}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              Total per adult
+                            </span>
+                          </div>
+
+                          <Button
+                            type="button"
+                            disabled={!canBook}
+                            onClick={() => {
+                              setSelectedTicket(ticket)
+                              setModalOpen(true)
+                            }}
+                            className="min-h-11 bg-primary px-5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                          >
+                            <Ticket
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            <span>{isSoldOut ? "Sold Out" : "Select"}</span>
+                          </Button>
+                        </div>
+                      </div>
+
+                      {/* Expandable Bottom Details via Collapsible */}
+                      <Collapsible
+                        open={isExpanded}
+                        onOpenChange={(nextOpen) =>
+                          setExpandedTicketIds((prev) => ({
+                            ...prev,
+                            [ticket.id]: nextOpen,
+                          }))
+                        }
+                        className="border-t border-border bg-secondary/45 px-4 py-2.5 sm:px-5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <CollapsibleTrigger
+                            render={
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="min-h-8 px-1 text-xs font-semibold text-primary hover:bg-transparent hover:underline"
+                              />
+                            }
+                          >
+                            <span>Flight details</span>
+                            {isExpanded ? (
+                              <ChevronUp
+                                data-icon="inline-end"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <ChevronDown
+                                data-icon="inline-end"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </CollapsibleTrigger>
+
+                          <Link
+                            href={`/group-tickets/${corridorSlug}`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-gold-text hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80"
+                          >
+                            <span>
+                              All {ticket.originCode} to{" "}
+                              {ticket.destinationCode} flights
+                            </span>
+                            <ArrowRight className="size-3" aria-hidden="true" />
+                          </Link>
+                        </div>
+
+                        <CollapsibleContent
+                          keepMounted
+                          className="mt-3 grid grid-cols-1 gap-2.5 border-t border-border pt-3 text-xs data-[closed]:hidden sm:grid-cols-3"
+                        >
+                          <div className="px-1 py-1">
+                            <span className="block text-muted-foreground">
+                              Child Fare (2 to 11 yrs)
+                            </span>
+                            <span className="font-bold text-foreground tabular-nums">
+                              {childRateText}
+                            </span>
+                          </div>
+                          <div className="px-1 py-1">
+                            <span className="block text-muted-foreground">
+                              Infant Fare (&lt;2 yrs, 0 seat)
+                            </span>
+                            <span className="font-bold text-foreground tabular-nums">
+                              {infantRateText}
+                            </span>
+                          </div>
+                          <div className="px-1 py-1">
+                            <span className="block text-muted-foreground">
+                              Reference &amp; Sector
+                            </span>
+                            <span className="font-semibold text-primary">
+                              <span className="font-mono tabular-nums">
+                                {ticket.ticketCode}
+                              </span>{" "}
+                              ({ticket.sector})
+                            </span>
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    </article>
+                  )
+                })}
+
+                {remainingCount > 0 ? (
+                  <div className="flex justify-center pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setVisibleLimit((prev) => prev + PAGE_BATCH_SIZE)
+                      }
+                      className="min-h-11 px-6 text-xs font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      Show more flights ({remainingCount} more)
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <Empty className="border bg-card p-7 shadow-xs sm:p-9">
+                <EmptyHeader className="max-w-xl">
+                  <EmptyMedia variant="icon">
+                    <Plane aria-hidden="true" />
+                  </EmptyMedia>
+                  <ArabicText className="text-lg font-semibold text-gold-text">
+                    بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+                  </ArabicText>
+                  <EmptyTitle className="text-xl font-bold tracking-[-0.02em] text-foreground sm:text-2xl">
+                    {tickets.length === 0
+                      ? "Confirmed Group Flights Updating Shortly"
+                      : "No Group Tickets Match Your Selected Filters"}
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    {tickets.length === 0
+                      ? "Our Askari 10, Lahore Cantt ticketing desk is currently confirming fresh Umrah, KSA, UAE, Gulf, and UK seat allotments. Request bespoke fares via the Custom Umrah Builder or message our ticketing team on WhatsApp."
+                      : "Clear one or more sector, airport, or airline filters to view all active departures, or message our ticketing desk directly on WhatsApp."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent className="max-w-xl">
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    {hasActiveFilters ? (
+                      <Button
+                        type="button"
+                        onClick={resetFilters}
+                        className="min-h-11 bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"
+                      >
+                        <RotateCcw
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />
+                        <span>Reset Filters</span>
+                      </Button>
+                    ) : null}
+                    <Button
+                      nativeButton={false}
+                      render={<Link href="/custom-umrah?preset=flights_only" />}
+                      className="min-h-11 border border-primary/30 bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"
+                    >
+                      <Compass data-icon="inline-start" aria-hidden="true" />
+                      <span>Request Custom Flight Quote</span>
+                    </Button>
+                    <Button
+                      nativeButton={false}
+                      variant="secondary"
+                      render={
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        />
+                      }
+                      className="min-h-11 border border-border px-5 text-xs font-semibold text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"
+                    >
+                      <MessageCircle
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />
+                      <span>WhatsApp Ticketing Desk</span>
+                    </Button>
+                  </div>
+                </EmptyContent>
+              </Empty>
+            )}
+          </div>
+
+          {/* Semantic Fare Matrix Table (Always in SSR DOM for crawlers & comparison) */}
+          <div
+            hidden={viewMode !== "matrix"}
+            aria-hidden={viewMode !== "matrix" ? true : undefined}
+          >
+            <div
+              tabIndex={0}
+              className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Table className="min-w-[780px] text-xs sm:text-sm">
+                <caption className="border-b border-border bg-secondary/65 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+                  Confirmed Group Airline Departures &amp; Published PKR Fares
+                  from Pakistan
+                </caption>
+                <TableHeader className="bg-secondary text-primary">
+                  <TableRow className="hover:bg-secondary">
+                    <TableHead scope="col" className="px-4 py-3 font-bold">
+                      Sector &amp; Carrier
+                    </TableHead>
+                    <TableHead scope="col" className="px-3.5 py-3 font-bold">
+                      Outbound
+                    </TableHead>
+                    <TableHead scope="col" className="px-3.5 py-3 font-bold">
+                      Return
+                    </TableHead>
+                    <TableHead scope="col" className="px-3.5 py-3 font-bold">
+                      Baggage / Meal
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="px-3.5 py-3 text-right font-bold"
+                    >
+                      Adult (PKR)
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="px-3.5 py-3 text-right font-bold"
+                    >
+                      Child (PKR)
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="px-3.5 py-3 text-right font-bold"
+                    >
+                      Seats Left
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="px-4 py-3 text-right font-bold"
+                    >
+                      Action
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredTickets.length === 0 ? (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={8} className="p-0">
+                        <Empty className="border-0 py-8">
+                          <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                              <Plane aria-hidden="true" />
+                            </EmptyMedia>
+                            <EmptyTitle>No Matching Departures</EmptyTitle>
+                            <EmptyDescription>
+                              No active confirmed group departures match the
+                              current filter.
+                            </EmptyDescription>
+                          </EmptyHeader>
+                          {hasActiveFilters ? (
+                            <EmptyContent>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={resetFilters}
+                              >
+                                <RotateCcw
+                                  data-icon="inline-start"
+                                  aria-hidden="true"
+                                />
+                                <span>Reset filters</span>
+                              </Button>
+                            </EmptyContent>
+                          ) : null}
+                        </Empty>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredTickets
+                      .slice(0, Math.max(visibleLimit, 50))
+                      .map((ticket) => {
+                        const carrier =
+                          ticket.airline?.name ?? ticket.airlineNameSnapshot
+                        const shortCarrier = formatAirlineShortName(
+                          carrier,
+                          ticket.airline?.iataCode
+                        )
+                        const isSoldOut =
+                          ticket.seatsRemaining <= 0 ||
+                          ticket.status === "sold_out"
+                        const childFare =
+                          ticket.childPricePkr > 0
+                            ? ticket.childPricePkr
+                            : ticket.adultPricePkr
+                        return (
+                          <TableRow
+                            key={ticket.id}
+                            className="transition-colors hover:bg-secondary/50 motion-reduce:transition-none"
+                          >
+                            <TableCell className="px-4 py-3.5 align-top whitespace-normal">
+                              <div className="flex items-start gap-2.5">
+                                <AirlineLogo
+                                  iataCode={ticket.airline?.iataCode}
+                                  airlineName={shortCarrier}
+                                  logoUrl={ticket.airline?.logoUrl}
+                                  size="xs"
+                                  className="mt-0.5"
+                                />
+                                <div>
+                                  <span className="block font-bold text-primary">
+                                    <span className="font-mono">
+                                      {ticket.originCode}
+                                    </span>{" "}
+                                    to{" "}
+                                    <span className="font-mono">
+                                      {ticket.destinationCode}
+                                    </span>{" "}
+                                    ({ticket.isRoundTrip ? "RT" : "OW"})
+                                  </span>
+                                  <span className="block text-xs text-muted-foreground">
+                                    {shortCarrier} (
+                                    <span className="font-mono tabular-nums">
+                                      {ticket.ticketCode}
+                                    </span>
+                                    )
+                                  </span>
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell className="px-3.5 py-3.5 align-top text-xs tabular-nums">
+                              <span className="block font-mono font-semibold text-foreground">
+                                {ticket.outboundFlightNumber}
+                              </span>
+                              <span className="text-muted-foreground">
+                                {formatFlightDate(ticket.outboundDate)}
+                              </span>
+                            </TableCell>
+                            <TableCell className="px-3.5 py-3.5 align-top text-xs tabular-nums">
+                              {ticket.isRoundTrip && ticket.returnDate ? (
+                                <>
+                                  <span className="block font-mono font-semibold text-foreground">
+                                    {ticket.returnFlightNumber || "Return Leg"}
+                                  </span>
+                                  <span className="text-muted-foreground">
+                                    {formatFlightDate(ticket.returnDate)}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-muted-foreground">
+                                  One-Way
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="px-3.5 py-3.5 align-top text-xs whitespace-normal text-muted-foreground">
+                              <span className="block text-foreground">
+                                {ticket.baggageAllowance || "Standard Baggage"}
+                              </span>
+                              <span>
+                                {ticket.mealIncluded
+                                  ? "Meal Included"
+                                  : "No Meal"}
+                              </span>
+                            </TableCell>
+                            <TableCell className="px-3.5 py-3.5 text-right align-top font-bold text-primary tabular-nums">
+                              {ticket.adultPricePkr > 0
+                                ? formatPkr(ticket.adultPricePkr)
+                                : "On Request"}
+                            </TableCell>
+                            <TableCell className="px-3.5 py-3.5 text-right align-top font-semibold tabular-nums">
+                              {childFare > 0
+                                ? formatPkr(childFare)
+                                : "On Request"}
+                            </TableCell>
+                            <TableCell className="px-3.5 py-3.5 text-right align-top text-xs font-semibold tabular-nums">
+                              {isSoldOut ? (
+                                <span className="text-status-danger">
+                                  Sold Out
+                                </span>
+                              ) : (
+                                <span className="text-primary tabular-nums">
+                                  {ticket.seatsRemaining}
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="px-4 py-3.5 text-right align-top">
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={
+                                  isSoldOut || ticket.adultPricePkr <= 0
+                                }
+                                onClick={() => {
+                                  setSelectedTicket(ticket)
+                                  setModalOpen(true)
+                                }}
+                                className="bg-primary text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                              >
+                                Select
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
         </div>
       </div>
 

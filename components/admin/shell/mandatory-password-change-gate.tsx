@@ -3,11 +3,15 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { Controller, useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
 import {
   AlertCircle,
   ArrowRight,
+  Eye,
+  EyeOff,
   KeyRound,
-  Loader2,
   Lock,
   LogOut,
   ShieldCheck,
@@ -24,13 +28,49 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { Spinner } from "@/components/ui/spinner"
+import { toast } from "@/components/ui/toast"
 
 export interface MandatoryPasswordChangeGateProps {
   userEmail?: string | null
   loginHref?: string
 }
+
+const passwordRotationSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, "Current or temporary password is required."),
+    newPassword: z
+      .string()
+      .min(10, "New password must be at least 10 characters long."),
+    confirmPassword: z
+      .string()
+      .min(1, "Please confirm your new password."),
+  })
+  .refine((vals) => vals.newPassword === vals.confirmPassword, {
+    message: "Password confirmation does not match.",
+    path: ["confirmPassword"],
+  })
+  .refine((vals) => vals.newPassword !== vals.currentPassword, {
+    message:
+      "New password must be different from your temporary bootstrap password.",
+    path: ["newPassword"],
+  })
+
+type PasswordRotationValues = z.infer<typeof passwordRotationSchema>
 
 /**
  * Non-dismissible password rotation gate rendered by `AdminDashboardLayout`
@@ -43,39 +83,31 @@ export function MandatoryPasswordChangeGate({
   loginHref = "/admin/login?change_password=1",
 }: MandatoryPasswordChangeGateProps) {
   const router = useRouter()
-  const [currentPassword, setCurrentPassword] = React.useState("")
-  const [newPassword, setNewPassword] = React.useState("")
-  const [confirmPassword, setConfirmPassword] = React.useState("")
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
+  const [serverError, setServerError] = React.useState<string | null>(null)
+  const [showCurrent, setShowCurrent] = React.useState(false)
+  const [showNew, setShowNew] = React.useState(false)
+  const [showConfirm, setShowConfirm] = React.useState(false)
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setErrorMessage(null)
+  const form = useForm<PasswordRotationValues>({
+    resolver: zodResolver(passwordRotationSchema),
+    defaultValues: {
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
+    },
+  })
 
-    if (newPassword.length < 10) {
-      setErrorMessage("New password must be at least 10 characters long.")
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setErrorMessage("Password confirmation does not match.")
-      return
-    }
-    if (newPassword === currentPassword) {
-      setErrorMessage(
-        "New password must be different from your temporary bootstrap password."
-      )
-      return
-    }
+  const { isSubmitting } = form.formState
 
-    setIsSubmitting(true)
+  const onSubmit = async (values: PasswordRotationValues) => {
+    setServerError(null)
     try {
       const response = await fetch("/api/auth/change-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          currentPassword,
-          newPassword,
+          currentPassword: values.currentPassword,
+          newPassword: values.newPassword,
           revokeOtherSessions: true,
         }),
       })
@@ -84,20 +116,21 @@ export function MandatoryPasswordChangeGate({
         const body = (await response.json().catch(() => null)) as
           | { message?: string }
           | null
-        setErrorMessage(
+        setServerError(
           body?.message || "Unable to update password. Check current password."
         )
-        setIsSubmitting(false)
         return
       }
 
-      setCurrentPassword("")
-      setNewPassword("")
-      setConfirmPassword("")
+      form.reset()
+      toast.add({
+        title: "Password updated",
+        description: "Your permanent personal password is now active.",
+        type: "success",
+      })
       router.refresh()
     } catch {
-      setErrorMessage("Failed to rotate password. Please try again.")
-      setIsSubmitting(false)
+      setServerError("Failed to rotate password. Please try again.")
     }
   }
 
@@ -117,8 +150,8 @@ export function MandatoryPasswordChangeGate({
       className="mx-auto flex min-h-[70vh] w-full max-w-md items-center justify-center py-8"
     >
       <Card className="w-full border-gold/40 bg-card shadow-lg">
-        <CardHeader className="flex flex-col gap-2 text-center">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-gold-border/60 bg-primary/5 text-primary">
+        <CardHeader className="flex flex-col items-center gap-2 text-center">
+          <div className="flex size-12 items-center justify-center rounded-2xl border border-gold-border/60 bg-primary/5 text-primary">
             <KeyRound className="size-6" aria-hidden="true" />
           </div>
           <CardTitle
@@ -130,9 +163,12 @@ export function MandatoryPasswordChangeGate({
           <CardDescription className="text-xs text-muted-foreground">
             {userEmail ? (
               <>
-                Account <span className="font-mono font-medium text-foreground">{userEmail}</span>{" "}
-                is using a temporary credential. Set a permanent personal password
-                (minimum 10 characters) to unlock operational hubs.
+                Account{" "}
+                <span className="font-mono font-medium text-foreground">
+                  {userEmail}
+                </span>{" "}
+                is using a temporary credential. Set a permanent personal
+                password (minimum 10 characters) to unlock operational hubs.
               </>
             ) : (
               "Replace your temporary bootstrap password (minimum 10 characters) before accessing operational hubs."
@@ -141,141 +177,221 @@ export function MandatoryPasswordChangeGate({
         </CardHeader>
 
         <CardContent className="flex flex-col gap-4">
-          {errorMessage && (
+          {serverError && (
             <Alert
               role="alert"
               variant="destructive"
               className="border-status-danger-border bg-status-danger-bg text-status-danger"
             >
-              <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+              <AlertCircle aria-hidden="true" />
               <AlertTitle className="text-xs font-semibold">
                 Password Update Required
               </AlertTitle>
               <AlertDescription id="password-gate-error" className="text-xs">
-                {errorMessage}
+                {serverError}
               </AlertDescription>
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label
-                htmlFor="gate-current-password"
-                className="text-xs font-medium text-foreground"
-              >
-                Current / Temporary Password
-              </Label>
-              <div className="relative">
-                <Lock
-                  aria-hidden="true"
-                  className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  id="gate-current-password"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  aria-invalid={Boolean(errorMessage)}
-                  aria-describedby={errorMessage ? "password-gate-error" : undefined}
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="pl-9 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  disabled={isSubmitting}
-                />
-              </div>
-            </div>
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            noValidate
+            className="flex flex-col gap-4"
+          >
+            <FieldGroup>
+              <Controller
+                name="currentPassword"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="gate-current-password">
+                      Current / Temporary Password
+                    </FieldLabel>
+                    <InputGroup className="h-9 bg-card">
+                      <InputGroupAddon align="inline-start">
+                        <Lock aria-hidden="true" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        {...field}
+                        id="gate-current-password"
+                        type={showCurrent ? "text" : "password"}
+                        required
+                        autoComplete="current-password"
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                          serverError ? "password-gate-error" : undefined
+                        }
+                        disabled={isSubmitting}
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton
+                          type="button"
+                          size="icon-xs"
+                          aria-label={
+                            showCurrent
+                              ? "Hide current password"
+                              : "Show current password"
+                          }
+                          onClick={() => setShowCurrent((prev) => !prev)}
+                        >
+                          {showCurrent ? (
+                            <EyeOff aria-hidden="true" />
+                          ) : (
+                            <Eye aria-hidden="true" />
+                          )}
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
+                    {fieldState.invalid && (
+                      <FieldError errors={[fieldState.error]} />
+                    )}
+                  </Field>
+                )}
+              />
 
-            <div className="flex flex-col gap-1.5">
-              <Label
-                htmlFor="gate-new-password"
-                className="text-xs font-medium text-foreground"
-              >
-                New Personal Password (min. 10 characters)
-              </Label>
-              <div className="relative">
-                <Lock
-                  aria-hidden="true"
-                  className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  id="gate-new-password"
-                  type="password"
-                  required
-                  minLength={10}
-                  autoComplete="new-password"
-                  aria-invalid={Boolean(errorMessage)}
-                  aria-describedby={errorMessage ? "password-gate-error" : undefined}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="pl-9 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  disabled={isSubmitting}
-                />
-              </div>
-            </div>
+              <Controller
+                name="newPassword"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="gate-new-password">
+                      New Personal Password (min. 10 characters)
+                    </FieldLabel>
+                    <InputGroup className="h-9 bg-card">
+                      <InputGroupAddon align="inline-start">
+                        <Lock aria-hidden="true" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        {...field}
+                        id="gate-new-password"
+                        type={showNew ? "text" : "password"}
+                        required
+                        minLength={10}
+                        autoComplete="new-password"
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                          serverError ? "password-gate-error" : undefined
+                        }
+                        disabled={isSubmitting}
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton
+                          type="button"
+                          size="icon-xs"
+                          aria-label={
+                            showNew
+                              ? "Hide new password"
+                              : "Show new password"
+                          }
+                          onClick={() => setShowNew((prev) => !prev)}
+                        >
+                          {showNew ? (
+                            <EyeOff aria-hidden="true" />
+                          ) : (
+                            <Eye aria-hidden="true" />
+                          )}
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
+                    {fieldState.invalid && (
+                      <FieldError errors={[fieldState.error]} />
+                    )}
+                  </Field>
+                )}
+              />
 
-            <div className="flex flex-col gap-1.5">
-              <Label
-                htmlFor="gate-confirm-password"
-                className="text-xs font-medium text-foreground"
-              >
-                Confirm New Password
-              </Label>
-              <div className="relative">
-                <ShieldCheck
-                  aria-hidden="true"
-                  className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  id="gate-confirm-password"
-                  type="password"
-                  required
-                  minLength={10}
-                  autoComplete="new-password"
-                  aria-invalid={Boolean(errorMessage)}
-                  aria-describedby={errorMessage ? "password-gate-error" : undefined}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="pl-9 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  disabled={isSubmitting}
-                />
-              </div>
-            </div>
+              <Controller
+                name="confirmPassword"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="gate-confirm-password">
+                      Confirm New Password
+                    </FieldLabel>
+                    <InputGroup className="h-9 bg-card">
+                      <InputGroupAddon align="inline-start">
+                        <ShieldCheck aria-hidden="true" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        {...field}
+                        id="gate-confirm-password"
+                        type={showConfirm ? "text" : "password"}
+                        required
+                        minLength={10}
+                        autoComplete="new-password"
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                          serverError ? "password-gate-error" : undefined
+                        }
+                        disabled={isSubmitting}
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton
+                          type="button"
+                          size="icon-xs"
+                          aria-label={
+                            showConfirm
+                              ? "Hide confirm password"
+                              : "Show confirm password"
+                          }
+                          onClick={() => setShowConfirm((prev) => !prev)}
+                        >
+                          {showConfirm ? (
+                            <EyeOff aria-hidden="true" />
+                          ) : (
+                            <Eye aria-hidden="true" />
+                          )}
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
+                    {fieldState.invalid && (
+                      <FieldError errors={[fieldState.error]} />
+                    )}
+                  </Field>
+                )}
+              />
 
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full bg-primary font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  <span>Updating Password…</span>
-                </>
-              ) : (
-                <>
-                  <span>Update Password &amp; Unlock Portal</span>
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </>
-              )}
-            </Button>
+              <Field>
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="h-9 w-full"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Spinner data-icon="inline-start" />
+                      <span>Updating Password…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Update Password &amp; Unlock Portal</span>
+                      <ArrowRight data-icon="inline-end" aria-hidden="true" />
+                    </>
+                  )}
+                </Button>
+              </Field>
+            </FieldGroup>
           </form>
         </CardContent>
 
-        <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 pb-4">
-          <Link
-            href={loginHref}
-            className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border">
+          <Button
+            variant="link"
+            size="sm"
+            className="px-0 text-xs text-muted-foreground"
+            render={<Link href={loginHref} />}
+            nativeButton={false}
           >
             Open Login Rotation Form
-          </Link>
+          </Button>
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={handleSignOutToLogin}
-            className="text-xs text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="text-xs text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
           >
-            <LogOut className="size-3.5" aria-hidden="true" />
+            <LogOut data-icon="inline-start" aria-hidden="true" />
             <span>Sign Out</span>
           </Button>
         </CardFooter>

@@ -3,13 +3,10 @@
 import * as React from "react"
 import { useState } from "react"
 import Link from "next/link"
-import { submitPublicContactInquiryAction } from "@/app/actions/applications"
-import { toWaMeUrl } from "@/components/public/public-utils"
-import { readStoredAttribution } from "@/lib/seo/utm"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useMutation } from "@tanstack/react-query"
+import { Controller, useForm } from "react-hook-form"
+import { z } from "zod"
 import {
   AlertCircle,
   ArrowRight,
@@ -17,7 +14,6 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
-  Loader2,
   Mail,
   MapPin,
   MessageCircle,
@@ -25,11 +21,38 @@ import {
   Send,
   ShieldCheck,
 } from "lucide-react"
+import { submitPublicContactInquiryAction } from "@/app/actions/applications"
+import { useSafeQueryClient } from "@/components/providers/query-provider"
+import {
+  normalizePublicPhone,
+  toWaMeUrl,
+} from "@/components/public/public-utils"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
+import { toast } from "@/components/ui/toast"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
   toTelHref,
 } from "@/lib/company-info"
+import { readStoredAttribution } from "@/lib/seo/utm"
 
 export interface AgencyContactInfo {
   agencyName: string
@@ -50,6 +73,60 @@ interface ContactSectionProps {
   settings?: AgencyContactInfo | null
 }
 
+const CONTACT_SUBJECT_ITEMS = [
+  { value: "General Umrah Inquiry", label: "General Umrah Inquiry" },
+  {
+    value: "Custom Family Package Quote",
+    label: "Custom Family Package Quote",
+  },
+  { value: "Group Departure Booking", label: "Group Departure Booking" },
+  {
+    value: "Hajj 2027 Pre-Registration (Maktab A+ / A / B / C)",
+    label: "Hajj 2027 Pre-Registration (Maktab A+ / A / B / C)",
+  },
+  {
+    value: "Corporate / Institution Pilgrimage",
+    label: "Corporate / Institution Pilgrimage",
+  },
+] as const
+
+const contactFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Full name must be at least 2 characters.")
+    .max(120, "Full name is too long."),
+  phone: z
+    .string()
+    .trim()
+    .refine((v) => normalizePublicPhone(v) !== null, {
+      message:
+        "Enter a valid Pakistani (03XX XXXXXXX) or international phone number.",
+    }),
+  whatsapp: z
+    .string()
+    .trim()
+    .refine((v) => !v || normalizePublicPhone(v) !== null, {
+      message: "Enter a valid WhatsApp phone number.",
+    }),
+  email: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v.length === 0 || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+      "Enter a valid email address or leave blank."
+    ),
+  subject: z.string().trim().min(3, "Subject is required.").max(160),
+  message: z
+    .string()
+    .trim()
+    .min(10, "Please share at least 10 characters so our concierge can assist.")
+    .max(2000, "Message must be 2,000 characters or fewer."),
+  honeypot: z.string(),
+})
+
+type ContactFormValues = z.infer<typeof contactFormSchema>
+
 function cleanLicenseValue(val?: string | null): string | null {
   if (!val) return null
   const trimmed = val.trim()
@@ -58,82 +135,105 @@ function cleanLicenseValue(val?: string | null): string | null {
 
 export function ContactSection({ settings }: ContactSectionProps) {
   const info = settings || DEFAULT_COMPANY_INFO
-  const [loading, setLoading] = useState(false)
+  const queryClient = useSafeQueryClient()
   const [success, setSuccess] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [serverError, setServerError] = useState<string | null>(null)
 
-  const [name, setName] = useState("")
-  const [phone, setPhone] = useState("")
-  const [whatsapp, setWhatsapp] = useState("")
-  const [email, setEmail] = useState("")
-  const [subject, setSubject] = useState("General Umrah Inquiry")
-  const [message, setMessage] = useState("")
-  const [honeypot, setHoneypot] = useState("")
+  const form = useForm<ContactFormValues>({
+    resolver: zodResolver(contactFormSchema),
+    defaultValues: {
+      name: "",
+      phone: "",
+      whatsapp: "",
+      email: "",
+      subject: "General Umrah Inquiry",
+      message: "",
+      honeypot: "",
+    },
+  })
 
-  function syncPhone(val: string) {
-    setPhone(val)
-    if (!whatsapp || whatsapp === phone) {
-      setWhatsapp(val)
-    }
-    if (fieldErrors.phone) {
-      setFieldErrors((prev) => {
-        const next = { ...prev }
-        delete next.phone
-        return next
-      })
-    }
-  }
+  const inquiryMutation = useMutation(
+    {
+      mutationFn: async (values: ContactFormValues) =>
+        submitPublicContactInquiryAction({
+          name: values.name.trim(),
+          phone: values.phone.trim(),
+          whatsapp: values.whatsapp.trim() || undefined,
+          email: values.email.trim() || undefined,
+          subject: values.subject,
+          message: values.message.trim(),
+          honeypot: values.honeypot,
+          attribution: readStoredAttribution(),
+        }),
+      onSuccess: (res) => {
+        if (!res.success) {
+          setSuccess(false)
+          const msg =
+            res.error || "Please review the highlighted fields and try again."
+          setServerError(msg)
+          if (res.fieldErrors) {
+            for (const [key, fieldMsg] of Object.entries(res.fieldErrors)) {
+              if (
+                key === "name" ||
+                key === "phone" ||
+                key === "whatsapp" ||
+                key === "email" ||
+                key === "subject" ||
+                key === "message"
+              ) {
+                form.setError(key, { message: fieldMsg })
+              }
+            }
+          }
+          toast.add({
+            title: "Unable to send inquiry",
+            description: msg,
+            type: "error",
+          })
+          return
+        }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (loading) return
-
-    setLoading(true)
-    setSuccess(false)
-    setError(null)
-    setFieldErrors({})
-
-    try {
-      const res = await submitPublicContactInquiryAction({
-        name,
-        phone,
-        whatsapp: whatsapp || undefined,
-        email: email || undefined,
-        subject,
-        message,
-        honeypot,
-        attribution: readStoredAttribution(),
-      })
-
-      if (!res.success) {
+        setSuccess(true)
+        setServerError(null)
+        form.reset({
+          name: "",
+          phone: "",
+          whatsapp: "",
+          email: "",
+          subject: form.getValues("subject"),
+          message: "",
+          honeypot: "",
+        })
+        toast.add({
+          title: "Inquiry Routed to Lahore Desk",
+          description:
+            "Our travel directors will call or WhatsApp you within 24 hours.",
+          type: "success",
+        })
+      },
+      onError: (err) => {
         setSuccess(false)
-        setError(
-          res.error || "Please review the highlighted fields and try again."
-        )
-        setFieldErrors(res.fieldErrors ?? {})
-        return
-      }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to send message. Please try again or WhatsApp us directly."
+        setServerError(msg)
+        toast.add({
+          title: "Network Error",
+          description: msg,
+          type: "error",
+        })
+      },
+    },
+    queryClient
+  )
 
-      setSuccess(true)
-      setError(null)
-      setFieldErrors({})
-      setName("")
-      setPhone("")
-      setWhatsapp("")
-      setEmail("")
-      setMessage("")
-    } catch (err: unknown) {
-      setSuccess(false)
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to send message. Please try again or WhatsApp us directly."
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
+  const onSubmit = form.handleSubmit((values) => {
+    if (inquiryMutation.isPending) return
+    setSuccess(false)
+    setServerError(null)
+    inquiryMutation.mutate(values)
+  })
 
   const primaryWaHref = toWaMeUrl(
     info.primaryWhatsapp,
@@ -170,13 +270,13 @@ export function ContactSection({ settings }: ContactSectionProps) {
       aria-labelledby="home-contact-heading"
       className="scroll-mt-20 border-t border-border bg-secondary/45 py-14 sm:py-16"
     >
-      <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-8 px-4 sm:px-6 lg:px-8">
         {/* Editorial Left-Aligned Header */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex max-w-2xl flex-col gap-2">
             <h2
               id="home-contact-heading"
-              className="font-display text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
+              className="font-display text-2xl font-bold tracking-tight text-balance text-primary sm:text-3xl lg:text-4xl"
             >
               Connect with Our Lahore Cantt Travel Directors
             </h2>
@@ -189,7 +289,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
           <div className="shrink-0">
             <Link
               href="/contact"
-              className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 sm:text-sm"
+              className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none sm:text-sm"
             >
               <span>Visit Full Lahore Cantt Office &amp; Directions Guide</span>
               <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -228,7 +328,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                         href={safeMapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-6 items-center gap-1 pt-0.5 text-xs font-semibold text-gold underline decoration-gold/50 underline-offset-4 transition-colors hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80"
+                        className="inline-flex min-h-6 items-center gap-1 pt-0.5 text-xs font-semibold text-gold underline decoration-gold/50 underline-offset-4 transition-colors hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                       >
                         <span>Open Askari 10 Lahore HQ on Google Maps</span>
                         <ExternalLink className="size-3" aria-hidden="true" />
@@ -251,7 +351,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                         href={primaryWaHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-6 items-center gap-1.5 font-medium text-gold underline decoration-gold/50 underline-offset-4 transition-colors hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80"
+                        className="inline-flex min-h-6 items-center gap-1.5 font-medium text-gold underline decoration-gold/50 underline-offset-4 transition-colors hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                       >
                         <span>WhatsApp</span>
                         <span className="font-mono tabular-nums">
@@ -260,7 +360,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                       </a>
                       <a
                         href={primaryTelHref}
-                        className="inline-flex min-h-6 items-center gap-1.5 text-primary-foreground/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80"
+                        className="inline-flex min-h-6 items-center gap-1.5 text-primary-foreground/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                       >
                         <span>Call</span>
                         <span className="font-mono tabular-nums">
@@ -283,7 +383,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                       </span>
                       <a
                         href={secondaryTelHref}
-                        className="inline-flex min-h-6 items-center font-mono text-xs tabular-nums text-primary-foreground/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80"
+                        className="inline-flex min-h-6 items-center font-mono text-xs text-primary-foreground/85 tabular-nums transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                       >
                         {secondaryDisplay}
                       </a>
@@ -302,7 +402,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                     </span>
                     <a
                       href={`mailto:${info.supportEmail}`}
-                      className="inline-flex min-h-6 items-center text-xs text-primary-foreground/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80"
+                      className="inline-flex min-h-6 items-center text-xs text-primary-foreground/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                     >
                       {info.supportEmail}
                     </a>
@@ -332,10 +432,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                       key={lic.label}
                       className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-primary-foreground/10 px-2.5 py-1 text-xs text-primary-foreground"
                     >
-                      <Award
-                        className="size-3 text-gold"
-                        aria-hidden="true"
-                      />
+                      <Award className="size-3 text-gold" aria-hidden="true" />
                       <strong className="font-semibold text-gold">
                         {lic.label}:
                       </strong>
@@ -377,233 +474,246 @@ export function ContactSection({ settings }: ContactSectionProps) {
                 </p>
               </div>
 
-              {success && !error && (
-                <div
+              {success && !serverError && (
+                <Alert
                   role="status"
                   aria-live="polite"
-                  className="flex items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/10 p-4 text-xs text-primary sm:text-sm"
+                  className="border-primary/30 bg-primary/10 text-primary"
                 >
-                  <CheckCircle2
-                    className="size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>
+                  <CheckCircle2 aria-hidden="true" />
+                  <AlertTitle>Inquiry Received</AlertTitle>
+                  <AlertDescription className="text-primary/90">
                     Thank you! Your message has been routed to our Lahore
                     concierge team. We will call or WhatsApp you promptly.
-                  </span>
-                </div>
+                  </AlertDescription>
+                </Alert>
               )}
 
-              {error && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs text-destructive sm:text-sm"
+              {serverError && (
+                <Alert
+                  variant="destructive"
+                  className="border-destructive/30 bg-destructive/10 text-destructive"
                 >
-                  <AlertCircle
-                    className="mt-0.5 size-4 shrink-0 text-destructive"
-                    aria-hidden="true"
-                  />
-                  <span>{error}</span>
-                </div>
+                  <AlertCircle aria-hidden="true" />
+                  <AlertTitle>Please Check Your Inquiry</AlertTitle>
+                  <AlertDescription>{serverError}</AlertDescription>
+                </Alert>
               )}
 
               <form
-                onSubmit={handleSubmit}
+                onSubmit={onSubmit}
                 className="flex flex-col gap-4"
                 noValidate
               >
                 {/* Hidden Honeypot Anti-Spam Trap (`T-055`) */}
-                <div className="sr-only" aria-hidden="true">
-                  <label htmlFor="c-website">Company Website</label>
-                  <input
-                    id="c-website"
-                    name="website"
-                    type="text"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    value={honeypot}
-                    onChange={(e) => setHoneypot(e.target.value)}
+                <Controller
+                  name="honeypot"
+                  control={form.control}
+                  render={({ field }) => (
+                    <div className="sr-only" aria-hidden="true">
+                      <label htmlFor="c-website">Company Website</label>
+                      <input
+                        id="c-website"
+                        name="website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={field.value}
+                        onChange={(e) => field.onChange(e.target.value)}
+                      />
+                    </div>
+                  )}
+                />
+
+                <FieldGroup className="gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Controller
+                      name="name"
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel
+                            htmlFor="c-name"
+                            className="text-xs font-semibold"
+                          >
+                            Your Full Name *
+                          </FieldLabel>
+                          <Input
+                            {...field}
+                            id="c-name"
+                            placeholder="e.g. Asad Qureshi"
+                            aria-invalid={fieldState.invalid}
+                            className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
+                            required
+                          />
+                          <FieldError errors={[fieldState.error]} />
+                        </Field>
+                      )}
+                    />
+
+                    <Controller
+                      name="email"
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel
+                            htmlFor="c-email"
+                            className="text-xs font-semibold"
+                          >
+                            Email Address (Optional)
+                          </FieldLabel>
+                          <Input
+                            {...field}
+                            id="c-email"
+                            type="email"
+                            placeholder="asad@example.com"
+                            aria-invalid={fieldState.invalid}
+                            className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
+                          />
+                          <FieldError errors={[fieldState.error]} />
+                        </Field>
+                      )}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Controller
+                      name="phone"
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel
+                            htmlFor="c-phone"
+                            className="text-xs font-semibold"
+                          >
+                            Phone Number *
+                          </FieldLabel>
+                          <Input
+                            {...field}
+                            id="c-phone"
+                            type="tel"
+                            placeholder="0327 4029701 or +44 7911 123456"
+                            aria-invalid={fieldState.invalid}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              const prevPhone = form.getValues("phone")
+                              const prevWa = form.getValues("whatsapp")
+                              field.onChange(val)
+                              if (!prevWa || prevWa === prevPhone) {
+                                form.setValue("whatsapp", val)
+                              }
+                            }}
+                            className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
+                            required
+                          />
+                          <FieldError errors={[fieldState.error]} />
+                        </Field>
+                      )}
+                    />
+
+                    <Controller
+                      name="whatsapp"
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel
+                            htmlFor="c-wa"
+                            className="text-xs font-semibold"
+                          >
+                            WhatsApp Number
+                          </FieldLabel>
+                          <Input
+                            {...field}
+                            id="c-wa"
+                            type="tel"
+                            placeholder="0327 4029701"
+                            aria-invalid={fieldState.invalid}
+                            className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
+                          />
+                          <FieldError errors={[fieldState.error]} />
+                        </Field>
+                      )}
+                    />
+                  </div>
+
+                  <Controller
+                    name="subject"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel
+                          htmlFor="c-sub"
+                          className="text-xs font-semibold"
+                        >
+                          Inquiry Subject
+                        </FieldLabel>
+                        <Select
+                          items={CONTACT_SUBJECT_ITEMS}
+                          value={field.value}
+                          disabled={inquiryMutation.isPending}
+                          onValueChange={(nextVal) => {
+                            if (nextVal !== null) field.onChange(nextVal)
+                          }}
+                        >
+                          <SelectTrigger
+                            id="c-sub"
+                            className="min-h-11 w-full bg-background px-3 text-sm text-foreground data-[size=default]:h-11"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent alignItemWithTrigger={false}>
+                            <SelectGroup>
+                              {CONTACT_SUBJECT_ITEMS.map((item) => (
+                                <SelectItem key={item.value} value={item.value}>
+                                  {item.label}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
                   />
-                </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="c-name" className="text-xs font-semibold">
-                      Your Full Name *
-                    </Label>
-                    <Input
-                      id="c-name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Asad Qureshi"
-                      aria-invalid={Boolean(fieldErrors.name)}
-                      aria-describedby={
-                        fieldErrors.name ? "c-name-error" : undefined
-                      }
-                      className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
-                      required
-                    />
-                    {fieldErrors.name && (
-                      <p
-                        id="c-name-error"
-                        className="text-xs font-medium text-destructive"
-                      >
-                        {fieldErrors.name}
-                      </p>
+                  <Controller
+                    name="message"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel
+                          htmlFor="c-msg"
+                          className="text-xs font-semibold"
+                        >
+                          How can we assist your journey? *
+                        </FieldLabel>
+                        <Textarea
+                          {...field}
+                          id="c-msg"
+                          rows={4}
+                          placeholder="Tell us about your estimated travel month, party size, preferred hotel distance from Haram, or specific airline..."
+                          aria-invalid={fieldState.invalid}
+                          className="bg-background focus-visible:outline-2 focus-visible:outline-primary"
+                          required
+                        />
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
                     )}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="c-email" className="text-xs font-semibold">
-                      Email Address (Optional)
-                    </Label>
-                    <Input
-                      id="c-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="asad@example.com"
-                      aria-invalid={Boolean(fieldErrors.email)}
-                      aria-describedby={
-                        fieldErrors.email ? "c-email-error" : undefined
-                      }
-                      className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
-                    />
-                    {fieldErrors.email && (
-                      <p
-                        id="c-email-error"
-                        className="text-xs font-medium text-destructive"
-                      >
-                        {fieldErrors.email}
-                      </p>
-                    )}
-                  </div>
-                </div>
+                  />
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="c-phone" className="text-xs font-semibold">
-                      Phone Number *
-                    </Label>
-                    <Input
-                      id="c-phone"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => syncPhone(e.target.value)}
-                      placeholder="0327 4029701 or +44 7911 123456"
-                      aria-invalid={Boolean(fieldErrors.phone)}
-                      aria-describedby={
-                        fieldErrors.phone ? "c-phone-error" : undefined
-                      }
-                      className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
-                      required
-                    />
-                    {fieldErrors.phone && (
-                      <p
-                        id="c-phone-error"
-                        className="text-xs font-medium text-destructive"
-                      >
-                        {fieldErrors.phone}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="c-wa" className="text-xs font-semibold">
-                      WhatsApp Number
-                    </Label>
-                    <Input
-                      id="c-wa"
-                      type="tel"
-                      value={whatsapp}
-                      onChange={(e) => setWhatsapp(e.target.value)}
-                      placeholder="0327 4029701"
-                      aria-invalid={Boolean(fieldErrors.whatsapp)}
-                      aria-describedby={
-                        fieldErrors.whatsapp ? "c-wa-error" : undefined
-                      }
-                      className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
-                    />
-                    {fieldErrors.whatsapp && (
-                      <p
-                        id="c-wa-error"
-                        className="text-xs font-medium text-destructive"
-                      >
-                        {fieldErrors.whatsapp}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="c-sub" className="text-xs font-semibold">
-                    Inquiry Subject
-                  </Label>
-                  <select
-                    id="c-sub"
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    disabled={loading}
-                    className="min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  <Button
+                    type="submit"
+                    disabled={inquiryMutation.isPending}
+                    className="min-h-11 w-full bg-primary py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
-                    <option value="General Umrah Inquiry">
-                      General Umrah Inquiry
-                    </option>
-                    <option value="Custom Family Package Quote">
-                      Custom Family Package Quote
-                    </option>
-                    <option value="Group Departure Booking">
-                      Group Departure Booking
-                    </option>
-                    <option value="Hajj 2027 Pre-Registration (Maktab A+ / A / B / C)">
-                      Hajj 2027 Pre-Registration (Maktab A+ / A / B / C)
-                    </option>
-                    <option value="Corporate / Institution Pilgrimage">
-                      Corporate / Institution Pilgrimage
-                    </option>
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="c-msg" className="text-xs font-semibold">
-                    How can we assist your journey? *
-                  </Label>
-                  <Textarea
-                    id="c-msg"
-                    rows={4}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Tell us about your estimated travel month, party size, preferred hotel distance from Haram, or specific airline..."
-                    aria-invalid={Boolean(fieldErrors.message)}
-                    aria-describedby={
-                      fieldErrors.message ? "c-msg-error" : undefined
-                    }
-                    className="bg-background focus-visible:outline-2 focus-visible:outline-primary"
-                    required
-                  />
-                  {fieldErrors.message && (
-                    <p
-                      id="c-msg-error"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {fieldErrors.message}
-                    </p>
-                  )}
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="min-h-11 w-full gap-2 bg-primary py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {loading ? (
-                    <Loader2
-                      className="size-4 animate-spin motion-reduce:animate-none"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Send className="size-4" aria-hidden="true" />
-                  )}
-                  <span>Send Inquiry to Concierge</span>
-                </Button>
+                    {inquiryMutation.isPending ? (
+                      <Spinner data-icon="inline-start" aria-hidden="true" />
+                    ) : (
+                      <Send data-icon="inline-start" aria-hidden="true" />
+                    )}
+                    <span>Send Inquiry to Concierge</span>
+                  </Button>
+                </FieldGroup>
               </form>
             </div>
           </div>

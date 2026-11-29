@@ -64,39 +64,56 @@ function cleanHttpUrl(val: string | null | undefined): string | null {
   return null
 }
 
-const UMRAH_AND_HAJJ_LINKS = [
-  { label: "Group Umrah Packages", href: "/umrah-packages" },
-  { label: "Confirmed Group Air Tickets", href: "/group-tickets" },
-  { label: "Umrah Packages from Lahore", href: "/umrah-packages/from-lahore" },
+const UMRAH_AND_DEPARTURES_LINKS = [
+  { label: "All Umrah Packages", href: "/umrah-packages" },
+  { label: "Custom Umrah Builder", href: "/custom-umrah" },
+  { label: "Umrah from Lahore (LHE)", href: "/umrah-packages/from-lahore" },
   {
-    label: "Umrah Packages from Karachi",
-    href: "/umrah-packages/from-karachi",
-  },
-  {
-    label: "Umrah Packages from Islamabad",
+    label: "Umrah from Islamabad (ISB)",
     href: "/umrah-packages/from-islamabad",
   },
-  { label: "Saudi Umrah Visa Rates", href: "/umrah-visa" },
+  { label: "Umrah from Karachi (KHI)", href: "/umrah-packages/from-karachi" },
+  { label: "Umrah from Multan (MUX)", href: "/umrah-packages/from-multan" },
+  { label: "Umrah from Sialkot (SKT)", href: "/umrah-packages/from-sialkot" },
   { label: "Hajj 2027 Pre-Registration", href: "/hajj-2027" },
 ] as const
 
-const HOTELS_AND_ZIYARAT_LINKS = [
-  { label: "Makkah Courtyard & Shuttle Hotels", href: "/hotels/makkah" },
-  { label: "Madinah Markaziyah Hotels", href: "/hotels/madinah" },
-  { label: "Haramain Ziyarat Guide", href: "/ziyarat" },
-  { label: "Sacred Makkah Ziyarat Places", href: "/ziyarat/makkah" },
-  { label: "Sacred Madinah Ziyarat Places", href: "/ziyarat/madinah" },
-  { label: "Custom Umrah Itinerary Builder", href: "/#journey-builder" },
+const FLIGHT_CORRIDORS_LINKS = [
+  { label: "All Confirmed Group Tickets", href: "/group-tickets" },
+  {
+    label: "Lahore to Jeddah Flights",
+    href: "/group-tickets/lahore-to-jeddah",
+  },
+  {
+    label: "Islamabad to Jeddah Flights",
+    href: "/group-tickets/islamabad-to-jeddah",
+  },
+  {
+    label: "Karachi to Jeddah Flights",
+    href: "/group-tickets/karachi-to-jeddah",
+  },
+  {
+    label: "Lahore to Riyadh Flights",
+    href: "/group-tickets/lahore-to-riyadh",
+  },
+  { label: "Lahore to Dubai Flights", href: "/group-tickets/lahore-to-dubai" },
+  {
+    label: "Lahore to Madinah Flights",
+    href: "/group-tickets/lahore-to-madinah",
+  },
+  { label: "Saudi Umrah Visa Rates", href: "/umrah-visa" },
 ] as const
 
-const AGENCY_AND_TRUST_LINKS = [
+const HARAMAIN_HOTELS_AND_AGENCY_LINKS = [
+  { label: "Makkah Haram Hotels", href: "/hotels/makkah" },
+  { label: "Madinah Markaziyah Hotels", href: "/hotels/madinah" },
+  { label: "Haramain Ziyarat Guide", href: "/ziyarat" },
+  { label: "Sacred Makkah Ziyarat", href: "/ziyarat/makkah" },
+  { label: "Sacred Madinah Ziyarat", href: "/ziyarat/madinah" },
   { label: "About Al Ramlah Travels", href: "/about" },
-  { label: "Contact Lahore Cantt Office", href: "/contact" },
-  { label: "Umrah, Visa & Hajj FAQs", href: "/faq" },
-  { label: "Track Application Status", href: "/#track-status" },
-  { label: "Privacy Policy", href: "/privacy" },
-  { label: "Terms of Service", href: "/terms" },
-  { label: "Refund & Cancellation Policy", href: "/refund-policy" },
+  { label: "Contact Lahore Office", href: "/contact" },
+  { label: "Pilgrim FAQs", href: "/faq" },
+  { label: "Track Booking Status", href: "/#track-status" },
 ] as const
 
 export function PublicFooter({
@@ -151,48 +168,52 @@ export function PublicFooter({
   if (tt) socialLinks.push({ label: "TikTok", href: tt })
 
   return (
-    <footer className="relative overflow-hidden border-t border-sidebar-border bg-primary text-primary-foreground">
+    <footer className="relative overflow-hidden border-t border-sidebar-border bg-sidebar text-sidebar-foreground">
       {/* Decorative Islamic Geometric Pattern Watermark */}
       <div
         aria-hidden="true"
-        className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-40"
+        className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-35"
       />
 
       <div className="relative mx-auto max-w-7xl px-4 pt-16 pb-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-10 border-b border-primary-foreground/15 pb-12 md:grid-cols-2 lg:grid-cols-4 lg:gap-8">
-          {/* Column 1: Entity & Verified Askari 10 NAP */}
+        <div className="grid grid-cols-1 gap-10 border-b border-white/15 pb-12 md:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+          {/* Column 1: Unboxed Entity Lockup & Verified Askari 10 NAP */}
           <div className="flex flex-col gap-4">
-            <Link
-              href="/"
-              className="inline-flex min-h-6 items-center gap-3 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gold/45 bg-sidebar p-1 shadow-md">
+            <div className="flex flex-col items-start gap-2">
+              <Link
+                href="/"
+                aria-label={`${agencyName} Home`}
+                className="brand-wordmark inline-flex min-h-11 items-center gap-3 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+              >
                 <Image
                   src="/logo-mark.png"
                   alt={`${agencyName} Emblem`}
-                  width={44}
-                  height={44}
+                  width={50}
+                  height={50}
                   loading="eager"
-                  className="size-full object-contain"
+                  className="h-12 w-auto shrink-0 object-contain"
                 />
-              </div>
-              <div className="flex flex-col items-start gap-0.5">
-                <span className="font-display text-xl leading-tight font-bold tracking-tight text-primary-foreground">
-                  {agencyName}
-                </span>
-                <ArabicText className="text-xs leading-none font-medium text-gold">
-                  {BRAND_ARABIC_NAME}
-                </ArabicText>
-              </div>
-            </Link>
+                <div className="brand-wordmark flex flex-col items-start gap-1">
+                  <span className="wordmark font-display text-lg leading-none tracking-[0.06em] whitespace-nowrap text-white sm:text-xl">
+                    AL RAMLAH
+                  </span>
+                  <span className="wordmark text-[10px] leading-none font-semibold tracking-[0.3em] whitespace-nowrap text-gold uppercase">
+                    TRAVELS
+                  </span>
+                </div>
+              </Link>
+              <ArabicText className="text-sm leading-none font-semibold text-gold">
+                {BRAND_ARABIC_NAME}
+              </ArabicText>
+            </div>
 
-            <p className="text-sm leading-relaxed text-primary-foreground/80">
+            <p className="text-sm leading-relaxed text-white/80">
               Pakistan&apos;s luxury Haramain pilgrimage concierge at Askari 10,
               Lahore Cantt. Transparent PKR Umrah packages, Saudi e-visas,
               handpicked Haramain hotels, and guided Ziyarat tours.
             </p>
 
-            <div className="flex flex-col gap-1.5 text-sm text-primary-foreground/85">
+            <div className="flex flex-col gap-1.5 text-sm text-white/85">
               <a
                 href={telHref}
                 className="inline-flex min-h-6 items-center gap-2 rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
@@ -201,14 +222,16 @@ export function PublicFooter({
                   className="size-4 shrink-0 text-gold"
                   aria-hidden="true"
                 />
-                <span className="font-mono tabular-nums">{primaryDisplay}</span>
+                <span className="font-medium tabular-nums">
+                  {primaryDisplay}
+                </span>
               </a>
               {secondaryDisplay && (
                 <a
                   href={secTelHref}
-                  className="inline-flex min-h-6 items-center gap-2 rounded-sm py-0.5 pl-6 text-xs text-primary-foreground/80 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+                  className="inline-flex min-h-6 items-center gap-2 rounded-sm py-0.5 pl-6 text-xs text-white/80 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                 >
-                  <span className="font-mono tabular-nums">
+                  <span className="font-medium tabular-nums">
                     {secondaryDisplay}
                   </span>
                 </a>
@@ -237,7 +260,7 @@ export function PublicFooter({
               </a>
               <Link
                 href="/"
-                className="inline-flex min-h-6 items-center gap-2 rounded-sm py-0.5 font-mono text-xs transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+                className="inline-flex min-h-6 items-center gap-2 rounded-sm py-0.5 text-xs font-medium transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
               >
                 <Compass
                   className="size-4 shrink-0 text-gold"
@@ -245,7 +268,7 @@ export function PublicFooter({
                 />
                 <span>{BRAND_WEBSITE_DOMAIN}</span>
               </Link>
-              <div className="flex items-start gap-2 pt-1 text-xs text-primary-foreground/75">
+              <div className="flex items-start gap-2 pt-1 text-xs text-white/75">
                 <MapPin
                   className="mt-0.5 size-4 shrink-0 text-gold"
                   aria-hidden="true"
@@ -262,7 +285,7 @@ export function PublicFooter({
                     href={social.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-6 items-center gap-1 rounded-full border border-gold/30 bg-primary-foreground/10 px-3 py-1 text-xs font-medium whitespace-nowrap text-primary-foreground/90 transition-colors hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+                    className="inline-flex min-h-6 items-center gap-1 rounded-full border border-gold/30 bg-white/10 px-3 py-1 text-xs font-medium whitespace-nowrap text-white/90 transition-colors hover:border-gold hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                   >
                     <span>{social.label}</span>
                     <ExternalLink
@@ -275,13 +298,13 @@ export function PublicFooter({
             )}
           </div>
 
-          {/* Column 2: Umrah & Hajj Hubs */}
+          {/* Column 2: Umrah & Departures */}
           <div className="flex flex-col gap-3">
-            <h3 className="font-display text-base font-semibold text-gold">
-              Umrah &amp; Hajj Hubs
+            <h3 className="text-base font-semibold text-gold">
+              Umrah &amp; Departures
             </h3>
-            <ul className="flex flex-col gap-2 text-sm text-primary-foreground/80">
-              {UMRAH_AND_HAJJ_LINKS.map((item) => (
+            <ul className="flex flex-col gap-2 text-sm text-white/80">
+              {UMRAH_AND_DEPARTURES_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
@@ -298,13 +321,13 @@ export function PublicFooter({
             </ul>
           </div>
 
-          {/* Column 3: Haramain Stays & Ziyarat */}
+          {/* Column 3: Popular Flight Corridors */}
           <div className="flex flex-col gap-3">
-            <h3 className="font-display text-base font-semibold text-gold">
-              Hotels &amp; Ziyarat Guides
+            <h3 className="text-base font-semibold text-gold">
+              Popular Flight Corridors
             </h3>
-            <ul className="flex flex-col gap-2 text-sm text-primary-foreground/80">
-              {HOTELS_AND_ZIYARAT_LINKS.map((item) => (
+            <ul className="flex flex-col gap-2 text-sm text-white/80">
+              {FLIGHT_CORRIDORS_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
@@ -321,13 +344,13 @@ export function PublicFooter({
             </ul>
           </div>
 
-          {/* Column 4: Agency Trust & Policies */}
+          {/* Column 4: Haramain Hotels & Agency */}
           <div className="flex flex-col gap-3">
-            <h3 className="font-display text-base font-semibold text-gold">
-              Agency &amp; Pilgrim Trust
+            <h3 className="text-base font-semibold text-gold">
+              Haramain Hotels &amp; Agency
             </h3>
-            <ul className="flex flex-col gap-2 text-sm text-primary-foreground/80">
-              {AGENCY_AND_TRUST_LINKS.map((item) => (
+            <ul className="flex flex-col gap-2 text-sm text-white/80">
+              {HARAMAIN_HOTELS_AND_AGENCY_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
@@ -348,7 +371,7 @@ export function PublicFooter({
                 لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لا شَرِيكَ لَكَ
                 لَبَّيْكَ
               </ArabicText>
-              <span className="text-xs text-primary-foreground/70 italic">
+              <span className="text-xs text-white/70 italic">
                 &ldquo;At Your Service, O Lord, At Your Service&rdquo;
               </span>
             </div>
@@ -356,8 +379,8 @@ export function PublicFooter({
         </div>
 
         {/* Accreditation & Verified Regulatory Licenses Strip (`T-056`, `OD-10`) */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-primary-foreground/15 py-6">
-          <div className="flex flex-wrap items-center gap-5 text-xs text-primary-foreground/85">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 py-6">
+          <div className="flex flex-wrap items-center gap-5 text-xs text-white/85">
             <div className="inline-flex items-center gap-2">
               <ShieldCheck className="size-4 text-gold" aria-hidden="true" />
               <span>Hajj, Umrah, Flights, Hotels, and Tours</span>
@@ -366,13 +389,15 @@ export function PublicFooter({
               licenseBadges.map((badge) => (
                 <div
                   key={badge.label}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-primary-foreground/10 px-3 py-1 text-[11px] text-primary-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-white/10 px-3 py-1 text-[11px] text-white"
                 >
                   <Award className="size-3.5 text-gold" aria-hidden="true" />
                   <span className="font-semibold text-gold">
                     {badge.label}:
                   </span>
-                  <span className="font-mono tabular-nums">{badge.value}</span>
+                  <span className="font-medium tabular-nums">
+                    {badge.value}
+                  </span>
                 </div>
               ))
             ) : (
@@ -386,13 +411,11 @@ export function PublicFooter({
               <span>TLS Encrypted Pilgrim Dossiers</span>
             </div>
           </div>
-          <div className="text-xs text-primary-foreground/75">
-            {officeAddress}
-          </div>
+          <div className="text-xs text-white/75">{officeAddress}</div>
         </div>
 
         {/* Bottom Bar: Copyright & Canonical Legal Routes */}
-        <div className="flex flex-col items-center justify-between gap-4 pt-6 text-xs text-primary-foreground/75 sm:flex-row">
+        <div className="flex flex-col items-center justify-between gap-4 pt-6 text-xs text-white/75 sm:flex-row">
           <div>
             &copy; {currentYear} {resolvedLegalName}. All rights reserved.
           </div>

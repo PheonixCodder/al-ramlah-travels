@@ -45,7 +45,7 @@ describe("F-PUB T-057: ISR Caching (revalidate = 300), Below-Fold Dynamic Import
     const headerHtml = renderToStaticMarkup(React.createElement(PublicHeader))
     const footerHtml = renderToStaticMarkup(React.createElement(PublicFooter))
 
-    assert.ok(headerHtml.includes('href="/#journey-builder"'))
+    assert.ok(headerHtml.includes('href="/custom-umrah"'))
     assert.ok(headerHtml.includes('href="/#track-status"'))
     assert.ok(headerHtml.includes('href="/umrah-packages"'))
     assert.ok(headerHtml.includes('href="/hajj-2027"'))
@@ -55,7 +55,7 @@ describe("F-PUB T-057: ISR Caching (revalidate = 300), Below-Fold Dynamic Import
       "PublicHeader must not render bare href='#...' links"
     )
 
-    assert.ok(footerHtml.includes('href="/#journey-builder"'))
+    assert.ok(footerHtml.includes('href="/custom-umrah"'))
     assert.ok(footerHtml.includes('href="/#track-status"'))
     assert.ok(footerHtml.includes('href="/umrah-packages"'))
     assert.ok(footerHtml.includes('href="/hajj-2027"'))

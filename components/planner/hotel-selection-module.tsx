@@ -1,11 +1,7 @@
 "use client"
 
-import React, { useState, useMemo, useEffect, useRef } from "react"
+import React, { useState, useMemo, useRef } from "react"
 import { format } from "date-fns"
-import { usePlanner } from "./planner-context"
-import { parseLocalIsoDate } from "./planner-date-picker"
-import { HotelCard } from "./hotel-card"
-import { RoomAllocator } from "./room-allocator"
 import {
   Building2,
   Calendar,
@@ -15,7 +11,21 @@ import {
   ArrowLeft,
   UtensilsCrossed,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
+import { usePlanner } from "./planner-context"
+import { parseLocalIsoDate } from "./planner-date-picker"
+import { HotelCard } from "./hotel-card"
+import { RoomAllocator } from "./room-allocator"
 
 function formatShortDateRange(checkIn: string, checkOut: string): string {
   if (!checkIn || !checkOut) return ""
@@ -53,15 +63,18 @@ export function HotelSelectionModule() {
 
   const { stays } = itinerary
   const activeStay = stays[activeStayIndex] ?? stays[0]
+  const activeStayCity = activeStay?.city
+  const activeStayOrder = activeStay?.stayOrder
+  const activeStayStarFilter = activeStay?.starFilter
 
-  const currentStarFilter = activeStay
-    ? (starFilters[activeStay.stayOrder] ?? activeStay.starFilter ?? 0)
+  const rawStarFilter = activeStayOrder
+    ? (starFilters[activeStayOrder] ?? activeStayStarFilter ?? 0)
     : 0
 
   const allCityHotels = useMemo(() => {
-    if (!activeStay) return []
-    return catalog.hotels.filter((h) => h.city === activeStay.city)
-  }, [catalog.hotels, activeStay?.city])
+    if (!activeStayCity) return []
+    return catalog.hotels.filter((h) => h.city === activeStayCity)
+  }, [catalog.hotels, activeStayCity])
 
   const starCounts = useMemo(() => {
     return {
@@ -74,23 +87,20 @@ export function HotelSelectionModule() {
     }
   }, [allCityHotels])
 
-  // Auto-reset starFilter to 0 if the selected star filter has 0 hotels in that city
-  useEffect(() => {
+  const currentStarFilter = useMemo(() => {
     if (
-      activeStay &&
-      currentStarFilter > 0 &&
-      starCounts[currentStarFilter as keyof typeof starCounts] === 0
+      rawStarFilter > 0 &&
+      starCounts[rawStarFilter as keyof typeof starCounts] === 0
     ) {
-      setStarFilters((prev) => ({ ...prev, [activeStay.stayOrder]: 0 }))
-      updateStay(activeStay.stayOrder, { starFilter: 0 })
+      return 0
     }
-  }, [currentStarFilter, starCounts, activeStay?.stayOrder, updateStay])
+    return rawStarFilter
+  }, [rawStarFilter, starCounts])
 
   if (!pillars.hotels || !activeStay) {
     return null
   }
 
-  // Filter hotels by city of active stay and optional star rating
   const cityHotels = allCityHotels.filter((h) => {
     if (currentStarFilter > 0 && h.starRating !== currentStarFilter) return false
     return true
@@ -103,158 +113,184 @@ export function HotelSelectionModule() {
     <div
       ref={hotelsContainerRef}
       id="haramain-hotels-top"
-      className="w-full flex flex-col gap-5 scroll-mt-24"
+      className="flex w-full scroll-mt-24 flex-col gap-5"
     >
       {/* 1. Stay Selector & Header Card (Card 1) */}
-      <div className="w-full rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs">
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+        <CardHeader className="flex flex-col justify-between gap-2 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-              <Building2 className="size-3.5 text-[#C5A059]" />
-              Haramain Hotels
-            </h3>
-            <p className="text-[11px] text-[#686E65]">
+            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+              <Building2
+                className="size-4 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>Haramain Hotels</span>
+            </CardTitle>
+            <CardDescription className="text-xs">
               Select your hotel and room type for each city stay
-            </p>
+            </CardDescription>
           </div>
-          <span className="self-start sm:self-auto rounded-full bg-[#FAF7F0] border border-[#C5A059] px-3 py-1 text-[10px] font-bold text-[#7A5C1E]">
+          <Badge
+            variant="outline"
+            className="self-start border-gold-border bg-secondary px-3 py-1 text-xs font-bold text-gold-text sm:self-auto"
+          >
             {stays.length} City {stays.length === 1 ? "Stay" : "Stays"}
-          </span>
-        </div>
+          </Badge>
+        </CardHeader>
 
-        {/* Stay Selector Tabs */}
-        <div
-          className={cn(
-            "grid gap-3",
-            stays.length === 1
-              ? "grid-cols-1"
-              : stays.length === 2
-              ? "grid-cols-1 sm:grid-cols-2"
-              : "grid-cols-1 sm:grid-cols-3"
-          )}
-        >
-          {stays.map((stay, idx) => {
-            const isActive = idx === activeStayIndex
-            const stayHotel = catalog.hotels.find((h) => h.id === stay.hotelId)
-            const isConfigured = Boolean(stayHotel)
-            const cityName =
-              stay.city === "makkah" ? "Makkah Hotel" : "Madinah Hotel"
-            const roomLabel =
-              stay.roomCategory === "private" ? "Private Rooms" : "Shared Beds"
-            const mealLabel =
-              stay.mealPlan === "breakfast"
-                ? "Breakfast"
-                : stay.mealPlan === "half_board"
-                  ? "Half Board"
-                  : stay.mealPlan === "full_board"
-                    ? "Full Board"
-                    : "Room Only"
+        <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
+          <ToggleGroup
+            multiple={false}
+            value={[String(activeStayIndex)]}
+            onValueChange={(vals) => {
+              const next = vals[0]
+              if (next !== undefined) {
+                setActiveStayIndex(Number(next))
+              }
+            }}
+            className={cn(
+              "grid w-full gap-3",
+              stays.length === 1
+                ? "grid-cols-1"
+                : stays.length === 2
+                  ? "grid-cols-1 sm:grid-cols-2"
+                  : "grid-cols-1 sm:grid-cols-3"
+            )}
+          >
+            {stays.map((stay, idx) => {
+              const isActive = idx === activeStayIndex
+              const stayHotel = catalog.hotels.find((h) => h.id === stay.hotelId)
+              const isConfigured = Boolean(stayHotel)
+              const cityName =
+                stay.city === "makkah" ? "Makkah Hotel" : "Madinah Hotel"
+              const roomLabel =
+                stay.roomCategory === "private"
+                  ? "Private Rooms"
+                  : "Shared Beds"
+              const mealLabel =
+                stay.mealPlan === "breakfast"
+                  ? "Breakfast"
+                  : stay.mealPlan === "half_board"
+                    ? "Half Board"
+                    : stay.mealPlan === "full_board"
+                      ? "Full Board"
+                      : "Room Only"
 
-            return (
-              <button
-                key={stay.stayOrder}
-                type="button"
-                onClick={() => setActiveStayIndex(idx)}
-                className={cn(
-                  "group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059]",
-                  isActive
-                    ? "border-[#0A3622] bg-[#0A3622]/5 ring-2 ring-[#0A3622] shadow-xs"
-                    : "border-[#E6DEC8] bg-[#FAF7F0]/40 hover:border-[#C5A059] hover:bg-white"
-                )}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span
+              return (
+                <ToggleGroupItem
+                  key={stay.stayOrder}
+                  value={String(idx)}
+                  className={cn(
+                    "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 motion-reduce:transition-none",
+                    isActive
+                      ? "border-primary bg-primary/5 shadow-xs ring-2 ring-primary aria-pressed:bg-primary/5"
+                      : "border-border bg-secondary/50 hover:border-gold-border hover:bg-card"
+                  )}
+                >
+                  <div>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <Badge
+                        variant={isActive ? "default" : "outline"}
+                        className={cn(
+                          "rounded-md px-2 py-0.5 text-xs font-bold",
+                          isActive
+                            ? "bg-primary text-primary-foreground"
+                            : "border-border bg-card text-primary group-hover:border-gold-border"
+                        )}
+                      >
+                        Stay {stay.stayOrder}
+                      </Badge>
+                      {isActive ? (
+                        <Badge className="bg-primary px-2 py-0.5 text-xs font-bold text-gold">
+                          Active
+                        </Badge>
+                      ) : isConfigured ? (
+                        <Badge className="bg-status-success-bg px-2 py-0.5 text-xs font-bold text-status-success">
+                          <Check className="size-3 stroke-[3]" aria-hidden="true" />
+                          <span>Configured</span>
+                        </Badge>
+                      ) : null}
+                    </div>
+
+                    <h4
                       className={cn(
-                        "font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border transition-colors",
-                        isActive
-                          ? "bg-[#0A3622] text-white border-[#0A3622]"
-                          : "bg-white text-[#0A3622] border-[#E6DEC8] group-hover:border-[#C5A059]"
+                        "text-sm font-bold tracking-tight transition-colors motion-reduce:transition-none",
+                        isActive ? "text-primary" : "text-foreground"
                       )}
                     >
-                      Stay {stay.stayOrder}
-                    </span>
-                    {isActive ? (
-                      <span className="rounded-full bg-[#0A3622] px-2 py-0.5 text-[9px] font-bold text-[#C5A059] uppercase tracking-wider">
-                        Active
+                      {cityName}
+                    </h4>
+
+                    {/* Read-only schedule pill from Step 1 */}
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-gold-text tabular-nums">
+                      <Calendar
+                        className="size-3 text-gold-text"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {stay.nights} {stay.nights === 1 ? "Night" : "Nights"}:{" "}
+                        {formatShortDateRange(
+                          stay.checkInDate,
+                          stay.checkOutDate
+                        )}
                       </span>
-                    ) : isConfigured ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#D1FAE5] px-2 py-0.5 text-[9px] font-bold text-[#065F46]">
-                        <Check className="size-2.5 stroke-[3]" />
-                        Configured
-                      </span>
-                    ) : null}
+                    </div>
                   </div>
 
-                  <h4
-                    className={cn(
-                      "text-sm font-bold tracking-tight transition-colors",
-                      isActive ? "text-[#0A3622]" : "text-[#1A1D1A]"
-                    )}
-                  >
-                    {cityName}
-                  </h4>
-
-                  {/* Read-only schedule pill from Step 1 */}
-                  <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-[#FAF7F0] border border-[#E6DEC8] px-2 py-0.5 text-[10px] font-medium text-[#7A5C1E]">
-                    <Calendar className="size-3 text-[#C5A059]" />
-                    <span>
-                      {stay.nights} {stay.nights === 1 ? "Night" : "Nights"} ·{" "}
-                      {formatShortDateRange(stay.checkInDate, stay.checkOutDate)}
-                    </span>
+                  {/* Currently selected hotel & room summary */}
+                  <div className="mt-3 border-t border-border pt-2.5">
+                    <p className="truncate text-xs font-semibold text-primary">
+                      {stayHotel?.name ?? "Select a Hotel"}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {roomLabel}, {mealLabel}
+                    </p>
                   </div>
-                </div>
-
-                {/* Currently selected hotel & room summary */}
-                <div className="mt-3 pt-2.5 border-t border-[#E6DEC8]/60">
-                  <p className="text-xs font-semibold text-[#0A3622] truncate">
-                    {stayHotel?.name ?? "Select a Hotel"}
-                  </p>
-                  <p className="text-[10px] text-[#686E65] truncate mt-0.5">
-                    {roomLabel} · {mealLabel}
-                  </p>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </div>
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </CardContent>
+      </Card>
 
       {/* 2. Room Type & Capacity Configuration Card (Card 2) */}
-      <div className="w-full rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs">
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E6DEC8]/60 pb-3">
+      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+        <CardHeader className="flex flex-col justify-between gap-2 border-b border-border px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-              <BedDouble className="size-3.5 text-[#C5A059]" />
-              Room Type &amp; Capacity
-            </h3>
-            <p className="text-[11px] text-[#686E65]">
-              Configure room allocation for Stay{" "}
-              {activeStay.stayOrder} (
+            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+              <BedDouble
+                className="size-4 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>Room Type &amp; Capacity</span>
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Configure room allocation for Stay {activeStay.stayOrder} (
               {activeStay.city === "makkah" ? "Makkah" : "Madinah"})
-            </p>
+            </CardDescription>
           </div>
 
-          {/* Context pill connecting settings to active hotel */}
           {selectedHotel && (
-            <div className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F0] border border-[#C5A059]/50 px-3 py-1 text-[11px] font-semibold text-[#0A3622]">
-              <span className="text-[#7A5C1E]">For:</span>
-              <span className="font-bold truncate max-w-[200px] sm:max-w-[280px]">
+            <Badge
+              variant="outline"
+              className="self-start border-gold-border/60 bg-secondary px-3 py-1 text-xs font-semibold text-primary sm:self-auto"
+            >
+              <span className="text-gold-text">For:</span>
+              <span className="max-w-[200px] truncate font-bold sm:max-w-[280px]">
                 {selectedHotel.name}
               </span>
-              <span className="text-[#C5A059] font-bold">
+              <span className="font-bold text-gold-text">
                 (
                 {selectedHotel.starRating === 1
                   ? "Economy"
                   : `${selectedHotel.starRating}-Star`}
                 )
               </span>
-            </div>
+            </Badge>
           )}
-        </div>
+        </CardHeader>
 
-        {/* Room Allocator */}
-        <div className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-4 px-4 py-4 sm:px-5 sm:py-5">
           <RoomAllocator
             hotel={selectedHotel}
             roomCategory={activeStay.roomCategory}
@@ -273,104 +309,136 @@ export function HotelSelectionModule() {
           />
 
           {/* Hotel Meal Plan / Dining Selector */}
-          <div className="pt-3 border-t border-[#E6DEC8]/70">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#0A3622]">
-                <UtensilsCrossed className="size-3.5 text-[#C5A059]" />
+          <div className="border-t border-border pt-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                <UtensilsCrossed
+                  className="size-3.5 text-gold-text"
+                  aria-hidden="true"
+                />
                 <span>Hotel Dining &amp; Meal Plan</span>
               </span>
-              <span className="text-[10px] text-[#686E65]">
-                Applies to Stay {activeStay.stayOrder} ({activeStay.nights} Nights)
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Applies to Stay {activeStay.stayOrder} ({activeStay.nights}{" "}
+                Nights)
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+
+            <ToggleGroup
+              multiple={false}
+              value={[activeStay.mealPlan ?? "room_only"]}
+              onValueChange={(vals) => {
+                const nextId = vals[0]
+                if (!nextId) return
+                const map = {
+                  room_only: { bf: false, ln: false, dn: false },
+                  breakfast: { bf: true, ln: false, dn: false },
+                  half_board: { bf: true, ln: false, dn: true },
+                  full_board: { bf: true, ln: true, dn: true },
+                } as const
+                const cfg = map[nextId as keyof typeof map]
+                if (cfg) {
+                  updateStay(activeStay.stayOrder, {
+                    mealPlan: nextId as
+                      | "room_only"
+                      | "breakfast"
+                      | "half_board"
+                      | "full_board",
+                    includeBreakfast: cfg.bf,
+                    includeLunch: cfg.ln,
+                    includeDinner: cfg.dn,
+                  })
+                }
+              }}
+              className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4"
+            >
               {[
                 {
                   id: "room_only" as const,
                   title: "Room Only",
                   desc: "No meals included",
-                  bf: false,
-                  ln: false,
-                  dn: false,
                 },
                 {
                   id: "breakfast" as const,
                   title: "Breakfast",
                   desc: "Daily buffet breakfast",
-                  bf: true,
-                  ln: false,
-                  dn: false,
                 },
                 {
                   id: "half_board" as const,
                   title: "Half Board",
                   desc: "Breakfast + Dinner",
-                  bf: true,
-                  ln: false,
-                  dn: true,
                 },
                 {
                   id: "full_board" as const,
                   title: "Full Board",
                   desc: "Breakfast + Lunch + Dinner",
-                  bf: true,
-                  ln: true,
-                  dn: true,
                 },
               ].map((option) => {
                 const isSelected =
                   (activeStay.mealPlan ?? "room_only") === option.id
                 return (
-                  <button
+                  <ToggleGroupItem
                     key={option.id}
-                    type="button"
-                    onClick={() =>
-                      updateStay(activeStay.stayOrder, {
-                        mealPlan: option.id,
-                        includeBreakfast: option.bf,
-                        includeLunch: option.ln,
-                        includeDinner: option.dn,
-                      })
-                    }
+                    value={option.id}
                     className={cn(
-                      "flex flex-col items-start rounded-xl border p-2.5 text-left transition-all",
+                      "flex h-auto w-full flex-col items-start rounded-xl border p-2.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
                       isSelected
-                        ? "border-[#0A3622] bg-[#0A3622]/5 ring-1 ring-[#0A3622]"
-                        : "border-[#E6DEC8] bg-[#FAF7F0]/50 hover:border-[#C5A059] hover:bg-white"
+                        ? "border-primary bg-primary/5 ring-1 ring-primary aria-pressed:bg-primary/5"
+                        : "border-border bg-secondary/50 hover:border-gold-border hover:bg-card"
                     )}
                   >
-                    <span className="text-xs font-bold text-[#0A3622]">
+                    <span className="text-xs font-bold text-primary">
                       {option.title}
                     </span>
-                    <span className="text-[10px] text-[#686E65] mt-0.5">
+                    <span className="mt-0.5 text-xs font-normal text-muted-foreground">
                       {option.desc}
                     </span>
-                  </button>
+                  </ToggleGroupItem>
                 )
               })}
-            </div>
+            </ToggleGroup>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* 3. Choose Your Hotel Catalog Card (Card 3) */}
-      <div className="w-full rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs">
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6DEC8]/60 pb-3">
+      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+        <CardHeader className="flex flex-col justify-between gap-3 border-b border-border px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-              <Building2 className="size-3.5 text-[#C5A059]" />
-              Choose Your {activeStay.city === "makkah" ? "Makkah" : "Madinah"}{" "}
-              Hotel
-            </h3>
-            <p className="text-[11px] text-[#686E65]">
+            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+              <Building2
+                className="size-4 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>
+                Choose Your{" "}
+                {activeStay.city === "makkah" ? "Makkah" : "Madinah"} Hotel
+              </span>
+            </CardTitle>
+            <CardDescription className="text-xs">
               Showing {cityHotels.length}{" "}
               {activeStay.city === "makkah" ? "Makkah" : "Madinah"} propert
               {cityHotels.length === 1 ? "y" : "ies"} matching your criteria
-            </p>
+            </CardDescription>
           </div>
 
           {/* Star Rating Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <ToggleGroup
+            multiple={false}
+            value={[String(currentStarFilter)]}
+            onValueChange={(vals) => {
+              const next = vals[0]
+              if (next !== undefined) {
+                const rating = Number(next)
+                setStarFilters((prev) => ({
+                  ...prev,
+                  [activeStay.stayOrder]: rating,
+                }))
+                updateStay(activeStay.stayOrder, { starFilter: rating })
+              }
+            }}
+            className="flex flex-wrap items-center gap-1.5"
+          >
             {[
               { rating: 0, label: "All Hotels", count: starCounts[0] },
               { rating: 5, label: "5-Star", count: starCounts[5] },
@@ -378,102 +446,105 @@ export function HotelSelectionModule() {
               { rating: 3, label: "3-Star", count: starCounts[3] },
               { rating: 2, label: "2-Star", count: starCounts[2] },
               { rating: 1, label: "Economy", count: starCounts[1] },
-            ].map((f) => (
-              <button
-                key={f.rating}
-                type="button"
-                onClick={() => {
-                  setStarFilters((prev) => ({
-                    ...prev,
-                    [activeStay.stayOrder]: f.rating,
-                  }))
-                  updateStay(activeStay.stayOrder, { starFilter: f.rating })
-                }}
-                className={cn(
-                  "rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors",
-                  currentStarFilter === f.rating
-                    ? "bg-[#0A3622] text-white shadow-xs"
-                    : "bg-[#FAF7F0] border border-[#E6DEC8] text-[#1A1D1A] hover:bg-white hover:border-[#C5A059]"
-                )}
-              >
-                {f.label} ({f.count})
-              </button>
-            ))}
-          </div>
-        </div>
+            ].map((f) => {
+              const isSelected = currentStarFilter === f.rating
+              return (
+                <ToggleGroupItem
+                  key={f.rating}
+                  value={String(f.rating)}
+                  size="sm"
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none",
+                    isSelected
+                      ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                      : "border border-border bg-secondary text-foreground hover:border-gold-border hover:bg-card"
+                  )}
+                >
+                  {f.label} ({f.count})
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </CardHeader>
 
-        {/* Hotel Cards Grid */}
-        {cityHotels.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E6DEC8] bg-[#FAF7F0] p-8 text-center">
-            <Building2 className="mx-auto size-8 text-[#C5A059]" />
-            <p className="mt-2 text-xs font-bold text-[#0A3622]">
-              No properties found
-            </p>
-            <p className="text-[11px] text-[#686E65]">
-              Try selecting &quot;All Hotels&quot; above.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {cityHotels.map((hotel) => (
-              <HotelCard
-                key={hotel.id}
-                hotel={hotel}
-                isSelected={activeStay.hotelId === hotel.id}
-                onSelect={() =>
-                  updateStay(activeStay.stayOrder, { hotelId: hotel.id })
-                }
+        <CardContent className="px-4 py-4 sm:px-5 sm:py-5">
+          {cityHotels.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-secondary p-8 text-center">
+              <Building2
+                className="mx-auto size-8 text-gold-text"
+                aria-hidden="true"
               />
-            ))}
-          </div>
-        )}
+              <p className="mt-2 text-xs font-bold text-primary">
+                No properties found
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Try selecting &quot;All Hotels&quot; above.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {cityHotels.map((hotel) => (
+                <HotelCard
+                  key={hotel.id}
+                  hotel={hotel}
+                  isSelected={activeStay.hotelId === hotel.id}
+                  onSelect={() =>
+                    updateStay(activeStay.stayOrder, { hotelId: hotel.id })
+                  }
+                />
+              ))}
+            </div>
+          )}
 
-        {/* Secondary Navigation Footer Bar (when multiple stays exist) */}
-        {stays.length > 1 && (
-          <div className="mt-6 pt-4 border-t border-[#E6DEC8] flex flex-col sm:flex-row items-center justify-between gap-3">
-            {activeStayIndex > 0 ? (
-              <button
-                type="button"
-                onClick={() => handleSelectStayAndScroll(activeStayIndex - 1)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A3622] hover:text-[#C5A059] transition-colors"
-              >
-                <ArrowLeft className="size-3.5" />
-                <span>
-                  Configure Stay {activeStayIndex}:{" "}
-                  {stays[activeStayIndex - 1]?.city === "makkah"
-                    ? "Makkah"
-                    : "Madinah"}{" "}
-                  Hotel
-                </span>
-              </button>
-            ) : (
-              <div />
-            )}
+          {/* Secondary Navigation Footer Bar (when multiple stays exist) */}
+          {stays.length > 1 && (
+            <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-border pt-4 sm:flex-row">
+              {activeStayIndex > 0 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleSelectStayAndScroll(activeStayIndex - 1)}
+                  className="text-xs font-semibold whitespace-nowrap text-primary hover:text-gold-text"
+                >
+                  <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  <span>
+                    Configure Stay {activeStayIndex}:{" "}
+                    {stays[activeStayIndex - 1]?.city === "makkah"
+                      ? "Makkah"
+                      : "Madinah"}{" "}
+                    Hotel
+                  </span>
+                </Button>
+              ) : (
+                <div />
+              )}
 
-            {activeStayIndex < stays.length - 1 ? (
-              <button
-                type="button"
-                onClick={() => handleSelectStayAndScroll(activeStayIndex + 1)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A3622] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#082819] transition-colors"
-              >
-                <span>
-                  Next: Configure Stay {activeStayIndex + 2}:{" "}
-                  {stays[activeStayIndex + 1]?.city === "makkah"
-                    ? "Makkah"
-                    : "Madinah"}{" "}
-                  Hotel
-                </span>
-                <ArrowRight className="size-3.5 text-[#C5A059]" />
-              </button>
-            ) : (
-              <div className="text-[11px] text-[#686E65] font-medium">
-                All {stays.length} city stays configured ✓
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+              {activeStayIndex < stays.length - 1 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handleSelectStayAndScroll(activeStayIndex + 1)}
+                  className="h-auto rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground shadow-xs hover:bg-primary-hover"
+                >
+                  <span>
+                    Next: Stay {activeStayIndex + 2} (
+                    {stays[activeStayIndex + 1]?.city === "makkah"
+                      ? "Makkah"
+                      : "Madinah"}
+                    )
+                  </span>
+                  <ArrowRight className="size-3.5 text-gold" aria-hidden="true" />
+                </Button>
+              ) : (
+                <div className="text-xs font-medium text-muted-foreground">
+                  All {stays.length} city stays configured
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
-

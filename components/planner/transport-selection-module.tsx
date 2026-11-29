@@ -1,9 +1,6 @@
 "use client"
 
 import React, { useMemo } from "react"
-import { usePlanner } from "./planner-context"
-import { SegmentCard } from "./segment-card"
-import { VehicleCapacityPill } from "./vehicle-capacity-pill"
 import {
   Car,
   Route,
@@ -13,7 +10,20 @@ import {
   Check,
   AlertTriangle,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
+import { usePlanner } from "./planner-context"
+import { SegmentCard } from "./segment-card"
+import { VehicleCapacityPill } from "./vehicle-capacity-pill"
 
 const CATEGORY_LABELS: Record<string, string> = {
   sedan: "Sedan",
@@ -96,361 +106,421 @@ export function TransportSelectionModule() {
   const bedAndSeatCount = travellers.bedAndSeatCount
 
   return (
-    <div className="w-full flex flex-col gap-5">
-      {/* ========================================================= */}
-      {/* CARD 1: Ground Transport & Fleet Assignment Mode Card     */}
-      {/* ========================================================= */}
-      <div className="w-full rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs">
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+    <div className="flex w-full flex-col gap-5">
+      {/* CARD 1: Ground Transport & Fleet Assignment Mode Card */}
+      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+        <CardHeader className="flex flex-col justify-between gap-2.5 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-              <Car className="size-3.5 text-[#C5A059]" />
-              Ground Transport &amp; Airport Transfers
-            </h3>
-            <p className="text-[11px] text-[#686E65]">
+            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+              <Car className="size-4 text-gold-text" aria-hidden="true" />
+              <span>Ground Transport &amp; Airport Transfers</span>
+            </CardTitle>
+            <CardDescription className="text-xs">
               Select your vehicle fleet and pickup schedule for each transfer leg
-            </p>
+            </CardDescription>
           </div>
-          <span className="self-start sm:self-auto rounded-full bg-[#FAF7F0] border border-[#C5A059] px-3 py-1 text-[10px] font-bold text-[#7A5C1E]">
+          <Badge
+            variant="outline"
+            className="self-start border-gold-border bg-secondary px-3 py-1 text-xs font-bold text-gold-text tabular-nums sm:self-auto"
+          >
             {activeSegments.length}{" "}
             {presetMode === "transport_only" ? "Selected" : "Required"}{" "}
             Transfer{activeSegments.length === 1 ? "" : "s"}
-          </span>
-        </div>
+          </Badge>
+        </CardHeader>
 
-        {/* Fleet Assignment Mode Toggle Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Option 1: Same Vehicle for All Transfers */}
-          <button
-            type="button"
-            onClick={() => setUseSameVehicle(true)}
-            className={cn(
-              "group flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all",
-              useSameVehicle
-                ? "border-[#0A3622] bg-[#FAF7F0] ring-1 ring-[#0A3622] shadow-2xs"
-                : "border-[#E6DEC8] bg-white hover:border-[#C5A059] hover:bg-[#FAF7F0]/40"
-            )}
+        <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
+          <ToggleGroup
+            multiple={false}
+            value={[useSameVehicle ? "same" : "custom"]}
+            onValueChange={(vals) => {
+              const next = vals[0]
+              if (next === "same") setUseSameVehicle(true)
+              if (next === "custom") setUseSameVehicle(false)
+            }}
+            className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2"
           >
-            <span
+            <ToggleGroupItem
+              value="same"
               className={cn(
-                "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors",
+                "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
                 useSameVehicle
-                  ? "border-[#0A3622] bg-[#0A3622] text-white"
-                  : "border-[#E6DEC8] bg-white group-hover:border-[#C5A059]"
+                  ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
+                  : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
               )}
             >
-              {useSameVehicle && <Check className="size-2.5 stroke-[3]" />}
-            </span>
-            <div>
-              <div className="text-xs font-bold text-[#0A3622]">
-                Same Vehicle for All Transfers
+              <span
+                className={cn(
+                  "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
+                  useSameVehicle
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card group-hover:border-gold-border"
+                )}
+              >
+                {useSameVehicle && (
+                  <Check className="size-2.5 stroke-[3]" aria-hidden="true" />
+                )}
+              </span>
+              <div>
+                <div className="text-xs font-bold text-primary">
+                  Same Vehicle for All Transfers
+                </div>
+                <p className="mt-0.5 text-xs leading-snug font-normal text-muted-foreground">
+                  Use one consistent private vehicle across all legs of your
+                  journey
+                </p>
               </div>
-              <p className="text-[11px] text-[#686E65] mt-0.5 leading-snug">
-                Use one consistent private vehicle across all legs of your journey
-              </p>
-            </div>
-          </button>
+            </ToggleGroupItem>
 
-          {/* Option 2: Customize Vehicle Per Leg */}
-          <button
-            type="button"
-            onClick={() => setUseSameVehicle(false)}
-            className={cn(
-              "group flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all",
-              !useSameVehicle
-                ? "border-[#0A3622] bg-[#FAF7F0] ring-1 ring-[#0A3622] shadow-2xs"
-                : "border-[#E6DEC8] bg-white hover:border-[#C5A059] hover:bg-[#FAF7F0]/40"
-            )}
-          >
-            <span
+            <ToggleGroupItem
+              value="custom"
               className={cn(
-                "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors",
+                "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
                 !useSameVehicle
-                  ? "border-[#0A3622] bg-[#0A3622] text-white"
-                  : "border-[#E6DEC8] bg-white group-hover:border-[#C5A059]"
+                  ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
+                  : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
               )}
             >
-              {!useSameVehicle && <Check className="size-2.5 stroke-[3]" />}
-            </span>
-            <div>
-              <div className="text-xs font-bold text-[#0A3622]">
-                Customize Vehicle Per Leg
+              <span
+                className={cn(
+                  "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
+                  !useSameVehicle
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card group-hover:border-gold-border"
+                )}
+              >
+                {!useSameVehicle && (
+                  <Check className="size-2.5 stroke-[3]" aria-hidden="true" />
+                )}
+              </span>
+              <div>
+                <div className="text-xs font-bold text-primary">
+                  Customize Vehicle Per Leg
+                </div>
+                <p className="mt-0.5 text-xs leading-snug font-normal text-muted-foreground">
+                  Choose different vehicles, shared bus, or Haramain High-Speed
+                  Rail per leg
+                </p>
               </div>
-              <p className="text-[11px] text-[#686E65] mt-0.5 leading-snug">
-                Choose different vehicles, shared bus, or Haramain High-Speed Rail per leg
-              </p>
-            </div>
-          </button>
-        </div>
+            </ToggleGroupItem>
+          </ToggleGroup>
 
-        {/* Point-to-Point Sector Route Selector Grid in transport_only mode */}
-        {presetMode === "transport_only" && (
-          <div className="mt-5 rounded-xl border border-[#E6DEC8] bg-[#FAF7F0]/60 p-4 space-y-4">
-            <div>
-              <h4 className="text-xs font-bold text-[#0A3622]">
-                Point-to-Point Sector Route Selector
-              </h4>
-              <p className="text-[11px] text-[#686E65] mt-0.5">
-                Select which transfer sectors to include in your customized Saudi transit package:
-              </p>
-            </div>
+          {/* Point-to-Point Sector Route Selector Grid in transport_only mode */}
+          {presetMode === "transport_only" && (
+            <div className="mt-5 space-y-4 rounded-xl border border-border bg-secondary/60 p-4">
+              <div>
+                <h4 className="text-xs font-bold text-primary">
+                  Point-to-Point Sector Route Selector
+                </h4>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Select which transfer sectors to include in your customized
+                  Saudi transit package:
+                </p>
+              </div>
 
-            {[
-              {
-                title: "Airport Pickup & Drop-Off Transfers",
-                sectors: airportSectors,
-              },
-              {
-                title: "Intercity Makkah ↔ Madinah Transfers",
-                sectors: intercitySectors,
-              },
-              {
-                title: "Ziyarat & Rail Station Transfers",
-                sectors: ziyaratRailSectors,
-              },
-            ].map((group) => {
-              if (group.sectors.length === 0) return null
-              return (
-                <div key={group.title} className="space-y-2">
-                  <h5 className="text-[11px] font-bold text-[#0A3622] flex items-center gap-1.5 uppercase tracking-wider">
-                    <span className="size-1.5 rounded-full bg-[#C5A059]" />
-                    {group.title}
-                  </h5>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                    {group.sectors.map((sec) => {
-                      const seg = segments.find(
-                        (s) => s.sectorId === sec.id || s.sectorId === sec.code
-                      )
-                      const isEnabled = seg?.enabled ?? false
-                      return (
-                        <button
-                          key={sec.id}
-                          type="button"
-                          onClick={() => toggleTransportSector(sec.id)}
-                          className={cn(
-                            "flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all bg-white",
-                            isEnabled
-                              ? "border-[#0A3622] bg-[#FAF7F0]/40 shadow-2xs"
-                              : "border-[#E6DEC8] opacity-70 hover:opacity-100 hover:border-[#C5A059]"
-                          )}
-                        >
-                          <span
+              {[
+                {
+                  title: "Airport Pickup & Drop-Off Transfers",
+                  sectors: airportSectors,
+                },
+                {
+                  title: "Intercity Makkah ↔ Madinah Transfers",
+                  sectors: intercitySectors,
+                },
+                {
+                  title: "Ziyarat & Rail Station Transfers",
+                  sectors: ziyaratRailSectors,
+                },
+              ].map((group) => {
+                if (group.sectors.length === 0) return null
+                return (
+                  <div key={group.title} className="space-y-2">
+                    <h5 className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                      <span className="size-1.5 rounded-full bg-gold" />
+                      <span>{group.title}</span>
+                    </h5>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+                      {group.sectors.map((sec) => {
+                        const seg = segments.find(
+                          (s) =>
+                            s.sectorId === sec.id || s.sectorId === sec.code
+                        )
+                        const isEnabled = seg?.enabled ?? false
+                        return (
+                          <label
+                            key={sec.id}
                             className={cn(
-                              "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
+                              "flex cursor-pointer items-start gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
                               isEnabled
-                                ? "border-[#0A3622] bg-[#0A3622] text-white"
-                                : "border-[#E6DEC8] bg-white"
+                                ? "border-primary bg-secondary/40 shadow-2xs"
+                                : "border-border opacity-75 hover:border-gold-border hover:opacity-100"
                             )}
                           >
-                            {isEnabled && <Check className="size-2.5 stroke-[3]" />}
-                          </span>
-                          <div className="min-w-0">
-                            <span className="block text-xs font-bold text-[#0A3622] leading-tight">
-                              {sec.label}
-                            </span>
-                            <span className="block text-[10px] text-[#686E65] mt-0.5">
-                              {sec.approxDistanceKm} km · {sec.approxDurationMinutes} mins
-                            </span>
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* ========================================================= */}
-      {/* CARD 2: Select Your Preferred Vehicle (when useSameVehicle)*/}
-      {/* ========================================================= */}
-      {useSameVehicle && (
-        <div className="w-full rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs">
-          <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div>
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-                <Sparkles className="size-3.5 text-[#C5A059]" />
-                Select Your Preferred Vehicle Fleet
-              </h3>
-              <p className="text-[11px] text-[#686E65]">
-                This vehicle fleet will be assigned to all private transport legs of your journey
-              </p>
-            </div>
-            {selectedGlobalVehicle && (
-              <span className="self-start sm:self-auto rounded-full bg-[#FAF7F0] border border-[#E6DEC8] px-3 py-1 text-xs font-semibold text-[#0A3622]">
-                Selected: <strong className="text-[#0A3622]">{selectedGlobalVehicle.name}</strong>
-              </span>
-            )}
-          </div>
-
-          {/* Responsive Fleet Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {roadVehicles.map((v) => {
-              const isSelected = v.id === selectedGlobalVehicle?.id
-              const fitsAll = bedAndSeatCount <= v.seatCapacity
-              const requiredQty = Math.max(1, Math.ceil(bedAndSeatCount / v.seatCapacity))
-              const categoryLabel = CATEGORY_LABELS[v.category] ?? v.category.toUpperCase()
-
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setGlobalVehicleId(v.id)}
-                  className={cn(
-                    "group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all",
-                    isSelected
-                      ? "border-[#0A3622] bg-[#FAF7F0] ring-1 ring-[#0A3622] shadow-2xs"
-                      : "border-[#E6DEC8] bg-white hover:border-[#C5A059] hover:bg-[#FAF7F0]/40"
-                  )}
-                >
-                  {/* Top Row: Name + Category Pill + Radio/Check */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs sm:text-sm font-bold text-[#0A3622] truncate">
-                          {v.name}
-                        </span>
-                        <span className="rounded-full bg-white border border-[#E6DEC8] px-2 py-0.5 text-[10px] font-bold text-[#7A5C1E]">
-                          {categoryLabel}
-                        </span>
-                      </div>
+                            <Checkbox
+                              checked={isEnabled}
+                              onCheckedChange={() =>
+                                toggleTransportSector(sec.id)
+                              }
+                              className="mt-0.5"
+                            />
+                            <div className="min-w-0">
+                              <span className="block text-xs leading-tight font-bold text-primary">
+                                {sec.label}
+                              </span>
+                              <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
+                                {sec.approxDistanceKm} km,{" "}
+                                {sec.approxDurationMinutes} mins
+                              </span>
+                            </div>
+                          </label>
+                        )
+                      })}
                     </div>
-
-                    <span
-                      className={cn(
-                        "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
-                        isSelected
-                          ? "border-[#0A3622] bg-[#0A3622] text-white"
-                          : "border-[#E6DEC8] bg-white group-hover:border-[#C5A059]"
-                      )}
-                    >
-                      {isSelected && <Check className="size-3 stroke-[3]" />}
-                    </span>
                   </div>
-
-                  {/* Middle Row: Capacity Badges */}
-                  <div className="my-2.5 flex items-center gap-2.5 text-xs text-[#686E65]">
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <Users className="size-3.5 text-[#C5A059]" />
-                      <span>
-                        <strong className="text-[#1A1D1A] font-bold">
-                          {v.seatCapacity}
-                        </strong>{" "}
-                        Seats
-                      </span>
-                    </span>
-                    <span>•</span>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <Luggage className="size-3.5 text-[#C5A059]" />
-                      <span>
-                        <strong className="text-[#1A1D1A] font-bold">
-                          {v.luggageCapacity}
-                        </strong>{" "}
-                        Bags
-                      </span>
-                    </span>
-                  </div>
-
-                  {/* Bottom Row: Group Fit Indicator */}
-                  <div>
-                    {fitsAll ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0A3622]/10 border border-[#0A3622]/20 px-2 py-1 text-[11px] font-semibold text-[#0A3622]">
-                        <Check className="size-3 text-[#0A3622]" />
-                        <span>Fits all {bedAndSeatCount} pilgrims (1 Vehicle)</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-[#FEF3C7] border border-[#D97706]/30 px-2 py-1 text-[11px] font-bold text-[#92400E]">
-                        <AlertTriangle className="size-3 text-[#D97706] shrink-0" />
-                        <span>
-                          Requires {requiredQty} × Vehicles for {bedAndSeatCount} pilgrims
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Clean Capacity Advisory & Upgrade Recommendations for Selected Global Vehicle */}
-          {selectedGlobalVehicle && bedAndSeatCount > selectedGlobalVehicle.seatCapacity && (
-            <div className="mt-4 pt-3 border-t border-[#E6DEC8]/60">
-              <VehicleCapacityPill
-                bedAndSeatCount={bedAndSeatCount}
-                vehicle={selectedGlobalVehicle}
-                allVehicles={roadVehicles}
-                onSelectVehicle={(id) => setGlobalVehicleId(id)}
-              />
+                )
+              })}
             </div>
           )}
-        </div>
+        </CardContent>
+      </Card>
+
+      {/* CARD 2: Select Your Preferred Vehicle (when useSameVehicle) */}
+      {useSameVehicle && (
+        <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+          <CardHeader className="flex flex-col justify-between gap-2.5 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
+            <div>
+              <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+                <Sparkles
+                  className="size-4 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Select Your Preferred Vehicle Fleet</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                This vehicle fleet will be assigned to all private transport
+                legs of your journey
+              </CardDescription>
+            </div>
+            {selectedGlobalVehicle && (
+              <Badge
+                variant="outline"
+                className="self-start border-border bg-secondary px-3 py-1 text-xs font-semibold text-primary sm:self-auto"
+              >
+                Selected: <strong>{selectedGlobalVehicle.name}</strong>
+              </Badge>
+            )}
+          </CardHeader>
+
+          <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
+            <ToggleGroup
+              multiple={false}
+              value={
+                selectedGlobalVehicle ? [selectedGlobalVehicle.id] : []
+              }
+              onValueChange={(vals) => {
+                const next = vals[0]
+                if (next) setGlobalVehicleId(next)
+              }}
+              className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              {roadVehicles.map((v) => {
+                const isSelected = v.id === selectedGlobalVehicle?.id
+                const fitsAll = bedAndSeatCount <= v.seatCapacity
+                const requiredQty = Math.max(
+                  1,
+                  Math.ceil(bedAndSeatCount / v.seatCapacity)
+                )
+                const categoryLabel =
+                  CATEGORY_LABELS[v.category] ?? v.category.toUpperCase()
+
+                return (
+                  <ToggleGroupItem
+                    key={v.id}
+                    value={v.id}
+                    className={cn(
+                      "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
+                      isSelected
+                        ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
+                        : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
+                    )}
+                  >
+                    {/* Top Row: Name + Category Pill + Radio/Check */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-xs font-bold text-primary sm:text-sm">
+                            {v.name}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className="border-border bg-card px-2 py-0.5 text-xs font-bold text-gold-text"
+                          >
+                            {categoryLabel}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      <span
+                        className={cn(
+                          "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card group-hover:border-gold-border"
+                        )}
+                      >
+                        {isSelected && (
+                          <Check
+                            className="size-3 stroke-[3]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Middle Row: Capacity Badges */}
+                    <div className="my-2.5 flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <Users
+                          className="size-3.5 text-gold-text"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong className="font-bold text-foreground">
+                            {v.seatCapacity}
+                          </strong>{" "}
+                          Seats
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <Luggage
+                          className="size-3.5 text-gold-text"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong className="font-bold text-foreground">
+                            {v.luggageCapacity}
+                          </strong>{" "}
+                          Bags
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Bottom Row: Group Fit Indicator */}
+                    <div>
+                      {fitsAll ? (
+                        <Badge className="rounded-md border border-status-success-border bg-status-success-bg px-2 py-1 text-xs font-semibold text-status-success">
+                          <Check
+                            className="size-3 text-status-success"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Fits all {bedAndSeatCount} pilgrims (1 Vehicle)
+                          </span>
+                        </Badge>
+                      ) : (
+                        <Badge className="rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1 text-xs font-bold text-status-warning">
+                          <AlertTriangle
+                            className="size-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Requires {requiredQty} &times; Vehicles for{" "}
+                            {bedAndSeatCount} pilgrims
+                          </span>
+                        </Badge>
+                      )}
+                    </div>
+                  </ToggleGroupItem>
+                )
+              })}
+            </ToggleGroup>
+
+            {selectedGlobalVehicle &&
+              bedAndSeatCount > selectedGlobalVehicle.seatCapacity && (
+                <div className="mt-4 border-t border-border pt-3">
+                  <VehicleCapacityPill
+                    bedAndSeatCount={bedAndSeatCount}
+                    vehicle={selectedGlobalVehicle}
+                    allVehicles={roadVehicles}
+                    onSelectVehicle={(id) => setGlobalVehicleId(id)}
+                  />
+                </div>
+              )}
+          </CardContent>
+        </Card>
       )}
 
-      {/* ========================================================= */}
-      {/* CARD 3: Your Transfer Schedule & Pickup Times Card        */}
-      {/* ========================================================= */}
-      <div className="w-full rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs">
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      {/* CARD 3: Your Transfer Schedule & Pickup Times Card */}
+      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+        <CardHeader className="flex flex-col justify-between gap-2.5 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-              <Route className="size-3.5 text-[#C5A059]" />
-              Transfer Legs &amp; Pickup Schedule
-            </h3>
-            <p className="text-[11px] text-[#686E65]">
-              Confirm pickup times and route options for each leg of your journey
-            </p>
+            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+              <Route className="size-4 text-gold-text" aria-hidden="true" />
+              <span>Transfer Legs &amp; Pickup Schedule</span>
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Confirm pickup times and route options for each leg of your
+              journey
+            </CardDescription>
           </div>
-          <span className="self-start sm:self-auto rounded-full bg-[#FAF7F0] border border-[#E6DEC8] px-3 py-1 text-xs font-medium text-[#686E65]">
-            {activeSegments.length} Leg{activeSegments.length === 1 ? "" : "s"} Scheduled
-          </span>
-        </div>
+          <Badge
+            variant="outline"
+            className="self-start border-border bg-secondary px-3 py-1 text-xs font-medium text-muted-foreground tabular-nums sm:self-auto"
+          >
+            {activeSegments.length} Leg
+            {activeSegments.length === 1 ? "" : "s"} Scheduled
+          </Badge>
+        </CardHeader>
 
-        {/* List of Segment Cards */}
-        {activeSegments.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E6DEC8] bg-[#FAF7F0] p-6 text-center">
-            <Car className="size-8 text-[#C5A059] mx-auto mb-2 opacity-60" />
-            <p className="text-xs font-semibold text-[#0A3622]">
-              No route sectors selected yet
-            </p>
-            <p className="text-[11px] text-[#686E65] mt-1">
-              Select one or more transfer sectors from the route selector above to schedule pickup times.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {activeSegments.map((segment) => {
-              const sector = transportSectors.find(
-                (s) => s.id === segment.sectorId || s.code === segment.sectorId
-              )
-              return (
-                <SegmentCard
-                  key={segment.segmentOrder}
-                  segment={segment}
-                  sector={sector}
-                  vehicles={vehicles}
-                  bedAndSeatCount={bedAndSeatCount}
-                  useSameVehicle={useSameVehicle}
-                  presetMode={presetMode}
-                  hasStationTransfers={hasStationTransfers}
-                  onToggleStationTransfers={() =>
-                    toggleTrainStationTransfers(
-                      segment.segmentOrder,
-                      segment.scheduledDate ?? ""
-                    )
-                  }
-                  onUpdate={(updates) =>
-                    updateSegment(segment.segmentOrder, updates)
-                  }
-                  onSwitchRoute={switchIntercityRoute}
-                  onEnableCustomPerLeg={() => setUseSameVehicle(false)}
-                />
-              )
-            })}
-          </div>
-        )}
-      </div>
+        <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
+          {activeSegments.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-secondary p-6 text-center">
+              <Car
+                className="mx-auto mb-2 size-8 text-gold-text opacity-60"
+                aria-hidden="true"
+              />
+              <p className="text-xs font-semibold text-primary">
+                No route sectors selected yet
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Select one or more transfer sectors from the route selector
+                above to schedule pickup times.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {activeSegments.map((segment) => {
+                const sector = transportSectors.find(
+                  (s) => s.id === segment.sectorId || s.code === segment.sectorId
+                )
+                return (
+                  <SegmentCard
+                    key={segment.segmentOrder}
+                    segment={segment}
+                    sector={sector}
+                    vehicles={vehicles}
+                    bedAndSeatCount={bedAndSeatCount}
+                    useSameVehicle={useSameVehicle}
+                    presetMode={presetMode}
+                    hasStationTransfers={hasStationTransfers}
+                    onToggleStationTransfers={() =>
+                      toggleTrainStationTransfers(
+                        segment.segmentOrder,
+                        segment.scheduledDate ?? ""
+                      )
+                    }
+                    onUpdate={(updates) =>
+                      updateSegment(segment.segmentOrder, updates)
+                    }
+                    onSwitchRoute={switchIntercityRoute}
+                    onEnableCustomPerLeg={() => setUseSameVehicle(false)}
+                  />
+                )
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }

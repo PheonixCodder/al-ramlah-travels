@@ -3,12 +3,18 @@
 import crypto from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { and, eq, inArray, sql } from "drizzle-orm"
-import { withTransaction, type TransactionClient } from "@/db"
+import { z } from "zod"
+import { db, withTransaction, type TransactionClient } from "@/db"
 import * as schema from "@/db/schema"
+import { parseMultiHotelOptionsJsonb } from "@/db/schema/jsonb-parsers"
 import { recordAuditLog } from "@/lib/audit-log"
-import { requireSuperAdmin } from "@/lib/auth-guard"
+import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
 import {
   addDaysToIsoDate,
+  buildNeutralPackageBatchCode,
+  buildNeutralTicketCode,
+  buildNeutralTicketSlug,
+  buildNeutralUmrahPackageSlug,
   computeVendorRetailPricePkr,
   formatVendorHotelDistanceLabel,
   inferPackageTierFromSpecs,
@@ -17,20 +23,27 @@ import {
   parseStagedPackagePayload,
   parseStagedTicketPayload,
   resolveVendorDurationDays,
+  sanitizeVendorFreeText,
   slugifyVendorSegment,
 } from "@/lib/domain/vendor-sync"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
+import {
+  invalidateFlightMatrixCache,
+  queryAdminFlightHotelOptions,
+} from "@/lib/umrah/flight-matrix-engine"
 import {
   alRamlahVendorSyncPayloadV2Schema,
   curateAndPublishStagedFlightGroupSchema,
   dismissVendorSyncItemsSchema,
   publishStagedGroupTicketsSchema,
+  type AlRamlahVendorSyncHotelOptionV2,
   type AlRamlahVendorSyncPackageV2,
 } from "@/lib/validations/vendor-sync"
 
 function revalidateVendorInventorySurface(
   extraSlugs?: ReadonlyArray<string | null | undefined>
 ): void {
+  invalidateFlightMatrixCache()
   try {
     revalidatePath("/")
     revalidatePath("/admin")
@@ -38,6 +51,8 @@ function revalidateVendorInventorySurface(
     revalidatePath("/admin/catalog")
     revalidatePath("/admin/desk")
     revalidatePath("/group-tickets")
+    revalidatePath("/umrah-packages")
+    revalidatePath("/custom-umrah")
   } catch {
     // Safe no-op outside Next.js incremental cache runtime
   }
@@ -57,7 +72,7 @@ async function resolveOrCreateAirlineIdTx(
   airlineName: string
 ): Promise<string | null> {
   const cleanIata = (iataCode ?? "").trim().toUpperCase()
-  const cleanName = airlineName.trim()
+  const cleanName = sanitizeVendorFreeText(airlineName)
 
   if (cleanIata && /^[A-Z0-9]{2,3}$/.test(cleanIata)) {
     const [byCode] = await tx
@@ -160,7 +175,7 @@ async function allocateUniquePackageSlugTx(
   if (preferredExistingSlug) {
     return preferredExistingSlug
   }
-  const baseSlug = slugifyVendorSegment(baseTitle, 100)
+  const baseSlug = slugifyVendorSegment(sanitizeVendorFreeText(baseTitle), 100)
   const [existing] = await tx
     .select({ id: schema.groupPackages.id })
     .from(schema.groupPackages)
@@ -187,20 +202,10 @@ async function allocateUniquePackageSlugTx(
 
 async function allocateUniqueBatchCodeTx(
   tx: TransactionClient,
-  prefix: string,
-  gateway: string,
-  departureDate: string,
-  flightNumber: string | null | undefined
+  supplierId: string,
+  vendorExternalRef: string
 ): Promise<string> {
-  const dateTag = departureDate.replace(/-/g, "").slice(2, 8) || "261201"
-  const fltTag = (flightNumber ?? "GRP")
-    .replace(/[^A-Z0-9]/gi, "")
-    .toUpperCase()
-    .slice(0, 8)
-  const gw = gateway.trim().toUpperCase().slice(0, 3) || "PK"
-  const pre = prefix.trim().toUpperCase().slice(0, 4) || "VND"
-  const base = `${pre}-${gw}-${fltTag}-${dateTag}`.slice(0, 26)
-
+  const base = buildNeutralPackageBatchCode(supplierId, vendorExternalRef)
   const [exact] = await tx
     .select({ id: schema.groupDepartures.id })
     .from(schema.groupDepartures)
@@ -224,37 +229,29 @@ async function allocateUniqueBatchCodeTx(
 
 async function allocateUniqueTicketSlugAndCodeTx(
   tx: TransactionClient,
-  codePrefix: string,
-  originCode: string,
-  destinationCode: string,
-  outboundDate: string,
-  flightNumber: string
+  supplierId: string,
+  ticketInput: {
+    vendorExternalRef: string
+    originCode: string
+    destinationCode: string
+    outboundFlightNumber: string
+    outboundDate: string
+  }
 ): Promise<{ slug: string; ticketCode: string }> {
-  const flightClean = flightNumber
-    .replace(/[^A-Z0-9]/gi, "")
-    .toUpperCase()
-    .slice(0, 8)
-  const dateTag = outboundDate.replace(/-/g, "").slice(2, 8)
-  const baseCode =
-    `${codePrefix}-${originCode}-${destinationCode}-${flightClean || "FLT"}-${dateTag}`.slice(
-      0,
-      42
-    )
-
-  let ticketCode = baseCode
+  let ticketCode = buildNeutralTicketCode(
+    supplierId,
+    ticketInput.vendorExternalRef
+  )
   const [existingCode] = await tx
     .select({ id: schema.groupTickets.id })
     .from(schema.groupTickets)
     .where(eq(schema.groupTickets.ticketCode, ticketCode))
     .limit(1)
   if (existingCode) {
-    ticketCode = `${baseCode.slice(0, 37)}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`
+    ticketCode = `ART-TK-${crypto.randomBytes(4).toString("hex").toUpperCase()}`
   }
 
-  const baseSlug = slugifyVendorSegment(
-    `${originCode}-${destinationCode}-${flightNumber}-${outboundDate}-${codePrefix}`,
-    120
-  )
+  const baseSlug = buildNeutralTicketSlug(supplierId, ticketInput)
   let slug = baseSlug
   const [existingSlug] = await tx
     .select({ id: schema.groupTickets.id })
@@ -281,9 +278,143 @@ function lowestPositiveEntryPrice(pkg: AlRamlahVendorSyncPackageV2): number {
     : Number.MAX_SAFE_INTEGER
 }
 
+function expandHotelOptionToPackageV2(
+  basePkg: AlRamlahVendorSyncPackageV2,
+  opt: AlRamlahVendorSyncHotelOptionV2
+): AlRamlahVendorSyncPackageV2 {
+  const matchesBaseNights =
+    basePkg.durationDays > 0 &&
+    opt.makkahNights === basePkg.makkahNights &&
+    opt.madinahNights === basePkg.madinahNights
+
+  const durationDays = matchesBaseNights
+    ? basePkg.durationDays
+    : Math.max(1, Math.min(90, opt.makkahNights + opt.madinahNights + 1))
+
+  return {
+    ...basePkg,
+    vendorExternalRef: opt.optionRef,
+    title: opt.title,
+    durationDays,
+    makkahNights: opt.makkahNights,
+    madinahNights: opt.madinahNights,
+    makkahHotel: opt.makkahHotel,
+    madinahHotel: opt.madinahHotel,
+    trueNetPkr: opt.trueNetPkr,
+    hotelOptions: undefined,
+  }
+}
+
+const syncItemUuidSchema = z.string().uuid("Invalid vendor sync item ID.")
+
+/**
+ * Fetches all `hotelOptions` (up to 512+ combinations) for a single Flight-Matrix `vendor_sync_items`
+ * row on demand (`super_admin` only), keeping RSC payloads on `/admin/studio` lightweight.
+ */
+export async function getFlightGroupHotelOptionsAction(syncItemId: string) {
+  await requireSuperAdmin()
+
+  const parsedId = syncItemUuidSchema.safeParse(syncItemId)
+  if (!parsedId.success) {
+    return {
+      success: false as const,
+      error: "Invalid vendor sync item ID.",
+    }
+  }
+
+  try {
+    const row = await db.query.vendorSyncItems.findFirst({
+      where: and(
+        eq(schema.vendorSyncItems.id, parsedId.data),
+        eq(schema.vendorSyncItems.itemKind, "umrah_package")
+      ),
+    })
+
+    if (!row) {
+      return {
+        success: false as const,
+        error: "Flight group sync item not found.",
+      }
+    }
+
+    const pkg = parseStagedPackagePayload(row.payloadJson)
+    if (!pkg) {
+      return {
+        success: false as const,
+        error: "Sync item contains an invalid package payload.",
+      }
+    }
+
+    if (pkg.hotelOptions && pkg.hotelOptions.length > 0) {
+      return {
+        success: true as const,
+        hotelOptions: pkg.hotelOptions,
+      }
+    }
+
+    const synthesizedSingleOption: AlRamlahVendorSyncHotelOptionV2 = {
+      optionRef: pkg.vendorExternalRef,
+      title: pkg.title,
+      makkahNights: pkg.makkahNights,
+      madinahNights: pkg.madinahNights,
+      makkahHotel: pkg.makkahHotel,
+      madinahHotel: pkg.madinahHotel,
+      trueNetPkr: pkg.trueNetPkr,
+    }
+
+    return {
+      success: true as const,
+      hotelOptions: [synthesizedSingleOption],
+    }
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to load flight group hotel options.",
+    }
+  }
+}
+
+/**
+ * Returns all hotel combinations on an active Umrah package for Admin Studio inspection (`admin` / `super_admin`).
+ * Redacts all `net*` and `profit*` fields for non-`super_admin` staff (`CONST-SEC-04`).
+ */
+export async function getAdminFlightOptionsAction(packageId: string) {
+  const session = await requireAdmin()
+
+  const parsedId = syncItemUuidSchema.safeParse(packageId)
+  if (!parsedId.success) {
+    return {
+      success: false as const,
+      error: "Invalid group package ID.",
+    }
+  }
+
+  const includeWholesale = session.user.role === "super_admin"
+  const data = await queryAdminFlightHotelOptions(
+    parsedId.data,
+    includeWholesale
+  )
+  if (!data) {
+    return {
+      success: false as const,
+      error: "Active Umrah flight package not found.",
+    }
+  }
+
+  return {
+    success: true as const,
+    includeWholesale,
+    flight: data.flight,
+    options: data.options,
+  }
+}
+
 /**
  * Imports a raw JSON string or object containing `al-ramlah-vendor-sync/v2` into `vendor_sync_items`
- * and auto-updates published records when configured (`super_admin` only).
+ * and auto-publishes/updates inventory (`super_admin` only).
  */
 export async function importVendorSyncPayloadAction(rawJsonOrObject: unknown) {
   const session = await requireSuperAdmin()
@@ -350,8 +481,439 @@ export async function importVendorSyncPayloadAction(rawJsonOrObject: unknown) {
   }
 }
 
+const updateSupplierMarkupSchema = z.object({
+  supplierId: z.string().uuid("Invalid supplier ID."),
+  umrahMarkupMode: z.enum(["fixed_pkr", "percent"]),
+  umrahMarkupValue: z.number().int().min(0).max(50_000_000),
+  ticketMarkupMode: z.enum(["fixed_pkr", "percent"]),
+  ticketMarkupValue: z.number().int().min(0).max(50_000_000),
+  upskyCommissionDeductionPkr: z
+    .number()
+    .int()
+    .min(0)
+    .max(50_000_000)
+    .optional(),
+})
+
 /**
- * Curates 1..N staged `umrah_package` items from the same flight group into a live `group_packages`
+ * Updates supplier Umrah & Ticket markup rules and bulk-recalculates retail PKR across
+ * all linked `group_packages` and `group_tickets` (`super_admin` only), preserving `0` ("On Request").
+ */
+export async function updateSupplierMarkupAndRecalculateAction(
+  rawInput: unknown
+) {
+  const session = await requireSuperAdmin()
+
+  const parsed = updateSupplierMarkupSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error:
+        parsed.error.issues[0]?.message ?? "Invalid supplier markup settings.",
+    }
+  }
+
+  const input = parsed.data
+  const now = new Date()
+
+  try {
+    const result = await withTransaction(async (tx) => {
+      const [existingSupplier] = await tx
+        .select()
+        .from(schema.suppliers)
+        .where(eq(schema.suppliers.id, input.supplierId))
+        .limit(1)
+
+      if (!existingSupplier) {
+        throw new Error("Supplier record not found.")
+      }
+
+      await tx
+        .update(schema.suppliers)
+        .set({
+          umrahMarkupMode: input.umrahMarkupMode,
+          umrahMarkupValue: input.umrahMarkupValue,
+          ticketMarkupMode: input.ticketMarkupMode,
+          ticketMarkupValue: input.ticketMarkupValue,
+          ...(input.upskyCommissionDeductionPkr !== undefined
+            ? {
+                upskyCommissionDeductionPkr: input.upskyCommissionDeductionPkr,
+              }
+            : {}),
+          updatedAt: now,
+        })
+        .where(eq(schema.suppliers.id, input.supplierId))
+
+      const [supplierPackages, supplierTickets] = await Promise.all([
+        tx
+          .select()
+          .from(schema.groupPackages)
+          .where(eq(schema.groupPackages.supplierId, input.supplierId)),
+        tx
+          .select()
+          .from(schema.groupTickets)
+          .where(eq(schema.groupTickets.supplierId, input.supplierId)),
+      ])
+
+      const pkgUpdates: Array<{
+        id: string
+        sharingPricePkr: number
+        quintPricePkr: number
+        quadPricePkr: number
+        triplePricePkr: number
+        doublePricePkr: number
+        childWithoutBedPricePkr: number
+        multiHotelOptions: (typeof schema.groupPackages.$inferSelect)["multiHotelOptions"]
+      }> = []
+
+      for (const pkg of supplierPackages) {
+        const hasAnyNet =
+          (pkg.netSharingPkr ?? 0) > 0 ||
+          (pkg.netQuintPkr ?? 0) > 0 ||
+          (pkg.netQuadPkr ?? 0) > 0 ||
+          (pkg.netTriplePkr ?? 0) > 0 ||
+          (pkg.netDoublePkr ?? 0) > 0
+
+        const parsedMulti = parseMultiHotelOptionsJsonb(pkg.multiHotelOptions)
+        const updatedMulti = parsedMulti.map((opt) => ({
+          ...opt,
+          sharingPricePkr:
+            opt.netSharingPkr !== undefined && opt.netSharingPkr !== null
+              ? computeVendorRetailPricePkr(
+                  opt.netSharingPkr,
+                  input.umrahMarkupMode,
+                  input.umrahMarkupValue
+                )
+              : opt.sharingPricePkr,
+          quintPricePkr:
+            opt.netQuintPkr !== undefined && opt.netQuintPkr !== null
+              ? computeVendorRetailPricePkr(
+                  opt.netQuintPkr,
+                  input.umrahMarkupMode,
+                  input.umrahMarkupValue
+                )
+              : (opt.quintPricePkr ?? 0),
+          quadPricePkr:
+            opt.netQuadPkr !== undefined && opt.netQuadPkr !== null
+              ? computeVendorRetailPricePkr(
+                  opt.netQuadPkr,
+                  input.umrahMarkupMode,
+                  input.umrahMarkupValue
+                )
+              : opt.quadPricePkr,
+          triplePricePkr:
+            opt.netTriplePkr !== undefined && opt.netTriplePkr !== null
+              ? computeVendorRetailPricePkr(
+                  opt.netTriplePkr,
+                  input.umrahMarkupMode,
+                  input.umrahMarkupValue
+                )
+              : opt.triplePricePkr,
+          doublePricePkr:
+            opt.netDoublePkr !== undefined && opt.netDoublePkr !== null
+              ? computeVendorRetailPricePkr(
+                  opt.netDoublePkr,
+                  input.umrahMarkupMode,
+                  input.umrahMarkupValue
+                )
+              : opt.doublePricePkr,
+        }))
+
+        pkgUpdates.push({
+          id: pkg.id,
+          sharingPricePkr: hasAnyNet
+            ? computeVendorRetailPricePkr(
+                pkg.netSharingPkr,
+                input.umrahMarkupMode,
+                input.umrahMarkupValue
+              )
+            : pkg.sharingPricePkr,
+          quintPricePkr: hasAnyNet
+            ? computeVendorRetailPricePkr(
+                pkg.netQuintPkr,
+                input.umrahMarkupMode,
+                input.umrahMarkupValue
+              )
+            : pkg.quintPricePkr,
+          quadPricePkr: hasAnyNet
+            ? computeVendorRetailPricePkr(
+                pkg.netQuadPkr,
+                input.umrahMarkupMode,
+                input.umrahMarkupValue
+              )
+            : pkg.quadPricePkr,
+          triplePricePkr: hasAnyNet
+            ? computeVendorRetailPricePkr(
+                pkg.netTriplePkr,
+                input.umrahMarkupMode,
+                input.umrahMarkupValue
+              )
+            : pkg.triplePricePkr,
+          doublePricePkr: hasAnyNet
+            ? computeVendorRetailPricePkr(
+                pkg.netDoublePkr,
+                input.umrahMarkupMode,
+                input.umrahMarkupValue
+              )
+            : pkg.doublePricePkr,
+          childWithoutBedPricePkr: hasAnyNet
+            ? computeVendorRetailPricePkr(
+                pkg.netChildWithoutBedPkr,
+                input.umrahMarkupMode,
+                input.umrahMarkupValue
+              )
+            : pkg.childWithoutBedPricePkr,
+          multiHotelOptions: updatedMulti,
+        })
+      }
+
+      if (pkgUpdates.length > 0) {
+        const nowIso = now.toISOString()
+        const chunkSize = 150
+        for (let i = 0; i < pkgUpdates.length; i += chunkSize) {
+          const chunk = pkgUpdates.slice(i, i + chunkSize)
+          const valuesSql = sql.join(
+            chunk.map(
+              (u) => sql`(
+                ${u.id}::uuid,
+                ${u.sharingPricePkr}::bigint,
+                ${u.quintPricePkr}::bigint,
+                ${u.quadPricePkr}::bigint,
+                ${u.triplePricePkr}::bigint,
+                ${u.doublePricePkr}::bigint,
+                ${u.childWithoutBedPricePkr}::bigint,
+                ${input.umrahMarkupMode}::markup_mode,
+                ${input.umrahMarkupValue}::integer,
+                ${JSON.stringify(u.multiHotelOptions)}::jsonb
+              )`
+            ),
+            sql`, `
+          )
+          await tx.execute(sql`
+            UPDATE group_packages AS gp
+            SET
+              sharing_price_pkr = v.sharing_price_pkr,
+              quint_price_pkr = v.quint_price_pkr,
+              quad_price_pkr = v.quad_price_pkr,
+              triple_price_pkr = v.triple_price_pkr,
+              double_price_pkr = v.double_price_pkr,
+              child_without_bed_price_pkr = v.child_without_bed_price_pkr,
+              markup_mode = v.markup_mode,
+              markup_value = v.markup_value,
+              multi_hotel_options = v.multi_hotel_options,
+              updated_at = ${nowIso}::timestamptz
+            FROM (VALUES ${valuesSql}) AS v(
+              id, sharing_price_pkr, quint_price_pkr, quad_price_pkr,
+              triple_price_pkr, double_price_pkr, child_without_bed_price_pkr,
+              markup_mode, markup_value, multi_hotel_options
+            )
+            WHERE gp.id = v.id
+          `)
+        }
+      }
+
+      const ticketUpdates = supplierTickets
+        .filter((t) => (t.netAdultPkr ?? 0) > 0)
+        .map((t) => ({
+          id: t.id,
+          adultPricePkr: Math.max(
+            1,
+            computeVendorRetailPricePkr(
+              t.netAdultPkr,
+              input.ticketMarkupMode,
+              input.ticketMarkupValue
+            )
+          ),
+          childPricePkr: computeVendorRetailPricePkr(
+            t.netChildPkr,
+            input.ticketMarkupMode,
+            input.ticketMarkupValue
+          ),
+        }))
+
+      if (ticketUpdates.length > 0) {
+        const nowIso = now.toISOString()
+        const chunkSize = 150
+        for (let i = 0; i < ticketUpdates.length; i += chunkSize) {
+          const chunk = ticketUpdates.slice(i, i + chunkSize)
+          const valuesSql = sql.join(
+            chunk.map(
+              (t) => sql`(
+                ${t.id}::uuid,
+                ${t.adultPricePkr}::bigint,
+                ${t.childPricePkr}::bigint,
+                ${input.ticketMarkupMode}::markup_mode,
+                ${input.ticketMarkupValue}::integer
+              )`
+            ),
+            sql`, `
+          )
+          await tx.execute(sql`
+            UPDATE group_tickets AS gt
+            SET
+              adult_price_pkr = v.adult_price_pkr,
+              child_price_pkr = v.child_price_pkr,
+              markup_mode = v.markup_mode,
+              markup_value = v.markup_value,
+              updated_at = ${nowIso}::timestamptz
+            FROM (VALUES ${valuesSql}) AS v(
+              id, adult_price_pkr, child_price_pkr, markup_mode, markup_value
+            )
+            WHERE gt.id = v.id
+          `)
+        }
+      }
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "vendor_sync.update_markup_and_recalculate",
+          entityType: "supplier",
+          entityId: input.supplierId,
+          before: {
+            umrahMarkupMode: existingSupplier.umrahMarkupMode,
+            umrahMarkupValue: existingSupplier.umrahMarkupValue,
+            ticketMarkupMode: existingSupplier.ticketMarkupMode,
+            ticketMarkupValue: existingSupplier.ticketMarkupValue,
+          },
+          after: {
+            umrahMarkupMode: input.umrahMarkupMode,
+            umrahMarkupValue: input.umrahMarkupValue,
+            ticketMarkupMode: input.ticketMarkupMode,
+            ticketMarkupValue: input.ticketMarkupValue,
+            updatedPackagesCount: pkgUpdates.length,
+            updatedTicketsCount: ticketUpdates.length,
+          },
+        },
+        tx
+      )
+
+      return {
+        supplierId: input.supplierId,
+        updatedPackagesCount: pkgUpdates.length,
+        updatedTicketsCount: ticketUpdates.length,
+      }
+    })
+
+    revalidateVendorInventorySurface()
+    return { success: true as const, ...result }
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to update supplier markup rules.",
+    }
+  }
+}
+
+const toggleInventoryActiveSchema = z.object({
+  itemType: z.enum(["umrah_package", "group_ticket"]),
+  id: z.string().uuid("Invalid inventory item ID."),
+  isActive: z.boolean(),
+})
+
+/**
+ * Toggles `isActive` on a published `group_packages` or `group_tickets` record and syncs
+ * linked `vendor_sync_items.status` (`published` vs `dismissed`) (`admin` / `super_admin`).
+ */
+export async function toggleInventoryActiveAction(rawInput: unknown) {
+  const session = await requireAdmin()
+
+  const parsed = toggleInventoryActiveSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Invalid toggle request.",
+    }
+  }
+
+  const { itemType, id, isActive } = parsed.data
+  const now = new Date()
+  const nextSyncStatus = isActive ? "published" : "dismissed"
+
+  try {
+    const out = await withTransaction(async (tx) => {
+      let targetSlug: string | null = null
+
+      if (itemType === "umrah_package") {
+        const [updated] = await tx
+          .update(schema.groupPackages)
+          .set({ isActive, updatedAt: now })
+          .where(eq(schema.groupPackages.id, id))
+          .returning({
+            id: schema.groupPackages.id,
+            slug: schema.groupPackages.slug,
+          })
+
+        if (!updated) {
+          throw new Error("Umrah package not found.")
+        }
+        targetSlug = updated.slug
+
+        await tx
+          .update(schema.vendorSyncItems)
+          .set({ status: nextSyncStatus, updatedAt: now })
+          .where(eq(schema.vendorSyncItems.publishedPackageId, id))
+      } else {
+        const [updated] = await tx
+          .update(schema.groupTickets)
+          .set({ isActive, updatedAt: now })
+          .where(eq(schema.groupTickets.id, id))
+          .returning({
+            id: schema.groupTickets.id,
+            slug: schema.groupTickets.slug,
+          })
+
+        if (!updated) {
+          throw new Error("Group ticket not found.")
+        }
+        targetSlug = updated.slug
+
+        await tx
+          .update(schema.vendorSyncItems)
+          .set({ status: nextSyncStatus, updatedAt: now })
+          .where(eq(schema.vendorSyncItems.publishedTicketId, id))
+      }
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "vendor_sync.toggle_inventory_active",
+          entityType: itemType,
+          entityId: id,
+          after: { isActive, syncStatus: nextSyncStatus },
+        },
+        tx
+      )
+
+      return { targetSlug }
+    })
+
+    revalidateVendorInventorySurface(
+      itemType === "umrah_package" && out.targetSlug
+        ? [out.targetSlug]
+        : ["/group-tickets"]
+    )
+
+    return { success: true as const, itemType, id, isActive }
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to toggle inventory visibility.",
+    }
+  }
+}
+
+/**
+ * Curates 1..N staged `umrah_package` items (either legacy multi-row selections or Flight-Matrix
+ * `hotelOptions[]` filtered via `selectedOptionRefs` + `primaryOptionRef`) into a live `group_packages`
  * record (and `group_departures` batch when flight dates exist) with retail PKR computed server-side.
  */
 export async function curateAndPublishStagedFlightGroupAction(
@@ -368,6 +930,10 @@ export async function curateAndPublishStagedFlightGroupAction(
 
   const input = parsed.data
   const uniqueIds = Array.from(new Set(input.syncItemIds))
+  const selectedOptionRefsSet =
+    input.selectedOptionRefs && input.selectedOptionRefs.length > 0
+      ? new Set(input.selectedOptionRefs)
+      : null
 
   try {
     const result = await withTransaction(async (tx) => {
@@ -385,28 +951,84 @@ export async function curateAndPublishStagedFlightGroupAction(
         throw new Error("No matching staged Umrah packages found.")
       }
 
-      const decodedItems = items
-        .map((row) => ({
-          row,
-          pkg: parseStagedPackagePayload(row.payloadJson),
-        }))
-        .filter(
-          (
-            entry
-          ): entry is {
-            row: (typeof items)[number]
-            pkg: AlRamlahVendorSyncPackageV2
-          } => entry.pkg !== null
-        )
-
-      if (decodedItems.length === 0) {
-        throw new Error("Selected sync items contain invalid package payloads.")
+      interface ExpandedCandidateEntry {
+        row: (typeof items)[number]
+        pkg: AlRamlahVendorSyncPackageV2
+        isFromMatrix: boolean
       }
 
-      const sortedItems = [...decodedItems].sort((a, b) => {
-        if (input.primarySyncItemId) {
-          if (a.row.id === input.primarySyncItemId) return -1
-          if (b.row.id === input.primarySyncItemId) return 1
+      const decodedEntries: ExpandedCandidateEntry[] = []
+
+      for (const row of items) {
+        const pkg = parseStagedPackagePayload(row.payloadJson)
+        if (!pkg) continue
+
+        if (pkg.hotelOptions && pkg.hotelOptions.length > 0) {
+          let chosenOptions: AlRamlahVendorSyncHotelOptionV2[]
+          if (selectedOptionRefsSet) {
+            chosenOptions = pkg.hotelOptions.filter((opt) =>
+              selectedOptionRefsSet.has(opt.optionRef)
+            )
+            if (
+              chosenOptions.length === 0 &&
+              selectedOptionRefsSet.has(pkg.vendorExternalRef)
+            ) {
+              decodedEntries.push({ row, pkg, isFromMatrix: true })
+              continue
+            }
+          } else {
+            chosenOptions =
+              pkg.hotelOptions.length > 50
+                ? pkg.hotelOptions.slice(0, 10)
+                : pkg.hotelOptions
+          }
+
+          for (const opt of chosenOptions) {
+            decodedEntries.push({
+              row,
+              pkg: expandHotelOptionToPackageV2(pkg, opt),
+              isFromMatrix: true,
+            })
+          }
+        } else {
+          if (
+            selectedOptionRefsSet &&
+            !selectedOptionRefsSet.has(pkg.vendorExternalRef)
+          ) {
+            continue
+          }
+          decodedEntries.push({ row, pkg, isFromMatrix: false })
+        }
+      }
+
+      if (decodedEntries.length === 0) {
+        throw new Error(
+          selectedOptionRefsSet
+            ? "None of the selected hotel options matched this flight group."
+            : "Selected sync items contain invalid package payloads."
+        )
+      }
+
+      if (decodedEntries.length > 50) {
+        throw new Error(
+          "Cannot bundle more than 50 hotel options in one group package."
+        )
+      }
+
+      const sortedItems = [...decodedEntries].sort((a, b) => {
+        const aIsPrimary = input.primaryOptionRef
+          ? a.pkg.vendorExternalRef === input.primaryOptionRef
+          : Boolean(
+              input.primarySyncItemId && a.row.id === input.primarySyncItemId
+            )
+        const bIsPrimary = input.primaryOptionRef
+          ? b.pkg.vendorExternalRef === input.primaryOptionRef
+          : Boolean(
+              input.primarySyncItemId && b.row.id === input.primarySyncItemId
+            )
+
+        if (aIsPrimary !== bIsPrimary) {
+          return aIsPrimary ? -1 : 1
         }
         return lowestPositiveEntryPrice(a.pkg) - lowestPositiveEntryPrice(b.pkg)
       })
@@ -504,7 +1126,7 @@ export async function curateAndPublishStagedFlightGroupAction(
             : "Markazia"
 
         return {
-          pkgCode: `${supplier.codePrefix}-OPT-${idx + 2}`,
+          pkgCode: `ART-OPT-${idx + 2}`,
           label: `${optPkg.makkahHotel.name} / ${madinahName}`,
           makkahHotelName: optPkg.makkahHotel.name,
           makkahDistance: formatVendorHotelDistanceLabel(
@@ -551,7 +1173,9 @@ export async function curateAndPublishStagedFlightGroupAction(
       })
 
       const durationDays = resolveVendorDurationDays(primaryPkg)
-      const resolvedTitle = input.title?.trim() || primaryPkg.title
+      const resolvedTitle =
+        sanitizeVendorFreeText(input.title?.trim() || primaryPkg.title) ||
+        primaryPkg.title
       const resolvedTier =
         input.tier ??
         inferPackageTierFromSpecs(
@@ -561,24 +1185,25 @@ export async function curateAndPublishStagedFlightGroupAction(
         )
 
       const now = new Date()
-      const existingPublishedId =
-        primaryRow.publishedPackageId ??
-        (
-          await tx
-            .select({ id: schema.groupPackages.id })
-            .from(schema.groupPackages)
-            .where(
-              and(
-                eq(schema.groupPackages.supplierId, supplier.id),
-                eq(
-                  schema.groupPackages.vendorExternalRef,
-                  primaryPkg.vendorExternalRef
-                )
+      const matchedByPrimaryRef = (
+        await tx
+          .select({ id: schema.groupPackages.id })
+          .from(schema.groupPackages)
+          .where(
+            and(
+              eq(schema.groupPackages.supplierId, supplier.id),
+              eq(
+                schema.groupPackages.vendorExternalRef,
+                primaryPkg.vendorExternalRef
               )
             )
-            .limit(1)
-        )[0]?.id ??
-        null
+          )
+          .limit(1)
+      )[0]?.id
+
+      const existingPublishedId = primaryEntry.isFromMatrix
+        ? (matchedByPrimaryRef ?? null)
+        : (primaryRow.publishedPackageId ?? matchedByPrimaryRef ?? null)
 
       let existingSlug: string | null = null
       if (existingPublishedId) {
@@ -590,16 +1215,21 @@ export async function curateAndPublishStagedFlightGroupAction(
         existingSlug = exPkg?.slug ?? null
       }
 
+      const neutralFallbackSlug = buildNeutralUmrahPackageSlug(
+        supplier.id,
+        primaryPkg
+      )
       const slug = await allocateUniquePackageSlugTx(
         tx,
-        `${resolvedTitle}-${supplier.codePrefix}`,
+        input.title?.trim() ? resolvedTitle : neutralFallbackSlug,
         existingSlug
       )
 
+      const cleanAirlineName = sanitizeVendorFreeText(primaryPkg.airlineName)
       const highlights: string[] = [
         primaryPkg.packageMode === "land_only"
           ? "Land-Only Hotel & Ground Arrangement"
-          : `${primaryPkg.airlineName} (${primaryPkg.sectorSummary})`,
+          : `${cleanAirlineName || "Group Carrier"} (${primaryPkg.sectorSummary})`,
         `${primaryPkg.makkahNights} Nights Makkah · ${primaryPkg.madinahNights} Nights Madinah`,
         primaryPkg.makkahHotel.isShuttle
           ? "24/7 Haram Shuttle Hotel"
@@ -674,7 +1304,10 @@ export async function curateAndPublishStagedFlightGroupAction(
         packageRow = inserted!
       }
 
-      let departureId: string | null = primaryRow.publishedDepartureId ?? null
+      let departureId: string | null = primaryEntry.isFromMatrix
+        ? null
+        : (primaryRow.publishedDepartureId ?? null)
+
       if (
         primaryPkg.packageMode === "with_flight" &&
         primaryPkg.outboundFlight?.departureDate
@@ -767,10 +1400,8 @@ export async function curateAndPublishStagedFlightGroupAction(
           } else {
             const batchCode = await allocateUniqueBatchCodeTx(
               tx,
-              supplier.codePrefix,
-              primaryPkg.gatewayCode,
-              depDate,
-              primaryPkg.outboundFlight.flightNumber
+              supplier.id,
+              primaryPkg.vendorExternalRef
             )
             const [insertedDep] = await tx
               .insert(schema.groupDepartures)
@@ -801,7 +1432,9 @@ export async function curateAndPublishStagedFlightGroupAction(
         }
       }
 
-      const publishedSyncIds = sortedItems.map((entry) => entry.row.id)
+      const publishedSyncIds = Array.from(
+        new Set(sortedItems.map((entry) => entry.row.id))
+      )
       await tx
         .update(schema.vendorSyncItems)
         .set({
@@ -885,6 +1518,8 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
 
       const now = new Date()
       const publishedTicketIds: string[] = []
+      const airlineCache = new Map<string, string | null>()
+      const departureCityCache = new Map<string, string | null>()
 
       for (const item of items) {
         const payload = parseStagedTicketPayload(item.payloadJson)
@@ -909,15 +1544,26 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
         )
         const retailInfant = netInfant ?? 0
 
-        const airlineId = await resolveOrCreateAirlineIdTx(
-          tx,
-          payload.airlineIataCode,
-          payload.airlineName
-        )
-        const departureCityId = await resolveDepartureCityIdTx(
-          tx,
-          payload.originCode
-        )
+        const airlineCacheKey = `${(payload.airlineIataCode ?? "").trim().toUpperCase()}::${payload.airlineName.trim().toLowerCase()}`
+        let airlineId = airlineCache.get(airlineCacheKey)
+        if (airlineId === undefined) {
+          airlineId = await resolveOrCreateAirlineIdTx(
+            tx,
+            payload.airlineIataCode,
+            payload.airlineName
+          )
+          airlineCache.set(airlineCacheKey, airlineId)
+        }
+
+        const cityCacheKey = payload.originCode.trim().toUpperCase()
+        let departureCityId = departureCityCache.get(cityCacheKey)
+        if (departureCityId === undefined) {
+          departureCityId = await resolveDepartureCityIdTx(
+            tx,
+            payload.originCode
+          )
+          departureCityCache.set(cityCacheKey, departureCityId)
+        }
 
         const existingId =
           item.publishedTicketId ??
@@ -951,6 +1597,9 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
             ? payload.returnDate
             : null
 
+        const cleanAirlineName =
+          sanitizeVendorFreeText(payload.airlineName) || payload.airlineName
+
         let savedId: string
         if (existingId) {
           const [existingTicket] = await tx
@@ -973,7 +1622,7 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
               destinationCode: payload.destinationCode,
               sector: payload.sector,
               airlineId,
-              airlineNameSnapshot: payload.airlineName,
+              airlineNameSnapshot: cleanAirlineName,
               outboundFlightNumber: payload.outboundFlightNumber,
               outboundDate: payload.outboundDate,
               outboundTime: payload.outboundTime,
@@ -1004,11 +1653,14 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
         } else {
           const { slug, ticketCode } = await allocateUniqueTicketSlugAndCodeTx(
             tx,
-            supplier.codePrefix,
-            payload.originCode,
-            payload.destinationCode,
-            payload.outboundDate,
-            payload.outboundFlightNumber
+            supplier.id,
+            {
+              vendorExternalRef: payload.vendorExternalRef,
+              originCode: payload.originCode,
+              destinationCode: payload.destinationCode,
+              outboundFlightNumber: payload.outboundFlightNumber,
+              outboundDate: payload.outboundDate,
+            }
           )
           const [inserted] = await tx
             .insert(schema.groupTickets)
@@ -1022,7 +1674,7 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
               destinationCode: payload.destinationCode,
               sector: payload.sector,
               airlineId,
-              airlineNameSnapshot: payload.airlineName,
+              airlineNameSnapshot: cleanAirlineName,
               outboundFlightNumber: payload.outboundFlightNumber,
               outboundDate: payload.outboundDate,
               outboundTime: payload.outboundTime,

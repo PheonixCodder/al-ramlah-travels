@@ -24,10 +24,13 @@ import {
 } from "lucide-react"
 import { upsertGroupPackageWithBatches } from "@/app/actions/groups"
 import type { PackageWithRelations } from "@/components/admin/catalog/groups-client"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
   Sheet,
   SheetContent,
@@ -37,6 +40,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
+import { toast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
 export interface StudioHotelOption {
@@ -843,7 +847,13 @@ function PackageBuilderFormBody({
       })
 
       if (!res.success || !res.data) {
-        setError(res.error || "Failed to save package and batches.")
+        const msg = res.error || "Failed to save package and batches."
+        setError(msg)
+        toast.add({
+          title: "Package save failed",
+          description: msg,
+          type: "error",
+        })
         return
       }
 
@@ -1018,16 +1028,18 @@ function PackageBuilderFormBody({
       {/* Main Step Content */}
       <div className="flex flex-1 flex-col gap-6 px-6 py-5">
         {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-xl border border-status-danger-border bg-status-danger-bg p-3 text-xs font-medium text-status-danger"
+          <Alert
+            variant="destructive"
+            className="rounded-xl border-status-danger-border bg-status-danger-bg p-3 text-xs font-medium text-status-danger"
           >
             <AlertTriangle
-              className="mt-0.5 size-4 shrink-0 text-status-danger"
+              className="size-4 shrink-0 text-status-danger"
               aria-hidden="true"
             />
-            <span>{error}</span>
-          </div>
+            <AlertDescription className="text-xs text-current">
+              {error}
+            </AlertDescription>
+          </Alert>
         )}
 
         {/* STEP 1: ITINERARY, MODE & HOTELS */}
@@ -1194,22 +1206,20 @@ function PackageBuilderFormBody({
                     </Label>
                     <label
                       htmlFor="pb-custom-duration"
-                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-muted-foreground"
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground"
                     >
-                      <input
+                      <Checkbox
                         id="pb-custom-duration"
-                        type="checkbox"
                         checked={customDurationUnlocked}
-                        onChange={(e) => {
-                          const checked = e.target.checked
-                          setCustomDurationUnlocked(checked)
-                          if (!checked) {
+                        onCheckedChange={(checked) => {
+                          const next = Boolean(checked)
+                          setCustomDurationUnlocked(next)
+                          if (!next) {
                             setDurationDays(
                               Math.max(1, makkahNights + madinahNights + 1)
                             )
                           }
                         }}
-                        className="accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       />
                       <span>Custom</span>
                     </label>
@@ -1237,24 +1247,24 @@ function PackageBuilderFormBody({
                   <Label htmlFor="pb-airline" className="text-xs font-semibold">
                     Partner Airline
                   </Label>
-                  <select
+                  <NativeSelect
                     id="pb-airline"
                     value={airlineId}
                     onChange={(e) => setAirlineId(e.target.value)}
                     disabled={packageMode === "land_only"}
-                    className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                    className="w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs [&_select]:font-medium"
                   >
-                    <option value="">
+                    <NativeSelectOption value="">
                       {packageMode === "land_only"
                         ? "N/A (Land Only)"
                         : "Airline TBA"}
-                    </option>
+                    </NativeSelectOption>
                     {airlines.map((a) => (
-                      <option key={a.id} value={a.id}>
+                      <NativeSelectOption key={a.id} value={a.id}>
                         {a.name} ({a.iataCode})
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
 
@@ -1409,12 +1419,12 @@ function PackageBuilderFormBody({
                       placeholder="Distance (m)"
                       className="h-8 w-32 font-mono text-xs tabular-nums"
                     />
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                      <input
-                        type="checkbox"
+                    <label className="flex cursor-pointer items-center gap-2 text-xs">
+                      <Checkbox
                         checked={makkahIsShuttle}
-                        onChange={(e) => setMakkahIsShuttle(e.target.checked)}
-                        className="rounded text-primary"
+                        onCheckedChange={(checked) =>
+                          setMakkahIsShuttle(Boolean(checked))
+                        }
                       />
                       <span>Shuttle Service</span>
                     </label>
@@ -1521,12 +1531,12 @@ function PackageBuilderFormBody({
                       placeholder="Distance (m)"
                       className="h-8 w-32 font-mono text-xs tabular-nums"
                     />
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                      <input
-                        type="checkbox"
+                    <label className="flex cursor-pointer items-center gap-2 text-xs">
+                      <Checkbox
                         checked={madinahIsShuttle}
-                        onChange={(e) => setMadinahIsShuttle(e.target.checked)}
-                        className="rounded text-primary"
+                        onCheckedChange={(checked) =>
+                          setMadinahIsShuttle(Boolean(checked))
+                        }
                       />
                       <span>Shuttle Service</span>
                     </label>
@@ -2344,8 +2354,9 @@ function PackageBuilderFormBody({
                           <Label className="text-[11px] font-semibold">
                             Gateway *
                           </Label>
-                          <select
+                          <NativeSelect
                             value={row.departureCityId}
+                            aria-label="Departure gateway"
                             onChange={(e) => {
                               const nextCityId = e.target.value
                               const prevCode =
@@ -2362,14 +2373,14 @@ function PackageBuilderFormBody({
                                 ),
                               })
                             }}
-                            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs text-foreground"
+                            className="w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
                           >
                             {departureCities.map((c) => (
-                              <option key={c.id} value={c.id}>
+                              <NativeSelectOption key={c.id} value={c.id}>
                                 {c.cityName} ({c.airportCode})
-                              </option>
+                              </NativeSelectOption>
                             ))}
-                          </select>
+                          </NativeSelect>
                         </div>
 
                         <div className="flex flex-col gap-1">
@@ -2442,20 +2453,29 @@ function PackageBuilderFormBody({
                             <Label className="text-[11px] font-semibold">
                               Status
                             </Label>
-                            <select
+                            <NativeSelect
                               value={row.status}
+                              aria-label="Departure batch status"
                               onChange={(e) =>
                                 updateBatchRow(row.clientKey, {
                                   status: e.target.value as BatchStatus,
                                 })
                               }
-                              className="h-8 w-full rounded-lg border border-input bg-background px-1.5 text-xs text-foreground"
+                              className="w-full [&_select]:h-8 [&_select]:bg-background [&_select]:px-1.5 [&_select]:text-xs"
                             >
-                              <option value="open">Open</option>
-                              <option value="filling_fast">Filling Fast</option>
-                              <option value="sold_out">Sold Out</option>
-                              <option value="closed">Closed</option>
-                            </select>
+                              <NativeSelectOption value="open">
+                                Open
+                              </NativeSelectOption>
+                              <NativeSelectOption value="filling_fast">
+                                Filling Fast
+                              </NativeSelectOption>
+                              <NativeSelectOption value="sold_out">
+                                Sold Out
+                              </NativeSelectOption>
+                              <NativeSelectOption value="closed">
+                                Closed
+                              </NativeSelectOption>
+                            </NativeSelect>
                           </div>
                         </div>
                       </div>

@@ -1,10 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { Download, Loader2 } from "lucide-react"
+import { Download } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
 import { exportApplicationsCsvAction } from "@/app/actions/quotes"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { toast } from "@/components/ui/toast"
 import {
   buildSanitizedCsv,
   formatPktDateTimeLabel,
@@ -99,6 +101,11 @@ export function ExportCsvButton({
         formatPktDateTimeLabel(item.createdAt) || item.createdAt,
       ])
       triggerBrowserCsvDownload(buildSanitizedCsv(headers, rows), filename)
+      toast.add({
+        title: "CSV report exported",
+        description: `${rows.length} record(s) downloaded safely.`,
+        type: "success",
+      })
       return
     }
 
@@ -110,14 +117,21 @@ export function ExportCsvButton({
         status,
       })
       if (!res.success) {
-        setExportError(res.error || "Failed to export CSV.")
+        const msg = res.error || "Failed to export CSV."
+        setExportError(msg)
+        toast.add({ title: "Export failed", description: msg, type: "error" })
         return
       }
       triggerBrowserCsvDownload(res.csvContent, res.filename || filename)
+      toast.add({
+        title: "CSV report exported",
+        description: res.filename || filename,
+        type: "success",
+      })
     } catch (err) {
-      setExportError(
-        err instanceof Error ? err.message : "Failed to export CSV."
-      )
+      const msg = err instanceof Error ? err.message : "Failed to export CSV."
+      setExportError(msg)
+      toast.add({ title: "Export failed", description: msg, type: "error" })
     } finally {
       setIsExporting(false)
     }
@@ -130,17 +144,20 @@ export function ExportCsvButton({
         size="sm"
         disabled={isExporting}
         onClick={handleDownloadCsv}
-        className="gap-1.5 border-border bg-card text-xs font-semibold hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="border-border bg-card text-xs font-semibold hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {isExporting ? (
-          <Loader2 className="size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" />
+          <Spinner data-icon="inline-start" />
         ) : (
-          <Download className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <Download data-icon="inline-start" aria-hidden="true" />
         )}
         <span>{isExporting ? "Exporting…" : "Export CSV Report"}</span>
       </Button>
       {exportError && (
-        <span role="alert" className="text-[11px] font-medium text-status-danger">
+        <span
+          role="alert"
+          className="text-[11px] font-medium text-status-danger"
+        >
           {exportError}
         </span>
       )}

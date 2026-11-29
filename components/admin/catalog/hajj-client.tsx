@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/catalog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogClose,
@@ -23,7 +24,32 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import {
   AlertTriangle,
   ArrowDown,
@@ -182,15 +208,23 @@ function HajjPackageFormBody({
       })
 
       if (res.success) {
+        toast.add({
+          title: pkg ? "Hajj package updated" : "Hajj package created",
+          description: title.trim(),
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save Hajj 2027 package.")
+        const msg = res.error || "Failed to save Hajj 2027 package."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      setError(
+      const msg =
         err instanceof Error ? err.message : "Failed to save Hajj 2027 package."
-      )
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -212,9 +246,14 @@ function HajjPackageFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4 py-2">
@@ -257,17 +296,25 @@ function HajjPackageFormBody({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hajj-maktab">Maktab Camp Tier</Label>
-            <select
+            <NativeSelect
               id="hajj-maktab"
               value={maktabTier}
               onChange={(e) => setMaktabTier(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="A">Maktab A (VIP Kidana / Haram Close)</option>
-              <option value="B">Maktab B (Executive Mina)</option>
-              <option value="C">Maktab C (Standard Comfort)</option>
-              <option value="D">Maktab D (Economy Aziziyah)</option>
-            </select>
+              <NativeSelectOption value="A">
+                Maktab A (VIP Kidana / Haram Close)
+              </NativeSelectOption>
+              <NativeSelectOption value="B">
+                Maktab B (Executive Mina)
+              </NativeSelectOption>
+              <NativeSelectOption value="C">
+                Maktab C (Standard Comfort)
+              </NativeSelectOption>
+              <NativeSelectOption value="D">
+                Maktab D (Economy Aziziyah)
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hajj-days">Total Days</Label>
@@ -441,35 +488,41 @@ function HajjPackageFormBody({
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-3">
           <div className="flex flex-wrap items-center gap-4 text-xs">
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="hajj-is-indicative"
+              className="flex cursor-pointer items-center gap-2"
+            >
+              <Checkbox
+                id="hajj-is-indicative"
                 checked={isIndicative}
-                onChange={(e) => setIsIndicative(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsIndicative(checked === true)}
               />
               <span className="font-semibold text-status-warning">
                 Indicative Pre-Registration Only
               </span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="hajj-is-active"
+              className="flex cursor-pointer items-center gap-2"
+            >
+              <Checkbox
+                id="hajj-is-active"
                 checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsActive(checked === true)}
               />
               <span className="font-medium">Active on Website</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="hajj-is-featured"
+              className="flex cursor-pointer items-center gap-2"
+            >
+              <Checkbox
+                id="hajj-is-featured"
                 checked={isFeatured}
-                onChange={(e) => setIsFeatured(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsFeatured(checked === true)}
               />
               <span className="font-medium">Featured Tier</span>
-            </label>
+            </Label>
           </div>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="hajj-sort" className="text-xs">
@@ -562,6 +615,11 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
     tone: "error" | "info"
     text: string
   } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string
+    title: string
+  } | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [, startTransition] = useTransition()
 
   function handleToggle(id: string, current: boolean) {
@@ -573,12 +631,15 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
         setPackages((prev) =>
           prev.map((p) => (p.id === id ? { ...p, isActive: next } : p))
         )
+        toast.add({
+          title: next ? "Hajj package activated" : "Hajj package hidden",
+          type: "success",
+        })
         router.refresh()
       } else {
-        setBannerNotice({
-          tone: "error",
-          text: res.error || "Unable to update Hajj package status.",
-        })
+        const msg = res.error || "Unable to update Hajj package status."
+        setBannerNotice({ tone: "error", text: msg })
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
       }
     })
   }
@@ -605,44 +666,50 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
         orderedIds,
       })
       if (!res.success) {
-        setBannerNotice({
-          tone: "error",
-          text: res.error || "Failed to reorder Hajj packages.",
-        })
+        const msg = res.error || "Failed to reorder Hajj packages."
+        setBannerNotice({ tone: "error", text: msg })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleDelete(id: string, title: string) {
-    if (!window.confirm(`Remove Hajj package "${title}"?`)) return
+  function requestDelete(id: string, title: string) {
+    setDeleteTarget({ id, title })
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setIsDeleting(true)
     setBannerNotice(null)
-    startTransition(async () => {
-      const res = await deleteHajjPackage(id)
+
+    try {
+      const res = await deleteHajjPackage(target.id)
       if (res.softDeleted) {
         setPackages((prev) =>
-          prev.map((p) => (p.id === id ? { ...p, isActive: false } : p))
+          prev.map((p) => (p.id === target.id ? { ...p, isActive: false } : p))
         )
-        setBannerNotice({
-          tone: "info",
-          text:
-            res.error ||
-            "Referenced by existing Hajj inquiries, so it was deactivated instead.",
-        })
-        router.refresh()
+        const msg =
+          res.error ||
+          "Referenced by existing Hajj inquiries, so it was deactivated instead."
+        setBannerNotice({ tone: "info", text: msg })
+        toast.add({ title: "Package deactivated", description: msg, type: "info" })
+      } else if (!res.success) {
+        const msg = res.error || "Failed to delete Hajj package."
+        setBannerNotice({ tone: "error", text: msg })
+        toast.add({ title: "Delete failed", description: msg, type: "error" })
         return
+      } else {
+        setPackages((prev) => prev.filter((p) => p.id !== target.id))
+        toast.add({ title: "Hajj package deleted", description: target.title, type: "success" })
       }
-      if (!res.success) {
-        setBannerNotice({
-          tone: "error",
-          text: res.error || "Failed to delete Hajj package.",
-        })
-        return
-      }
-      setPackages((prev) => prev.filter((p) => p.id !== id))
+      setDeleteTarget(null)
       router.refresh()
-    })
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   return (
@@ -665,51 +732,50 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
         <HajjPackageDialog />
       </div>
 
-      <div className="flex items-start gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg p-4 text-xs text-status-warning">
-        <AlertTriangle
-          className="mt-0.5 size-5 shrink-0 text-status-warning"
-          aria-hidden="true"
-        />
-        <div className="space-y-1">
-          <p className="font-semibold text-status-warning">
-            OD-09e Regulatory Governance: Indicative 2027 Pre-Registration
-          </p>
-          <p className="leading-relaxed text-status-warning">
-            All Hajj 2027 cards accept non-binding consultation &amp; priority
-            waitlist registrations only until official Saudi Ministry of Hajj
-            &amp; Umrah (Nusuk/Kidana) and Pakistan MORA private quota tariffs
-            are ratified.
-          </p>
-        </div>
-      </div>
+      <Alert className="border-status-warning-border bg-status-warning-bg p-4 text-xs text-status-warning">
+        <AlertTriangle className="size-5 text-status-warning" aria-hidden="true" />
+        <AlertTitle className="font-semibold text-status-warning">
+          OD-09e Regulatory Governance: Indicative 2027 Pre-Registration
+        </AlertTitle>
+        <AlertDescription className="text-xs leading-relaxed text-status-warning">
+          All Hajj 2027 cards accept non-binding consultation &amp; priority
+          waitlist registrations only until official Saudi Ministry of Hajj
+          &amp; Umrah (Nusuk/Kidana) and Pakistan MORA private quota tariffs are
+          ratified.
+        </AlertDescription>
+      </Alert>
 
       {bannerNotice && (
-        <div
-          className={`rounded-xl border p-3 text-xs font-medium ${
+        <Alert
+          variant={bannerNotice.tone === "error" ? "destructive" : "default"}
+          className={
             bannerNotice.tone === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : "border-status-warning-border bg-status-warning-bg text-status-warning"
-          }`}
+          }
         >
-          {bannerNotice.text}
-        </div>
+          <AlertDescription className="text-xs font-medium text-current">
+            {bannerNotice.text}
+          </AlertDescription>
+        </Alert>
       )}
 
       {packages.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-14 text-center">
-          <Sparkles
-            className="mb-2 size-10 text-gold-text/70"
-            aria-hidden="true"
-          />
-          <h3 className="text-base font-semibold text-foreground">
-            No Hajj 2027 packages configured yet
-          </h3>
-          <p className="mt-1 mb-4 max-w-md text-xs text-muted-foreground">
-            Create an indicative Maktab A, B, or Aziziyah package tier to power
-            the public Hajj 2027 pre-registration showcase.
-          </p>
-          <HajjPackageDialog />
-        </div>
+        <Empty className="rounded-2xl border border-dashed border-border py-14">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Sparkles className="size-6 text-gold-text" aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>No Hajj 2027 packages configured yet</EmptyTitle>
+            <EmptyDescription className="text-xs">
+              Create an indicative Maktab A, B, or Aziziyah package tier to
+              power the public Hajj 2027 pre-registration showcase.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <HajjPackageDialog />
+          </EmptyContent>
+        </Empty>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {packages.map((pkg, idx) => (
@@ -904,7 +970,7 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => pkg.id && handleDelete(pkg.id, pkg.title)}
+                    onClick={() => pkg.id && requestDelete(pkg.id, pkg.title)}
                     className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     title="Delete Hajj Package"
                   >
@@ -916,6 +982,39 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
           ))}
         </div>
       )}
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Remove Hajj 2027 package?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes{" "}
+              <span className="font-semibold text-foreground">
+                &ldquo;{deleteTarget?.title}&rdquo;
+              </span>{" "}
+              from the catalog. Packages with inquiries are deactivated instead.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={confirmDelete}
+            >
+              {isDeleting ? "Removing…" : "Remove Package"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

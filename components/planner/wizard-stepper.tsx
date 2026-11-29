@@ -1,7 +1,6 @@
 "use client"
 
 import React from "react"
-import { usePlanner, type WizardStepId } from "./planner-context"
 import {
   Check,
   ArrowRight,
@@ -14,7 +13,12 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
+import { usePlanner, type WizardStepId } from "./planner-context"
 
 function StepIconRenderer({
   id,
@@ -25,17 +29,17 @@ function StepIconRenderer({
 }) {
   switch (id) {
     case "setup":
-      return <Calendar className={className} />
+      return <Calendar className={className} aria-hidden="true" />
     case "flights":
-      return <Plane className={className} />
+      return <Plane className={className} aria-hidden="true" />
     case "hotels":
-      return <Building className={className} />
+      return <Building className={className} aria-hidden="true" />
     case "transport":
-      return <Car className={className} />
+      return <Car className={className} aria-hidden="true" />
     case "ziyarat":
-      return <Compass className={className} />
+      return <Compass className={className} aria-hidden="true" />
     case "review":
-      return <ShieldCheck className={className} />
+      return <ShieldCheck className={className} aria-hidden="true" />
   }
 }
 
@@ -49,113 +53,119 @@ export function WizardStepperHeader() {
     totalSteps === 6
       ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
       : totalSteps === 5
-      ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
-      : totalSteps === 4
-      ? "grid grid-cols-2 sm:grid-cols-4"
-      : totalSteps === 3
-      ? "grid grid-cols-3"
-      : totalSteps === 2
-      ? "grid grid-cols-2"
-      : "flex flex-wrap items-center"
+        ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        : totalSteps === 4
+          ? "grid grid-cols-2 sm:grid-cols-4"
+          : totalSteps === 3
+            ? "grid grid-cols-3"
+            : totalSteps === 2
+              ? "grid grid-cols-2"
+              : "flex flex-wrap items-center"
 
   return (
-    <div className="w-full rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs mb-6">
-      {/* Top Progress Info */}
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F0] border border-[#C5A059]/60 px-3 py-1 text-[11px] font-bold text-[#7A5C1E]">
-            <Sparkles className="size-3 text-[#C5A059]" />
-            <span>
-              Step {currentStepIndex + 1} of {totalSteps}
-            </span>
-          </span>
-          <span className="text-xs font-semibold text-[#1A1D1A] hidden sm:inline">
-            {activeStep.title}
-          </span>
-        </div>
-
-        <span className="font-mono text-xs font-bold text-[#0A3622]">
-          {progressPercent}% Complete
-        </span>
-      </div>
-
-      {/* Progress Bar Track */}
-      <div className="h-2 w-full overflow-hidden rounded-full bg-[#E6DEC8]/50 border border-[#E6DEC8]/40">
-        <div
-          className="h-full bg-gradient-to-r from-[#0A3622] via-[#0F4C31] to-[#C5A059] transition-all duration-300 ease-out"
-          style={{ width: `${progressPercent}%` }}
-        />
-      </div>
-
-      {/* Clickable Step Pills / Tabs */}
-      <div className={cn("mt-4 gap-1.5 sm:gap-2 pt-0.5", stepGridClass)}>
-        {wizardSteps.map((step, idx) => {
-          const isCompleted = idx < currentStepIndex
-          const isActive = idx === currentStepIndex
-          const isUpcoming = idx > currentStepIndex
-
-          return (
-            <button
-              key={step.id}
-              type="button"
-              onClick={() => goToStep(step.id)}
-              className={cn(
-                "group flex w-full items-center justify-center gap-1 sm:gap-1.5 rounded-full px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition-all focus:outline-none focus:ring-2 focus:ring-[#C5A059]/50",
-                isActive &&
-                  "bg-[#0A3622] text-white shadow-xs border border-[#C5A059]",
-                isCompleted &&
-                  "bg-[#0A3622]/10 text-[#0A3622] border border-[#0A3622]/20 hover:bg-[#0A3622]/15",
-                isUpcoming &&
-                  "bg-[#FAF7F0] text-[#686E65] border border-[#E6DEC8] hover:border-[#C5A059]/60 hover:text-[#1A1D1A]"
-              )}
+    <Card className="mb-6 w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+      <CardContent className="p-4 sm:p-5">
+        {/* Top Progress Info */}
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className="border-gold-border bg-secondary px-2.5 py-0.5 text-xs font-semibold text-gold-text"
             >
-              {isCompleted ? (
-                <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[#0A3622] text-white">
-                  <Check className="size-2.5 stroke-[3]" />
-                </span>
-              ) : (
-                <span
-                  className={cn(
-                    "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                    isActive
-                      ? "bg-[#C5A059] text-[#0A3622]"
-                      : "bg-[#E6DEC8] text-[#686E65]"
-                  )}
-                >
-                  {step.stepNumber}
-                </span>
-              )}
-
-              <StepIconRenderer
-                id={step.id}
-                className="size-3.5 shrink-0 opacity-80"
-              />
-              <span className="whitespace-nowrap tracking-tight">{step.shortTitle}</span>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Active Step Banner */}
-      <div className="mt-4 pt-4 border-t border-[#E6DEC8]/60 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FAF7F0] border border-[#C5A059]/40 text-[#0A3622] shadow-xs">
-            <StepIconRenderer
-              id={activeStep.id}
-              className="size-5 text-[#7A5C1E]"
-            />
-          </div>
-          <div>
-            <h3 className="text-base sm:text-lg font-bold text-[#0A3622]">
+              <Sparkles className="size-3 text-gold-text" aria-hidden="true" />
+              <span>
+                Step {currentStepIndex + 1} of {totalSteps}
+              </span>
+            </Badge>
+            <span className="hidden text-xs font-semibold text-foreground sm:inline">
               {activeStep.title}
-            </h3>
-            <p className="text-xs text-[#686E65] leading-snug">
-              {activeStep.subtitle}
-            </p>
+            </span>
+          </div>
+
+          <span className="text-xs font-bold text-primary tabular-nums">
+            {progressPercent}% Complete
+          </span>
+        </div>
+
+        {/* Progress Bar */}
+        <Progress
+          value={progressPercent}
+          aria-label="Custom Umrah itinerary completion progress"
+          className="gap-0 *:data-[slot=progress-track]:h-2 *:data-[slot=progress-track]:border *:data-[slot=progress-track]:border-border *:data-[slot=progress-track]:bg-secondary [&_[data-slot=progress-indicator]]:bg-primary [&_[data-slot=progress-indicator]]:motion-reduce:transition-none"
+        />
+
+        {/* Clickable Step Pills / Tabs */}
+        <div className={cn("mt-4 gap-1.5 pt-0.5 sm:gap-2", stepGridClass)}>
+          {wizardSteps.map((step, idx) => {
+            const isCompleted = idx < currentStepIndex
+            const isActive = idx === currentStepIndex
+
+            return (
+              <Button
+                key={step.id}
+                type="button"
+                variant={
+                  isActive ? "default" : isCompleted ? "secondary" : "outline"
+                }
+                size="sm"
+                onClick={() => goToStep(step.id)}
+                className={cn(
+                  "h-auto w-full justify-center gap-1 rounded-full px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors motion-reduce:transition-none sm:gap-1.5 sm:px-2.5",
+                  isActive && "border-gold-border bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
+                  isCompleted &&
+                    "border-primary/20 bg-primary/10 text-primary hover:bg-primary/15",
+                  !isActive &&
+                    !isCompleted &&
+                    "border-border bg-background text-muted-foreground hover:border-gold-border hover:text-foreground"
+                )}
+              >
+                {isCompleted ? (
+                  <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <Check className="size-2.5 stroke-[3]" aria-hidden="true" />
+                  </span>
+                ) : (
+                  <span
+                    className={cn(
+                      "flex size-4 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+                      isActive
+                        ? "bg-gold text-gold-foreground"
+                        : "bg-secondary text-muted-foreground"
+                    )}
+                  >
+                    {step.stepNumber}
+                  </span>
+                )}
+
+                <StepIconRenderer
+                  id={step.id}
+                  className="size-3.5 shrink-0 opacity-85"
+                />
+                <span className="tracking-tight whitespace-nowrap">
+                  {step.shortTitle}
+                </span>
+              </Button>
+            )
+          })}
+        </div>
+
+        {/* Active Step Banner */}
+        <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-gold-border/60 bg-secondary text-gold-text shadow-2xs">
+              <StepIconRenderer id={activeStep.id} className="size-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-primary sm:text-lg">
+                {activeStep.title}
+              </h3>
+              <p className="text-xs leading-snug text-muted-foreground">
+                {activeStep.subtitle}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -176,59 +186,73 @@ export function WizardBottomNav() {
   const nextStep = isLastStep ? null : wizardSteps[currentStepIndex + 1]
 
   return (
-    <div className="w-full rounded-2xl border border-[#E6DEC8] bg-[#FAF7F0] p-4 sm:p-5 shadow-xs mt-2">
-      <div className="flex items-center justify-between gap-3">
-        {/* Left: Previous Button */}
-        <div>
-          {!isFirstStep && prevStep ? (
-            <button
-              type="button"
-              onClick={goToPrevStep}
-              className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-[#E6DEC8] bg-white px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#1A1D1A] shadow-xs hover:bg-[#FAF7F0] hover:border-[#C5A059] transition-all focus:outline-none focus:ring-2 focus:ring-[#C5A059]"
-            >
-              <ArrowLeft className="size-4 text-[#7A5C1E]" />
-              <span className="hidden sm:inline">Previous:</span>
-              <span>{prevStep.shortTitle}</span>
-            </button>
-          ) : (
-            <div className="text-[11px] text-[#686E65] font-medium italic pl-1 hidden sm:block">
-              Step 1 • Initial Setup
-            </div>
-          )}
-        </div>
+    <Card className="mt-2 w-full rounded-2xl border border-border bg-secondary py-0 shadow-xs ring-0">
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3">
+          {/* Left: Previous Button */}
+          <div>
+            {!isFirstStep && prevStep ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={goToPrevStep}
+                className="h-auto rounded-xl border-border bg-card px-3 py-2.5 text-xs font-semibold text-foreground whitespace-nowrap shadow-xs transition-colors hover:border-gold-border hover:bg-background motion-reduce:transition-none sm:px-4 sm:text-sm"
+              >
+                <ArrowLeft
+                  className="size-4 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">Previous:</span>
+                <span>{prevStep.shortTitle}</span>
+              </Button>
+            ) : (
+              <div className="hidden pl-1 text-xs font-medium text-muted-foreground italic sm:block">
+                Step 1: Initial Setup
+              </div>
+            )}
+          </div>
 
-        {/* Center: Step Indicator */}
-        <div className="text-center">
-          <span className="text-xs font-semibold text-[#7A5C1E]">
-            Step {currentStepIndex + 1} of {totalSteps}
-          </span>
-          <p className="text-[11px] text-[#686E65] hidden md:block">
-            {activeStep.shortTitle}
-          </p>
-        </div>
+          {/* Center: Step Indicator */}
+          <div className="text-center">
+            <span className="text-xs font-semibold text-gold-text tabular-nums">
+              Step {currentStepIndex + 1} of {totalSteps}
+            </span>
+            <p className="hidden text-xs text-muted-foreground md:block">
+              {activeStep.shortTitle}
+            </p>
+          </div>
 
-        {/* Right: Next Step / Action */}
-        <div>
-          {!isLastStep && nextStep ? (
-            <button
-              type="button"
-              onClick={goToNextStep}
-              className="group flex items-center gap-2 rounded-xl bg-[#0A3622] px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md shadow-[#0A3622]/20 hover:bg-[#0F4C31] hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-[#C5A059]"
-            >
-              <span>Continue to {nextStep.shortTitle}</span>
-              <ArrowRight className="size-4 text-[#C5A059] transition-transform group-hover:translate-x-1" />
-            </button>
-          ) : (
-            <a
-              href="#lead-contact-form"
-              className="flex items-center gap-1.5 rounded-xl border border-[#C5A059]/60 bg-white px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-[#0A3622] shadow-xs hover:bg-[#FAF7F0] transition-colors"
-            >
-              <Sparkles className="size-3.5 text-[#C5A059]" />
-              <span>Fill Details Below</span>
-            </a>
-          )}
+          {/* Right: Next Step / Action */}
+          <div>
+            {!isLastStep && nextStep ? (
+              <Button
+                type="button"
+                onClick={goToNextStep}
+                className="group h-auto rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground whitespace-nowrap shadow-md shadow-primary/20 transition-colors hover:bg-primary-hover motion-reduce:transition-none sm:px-5 sm:text-sm"
+              >
+                <span>Continue to {nextStep.shortTitle}</span>
+                <ArrowRight
+                  className="size-4 text-gold transition-transform group-hover:translate-x-1 motion-reduce:transition-none"
+                  aria-hidden="true"
+                />
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<a href="#lead-contact-form" />}
+                className="h-auto rounded-xl border-gold-border bg-card px-3 py-2.5 text-xs font-bold text-primary whitespace-nowrap shadow-xs transition-colors hover:bg-background motion-reduce:transition-none sm:px-4 sm:text-sm"
+              >
+                <Sparkles
+                  className="size-3.5 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Fill Details Below</span>
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   )
 }

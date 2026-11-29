@@ -14,8 +14,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertVehicle } from "@/app/actions/catalog"
 import { Coins, Loader2, Plus } from "lucide-react"
 
@@ -106,17 +113,22 @@ function VehicleFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: vehicle ? "Vehicle updated" : "Vehicle added",
+          description: name,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save vehicle.")
+        const msg = res.error || "Failed to save vehicle."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save vehicle.")
-      }
+      const msg = err instanceof Error ? err.message : "Failed to save vehicle."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -135,9 +147,14 @@ function VehicleFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5 py-2">
@@ -155,42 +172,67 @@ function VehicleFormBody({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="v-category">Category</Label>
-            <select
+            <NativeSelect
               id="v-category"
               value={category}
               onChange={(e) =>
                 setCategory(
                   e.target.value as
-                    "sedan" | "suv" | "van" | "minibus" | "bus" | "train"
+                    | "sedan"
+                    | "suv"
+                    | "van"
+                    | "minibus"
+                    | "bus"
+                    | "train"
                 )
               }
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="sedan">Sedan (Camry/Sonata)</option>
-              <option value="suv">Luxury SUV (GMC/Fortuner)</option>
-              <option value="van">Family Van (HiAce/Staria)</option>
-              <option value="minibus">Minibus (Coaster)</option>
-              <option value="bus">Luxury Coach Bus</option>
-              <option value="train">Haramain High-Speed Train</option>
-            </select>
+              <NativeSelectOption value="sedan">
+                Sedan (Camry/Sonata)
+              </NativeSelectOption>
+              <NativeSelectOption value="suv">
+                Luxury SUV (GMC/Fortuner)
+              </NativeSelectOption>
+              <NativeSelectOption value="van">
+                Family Van (HiAce/Staria)
+              </NativeSelectOption>
+              <NativeSelectOption value="minibus">
+                Minibus (Coaster)
+              </NativeSelectOption>
+              <NativeSelectOption value="bus">
+                Luxury Coach Bus
+              </NativeSelectOption>
+              <NativeSelectOption value="train">
+                Haramain High-Speed Train
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="v-mode">Booking Mode</Label>
-            <select
+            <NativeSelect
               id="v-mode"
               value={bookingMode}
               onChange={(e) =>
                 setBookingMode(
                   e.target.value as
-                    "private_only" | "shared_and_private" | "shared_only"
+                    | "private_only"
+                    | "shared_and_private"
+                    | "shared_only"
                 )
               }
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="private_only">Private Only</option>
-              <option value="shared_and_private">Shared &amp; Private</option>
-              <option value="shared_only">Shared Only</option>
-            </select>
+              <NativeSelectOption value="private_only">
+                Private Only
+              </NativeSelectOption>
+              <NativeSelectOption value="shared_and_private">
+                Shared &amp; Private
+              </NativeSelectOption>
+              <NativeSelectOption value="shared_only">
+                Shared Only
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
         </div>
 
@@ -277,24 +319,30 @@ function VehicleFormBody({
 
         <div className="flex items-center justify-between border-t border-border pt-3">
           <div className="flex items-center gap-4">
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="v-custom-pickup"
+              className="flex cursor-pointer items-center gap-2 text-xs font-normal"
+            >
+              <Checkbox
+                id="v-custom-pickup"
                 checked={allowsCustomPickupTime}
-                onChange={(e) => setAllowsCustomPickupTime(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) =>
+                  setAllowsCustomPickupTime(checked === true)
+                }
               />
               <span>Custom Pickup Time</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="v-active"
+              className="flex cursor-pointer items-center gap-2 text-xs"
+            >
+              <Checkbox
+                id="v-active"
                 checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsActive(checked === true)}
               />
               <span className="font-medium">Active in Fleet</span>
-            </label>
+            </Label>
           </div>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="v-sort" className="text-xs">

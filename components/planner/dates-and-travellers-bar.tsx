@@ -1,10 +1,14 @@
 "use client"
 
 import React from "react"
+import { Calendar, Users, Plus, Minus, ArrowRight } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { getTodayPktIso } from "@/components/public/public-utils"
 import { usePlanner, addDaysToDateString } from "./planner-context"
 import { PlannerDatePicker, formatDisplayDate } from "./planner-date-picker"
-import { getTodayPktIso } from "@/components/public/public-utils"
-import { Calendar, Users, Plus, Minus, ArrowRight } from "lucide-react"
 
 export function DatesAndTravellersBar() {
   const {
@@ -25,165 +29,202 @@ export function DatesAndTravellersBar() {
   const todayPktIso = React.useMemo(() => getTodayPktIso(), [])
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <div className="flex w-full flex-col gap-4">
       {/* Card 1: Pilgrims & Room Capacity (Full-Width) */}
-      <div className="flex flex-col justify-between rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs w-full">
-        <div>
-          {/* Header */}
-          <div className="flex items-center justify-between mb-3">
-            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-              <Users className="size-3.5 text-[#C5A059]" />
-              Pilgrims &amp; Room Capacity
-            </span>
-            <div className="flex items-center gap-1.5">
-              <span className="rounded-md bg-[#FAF7F0] border border-[#E6DEC8] px-2.5 py-0.5 text-[10px] font-semibold text-[#0A3622] tabular-nums">
-                {bedAndSeatCount} {bedAndSeatCount === 1 ? "Bed & Seat" : "Beds & Seats"}
-              </span>
-              <span className="rounded-md bg-[#F5EFE6] border border-[#E6DEC8] px-2.5 py-0.5 text-[10px] font-medium text-[#686E65] tabular-nums">
-                {totalPassportCount} {totalPassportCount === 1 ? "Passport" : "Passports"}
-              </span>
-            </div>
+      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
+          <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+            <Users className="size-4 text-gold-text" aria-hidden="true" />
+            <span>Pilgrims &amp; Room Capacity</span>
+          </CardTitle>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className="rounded-md border-border bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums"
+            >
+              {bedAndSeatCount}{" "}
+              {bedAndSeatCount === 1 ? "Bed & Seat" : "Beds & Seats"}
+            </Badge>
+            <Badge
+              variant="secondary"
+              className="rounded-md border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums"
+            >
+              {totalPassportCount}{" "}
+              {totalPassportCount === 1 ? "Passport" : "Passports"}
+            </Badge>
           </div>
+        </CardHeader>
 
+        <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
           {/* 3-Column Pilgrims Grid: Adults, Children & Infants */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {/* Adults Counter */}
-            <div className="flex items-center justify-between rounded-xl border border-[#E6DEC8] bg-[#FAF7F0] p-3 sm:p-3.5">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary p-3 sm:p-3.5">
               <div className="flex flex-col">
-                <span className="text-xs font-bold text-[#1A1D1A]">Adults</span>
-                <span className="text-[10px] text-[#686E65]">
-                  12+ yrs · Bed &amp; Seat
+                <span className="text-xs font-bold text-foreground">Adults</span>
+                <span className="text-xs text-muted-foreground">
+                  12+ yrs, Bed &amp; Seat
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <button
+              <ButtonGroup>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   disabled={adults <= 1}
                   onClick={() => setTravellers({ adults: adults - 1 })}
-                  className="flex size-7 items-center justify-center rounded-md border border-[#E6DEC8] bg-white text-[#1A1D1A] disabled:opacity-40 hover:bg-[#F5EFE6] transition-colors"
                   title="Decrease Adults"
+                  aria-label="Decrease Adults"
+                  className="bg-card"
                 >
-                  <Minus className="size-3.5" />
-                </button>
-                <span className="w-6 text-center font-mono font-bold text-sm text-[#0A3622] tabular-nums">
+                  <Minus className="size-3.5" aria-hidden="true" />
+                </Button>
+                <ButtonGroupText className="w-8 justify-center border-border bg-card px-0 text-sm font-bold text-primary tabular-nums">
                   {adults}
-                </span>
-                <button
+                </ButtonGroupText>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   onClick={() => setTravellers({ adults: adults + 1 })}
-                  className="flex size-7 items-center justify-center rounded-md border border-[#E6DEC8] bg-white text-[#1A1D1A] hover:bg-[#F5EFE6] transition-colors"
                   title="Increase Adults"
+                  aria-label="Increase Adults"
+                  className="bg-card"
                 >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
+                  <Plus className="size-3.5" aria-hidden="true" />
+                </Button>
+              </ButtonGroup>
             </div>
 
             {/* Children Counter */}
-            <div className="flex items-center justify-between rounded-xl border border-[#E6DEC8] bg-[#FAF7F0] p-3 sm:p-3.5">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary p-3 sm:p-3.5">
               <div className="flex flex-col">
-                <span className="text-xs font-bold text-[#1A1D1A]">Children</span>
-                <span className="text-[10px] text-[#686E65]">
-                  2–11 yrs · Bed &amp; Seat
+                <span className="text-xs font-bold text-foreground">
+                  Children
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  2–11 yrs, Bed &amp; Seat
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <button
+              <ButtonGroup>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   disabled={children <= 0}
                   onClick={() => setTravellers({ children: children - 1 })}
-                  className="flex size-7 items-center justify-center rounded-md border border-[#E6DEC8] bg-white text-[#1A1D1A] disabled:opacity-40 hover:bg-[#F5EFE6] transition-colors"
                   title="Decrease Children"
+                  aria-label="Decrease Children"
+                  className="bg-card"
                 >
-                  <Minus className="size-3.5" />
-                </button>
-                <span className="w-6 text-center font-mono font-bold text-sm text-[#0A3622] tabular-nums">
+                  <Minus className="size-3.5" aria-hidden="true" />
+                </Button>
+                <ButtonGroupText className="w-8 justify-center border-border bg-card px-0 text-sm font-bold text-primary tabular-nums">
                   {children}
-                </span>
-                <button
+                </ButtonGroupText>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   onClick={() => setTravellers({ children: children + 1 })}
-                  className="flex size-7 items-center justify-center rounded-md border border-[#E6DEC8] bg-white text-[#1A1D1A] hover:bg-[#F5EFE6] transition-colors"
                   title="Increase Children"
+                  aria-label="Increase Children"
+                  className="bg-card"
                 >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
+                  <Plus className="size-3.5" aria-hidden="true" />
+                </Button>
+              </ButtonGroup>
             </div>
 
             {/* Infants Counter */}
-            <div className="flex items-center justify-between rounded-xl border border-[#E6DEC8] bg-[#FAF7F0] p-3 sm:p-3.5">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary p-3 sm:p-3.5">
               <div className="flex flex-col">
-                <span className="text-xs font-bold text-[#1A1D1A]">Infants</span>
-                <span className="text-[10px] text-[#686E65]">
-                  Under 2 yrs · Visa &amp; Air Ticket (0 Beds/Seats)
+                <span className="text-xs font-bold text-foreground">
+                  Infants
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Under 2 yrs, 0 Beds/Seats
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <button
+              <ButtonGroup>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   disabled={infants <= 0}
                   onClick={() => setTravellers({ infants: infants - 1 })}
-                  className="flex size-7 items-center justify-center rounded-md border border-[#E6DEC8] bg-white text-[#1A1D1A] disabled:opacity-40 hover:bg-[#F5EFE6] transition-colors"
                   title="Decrease Infants"
+                  aria-label="Decrease Infants"
+                  className="bg-card"
                 >
-                  <Minus className="size-3.5" />
-                </button>
-                <span className="w-6 text-center font-mono font-bold text-sm text-[#0A3622] tabular-nums">
+                  <Minus className="size-3.5" aria-hidden="true" />
+                </Button>
+                <ButtonGroupText className="w-8 justify-center border-border bg-card px-0 text-sm font-bold text-primary tabular-nums">
                   {infants}
-                </span>
-                <button
+                </ButtonGroupText>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   disabled={infants >= adults}
                   onClick={() => setTravellers({ infants: infants + 1 })}
-                  className="flex size-7 items-center justify-center rounded-md border border-[#E6DEC8] bg-white text-[#1A1D1A] disabled:opacity-40 hover:bg-[#F5EFE6] transition-colors"
                   title={
                     infants >= adults
                       ? "Infants cannot exceed accompanying adults"
                       : "Increase Infants"
                   }
+                  aria-label="Increase Infants"
+                  className="bg-card"
                 >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
+                  <Plus className="size-3.5" aria-hidden="true" />
+                </Button>
+              </ButtonGroup>
             </div>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Card 2: Travel Window (Rendered ONLY when CitySequenceModule is NOT active) */}
       {!hasCityLegs && (
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6DEC8] bg-white p-4 sm:p-5 shadow-xs w-full">
-          <div>
-            {/* Header */}
-            <div className="flex items-center justify-between mb-3">
-              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0A3622]">
-                <Calendar className="size-3.5 text-[#C5A059]" />
-                KSA Travel Dates {pillars.visa ? "(Required for Visa Tier)" : ""}
+        <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
+            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
+              <Calendar className="size-4 text-gold-text" aria-hidden="true" />
+              <span>
+                KSA Travel Dates{" "}
+                {pillars.visa ? "(Required for Visa Tier)" : ""}
               </span>
-              <span className="inline-flex items-center rounded-full bg-[#FAF7F0] border border-[#C5A059]/40 px-3 py-1 text-xs font-semibold text-[#7A5C1E] tabular-nums">
-                {totalKsaDays} {totalKsaDays === 1 ? "Day" : "Days"} Total
-              </span>
-            </div>
+            </CardTitle>
+            <Badge
+              variant="outline"
+              className="border-gold-border/60 bg-secondary px-3 py-0.5 text-xs font-semibold text-gold-text tabular-nums"
+            >
+              {totalKsaDays} {totalKsaDays === 1 ? "Day" : "Days"} Total
+            </Badge>
+          </CardHeader>
 
+          <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
             {presetMode === "transport_only" ? (
-              <div className="flex flex-col gap-2.5 rounded-xl border border-[#C5A059]/30 bg-[#FAF7F0] p-4">
+              <div className="flex flex-col gap-2.5 rounded-xl border border-gold-border/50 bg-secondary p-4">
                 <div className="flex items-center gap-3">
-                  <span className="text-sm sm:text-base font-bold text-[#0A3622] tabular-nums">
+                  <span className="text-sm font-bold text-primary tabular-nums sm:text-base">
                     {formatDisplayDate(dates.arrivalDate)}
                   </span>
-                  <ArrowRight className="size-4 text-[#C5A059]" />
-                  <span className="text-sm sm:text-base font-bold text-[#0A3622] tabular-nums">
+                  <ArrowRight
+                    className="size-4 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span className="text-sm font-bold text-primary tabular-nums sm:text-base">
                     {formatDisplayDate(dates.departureDate)}
                   </span>
                 </div>
-                <p className="text-xs text-[#686E65] border-t border-[#E6DEC8]/60 pt-2">
+                <p className="border-t border-border pt-2 text-xs text-muted-foreground">
                   Calculated from your enabled transfer dates.
                 </p>
               </div>
             ) : (
               <div className="space-y-2.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <PlannerDatePicker
                     id="travel-arrival-date"
                     label="KSA Arrival Date *"
@@ -200,14 +241,16 @@ export function DatesAndTravellersBar() {
                   />
                 </div>
                 {pillars.visa && (
-                  <p className="text-[11px] text-[#686E65]">
-                    Your Umrah visa duration tier (Short-Term ≤30 Days vs Extended &gt;30 Days) is calculated automatically on the server from your KSA arrival and departure dates.
+                  <p className="text-xs text-muted-foreground">
+                    Your Umrah visa duration tier (Short-Term &le;30 Days vs
+                    Extended &gt;30 Days) is calculated automatically on the
+                    server from your KSA arrival and departure dates.
                   </p>
                 )}
               </div>
             )}
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
     </div>
   )

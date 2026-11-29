@@ -1,9 +1,18 @@
 "use client"
 
 import React from "react"
-import { usePlanner, type ServicePillars } from "./planner-context"
-import { ShieldCheck, Plane, Building, Car, Compass, Check, Lock } from "lucide-react"
+import {
+  ShieldCheck,
+  Plane,
+  Building,
+  Car,
+  Compass,
+  Lock,
+} from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
+import { usePlanner, type ServicePillars } from "./planner-context"
 
 interface PillarItem {
   key: keyof ServicePillars
@@ -51,84 +60,82 @@ export function ServicePillarToggles() {
 
   return (
     <div className="w-full">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold tracking-wider text-[#7A5C1E] uppercase">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+        <span className="text-xs font-semibold text-gold-text">
           Active Service Pillars
         </span>
-        <span className="text-xs text-[#686E65]">
-          Click any card to toggle on/off
+        <span className="text-xs text-muted-foreground">
+          Toggle any service card on or off
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         {PILLARS.map((pillar) => {
           const Icon = pillar.icon
           const isActive = pillars[pillar.key]
           const isOnlyActive = activeCount === 1 && isActive
 
           return (
-            <button
+            <label
               key={pillar.key}
-              type="button"
-              onClick={() => togglePillar(pillar.key)}
               title={
                 isOnlyActive
                   ? "At least 1 service pillar is required"
                   : undefined
               }
               className={cn(
-                "group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059]",
+                "group relative flex cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
                 isActive
-                  ? "border-[#0A3622] bg-white ring-1 ring-[#0A3622]/15 shadow-sm"
-                  : "border-[#E6DEC8] bg-[#FAF7F0]/60 opacity-60 hover:opacity-100 hover:border-[#C5A059]/60 hover:bg-white",
+                  ? "border-primary bg-card shadow-sm ring-1 ring-primary/15"
+                  : "border-border bg-secondary/60 opacity-75 hover:border-gold-border hover:bg-card hover:opacity-100",
                 isOnlyActive && "cursor-default"
               )}
             >
-              {/* Top Row: Icon on left, checkmark indicator on right */}
-              <div className="flex w-full items-center justify-between mb-2.5">
+              {/* Top Row: Icon on left, Switch on right */}
+              <div className="mb-2.5 flex w-full items-center justify-between gap-2">
                 <div
                   className={cn(
-                    "flex size-7 items-center justify-center rounded-lg transition-colors",
+                    "flex size-7 items-center justify-center rounded-lg transition-colors motion-reduce:transition-none",
                     isActive
-                      ? "bg-[#0A3622] text-[#C5A059]"
-                      : "bg-[#F5EFE6] text-[#686E65] group-hover:bg-[#C5A059]/15 group-hover:text-[#7A5C1E]"
+                      ? "bg-primary text-gold"
+                      : "bg-muted text-muted-foreground group-hover:bg-accent group-hover:text-gold-text"
                   )}
                 >
                   <Icon className="size-4" />
                 </div>
-                <div
-                  className={cn(
-                    "flex size-4 shrink-0 items-center justify-center rounded-full border transition-all",
-                    isActive
-                      ? "border-[#0A3622] bg-[#0A3622] text-white"
-                      : "border-[#C5A059]/50 bg-white"
-                  )}
-                >
-                  {isActive && <Check className="size-2.5 stroke-[3]" />}
-                </div>
+
+                <Switch
+                  checked={isActive}
+                  disabled={isOnlyActive}
+                  onCheckedChange={() => togglePillar(pillar.key)}
+                  aria-label={`Include ${pillar.title}`}
+                />
               </div>
 
               {/* Title & Subtitle Below */}
               <div>
                 <h4
                   className={cn(
-                    "font-semibold text-xs leading-snug",
-                    isActive ? "text-[#0A3622]" : "text-[#1A1D1A]"
+                    "text-xs leading-snug font-semibold",
+                    isActive ? "text-primary" : "text-foreground"
                   )}
                 >
                   {pillar.title}
                 </h4>
-                <p className="text-[11px] text-[#686E65] mt-0.5 leading-tight">
+                <p className="mt-0.5 text-xs leading-tight text-muted-foreground">
                   {pillar.subtitle}
                 </p>
                 {isOnlyActive && (
-                  <div className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-[#7A5C1E]">
-                    <Lock className="size-2.5 text-[#7A5C1E] shrink-0" />
+                  <Badge
+                    variant="outline"
+                    className="mt-1.5 border-gold-border bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text"
+                  >
+                    <Lock className="size-2.5 shrink-0" aria-hidden="true" />
                     <span>Required</span>
-                  </div>
+                  </Badge>
                 )}
               </div>
-            </button>
+            </label>
           )
         })}
       </div>

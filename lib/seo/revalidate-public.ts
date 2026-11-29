@@ -25,6 +25,26 @@ export const PUBLIC_SEO_PATHS = [
 
 export type PublicSeoPath = (typeof PUBLIC_SEO_PATHS)[number]
 
+const ADDITIONAL_REVALIDATED_HUBS = [
+  "/custom-umrah",
+  "/umrah-packages",
+  "/group-tickets",
+  "/umrah-packages/from-multan",
+  "/umrah-packages/from-sialkot",
+  "/umrah-packages/from-faisalabad",
+  "/umrah-packages/from-peshawar",
+  "/umrah-packages/from-quetta",
+] as const
+
+function clearGlobalFlightMatrixCache(): void {
+  const g = globalThis as {
+    __alRamlahFlightMatrixCache?: unknown
+    __alRamlahFlightMatrixBuildPromise?: unknown
+  }
+  g.__alRamlahFlightMatrixCache = undefined
+  g.__alRamlahFlightMatrixBuildPromise = undefined
+}
+
 /**
  * Revalidates all public SEO hubs, city/guide spokes, `/sitemap.xml`, and optional package slugs
  * when catalog, group departure, CMS, flyer, or agency settings records mutate (`SEO-007`, `S01-005`).
@@ -33,7 +53,12 @@ export type PublicSeoPath = (typeof PUBLIC_SEO_PATHS)[number]
 export function revalidatePublicSeoPaths(
   extraPathsOrSlugs?: ReadonlyArray<string | null | undefined>
 ): void {
-  const uniquePaths = new Set<string>(PUBLIC_SEO_PATHS)
+  clearGlobalFlightMatrixCache()
+
+  const uniquePaths = new Set<string>([
+    ...PUBLIC_SEO_PATHS,
+    ...ADDITIONAL_REVALIDATED_HUBS,
+  ])
 
   if (extraPathsOrSlugs) {
     for (const raw of extraPathsOrSlugs) {
@@ -55,9 +80,15 @@ export function revalidatePublicSeoPaths(
     }
   }
 
-  try {
-    revalidatePath("/umrah-packages/[slug]", "page")
-  } catch {
-    // Safe no-op outside Next.js incremental cache runtime
+  for (const pattern of [
+    "/umrah-packages/[slug]",
+    "/group-tickets/[route]",
+    "/umrah-packages/from-[city]",
+  ]) {
+    try {
+      revalidatePath(pattern, "page")
+    } catch {
+      // Safe no-op outside Next.js incremental cache runtime
+    }
   }
 }

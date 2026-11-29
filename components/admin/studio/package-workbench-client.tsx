@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,6 +11,8 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Copy,
   Edit2,
@@ -20,25 +23,42 @@ import {
   Plane,
   Plus,
   Search,
-  Server,
+  Star,
   Trash2,
-  XCircle,
+  X,
 } from "lucide-react"
 import {
   cloneGroupDepartureBatch,
   deleteGroupDeparture,
   deleteGroupPackage,
-  toggleGroupPackageActive,
 } from "@/app/actions/groups"
+import {
+  getAdminFlightOptionsAction,
+  toggleInventoryActiveAction,
+} from "@/app/actions/vendor-sync"
 import {
   DepartureBatchDialog,
   type DepartureBatchData,
 } from "@/components/admin/catalog/departure-batch-dialog"
 import type { PackageWithRelations } from "@/components/admin/catalog/groups-client"
+import { useSafeQueryClient } from "@/components/providers/query-provider"
 import {
   PackageBuilderSheet,
   type StudioHotelOption,
 } from "@/components/admin/studio/package-builder-sheet"
+import type { AdminFlightHotelOptionDto } from "@/lib/umrah/flight-matrix-engine"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -50,12 +70,49 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { toast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
+export type StudioPackageRecord = PackageWithRelations & {
+  optionsCount?: number
+}
+
 export interface PackageWorkbenchClientProps {
-  initialPackages: PackageWithRelations[]
+  initialPackages: StudioPackageRecord[]
   airlines: { id: string; name: string; iataCode: string }[]
   hotels: StudioHotelOption[]
   departureCities: { id: string; cityName: string; airportCode: string }[]
@@ -64,14 +121,27 @@ export interface PackageWorkbenchClientProps {
   onSwitchToSync?: () => void
   builderOpen?: boolean
   onBuilderOpenChange?: (open: boolean) => void
-  editingPackage?: PackageWithRelations | null
-  onEditingPackageChange?: (pkg: PackageWithRelations | null) => void
+  editingPackage?: StudioPackageRecord | null
+  onEditingPackageChange?: (pkg: StudioPackageRecord | null) => void
 }
 
-type VisibilityFilter = "all" | "live" | "needs_batch" | "hidden"
-type GatewayFilter = "all" | "LHE" | "KHI" | "ISB"
-type TierFilter = "all" | "vip_5star" | "gold" | "silver" | "bronze" | "economy"
+type VisibilityFilter = "all" | "live" | "hidden"
 type ModeFilter = "all" | "with_flight" | "land_only"
+type MatrixSortMode = "price_asc" | "distance_asc"
+
+const FLIGHTS_PER_PAGE = 20
+const MATRIX_ROWS_PER_PAGE = 25
+
+const GATEWAY_PILLS = [
+  { code: "all", label: "All" },
+  { code: "LHE", label: "LHE" },
+  { code: "ISB", label: "ISB" },
+  { code: "KHI", label: "KHI" },
+  { code: "MUX", label: "MUX" },
+  { code: "SKT", label: "SKT" },
+  { code: "LYP", label: "LYP" },
+  { code: "PEW", label: "PEW" },
+] as const
 
 const TIER_BADGE_META: Record<
   PackageWithRelations["tier"],
@@ -101,32 +171,82 @@ const TIER_BADGE_META: Record<
   },
 }
 
-const GATEWAY_FILTER_OPTIONS: readonly {
-  key: GatewayFilter
+const MATRIX_SORT_ITEMS: Array<{ value: MatrixSortMode; label: string }> = [
+  { value: "price_asc", label: "Lowest Price" },
+  { value: "distance_asc", label: "Closest to Haram" },
+]
+
+const MODE_FILTER_ITEMS: Array<{ value: ModeFilter; label: string }> = [
+  { value: "all", label: "All Modes" },
+  { value: "with_flight", label: "With Flight" },
+  { value: "land_only", label: "Without Flight" },
+]
+
+const VISIBILITY_FILTER_ITEMS: Array<{
+  value: VisibilityFilter
   label: string
-}[] = [
-  { key: "all", label: "All Gateways" },
-  { key: "LHE", label: "Lahore (LHE)" },
-  { key: "KHI", label: "Karachi (KHI)" },
-  { key: "ISB", label: "Islamabad (ISB)" },
+}> = [
+  { value: "all", label: "All Visibility" },
+  { value: "live", label: "Live on Website" },
+  { value: "hidden", label: "Hidden" },
 ]
 
-const TIER_FILTER_OPTIONS: readonly { key: TierFilter; label: string }[] = [
-  { key: "all", label: "All Tiers" },
-  { key: "vip_5star", label: "VIP 5-Star" },
-  { key: "gold", label: "Gold" },
-  { key: "silver", label: "Silver" },
-  { key: "bronze", label: "Bronze" },
-  { key: "economy", label: "Economy" },
-]
-
-function getOpenFutureBatches(pkg: PackageWithRelations, todayPktIso: string) {
+function getOpenFutureBatches(pkg: StudioPackageRecord, todayPktIso: string) {
   return pkg.departures.filter(
     (dep) =>
       (dep.status === "open" || dep.status === "filling_fast") &&
       dep.departureDate >= todayPktIso &&
       dep.totalSeats - dep.bookedSeats > 0
   )
+}
+
+function getPrimaryDeparture(pkg: StudioPackageRecord, todayPktIso: string) {
+  const open = getOpenFutureBatches(pkg, todayPktIso)
+  if (open[0]) return open[0]
+  const future = pkg.departures.find((d) => d.departureDate >= todayPktIso)
+  return future ?? pkg.departures[0] ?? null
+}
+
+function getLowestTierSummary(pkg: StudioPackageRecord): {
+  label: string
+  retail: number
+  net: number | null
+} {
+  const candidates = [
+    {
+      label: "Sharing",
+      retail: pkg.sharingPricePkr ?? 0,
+      net: pkg.netSharingPkr ?? null,
+    },
+    {
+      label: "Quint",
+      retail: pkg.quintPricePkr ?? 0,
+      net: pkg.netQuintPkr ?? null,
+    },
+    {
+      label: "Quad",
+      retail: pkg.quadPricePkr ?? 0,
+      net: pkg.netQuadPkr ?? null,
+    },
+    {
+      label: "Triple",
+      retail: pkg.triplePricePkr ?? 0,
+      net: pkg.netTriplePkr ?? null,
+    },
+    {
+      label: "Double",
+      retail: pkg.doublePricePkr ?? 0,
+      net: pkg.netDoublePkr ?? null,
+    },
+  ]
+
+  let best: { label: string; retail: number; net: number | null } | null = null
+  for (const item of candidates) {
+    if (item.retail > 0 && (!best || item.retail < best.retail)) {
+      best = item
+    }
+  }
+  return best ?? { label: "Quad", retail: 0, net: null }
 }
 
 function addDaysToIso(isoDate: string, daysOffset: number): string {
@@ -146,6 +266,38 @@ function addDaysToIso(isoDate: string, daysOffset: number): string {
   ].join("-")
 }
 
+function formatMatrixCellPrice(
+  retail: number,
+  net: number | null | undefined,
+  showWholesale: boolean
+) {
+  if (!retail || retail <= 0) {
+    return (
+      <span className="font-sans text-[11px] font-medium text-muted-foreground">
+        On Request
+      </span>
+    )
+  }
+  return (
+    <div className="flex flex-col items-end">
+      <span className="text-xs font-bold text-primary">
+        PKR{" "}
+        <span className="font-mono tabular-nums">
+          {retail.toLocaleString("en-PK")}
+        </span>
+      </span>
+      {showWholesale && net !== null && net !== undefined && net > 0 && (
+        <span className="text-[10px] text-muted-foreground">
+          Net{" "}
+          <span className="font-mono tabular-nums">
+            {net.toLocaleString("en-PK")}
+          </span>
+        </span>
+      )}
+    </div>
+  )
+}
+
 function CloneBatchDialogBody({
   pkg,
   sourceBatch,
@@ -153,8 +305,8 @@ function CloneBatchDialogBody({
   onCancel,
   onCloned,
 }: {
-  pkg: PackageWithRelations
-  sourceBatch: PackageWithRelations["departures"][number]
+  pkg: StudioPackageRecord
+  sourceBatch: StudioPackageRecord["departures"][number]
   cities: { id: string; cityName: string; airportCode: string }[]
   onCancel: () => void
   onCloned: (
@@ -403,6 +555,1076 @@ function CloneBatchDialogBody({
   )
 }
 
+function FlightPackageRowCard({
+  pkg,
+  todayPktIso,
+  isSuperAdmin,
+  isExpanded,
+  isToggleBusy,
+  departureCities,
+  onToggleCombinations,
+  onToggleActive,
+  onEdit,
+  onDeletePackage,
+  onCloneBatch,
+  onDeleteBatch,
+  onBatchSaved,
+}: {
+  pkg: StudioPackageRecord
+  todayPktIso: string
+  isSuperAdmin: boolean
+  isExpanded: boolean
+  isToggleBusy: boolean
+  departureCities: { id: string; cityName: string; airportCode: string }[]
+  onToggleCombinations: () => void
+  onToggleActive: () => void
+  onEdit: () => void
+  onDeletePackage: () => void
+  onCloneBatch: (batch: StudioPackageRecord["departures"][number]) => void
+  onDeleteBatch: (batchId: string, batchCode: string) => void
+  onBatchSaved: () => void
+}) {
+  const queryClient = useSafeQueryClient()
+  const [drawerTab, setDrawerTab] = React.useState<"matrix" | "batches">(
+    "matrix"
+  )
+  const [matrixSearch, setMatrixSearch] = React.useState("")
+  const [matrixSort, setMatrixSort] =
+    React.useState<MatrixSortMode>("price_asc")
+  const [matrixPage, setMatrixPage] = React.useState(1)
+
+  const matrixQuery = useQuery(
+    {
+      queryKey: ["admin-flight-options", pkg.id ?? pkg.slug, isSuperAdmin],
+      queryFn: async () => {
+        if (!pkg.id) {
+          return {
+            success: true as const,
+            includeWholesale: isSuperAdmin,
+            options: [] as AdminFlightHotelOptionDto[],
+          }
+        }
+        const res = await getAdminFlightOptionsAction(pkg.id)
+        if (!res.success) {
+          throw new Error(res.error || "Unable to load hotel matrix.")
+        }
+        return res
+      },
+      enabled: Boolean(isExpanded && pkg.id),
+      staleTime: 60_000,
+    },
+    queryClient
+  )
+
+  const matrixOptions = React.useMemo(
+    () => matrixQuery.data?.options ?? [],
+    [matrixQuery.data]
+  )
+  const includeWholesaleMatrix =
+    matrixQuery.data?.includeWholesale ?? isSuperAdmin
+  const matrixError =
+    matrixQuery.error instanceof Error
+      ? matrixQuery.error.message
+      : matrixQuery.error
+        ? "Unable to load hotel matrix."
+        : null
+
+  const openBatches = getOpenFutureBatches(pkg, todayPktIso)
+  const primaryDep = getPrimaryDeparture(pkg, todayPktIso)
+  const isLandOnly = pkg.packageMode === "land_only"
+  const tierMeta = TIER_BADGE_META[pkg.tier] ?? TIER_BADGE_META.gold
+
+  const optionsCount =
+    pkg.optionsCount ??
+    (pkg.multiHotelOptions?.length ? 1 + pkg.multiHotelOptions.length : 1)
+
+  const seatsRemaining = primaryDep
+    ? Math.max(0, primaryDep.totalSeats - primaryDep.bookedSeats)
+    : 0
+  const totalSeats = primaryDep ? primaryDep.totalSeats : 0
+
+  const lowestTier = getLowestTierSummary(pkg)
+  const hasLowestNet =
+    isSuperAdmin &&
+    lowestTier.net !== null &&
+    lowestTier.net > 0 &&
+    lowestTier.retail > 0
+  const lowestProfit = hasLowestNet
+    ? lowestTier.retail - (lowestTier.net ?? 0)
+    : null
+
+  const makkahName =
+    pkg.makkahHotel?.name ?? pkg.makkahHotelNameSnapshot ?? "Makkah Hotel TBA"
+  const makkahMeters =
+    pkg.makkahHotel?.distanceMeters ?? pkg.makkahDistanceMeters
+  const makkahShuttle =
+    pkg.makkahHotel?.accessType === "shuttle" || Boolean(pkg.makkahIsShuttle)
+
+  const madinahName =
+    pkg.madinahHotel?.name ??
+    pkg.madinahHotelNameSnapshot ??
+    "Madinah Hotel TBA"
+  const madinahMeters =
+    pkg.madinahHotel?.distanceMeters ?? pkg.madinahDistanceMeters
+  const madinahShuttle =
+    pkg.madinahHotel?.accessType === "shuttle" || Boolean(pkg.madinahIsShuttle)
+
+  const filteredMatrixOptions = React.useMemo(() => {
+    const q = matrixSearch.trim().toLowerCase()
+    const filtered = q
+      ? matrixOptions.filter(
+          (opt) =>
+            opt.makkahHotelName.toLowerCase().includes(q) ||
+            (opt.madinahHotelName ?? "").toLowerCase().includes(q) ||
+            (opt.makkahRoad ?? "").toLowerCase().includes(q) ||
+            (opt.madinahRoad ?? "").toLowerCase().includes(q) ||
+            opt.optionCode.toLowerCase().includes(q)
+        )
+      : matrixOptions
+
+    return [...filtered].sort((a, b) => {
+      if (matrixSort === "distance_asc") {
+        if (a.makkahIsShuttle !== b.makkahIsShuttle) {
+          return a.makkahIsShuttle ? 1 : -1
+        }
+        const da = a.makkahDistanceMeters ?? 999_999
+        const db = b.makkahDistanceMeters ?? 999_999
+        if (da !== db) return da - db
+      }
+      const pa = a.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER
+      const pb = b.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER
+      return pa - pb
+    })
+  }, [matrixOptions, matrixSearch, matrixSort])
+
+  const matrixTotalPages = Math.max(
+    1,
+    Math.ceil(filteredMatrixOptions.length / MATRIX_ROWS_PER_PAGE)
+  )
+  const safeMatrixPage = Math.min(matrixPage, matrixTotalPages)
+  const paginatedMatrixOptions = filteredMatrixOptions.slice(
+    (safeMatrixPage - 1) * MATRIX_ROWS_PER_PAGE,
+    safeMatrixPage * MATRIX_ROWS_PER_PAGE
+  )
+
+  return (
+    <section
+      aria-label={pkg.title}
+      className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs transition-colors hover:border-gold-border/80 motion-reduce:transition-none"
+    >
+      {/* Clean Saer-Style Row */}
+      <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between">
+        {/* Left: Airline, Flight, Dates & Hotels */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-xs font-bold text-primary">
+              {isLandOnly ? "LAND" : pkg.airline?.iataCode || "AIR"}
+            </span>
+
+            {!isLandOnly && primaryDep && (
+              <span className="font-mono text-xs font-bold text-foreground tabular-nums">
+                {primaryDep.outboundFlightNumber || "Flight TBA"}
+                {primaryDep.returnFlightNumber
+                  ? ` / ${primaryDep.returnFlightNumber}`
+                  : ""}
+              </span>
+            )}
+
+            <Badge
+              variant="outline"
+              className={cn("text-[11px] font-semibold", tierMeta.className)}
+            >
+              {tierMeta.label}
+            </Badge>
+
+            <Badge
+              variant="outline"
+              className="border-border bg-secondary/50 text-[11px] font-medium text-foreground"
+            >
+              {isLandOnly ? "Land Only" : "With Flight"}
+            </Badge>
+
+            {!pkg.isActive ? (
+              <Badge
+                variant="secondary"
+                className="border border-border bg-secondary text-[11px] font-semibold text-muted-foreground"
+              >
+                Hidden Draft
+              </Badge>
+            ) : !isLandOnly && openBatches.length === 0 ? (
+              <Badge
+                variant="outline"
+                className="border-status-warning-border bg-status-warning-bg text-[11px] font-semibold text-status-warning"
+              >
+                Hidden on Site (0 Open Batches)
+              </Badge>
+            ) : (
+              <Badge
+                variant="outline"
+                className="border-status-success-border bg-status-success-bg text-[11px] font-semibold text-status-success"
+              >
+                {isLandOnly
+                  ? "Live (Land Only)"
+                  : `Live (${openBatches.length} Open ${openBatches.length === 1 ? "Batch" : "Batches"})`}
+              </Badge>
+            )}
+
+            <Badge
+              variant="outline"
+              className="border-gold-border/80 bg-accent/35 text-[11px] font-semibold text-gold-text"
+            >
+              <span className="font-mono tabular-nums">
+                {optionsCount.toLocaleString("en-PK")}
+              </span>{" "}
+              {optionsCount === 1 ? "hotel pair" : "hotel pairs"}
+            </Badge>
+
+            {isSuperAdmin && pkg.supplier && (
+              <Badge
+                variant="outline"
+                className="border-gold-border/70 bg-accent/25 text-[10px] font-semibold text-gold-text"
+              >
+                <span className="font-mono">{pkg.supplier.codePrefix}</span> ·{" "}
+                <span>{pkg.supplier.name}</span>
+              </Badge>
+            )}
+          </div>
+
+          {/* Title + Slug */}
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h3 className="font-sans text-sm font-bold text-foreground sm:text-base">
+              {pkg.title}
+            </h3>
+            <Link
+              href={`/umrah-packages/${pkg.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span className="font-mono">/{pkg.slug}</span>
+              <span className="sr-only">
+                {" "}
+                View {pkg.title} on public website
+              </span>
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </Link>
+          </div>
+
+          {/* Flight Route, Dates, Seats */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {!isLandOnly && primaryDep ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                  <Plane
+                    className="size-3.5 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <span className="font-mono tabular-nums">
+                      {primaryDep.departureCity?.airportCode || "PK"}
+                    </span>{" "}
+                    → JED
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1">
+                  <Calendar
+                    className="size-3.5 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono tabular-nums">
+                    {primaryDep.departureDate} → {primaryDep.returnDate}
+                  </span>
+                  <span className="font-medium text-foreground">
+                    (
+                    <span className="font-mono tabular-nums">
+                      {pkg.durationDays}
+                    </span>
+                    d)
+                  </span>
+                </span>
+
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                    seatsRemaining <= 0
+                      ? "border-status-danger-border bg-status-danger-bg text-status-danger"
+                      : seatsRemaining <= 8
+                        ? "border-status-warning-border bg-status-warning-bg text-status-warning"
+                        : "border-status-success-border bg-status-success-bg text-status-success"
+                  )}
+                >
+                  <span className="font-mono tabular-nums">
+                    {seatsRemaining} / {totalSeats}
+                  </span>{" "}
+                  <span>seats</span>
+                </span>
+              </>
+            ) : (
+              <span className="font-medium text-foreground">
+                <span className="font-semibold">
+                  <span className="font-mono tabular-nums">
+                    {pkg.durationDays}
+                  </span>
+                  d
+                </span>{" "}
+                ({pkg.makkahNights}N Makkah, {pkg.madinahNights}N Madinah),
+                Flexible Arrival
+              </span>
+            )}
+          </div>
+
+          {/* Base Makkah & Madinah Hotel Preview */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <span className="inline-flex items-center gap-1 text-foreground">
+              <Footprints
+                className="size-3.5 text-primary"
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-primary">Makkah:</span>{" "}
+              <span>{makkahName}</span>
+              {makkahMeters !== null && makkahMeters !== undefined && (
+                <span className="font-mono text-muted-foreground tabular-nums">
+                  ({makkahMeters}m)
+                </span>
+              )}
+              {makkahShuttle && (
+                <Badge variant="secondary" className="text-[10px]">
+                  Shuttle
+                </Badge>
+              )}
+            </span>
+
+            <span className="inline-flex items-center gap-1 text-foreground">
+              <Footprints
+                className="size-3.5 text-gold-text"
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-gold-text">Madinah:</span>{" "}
+              <span>{madinahName}</span>
+              {madinahMeters !== null && madinahMeters !== undefined && (
+                <span className="font-mono text-muted-foreground tabular-nums">
+                  ({madinahMeters}m)
+                </span>
+              )}
+              {madinahShuttle && (
+                <Badge variant="secondary" className="text-[10px]">
+                  Shuttle
+                </Badge>
+              )}
+            </span>
+          </div>
+        </div>
+
+        {/* Right: Pricing, Toggle & Actions */}
+        <div className="flex flex-col items-start gap-3 border-t border-border pt-3 lg:w-[340px] lg:shrink-0 lg:items-end lg:border-t-0 lg:pt-0">
+          {/* Pricing Readout */}
+          <div className="flex flex-col items-start gap-1 lg:items-end">
+            {hasLowestNet && lowestProfit !== null ? (
+              <div className="flex flex-col items-start gap-0.5 lg:items-end">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-muted-foreground">
+                    Net PKR{" "}
+                    <span className="font-mono tabular-nums">
+                      {(lowestTier.net ?? 0).toLocaleString("en-PK")}
+                    </span>
+                  </span>
+                  <span className="text-muted-foreground">→</span>
+                  <span className="text-base font-bold text-primary">
+                    Retail PKR{" "}
+                    <span className="font-mono tabular-nums">
+                      {lowestTier.retail.toLocaleString("en-PK")}
+                    </span>
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-muted-foreground">
+                    {lowestTier.label} base
+                  </span>
+                  <span className="rounded-full border border-status-success-border bg-status-success-bg px-2 py-0.5 text-[10px] font-semibold text-status-success">
+                    +PKR{" "}
+                    <span className="font-mono tabular-nums">
+                      {lowestProfit.toLocaleString("en-PK")}
+                    </span>{" "}
+                    profit
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-start gap-0.5 lg:items-end">
+                <span className="text-base font-bold text-primary">
+                  {lowestTier.retail > 0 ? (
+                    <>
+                      Retail PKR{" "}
+                      <span className="font-mono tabular-nums">
+                        {lowestTier.retail.toLocaleString("en-PK")}
+                      </span>
+                    </>
+                  ) : (
+                    "On Request"
+                  )}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {lowestTier.label} / Lowest
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-muted-foreground">
+              <span>
+                Sha:{" "}
+                <span className="font-mono font-medium text-foreground tabular-nums">
+                  {(pkg.sharingPricePkr ?? 0) > 0
+                    ? (pkg.sharingPricePkr ?? 0).toLocaleString("en-PK")
+                    : "Req"}
+                </span>
+              </span>
+              <span>
+                Qui:{" "}
+                <span className="font-mono font-medium text-foreground tabular-nums">
+                  {(pkg.quintPricePkr ?? 0) > 0
+                    ? (pkg.quintPricePkr ?? 0).toLocaleString("en-PK")
+                    : "Req"}
+                </span>
+              </span>
+              <span>
+                Qua:{" "}
+                <span className="font-mono font-medium text-foreground tabular-nums">
+                  {pkg.quadPricePkr > 0
+                    ? pkg.quadPricePkr.toLocaleString("en-PK")
+                    : "Req"}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          {/* Controls */}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 px-2.5 py-1">
+              <Switch
+                checked={pkg.isActive}
+                disabled={isToggleBusy}
+                aria-label={`Toggle ${pkg.title} live visibility`}
+                onCheckedChange={onToggleActive}
+              />
+              <span
+                className={cn(
+                  "text-[11px] font-semibold",
+                  pkg.isActive ? "text-status-success" : "text-muted-foreground"
+                )}
+              >
+                {pkg.isActive ? "Live" : "Hidden"}
+              </span>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-expanded={isExpanded}
+              onClick={onToggleCombinations}
+              className="cursor-pointer gap-1 border-gold-border bg-background text-xs font-semibold text-primary hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span>
+                View{" "}
+                <span className="font-mono tabular-nums">
+                  {optionsCount.toLocaleString("en-PK")}
+                </span>{" "}
+                {optionsCount === 1 ? "Combination" : "Combinations"}
+              </span>
+              {isExpanded ? (
+                <ChevronUp className="size-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onEdit}
+              className="cursor-pointer gap-1 text-xs font-semibold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Edit2 className="size-3.5 text-gold-text" aria-hidden="true" />
+              <span>Edit</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={`Delete ${pkg.title}`}
+              onClick={onDeletePackage}
+              className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Inline Expanded Unblurred Hotel Matrix & Batches Drawer */}
+      {isExpanded && (
+        <Tabs
+          value={drawerTab}
+          onValueChange={(value) => {
+            if (value === "matrix" || value === "batches") {
+              setDrawerTab(value)
+            }
+          }}
+          className="flex flex-col gap-3 border-t border-border bg-secondary/25 p-4"
+        >
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <TabsList className="h-auto border border-border bg-card p-1">
+              <TabsTrigger
+                value="matrix"
+                className="flex-none cursor-pointer px-2.5 py-1.5 text-xs font-semibold data-active:bg-primary data-active:text-primary-foreground"
+              >
+                Hotel Matrix (
+                <span className="font-mono tabular-nums">
+                  {matrixOptions.length || optionsCount}
+                </span>
+                )
+              </TabsTrigger>
+              <TabsTrigger
+                value="batches"
+                className="flex-none cursor-pointer px-2.5 py-1.5 text-xs font-semibold data-active:bg-primary data-active:text-primary-foreground"
+              >
+                Departure Batches (
+                <span className="font-mono tabular-nums">
+                  {pkg.departures.length}
+                </span>
+                )
+              </TabsTrigger>
+            </TabsList>
+
+            {drawerTab === "matrix" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <InputGroup className="h-8 flex-1 bg-background sm:w-64 sm:flex-none">
+                  <InputGroupAddon align="inline-start">
+                    <Search aria-hidden="true" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    value={matrixSearch}
+                    onChange={(e) => {
+                      setMatrixSearch(e.target.value)
+                      setMatrixPage(1)
+                    }}
+                    placeholder="Search Makkah or Madinah hotel…"
+                    aria-label="Search Makkah or Madinah hotel"
+                    className="text-xs"
+                  />
+                  {matrixSearch && (
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label="Clear hotel matrix search"
+                        onClick={() => {
+                          setMatrixSearch("")
+                          setMatrixPage(1)
+                        }}
+                      >
+                        <X aria-hidden="true" />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+
+                <Select
+                  items={MATRIX_SORT_ITEMS}
+                  value={matrixSort}
+                  onValueChange={(value) => {
+                    if (value === "price_asc" || value === "distance_asc") {
+                      setMatrixSort(value)
+                      setMatrixPage(1)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    aria-label="Sort hotel combinations"
+                    className="w-40 cursor-pointer bg-background text-xs font-medium"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {MATRIX_SORT_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {drawerTab === "batches" && pkg.id && (
+              <DepartureBatchDialog
+                packageId={pkg.id}
+                cities={departureCities}
+                todayPktIso={todayPktIso}
+                defaultDurationDays={pkg.durationDays}
+                onSaved={onBatchSaved}
+                trigger={
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="cursor-pointer gap-1.5 bg-background text-xs font-semibold text-foreground hover:bg-secondary"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>Add Batch</span>
+                  </Button>
+                }
+              />
+            )}
+          </div>
+
+          <TabsContent value="matrix" className="mt-0 flex flex-col gap-3">
+            {matrixQuery.isPending ? (
+              <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-background p-8 text-xs text-muted-foreground">
+                <Loader2
+                  className="size-4 animate-spin text-primary motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <span>
+                  Loading{" "}
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
+                    {optionsCount.toLocaleString("en-PK")}
+                  </span>{" "}
+                  hotel combinations…
+                </span>
+              </div>
+            ) : matrixError ? (
+              <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {pkg.isActive
+                    ? matrixError
+                    : `Package is currently Hidden. Toggle it Live above to browse all ${optionsCount.toLocaleString("en-PK")} hotel combinations, or edit base hotels via Edit.`}
+                </p>
+                <div className="overflow-x-auto rounded-lg border border-border">
+                  <Table className="min-w-[720px] text-xs">
+                    <TableHeader>
+                      <TableRow className="bg-secondary/50 text-[11px] font-semibold text-muted-foreground hover:bg-secondary/50">
+                        <TableHead className="px-3 py-2">Makkah Hotel</TableHead>
+                        <TableHead className="px-3 py-2">Madinah Hotel</TableHead>
+                        <TableHead className="px-3 py-2 text-right">Sharing</TableHead>
+                        <TableHead className="px-3 py-2 text-right">Quint</TableHead>
+                        <TableHead className="px-3 py-2 text-right">Quad</TableHead>
+                        <TableHead className="px-3 py-2 text-right">Triple</TableHead>
+                        <TableHead className="px-3 py-2 text-right">Double</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow>
+                        <TableCell className="px-3 py-2.5 font-medium text-foreground">
+                          {makkahName}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 font-medium text-foreground">
+                          {madinahName}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right">
+                          {formatMatrixCellPrice(
+                            pkg.sharingPricePkr ?? 0,
+                            pkg.netSharingPkr,
+                            isSuperAdmin
+                          )}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right">
+                          {formatMatrixCellPrice(
+                            pkg.quintPricePkr ?? 0,
+                            pkg.netQuintPkr,
+                            isSuperAdmin
+                          )}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right">
+                          {formatMatrixCellPrice(
+                            pkg.quadPricePkr,
+                            pkg.netQuadPkr,
+                            isSuperAdmin
+                          )}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right">
+                          {formatMatrixCellPrice(
+                            pkg.triplePricePkr,
+                            pkg.netTriplePkr,
+                            isSuperAdmin
+                          )}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right">
+                          {formatMatrixCellPrice(
+                            pkg.doublePricePkr,
+                            pkg.netDoublePkr,
+                            isSuperAdmin
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div
+                  tabIndex={0}
+                  className="overflow-x-auto rounded-lg border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Table className="min-w-[820px] text-xs">
+                    <TableHeader>
+                      <TableRow className="bg-secondary/50 text-[11px] font-semibold text-muted-foreground hover:bg-secondary/50">
+                        <TableHead className="px-3 py-2.5">
+                          Makkah Hotel (Stars, Distance, Shuttle)
+                        </TableHead>
+                        <TableHead className="px-3 py-2.5">
+                          Madinah Hotel (Stars, Distance)
+                        </TableHead>
+                        <TableHead className="px-3 py-2.5 text-right">Sharing</TableHead>
+                        <TableHead className="px-3 py-2.5 text-right">Quint</TableHead>
+                        <TableHead className="px-3 py-2.5 text-right">Quad</TableHead>
+                        <TableHead className="px-3 py-2.5 text-right">Triple</TableHead>
+                        <TableHead className="px-3 py-2.5 text-right">Double</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {paginatedMatrixOptions.length === 0 ? (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={7} className="p-4">
+                            <Empty className="border-0 py-4">
+                              <EmptyHeader>
+                                <EmptyTitle className="text-xs font-semibold">
+                                  No hotel combinations match &ldquo;{matrixSearch}&rdquo;
+                                </EmptyTitle>
+                              </EmptyHeader>
+                            </Empty>
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        paginatedMatrixOptions.map((opt) => {
+                          const showNet =
+                            isSuperAdmin && Boolean(includeWholesaleMatrix)
+                          return (
+                            <TableRow key={opt.optionCode}>
+                              <TableCell className="px-3 py-2.5 align-middle">
+                                <div className="flex flex-col gap-0.5">
+                                  <span className="font-semibold text-foreground">
+                                    {opt.makkahHotelName}
+                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                    {opt.makkahStars && (
+                                      <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-gold-text tabular-nums">
+                                        <Star
+                                          className="size-3 fill-gold text-gold"
+                                          aria-hidden="true"
+                                        />
+                                        {opt.makkahStars}★
+                                      </span>
+                                    )}
+                                    <span className="font-mono tabular-nums">
+                                      {opt.makkahDistanceLabel}
+                                    </span>
+                                    {opt.makkahIsShuttle && (
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-[10px]"
+                                      >
+                                        Shuttle
+                                      </Badge>
+                                    )}
+                                    {opt.makkahRoad && (
+                                      <span>{opt.makkahRoad}</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </TableCell>
+
+                              <TableCell className="px-3 py-2.5 align-middle">
+                                <div className="flex flex-col gap-0.5">
+                                  <span className="font-semibold text-foreground">
+                                    {opt.madinahHotelName ||
+                                      "Madinah Hotel TBA"}
+                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                    {opt.madinahStars && (
+                                      <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-gold-text tabular-nums">
+                                        <Star
+                                          className="size-3 fill-gold text-gold"
+                                          aria-hidden="true"
+                                        />
+                                        {opt.madinahStars}★
+                                      </span>
+                                    )}
+                                    {opt.madinahDistanceLabel && (
+                                      <span className="font-mono tabular-nums">
+                                        {opt.madinahDistanceLabel}
+                                      </span>
+                                    )}
+                                    {opt.madinahIsShuttle && (
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-[10px]"
+                                      >
+                                        Shuttle
+                                      </Badge>
+                                    )}
+                                  </div>
+                                </div>
+                              </TableCell>
+
+                              <TableCell className="px-3 py-2.5 text-right align-middle">
+                                {formatMatrixCellPrice(
+                                  opt.sharingPricePkr,
+                                  opt.netSharingPkr,
+                                  showNet
+                                )}
+                              </TableCell>
+                              <TableCell className="px-3 py-2.5 text-right align-middle">
+                                {formatMatrixCellPrice(
+                                  opt.quintPricePkr,
+                                  opt.netQuintPkr,
+                                  showNet
+                                )}
+                              </TableCell>
+                              <TableCell className="px-3 py-2.5 text-right align-middle">
+                                {formatMatrixCellPrice(
+                                  opt.quadPricePkr,
+                                  opt.netQuadPkr,
+                                  showNet
+                                )}
+                              </TableCell>
+                              <TableCell className="px-3 py-2.5 text-right align-middle">
+                                {formatMatrixCellPrice(
+                                  opt.triplePricePkr,
+                                  opt.netTriplePkr,
+                                  showNet
+                                )}
+                              </TableCell>
+                              <TableCell className="px-3 py-2.5 text-right align-middle">
+                                {formatMatrixCellPrice(
+                                  opt.doublePricePkr,
+                                  opt.netDoublePkr,
+                                  showNet
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {matrixTotalPages > 1 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>
+                      Showing{" "}
+                      <span className="font-mono font-semibold text-foreground tabular-nums">
+                        {(safeMatrixPage - 1) * MATRIX_ROWS_PER_PAGE + 1}-
+                        {Math.min(
+                          safeMatrixPage * MATRIX_ROWS_PER_PAGE,
+                          filteredMatrixOptions.length
+                        )}
+                      </span>{" "}
+                      of{" "}
+                      <span className="font-mono font-semibold text-foreground tabular-nums">
+                        {filteredMatrixOptions.length.toLocaleString("en-PK")}
+                      </span>{" "}
+                      combinations
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={safeMatrixPage <= 1}
+                        onClick={() =>
+                          setMatrixPage(Math.max(1, safeMatrixPage - 1))
+                        }
+                        className="cursor-pointer gap-1 bg-background text-xs"
+                      >
+                        <ChevronLeft className="size-3.5" aria-hidden="true" />
+                        <span>Prev</span>
+                      </Button>
+                      <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                        {safeMatrixPage} / {matrixTotalPages}
+                      </span>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={safeMatrixPage >= matrixTotalPages}
+                        onClick={() =>
+                          setMatrixPage(
+                            Math.min(matrixTotalPages, safeMatrixPage + 1)
+                          )
+                        }
+                        className="cursor-pointer gap-1 bg-background text-xs"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </TabsContent>
+
+          <TabsContent value="batches" className="mt-0">
+            {pkg.departures.length === 0 ? (
+              <Empty className="border border-dashed border-border bg-background p-6">
+                <EmptyHeader>
+                  <EmptyTitle className="text-xs font-semibold">
+                    {isLandOnly
+                      ? "Land-Only Package"
+                      : "No Departure Batches Scheduled"}
+                  </EmptyTitle>
+                  <EmptyDescription className="text-xs">
+                    {isLandOnly
+                      ? "Land-only packages do not require flight departure batches."
+                      : "Use Add Batch above to publish seats."}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div
+                tabIndex={0}
+                className="overflow-x-auto rounded-lg border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Table className="min-w-[740px] text-xs">
+                  <TableHeader>
+                    <TableRow className="bg-secondary/50 text-[11px] font-semibold text-muted-foreground hover:bg-secondary/50">
+                      <TableHead className="px-3 py-2">Batch Code</TableHead>
+                      <TableHead className="px-3 py-2">Gateway</TableHead>
+                      <TableHead className="px-3 py-2">Dates</TableHead>
+                      <TableHead className="px-3 py-2">
+                        Flights &amp; Baggage
+                      </TableHead>
+                      <TableHead className="px-3 py-2">Seats</TableHead>
+                      <TableHead className="px-3 py-2 text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pkg.departures.map((batch) => {
+                      const remaining = Math.max(
+                        0,
+                        batch.totalSeats - batch.bookedSeats
+                      )
+                      return (
+                        <TableRow key={batch.id ?? batch.batchCode}>
+                          <TableCell className="px-3 py-2.5 font-mono font-bold text-foreground tabular-nums">
+                            {batch.batchCode}
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5">
+                            {batch.departureCity?.cityName || "Pakistan"}{" "}
+                            <span className="font-mono text-muted-foreground">
+                              ({batch.departureCity?.airportCode || "PK"})
+                            </span>
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5">
+                            <span className="font-mono tabular-nums">
+                              {batch.departureDate}
+                            </span>{" "}
+                            to{" "}
+                            <span className="font-mono tabular-nums">
+                              {batch.returnDate}
+                            </span>
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="font-mono">
+                                {batch.outboundFlightNumber || "TBA"} /{" "}
+                                {batch.returnFlightNumber || "TBA"}
+                              </span>
+                              {batch.baggageAllowance && (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                  <Luggage
+                                    className="size-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{batch.baggageAllowance}</span>
+                                </span>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5 font-mono tabular-nums">
+                            <strong>{remaining}</strong> / {batch.totalSeats}
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5 text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              {batch.id && (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => onCloneBatch(batch)}
+                                  className="cursor-pointer gap-1 border-gold-border text-[11px] font-semibold text-primary"
+                                >
+                                  <Copy
+                                    className="size-3 text-gold-text"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Clone</span>
+                                </Button>
+                              )}
+                              {pkg.id && (
+                                <DepartureBatchDialog
+                                  batch={batch}
+                                  packageId={pkg.id}
+                                  cities={departureCities}
+                                  todayPktIso={todayPktIso}
+                                  defaultDurationDays={pkg.durationDays}
+                                  onSaved={onBatchSaved}
+                                  trigger={
+                                    <Button
+                                      type="button"
+                                      size="icon-xs"
+                                      variant="ghost"
+                                      aria-label={`Edit batch ${batch.batchCode}`}
+                                      className="cursor-pointer text-muted-foreground hover:text-foreground"
+                                    >
+                                      <Edit2
+                                        className="size-3.5"
+                                        aria-hidden="true"
+                                      />
+                                    </Button>
+                                  }
+                                />
+                              )}
+                              {batch.id && (
+                                <Button
+                                  type="button"
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  aria-label={`Delete batch ${batch.batchCode}`}
+                                  onClick={() =>
+                                    onDeleteBatch(batch.id!, batch.batchCode)
+                                  }
+                                  className="cursor-pointer text-status-danger hover:bg-status-danger-bg"
+                                >
+                                  <Trash2
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      )}
+    </section>
+  )
+}
+
 export function PackageWorkbenchClient({
   initialPackages,
   airlines,
@@ -410,16 +1632,16 @@ export function PackageWorkbenchClient({
   departureCities,
   todayPktIso,
   isSuperAdmin = false,
-  onSwitchToSync,
   builderOpen: controlledBuilderOpen,
   onBuilderOpenChange,
   editingPackage: controlledEditingPackage,
   onEditingPackageChange,
 }: PackageWorkbenchClientProps) {
+  const queryClient = useSafeQueryClient()
   const router = useRouter()
 
   const [packages, setPackages] =
-    React.useState<PackageWithRelations[]>(initialPackages)
+    React.useState<StudioPackageRecord[]>(initialPackages)
   const [prevInitialPackages, setPrevInitialPackages] =
     React.useState(initialPackages)
   if (prevInitialPackages !== initialPackages) {
@@ -429,7 +1651,7 @@ export function PackageWorkbenchClient({
 
   const [internalBuilderOpen, setInternalBuilderOpen] = React.useState(false)
   const [internalEditingPkg, setInternalEditingPkg] =
-    React.useState<PackageWithRelations | null>(null)
+    React.useState<StudioPackageRecord | null>(null)
 
   const isBuilderControlled =
     controlledBuilderOpen !== undefined && onBuilderOpenChange !== undefined
@@ -454,7 +1676,7 @@ export function PackageWorkbenchClient({
     }
   }
 
-  function openEditBuilder(pkg: PackageWithRelations) {
+  function openEditBuilder(pkg: StudioPackageRecord) {
     if (onEditingPackageChange) {
       onEditingPackageChange(pkg)
     } else {
@@ -476,31 +1698,26 @@ export function PackageWorkbenchClient({
   }
 
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [gatewayFilter, setGatewayFilter] = React.useState<string>("all")
+  const [airlineFilter, setAirlineFilter] = React.useState<string>("all")
+  const [modeFilter, setModeFilter] = React.useState<ModeFilter>("all")
   const [visibilityFilter, setVisibilityFilter] =
     React.useState<VisibilityFilter>("all")
-  const [gatewayFilter, setGatewayFilter] = React.useState<GatewayFilter>("all")
-  const [tierFilter, setTierFilter] = React.useState<TierFilter>("all")
-  const [modeFilter, setModeFilter] = React.useState<ModeFilter>("all")
+  const [supplierFilter, setSupplierFilter] = React.useState<string>("all")
+  const [currentPage, setCurrentPage] = React.useState(1)
 
-  const [expandedPackageIds, setExpandedPackageIds] = React.useState<
-    Record<string, boolean>
-  >(() => {
-    const initial: Record<string, boolean> = {}
-    if (initialPackages[0]?.id) {
-      initial[initialPackages[0].id] = true
-    }
-    return initial
-  })
+  const [expandedIds, setExpandedIds] = React.useState<Record<string, boolean>>(
+    {}
+  )
 
   const [notice, setNotice] = React.useState<{
     type: "success" | "info" | "error"
     text: string
   } | null>(null)
-  const [busyId, setBusyId] = React.useState<string | null>(null)
 
   const [cloneTarget, setCloneTarget] = React.useState<{
-    pkg: PackageWithRelations
-    batch: PackageWithRelations["departures"][number]
+    pkg: StudioPackageRecord
+    batch: StudioPackageRecord["departures"][number]
   } | null>(null)
 
   const [deleteTarget, setDeleteTarget] = React.useState<
@@ -509,52 +1726,60 @@ export function PackageWorkbenchClient({
     | null
   >(null)
 
-  const metrics = React.useMemo(() => {
-    let liveCount = 0
-    let needsBatchCount = 0
-    let openRegionalSeats = 0
-    const majorGateways = new Set(["LHE", "KHI", "ISB"])
-
+  const airlineFilterOptions = React.useMemo(() => {
+    const map = new Map<string, { id: string; label: string }>()
+    for (const a of airlines) {
+      map.set(a.id, { id: a.id, label: `${a.name} (${a.iataCode})` })
+    }
     for (const pkg of packages) {
-      const isLandOnly = pkg.packageMode === "land_only"
-      const openBatches = getOpenFutureBatches(pkg, todayPktIso)
-      if (pkg.isActive && (isLandOnly || openBatches.length > 0)) {
-        liveCount += 1
-      } else if (pkg.isActive && !isLandOnly && openBatches.length === 0) {
-        needsBatchCount += 1
-      }
-
-      if (pkg.isActive) {
-        for (const dep of openBatches) {
-          const code = dep.departureCity?.airportCode?.toUpperCase() ?? ""
-          if (majorGateways.has(code)) {
-            openRegionalSeats += Math.max(0, dep.totalSeats - dep.bookedSeats)
-          }
-        }
+      if (pkg.airline && !map.has(pkg.airline.id)) {
+        map.set(pkg.airline.id, {
+          id: pkg.airline.id,
+          label: `${pkg.airline.name} (${pkg.airline.iataCode})`,
+        })
       }
     }
+    return Array.from(map.values()).sort((a, b) =>
+      a.label.localeCompare(b.label)
+    )
+  }, [airlines, packages])
 
-    return {
-      totalCount: packages.length,
-      liveCount,
-      needsBatchCount,
-      openRegionalSeats,
+  const airlineSelectItems = React.useMemo(
+    () => [
+      { value: "all", label: "All Airlines" },
+      ...airlineFilterOptions.map((a) => ({ value: a.id, label: a.label })),
+    ],
+    [airlineFilterOptions]
+  )
+
+  const supplierFilterOptions = React.useMemo(() => {
+    if (!isSuperAdmin) return []
+    const map = new Map<string, { id: string; name: string }>()
+    for (const pkg of packages) {
+      if (pkg.supplier) {
+        map.set(pkg.supplier.id, {
+          id: pkg.supplier.id,
+          name: pkg.supplier.name,
+        })
+      }
     }
-  }, [packages, todayPktIso])
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+  }, [packages, isSuperAdmin])
+
+  const supplierSelectItems = React.useMemo(
+    () => [
+      { value: "all", label: "All Suppliers" },
+      ...supplierFilterOptions.map((s) => ({ value: s.id, label: s.name })),
+      { value: "manual", label: "Manual" },
+    ],
+    [supplierFilterOptions]
+  )
 
   const filteredPackages = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return packages.filter((pkg) => {
-      const isLandOnly = pkg.packageMode === "land_only"
-      const openBatches = getOpenFutureBatches(pkg, todayPktIso)
-      if (visibilityFilter === "live") {
-        if (!pkg.isActive || (!isLandOnly && openBatches.length === 0))
-          return false
-      } else if (visibilityFilter === "needs_batch") {
-        if (!pkg.isActive || isLandOnly || openBatches.length > 0) return false
-      } else if (visibilityFilter === "hidden") {
-        if (pkg.isActive) return false
-      }
+      if (visibilityFilter === "live" && !pkg.isActive) return false
+      if (visibilityFilter === "hidden" && pkg.isActive) return false
 
       if (
         modeFilter !== "all" &&
@@ -563,16 +1788,28 @@ export function PackageWorkbenchClient({
         return false
       }
 
-      if (tierFilter !== "all" && pkg.tier !== tierFilter) {
-        return false
+      if (airlineFilter !== "all") {
+        const pkgAirlineId = pkg.airline?.id ?? pkg.airlineId ?? ""
+        if (pkgAirlineId !== airlineFilter) return false
       }
 
       if (gatewayFilter !== "all") {
-        const hasGateway = pkg.departures.some(
+        const matchesGateway = pkg.departures.some(
           (dep) =>
             dep.departureCity?.airportCode?.toUpperCase() === gatewayFilter
         )
-        if (!hasGateway) return false
+        if (!matchesGateway) return false
+      }
+
+      if (isSuperAdmin && supplierFilter !== "all") {
+        if (supplierFilter === "manual") {
+          if (pkg.supplierId || pkg.supplier) return false
+        } else if (
+          pkg.supplier?.id !== supplierFilter &&
+          pkg.supplierId !== supplierFilter
+        ) {
+          return false
+        }
       }
 
       if (!q) return true
@@ -587,8 +1824,19 @@ export function PackageWorkbenchClient({
         pkg.slug.toLowerCase().includes(q) ||
         makkahName.toLowerCase().includes(q) ||
         madinahName.toLowerCase().includes(q) ||
-        (pkg.supplier?.name ?? "").toLowerCase().includes(q) ||
-        pkg.departures.some((d) => d.batchCode.toLowerCase().includes(q))
+        (pkg.airline?.name ?? "").toLowerCase().includes(q) ||
+        (pkg.airline?.iataCode ?? "").toLowerCase().includes(q) ||
+        (isSuperAdmin ? (pkg.supplier?.name ?? "").toLowerCase() : "").includes(
+          q
+        ) ||
+        pkg.departures.some(
+          (d) =>
+            d.batchCode.toLowerCase().includes(q) ||
+            (d.outboundFlightNumber ?? "").toLowerCase().includes(q) ||
+            (d.returnFlightNumber ?? "").toLowerCase().includes(q) ||
+            (d.departureCity?.cityName ?? "").toLowerCase().includes(q) ||
+            (d.departureCity?.airportCode ?? "").toLowerCase().includes(q)
+        )
       )
     })
   }, [
@@ -596,165 +1844,227 @@ export function PackageWorkbenchClient({
     searchQuery,
     visibilityFilter,
     modeFilter,
+    airlineFilter,
     gatewayFilter,
-    tierFilter,
-    todayPktIso,
+    supplierFilter,
+    isSuperAdmin,
   ])
 
-  function toggleExpanded(packageId: string) {
-    setExpandedPackageIds((prev) => ({
-      ...prev,
-      [packageId]: !prev[packageId],
-    }))
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredPackages.length / FLIGHTS_PER_PAGE)
+  )
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedPackages = React.useMemo(() => {
+    const start = (safePage - 1) * FLIGHTS_PER_PAGE
+    return filteredPackages.slice(start, start + FLIGHTS_PER_PAGE)
+  }, [filteredPackages, safePage])
+
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    gatewayFilter !== "all" ||
+    airlineFilter !== "all" ||
+    modeFilter !== "all" ||
+    visibilityFilter !== "all" ||
+    supplierFilter !== "all"
+
+  function handleToggleCombinations(pkg: StudioPackageRecord) {
+    const pkgId = pkg.id ?? pkg.slug
+    setExpandedIds((prev) => ({ ...prev, [pkgId]: !prev[pkgId] }))
   }
 
-  async function handleToggleActive(pkg: PackageWithRelations) {
-    if (!pkg.id) return
-    const nextActive = !pkg.isActive
-    setBusyId(`toggle-${pkg.id}`)
-    setNotice(null)
-    try {
-      const res = await toggleGroupPackageActive(pkg.id, nextActive)
-      if (!res.success) {
-        setNotice({
-          type: "error",
-          text: res.error || "Failed to toggle package visibility.",
+  const toggleVisibilityMutation = useMutation(
+    {
+      mutationFn: async ({
+        pkg,
+        nextActive,
+      }: {
+        pkg: StudioPackageRecord
+        nextActive: boolean
+      }) => {
+        if (!pkg.id) {
+          throw new Error("Package ID is missing.")
+        }
+        const res = await toggleInventoryActiveAction({
+          itemType: "umrah_package",
+          id: pkg.id,
+          isActive: nextActive,
         })
-        return
-      }
-      setPackages((prev) =>
-        prev.map((item) =>
-          item.id === pkg.id
-            ? {
-                ...item,
-                isActive: nextActive,
-                departures: nextActive
-                  ? item.departures
-                  : item.departures.map((d) =>
-                      d.status === "open" || d.status === "filling_fast"
-                        ? { ...d, status: "closed" }
-                        : d
-                    ),
-              }
-            : item
-        )
-      )
-      setNotice({
-        type: "info",
-        text: nextActive
-          ? `Package "${pkg.title}" activated.`
-          : `Package "${pkg.title}" hidden and open batches closed.`,
-      })
-      router.refresh()
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  async function executeConfirmedDelete() {
-    if (!deleteTarget) return
-    const current = deleteTarget
-    setBusyId(`delete-${current.id}`)
-    setNotice(null)
-
-    try {
-      if (current.kind === "package") {
-        const res = await deleteGroupPackage(current.id)
-        if (res.softDeleted) {
-          setPackages((prev) =>
-            prev.map((p) =>
-              p.id === current.id
-                ? {
-                    ...p,
-                    isActive: false,
-                    departures: p.departures.map((d) =>
-                      d.status === "open" || d.status === "filling_fast"
-                        ? { ...d, status: "closed" }
-                        : d
-                    ),
-                  }
-                : p
-            )
+        if (!res.success) {
+          throw new Error(res.error || "Failed to toggle package visibility.")
+        }
+        return { pkg, nextActive }
+      },
+      onMutate: () => {
+        setNotice(null)
+      },
+      onSuccess: ({ pkg, nextActive }) => {
+        setPackages((prev) =>
+          prev.map((item) =>
+            item.id === pkg.id ? { ...item, isActive: nextActive } : item
           )
-          setNotice({ type: "info", text: res.error })
+        )
+        if (pkg.id) {
+          void queryClient.invalidateQueries({
+            queryKey: ["admin-flight-options", pkg.id],
+          })
+        }
+        const text = nextActive
+          ? `"${pkg.title}" is now Live on Website.`
+          : `"${pkg.title}" is now Hidden from Website.`
+        setNotice({ type: "info", text })
+        toast.add({
+          title: nextActive ? "Package published live" : "Package hidden",
+          description: text,
+          type: "success",
+        })
+        router.refresh()
+      },
+      onError: (err) => {
+        const text =
+          err instanceof Error
+            ? err.message
+            : "Failed to toggle package visibility."
+        setNotice({ type: "error", text })
+        toast.add({
+          title: "Visibility toggle failed",
+          description: text,
+          type: "error",
+        })
+      },
+    },
+    queryClient
+  )
+
+  const deleteMutation = useMutation(
+    {
+      mutationFn: async (current: NonNullable<typeof deleteTarget>) => {
+        if (current.kind === "package") {
+          const res = await deleteGroupPackage(current.id)
+          return { kind: "package" as const, current, res }
+        }
+        const res = await deleteGroupDeparture(current.id)
+        return { kind: "batch" as const, current, res }
+      },
+      onMutate: () => {
+        setNotice(null)
+      },
+      onSuccess: ({ kind, current, res }) => {
+        if (kind === "package" && current.kind === "package") {
+          if (res.softDeleted) {
+            setPackages((prev) =>
+              prev.map((p) =>
+                p.id === current.id
+                  ? {
+                      ...p,
+                      isActive: false,
+                      departures: p.departures.map((d) =>
+                        d.status === "open" || d.status === "filling_fast"
+                          ? { ...d, status: "closed" }
+                          : d
+                      ),
+                    }
+                  : p
+              )
+            )
+            void queryClient.invalidateQueries({
+              queryKey: ["admin-flight-options", current.id],
+            })
+            setNotice({ type: "info", text: res.error })
+            toast.add({
+              title: "Package deactivated safely",
+              description: res.error,
+              type: "info",
+            })
+            setDeleteTarget(null)
+            router.refresh()
+            return
+          }
+          if (!res.success) {
+            const text = res.error || "Failed to delete group package."
+            setNotice({ type: "error", text })
+            toast.add({ title: "Delete failed", description: text, type: "error" })
+            setDeleteTarget(null)
+            return
+          }
+          setPackages((prev) => prev.filter((p) => p.id !== current.id))
+          void queryClient.invalidateQueries({
+            queryKey: ["admin-flight-options", current.id],
+          })
+          const text = `Deleted package "${current.title}".`
+          setNotice({ type: "success", text })
+          toast.add({ title: "Package deleted", description: text, type: "success" })
           setDeleteTarget(null)
           router.refresh()
           return
         }
-        if (!res.success) {
-          setNotice({
-            type: "error",
-            text: res.error || "Failed to delete group package.",
-          })
-          setDeleteTarget(null)
-          return
-        }
-        setPackages((prev) => prev.filter((p) => p.id !== current.id))
-        setNotice({
-          type: "success",
-          text: `Deleted package "${current.title}".`,
-        })
-        setDeleteTarget(null)
-        router.refresh()
-        return
-      }
 
-      const res = await deleteGroupDeparture(current.id)
-      if (res.softDeleted) {
-        setPackages((prev) =>
-          prev.map((p) =>
-            p.id === current.packageId
-              ? {
-                  ...p,
-                  departures: p.departures.map((d) =>
-                    d.id === current.id ? { ...d, status: "closed" } : d
-                  ),
-                }
-              : p
+        if (kind === "batch" && current.kind === "batch") {
+          if (res.softDeleted) {
+            setPackages((prev) =>
+              prev.map((p) =>
+                p.id === current.packageId
+                  ? {
+                      ...p,
+                      departures: p.departures.map((d) =>
+                        d.id === current.id ? { ...d, status: "closed" } : d
+                      ),
+                    }
+                  : p
+              )
+            )
+            setNotice({ type: "info", text: res.error })
+            toast.add({
+              title: "Departure batch closed",
+              description: res.error,
+              type: "info",
+            })
+            setDeleteTarget(null)
+            router.refresh()
+            return
+          }
+          if (!res.success) {
+            const text = res.error || "Failed to delete departure batch."
+            setNotice({ type: "error", text })
+            toast.add({ title: "Delete failed", description: text, type: "error" })
+            setDeleteTarget(null)
+            return
+          }
+          setPackages((prev) =>
+            prev.map((p) =>
+              p.id === current.packageId
+                ? {
+                    ...p,
+                    departures: p.departures.filter((d) => d.id !== current.id),
+                  }
+                : p
+            )
           )
-        )
-        setNotice({ type: "info", text: res.error })
+          const text = `Deleted departure batch "${current.batchCode}".`
+          setNotice({ type: "success", text })
+          toast.add({ title: "Batch deleted", description: text, type: "success" })
+          setDeleteTarget(null)
+          router.refresh()
+        }
+      },
+      onError: (err) => {
+        const text =
+          err instanceof Error ? err.message : "Failed to complete deletion."
+        setNotice({ type: "error", text })
+        toast.add({ title: "Delete failed", description: text, type: "error" })
         setDeleteTarget(null)
-        router.refresh()
-        return
-      }
-      if (!res.success) {
-        setNotice({
-          type: "error",
-          text: res.error || "Failed to delete departure batch.",
-        })
-        setDeleteTarget(null)
-        return
-      }
-      setPackages((prev) =>
-        prev.map((p) =>
-          p.id === current.packageId
-            ? {
-                ...p,
-                departures: p.departures.filter((d) => d.id !== current.id),
-              }
-            : p
-        )
-      )
-      setNotice({
-        type: "success",
-        text: `Deleted departure batch "${current.batchCode}".`,
-      })
-      setDeleteTarget(null)
-      router.refresh()
-    } finally {
-      setBusyId(null)
-    }
-  }
+      },
+    },
+    queryClient
+  )
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Operational Notice */}
+    <div className="flex flex-col gap-4">
       {notice && (
-        <div
-          role="status"
+        <Alert
+          variant={notice.type === "error" ? "destructive" : "default"}
           className={cn(
-            "flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium",
+            "px-4 py-2.5 text-xs font-medium",
             notice.type === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : notice.type === "info"
@@ -762,954 +2072,419 @@ export function PackageWorkbenchClient({
                 : "border-status-success-border bg-status-success-bg text-status-success"
           )}
         >
-          <div className="flex items-center gap-2">
-            {notice.type === "error" ? (
-              <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-            ) : notice.type === "info" ? (
-              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>{notice.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="cursor-pointer text-[11px] font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Dismiss
-          </button>
-        </div>
+          {notice.type === "error" ? (
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          ) : notice.type === "info" ? (
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          )}
+          <AlertDescription className="text-xs text-current">
+            {notice.text}
+          </AlertDescription>
+          <AlertAction>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="cursor-pointer text-[11px] font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Dismiss
+            </button>
+          </AlertAction>
+        </Alert>
       )}
 
-      {/* Compact Operate Summary KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Total Packages
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-foreground tabular-nums">
-            {metrics.totalCount}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Live on Website
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-status-success tabular-nums">
-            {metrics.liveCount}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Needs Open Batch
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-status-warning tabular-nums">
-            {metrics.needsBatchCount}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            Open Seats Across LHE/KHI/ISB
-          </span>
-          <div className="mt-1 font-mono text-2xl font-bold text-primary tabular-nums">
-            {metrics.openRegionalSeats}
-          </div>
-        </div>
-      </div>
-
-      {/* Search & Multi-Axis Filter Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+      {/* Clean Saer-Style Filter & Action Bar */}
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-2xs">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex-1 lg:max-w-md">
-            <Search
-              className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
+          <InputGroup className="h-9 flex-1 bg-background lg:max-w-md">
+            <InputGroupAddon align="inline-start">
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
               id="workbench-package-search"
-              aria-label="Search title, /slug, hotel, supplier, or batch code"
-              placeholder="Search title, /slug, hotel, supplier, or batch code"
+              aria-label="Search flight #, city, hotel, slug, or batch"
+              placeholder="Flight #, city, hotel, slug…"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 pl-9 text-xs"
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setCurrentPage(1)
+              }}
+              className="text-xs"
             />
-          </div>
+            {searchQuery && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label="Clear package search"
+                  onClick={() => {
+                    setSearchQuery("")
+                    setCurrentPage(1)
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!isBuilderControlled && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={openCreateBuilder}
-                className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
+            <Select
+              items={airlineSelectItems}
+              value={airlineFilter}
+              onValueChange={(value) => {
+                if (value !== null) {
+                  setAirlineFilter(value)
+                  setCurrentPage(1)
+                }
+              }}
+            >
+              <SelectTrigger
+                aria-label="Filter by airline"
+                className="max-w-[190px] cursor-pointer bg-background text-xs font-medium data-[size=default]:h-9"
               >
-                <Plus className="size-3.5 text-gold" aria-hidden="true" />
-                <span>Create Package &amp; Batches</span>
-              </Button>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {airlineSelectItems.map((a) => (
+                    <SelectItem key={a.value} value={a.value}>
+                      {a.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+
+            <Select
+              items={MODE_FILTER_ITEMS}
+              value={modeFilter}
+              onValueChange={(value) => {
+                if (
+                  value === "all" ||
+                  value === "with_flight" ||
+                  value === "land_only"
+                ) {
+                  setModeFilter(value)
+                  setCurrentPage(1)
+                }
+              }}
+            >
+              <SelectTrigger
+                aria-label="Filter by package mode"
+                className="cursor-pointer bg-background text-xs font-medium data-[size=default]:h-9"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {MODE_FILTER_ITEMS.map((m) => (
+                    <SelectItem key={m.value} value={m.value}>
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+
+            <Select
+              items={VISIBILITY_FILTER_ITEMS}
+              value={visibilityFilter}
+              onValueChange={(value) => {
+                if (value === "all" || value === "live" || value === "hidden") {
+                  setVisibilityFilter(value)
+                  setCurrentPage(1)
+                }
+              }}
+            >
+              <SelectTrigger
+                aria-label="Filter by visibility"
+                className="cursor-pointer bg-background text-xs font-medium data-[size=default]:h-9"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {VISIBILITY_FILTER_ITEMS.map((v) => (
+                    <SelectItem key={v.value} value={v.value}>
+                      {v.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+
+            {isSuperAdmin && (
+              <Select
+                items={supplierSelectItems}
+                value={supplierFilter}
+                onValueChange={(value) => {
+                  if (value !== null) {
+                    setSupplierFilter(value)
+                    setCurrentPage(1)
+                  }
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Filter by supplier"
+                  className="cursor-pointer bg-background text-xs font-medium data-[size=default]:h-9"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {supplierSelectItems.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             )}
 
-            {onSwitchToSync && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onSwitchToSync}
-                className="cursor-pointer gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-              >
-                <Server
-                  className="size-3.5 text-gold-text"
-                  aria-hidden="true"
-                />
-                <span>Vendor Sync Inbox</span>
-              </Button>
-            )}
+            <Button
+              type="button"
+              size="sm"
+              onClick={openCreateBuilder}
+              className="h-9 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Plus className="size-3.5 text-gold" aria-hidden="true" />
+              <span>New Manual Package</span>
+            </Button>
           </div>
         </div>
 
-        {/* Filter Pills Rows */}
-        <div className="flex flex-col gap-2.5 border-t border-border pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold text-muted-foreground">
-                Visibility:
-              </span>
-              {(
-                [
-                  { key: "all", label: "All" },
-                  { key: "live", label: "Live on Website" },
-                  { key: "needs_batch", label: "Needs Open Batch" },
-                  { key: "hidden", label: "Hidden" },
-                ] as const
-              ).map((opt) => {
-                const active = visibilityFilter === opt.key
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setVisibilityFilter(opt.key)}
-                    className={cn(
-                      "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                      active
-                        ? "bg-primary font-semibold text-primary-foreground"
-                        : "bg-secondary text-foreground hover:bg-accent"
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold text-muted-foreground">
-                Mode:
-              </span>
-              {(
-                [
-                  { key: "all", label: "All Modes" },
-                  { key: "with_flight", label: "With Flight" },
-                  { key: "land_only", label: "Land Only" },
-                ] as const
-              ).map((opt) => {
-                const active = modeFilter === opt.key
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setModeFilter(opt.key)}
-                    className={cn(
-                      "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                      active
-                        ? "bg-primary font-semibold text-primary-foreground"
-                        : "bg-secondary text-foreground hover:bg-accent"
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                )
-              })}
-            </div>
+        {/* Gateway City Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-semibold text-muted-foreground">
+              Gateway:
+            </span>
+            {GATEWAY_PILLS.map((gw) => {
+              const active = gatewayFilter === gw.code
+              return (
+                <button
+                  key={gw.code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setGatewayFilter(gw.code)
+                    setCurrentPage(1)
+                  }}
+                  className={cn(
+                    "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                    gw.code !== "all" && "font-mono",
+                    active
+                      ? "bg-primary font-semibold text-primary-foreground"
+                      : "bg-secondary text-foreground hover:bg-accent"
+                  )}
+                >
+                  {gw.label}
+                </button>
+              )
+            })}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            {/* Gateway Filter */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold text-muted-foreground">
-                Gateway:
-              </span>
-              {GATEWAY_FILTER_OPTIONS.map((opt) => {
-                const active = gatewayFilter === opt.key
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setGatewayFilter(opt.key)}
-                    className={cn(
-                      "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                      active
-                        ? "bg-primary font-semibold text-primary-foreground"
-                        : "bg-secondary text-foreground hover:bg-accent"
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Tier Filter */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold text-muted-foreground">
-                Tier:
-              </span>
-              {TIER_FILTER_OPTIONS.map((opt) => {
-                const active = tierFilter === opt.key
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setTierFilter(opt.key)}
-                    className={cn(
-                      "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none",
-                      active
-                        ? "bg-primary font-semibold text-primary-foreground"
-                        : "bg-secondary text-foreground hover:bg-accent"
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                )
-              })}
-            </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              <span className="font-mono font-semibold text-foreground tabular-nums">
+                {filteredPackages.length.toLocaleString("en-PK")}
+              </span>{" "}
+              flight groups
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("")
+                  setGatewayFilter("all")
+                  setAirlineFilter("all")
+                  setModeFilter("all")
+                  setVisibilityFilter("all")
+                  setSupplierFilter("all")
+                  setCurrentPage(1)
+                }}
+                className="cursor-pointer font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* Empty States */}
       {packages.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card p-10 text-center">
-          <Building2 className="size-8 text-gold-text" aria-hidden="true" />
-          <div className="flex flex-col gap-1">
-            <h2 className="text-base font-bold text-foreground">
-              No Umrah Packages Configured Yet
-            </h2>
-            <p className="max-w-md text-xs text-muted-foreground">
-              Launch the 3-step Package Builder to create a group or land-only
-              package with 5-tier PKR pricing, or curate packages from Vendor
-              Sync Inbox.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <Empty className="border border-dashed border-border bg-card p-10">
+          <EmptyHeader>
+            <EmptyMedia variant="icon" className="size-11 rounded-xl bg-accent/50 text-gold-text">
+              <Building2 className="size-6" aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle className="text-base font-bold text-foreground">
+              No Umrah Packages Loaded Yet
+            </EmptyTitle>
+            <EmptyDescription className="text-xs">
+              Create a manual Umrah package or sync live flights from SAER.PK,
+              UpSky, and TFC Tours.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
             <Button
               type="button"
               size="sm"
               onClick={openCreateBuilder}
-              className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
+              className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Plus className="size-3.5 text-gold" aria-hidden="true" />
-              <span>Create Package &amp; Batches</span>
+              <span>New Manual Package</span>
             </Button>
-            {onSwitchToSync && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onSwitchToSync}
-                className="cursor-pointer gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-              >
-                <Server
-                  className="size-3.5 text-gold-text"
-                  aria-hidden="true"
-                />
-                <span>Open Vendor Sync Inbox</span>
-              </Button>
-            )}
-          </div>
-        </div>
+          </EmptyContent>
+        </Empty>
       ) : filteredPackages.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card p-8 text-center">
-          <p className="text-sm font-semibold text-foreground">
-            No Umrah packages match your current filters
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setSearchQuery("")
-              setVisibilityFilter("all")
-              setModeFilter("all")
-              setGatewayFilter("all")
-              setTierFilter("all")
-            }}
-            className="cursor-pointer text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-          >
-            Clear All Filters
-          </Button>
-        </div>
+        <Empty className="border border-dashed border-border bg-card p-8">
+          <EmptyHeader>
+            <EmptyTitle className="text-sm font-semibold text-foreground">
+              No Umrah flight groups match your current filters
+            </EmptyTitle>
+            <EmptyDescription className="text-xs">
+              Clear active search or gateway filters to view all loaded Umrah packages.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSearchQuery("")
+                setGatewayFilter("all")
+                setAirlineFilter("all")
+                setModeFilter("all")
+                setVisibilityFilter("all")
+                setSupplierFilter("all")
+                setCurrentPage(1)
+              }}
+              className="cursor-pointer text-xs font-semibold"
+            >
+              Clear All Filters
+            </Button>
+          </EmptyContent>
+        </Empty>
       ) : (
-        /* Scannable Image-Free Package Inventory */
-        <div className="flex flex-col gap-4">
-          {filteredPackages.map((pkg) => {
+        <div className="flex flex-col gap-3">
+          {paginatedPackages.map((pkg) => {
             const pkgId = pkg.id ?? pkg.slug
-            const isExpanded = Boolean(expandedPackageIds[pkgId])
-            const openBatches = getOpenFutureBatches(pkg, todayPktIso)
-            const tierMeta = TIER_BADGE_META[pkg.tier] ?? TIER_BADGE_META.gold
-            const isLandOnly = pkg.packageMode === "land_only"
-
-            const makkahName =
-              pkg.makkahHotel?.name ??
-              pkg.makkahHotelNameSnapshot ??
-              "Hotel TBA"
-            const makkahMeters =
-              pkg.makkahHotel?.distanceMeters ?? pkg.makkahDistanceMeters
-            const makkahShuttle =
-              pkg.makkahHotel?.accessType === "shuttle" ||
-              Boolean(pkg.makkahIsShuttle)
-
-            const madinahName =
-              pkg.madinahHotel?.name ??
-              pkg.madinahHotelNameSnapshot ??
-              "Hotel TBA"
-            const madinahMeters =
-              pkg.madinahHotel?.distanceMeters ?? pkg.madinahDistanceMeters
-            const madinahShuttle =
-              pkg.madinahHotel?.accessType === "shuttle" ||
-              Boolean(pkg.madinahIsShuttle)
-
-            const tierCells = [
-              { label: "Sharing", val: pkg.sharingPricePkr ?? 0 },
-              { label: "Quint", val: pkg.quintPricePkr ?? 0 },
-              { label: "Quad", val: pkg.quadPricePkr },
-              { label: "Triple", val: pkg.triplePricePkr },
-              { label: "Double", val: pkg.doublePricePkr },
-            ]
-
+            const isTogglingThis =
+              toggleVisibilityMutation.isPending &&
+              toggleVisibilityMutation.variables?.pkg.id === pkg.id
             return (
-              <section
+              <FlightPackageRowCard
                 key={pkgId}
-                aria-label={pkg.title}
-                className={cn(
-                  "overflow-hidden rounded-xl border bg-card transition-colors motion-reduce:transition-none",
-                  pkg.isActive
-                    ? "border-border hover:border-gold-border"
-                    : "border-border/80 bg-secondary/20"
-                )}
-              >
-                {/* Main Scannable Horizontal Row */}
-                <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between">
-                  {/* Left: Identity & Hotels (Image-Free Operate Surface) */}
-                  <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    {/* Status & Tier Badges */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "text-[11px] font-semibold",
-                          tierMeta.className
-                        )}
-                      >
-                        {tierMeta.label}
-                      </Badge>
-
-                      <Badge
-                        variant="outline"
-                        className="border-border bg-secondary/60 text-[11px] font-semibold text-foreground"
-                      >
-                        {isLandOnly ? "Land Only" : "With Flight"}
-                      </Badge>
-
-                      {!pkg.isActive ? (
-                        <Badge
-                          variant="secondary"
-                          className="border border-border bg-secondary text-[11px] font-semibold text-muted-foreground"
-                        >
-                          Hidden Draft
-                        </Badge>
-                      ) : !isLandOnly && openBatches.length === 0 ? (
-                        <>
-                          <Badge
-                            variant="outline"
-                            className="border-status-warning-border bg-status-warning-bg text-[11px] font-semibold text-status-warning"
-                          >
-                            Hidden on Site (0 Open Batches)
-                          </Badge>
-                          {pkg.id && (
-                            <DepartureBatchDialog
-                              packageId={pkg.id}
-                              cities={departureCities}
-                              todayPktIso={todayPktIso}
-                              defaultDurationDays={pkg.durationDays}
-                              onSaved={() => router.refresh()}
-                              trigger={
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  className="cursor-pointer gap-1 border-status-warning-border bg-card text-[11px] font-semibold text-status-warning hover:bg-status-warning-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                >
-                                  <Plus className="size-3" aria-hidden="true" />
-                                  <span>Add Batch</span>
-                                </Button>
-                              }
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="border-status-success-border bg-status-success-bg text-[11px] font-semibold text-status-success"
-                        >
-                          {isLandOnly
-                            ? "Live (Land Only)"
-                            : `Live (${openBatches.length} Open ${openBatches.length === 1 ? "Batch" : "Batches"})`}
-                        </Badge>
-                      )}
-
-                      {pkg.isFeatured && (
-                        <Badge
-                          variant="outline"
-                          className="border-gold-border bg-accent text-[11px] font-semibold text-primary"
-                        >
-                          Featured
-                        </Badge>
-                      )}
-
-                      {(pkg.multiHotelOptions?.length ?? 0) > 0 && (
-                        <Badge
-                          variant="outline"
-                          className="text-[11px] text-muted-foreground"
-                        >
-                          +
-                          <span className="font-mono font-semibold tabular-nums">
-                            {pkg.multiHotelOptions?.length ?? 0}
-                          </span>{" "}
-                          Hotel Opts
-                        </Badge>
-                      )}
-
-                      {isSuperAdmin && pkg.supplier && (
-                        <Badge
-                          variant="outline"
-                          className="border-gold-border/70 bg-accent/40 font-mono text-[10px] font-semibold text-gold-text"
-                        >
-                          {pkg.supplier.codePrefix} · {pkg.supplier.name}
-                        </Badge>
-                      )}
-                    </div>
-
-                    {/* Title & Slug */}
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <h3 className="text-base leading-snug font-bold text-foreground">
-                        {pkg.title}
-                      </h3>
-                      <Link
-                        href={`/umrah-packages/${pkg.slug}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        <span className="font-mono">/{pkg.slug}</span>
-                        <span className="sr-only">
-                          {" "}
-                          View {pkg.title} on public website
-                        </span>
-                        <ExternalLink className="size-3" aria-hidden="true" />
-                      </Link>
-                    </div>
-
-                    {/* Itinerary, Airline & Hotels */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        <span className="font-mono font-semibold tabular-nums">
-                          {pkg.durationDays}
-                        </span>
-                        <span>d (</span>
-                        <span className="font-mono tabular-nums">
-                          {pkg.makkahNights}
-                        </span>
-                        <span>N Makkah, </span>
-                        <span className="font-mono tabular-nums">
-                          {pkg.madinahNights}
-                        </span>
-                        <span>N Madinah)</span>
-                      </span>
-
-                      <span className="inline-flex items-center gap-1">
-                        <Plane
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {isLandOnly
-                            ? "No Flights (Land Only)"
-                            : pkg.airline
-                              ? `${pkg.airline.name} (${pkg.airline.iataCode})`
-                              : "Airline TBA"}
-                        </span>
-                      </span>
-
-                      <span className="text-[11px]">
-                        Child No Bed:{" "}
-                        {(pkg.childWithoutBedPricePkr ?? 0) > 0 ? (
-                          <>
-                            PKR{" "}
-                            <span className="font-mono font-semibold tabular-nums">
-                              {(
-                                pkg.childWithoutBedPricePkr ?? 0
-                              ).toLocaleString("en-PK")}
-                            </span>
-                          </>
-                        ) : (
-                          "On Request"
-                        )}{" "}
-                        · Infant: PKR{" "}
-                        <span className="font-mono font-semibold tabular-nums">
-                          {(pkg.infantPricePkr ?? 0).toLocaleString("en-PK")}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                      <span className="inline-flex items-center gap-1 text-foreground">
-                        <Footprints
-                          className="size-3.5 text-primary"
-                          aria-hidden="true"
-                        />
-                        <span className="font-semibold text-primary">
-                          Makkah:
-                        </span>{" "}
-                        <span>{makkahName}</span>
-                        {makkahMeters !== null &&
-                          makkahMeters !== undefined && (
-                            <span className="font-mono text-muted-foreground tabular-nums">
-                              ({makkahMeters}m)
-                            </span>
-                          )}
-                        {makkahShuttle && (
-                          <Badge variant="secondary" className="text-[10px]">
-                            Shuttle
-                          </Badge>
-                        )}
-                      </span>
-
-                      <span className="inline-flex items-center gap-1 text-foreground">
-                        <Footprints
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span className="font-semibold text-gold-text">
-                          Madinah:
-                        </span>{" "}
-                        <span>{madinahName}</span>
-                        {madinahMeters !== null &&
-                          madinahMeters !== undefined && (
-                            <span className="font-mono text-muted-foreground tabular-nums">
-                              ({madinahMeters}m)
-                            </span>
-                          )}
-                        {madinahShuttle && (
-                          <Badge variant="secondary" className="text-[10px]">
-                            Shuttle
-                          </Badge>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Right: 5-Tier Tabular PKR Readout & Controls */}
-                  <div className="flex flex-col items-start gap-3 border-t border-border pt-3 lg:items-end lg:border-t-0 lg:pt-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {tierCells.map((cell) => (
-                        <div
-                          key={cell.label}
-                          className="rounded-lg bg-secondary/60 px-2.5 py-1.5 text-right"
-                        >
-                          <span className="block text-[10px] font-medium text-muted-foreground">
-                            {cell.label}
-                          </span>
-                          {cell.val > 0 ? (
-                            <span className="font-mono text-xs font-bold text-primary tabular-nums">
-                              {cell.val.toLocaleString("en-PK")}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-semibold text-muted-foreground">
-                              On Request
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-expanded={isExpanded}
-                        onClick={() => toggleExpanded(pkgId)}
-                        className="cursor-pointer gap-1 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                      >
-                        <span className="font-mono tabular-nums">
-                          {pkg.departures.length}
-                        </span>
-                        <span>
-                          {pkg.departures.length === 1 ? "Batch" : "Batches"}
-                        </span>
-                        {isExpanded ? (
-                          <ChevronUp className="size-3.5" aria-hidden="true" />
-                        ) : (
-                          <ChevronDown
-                            className="size-3.5"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </Button>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEditBuilder(pkg)}
-                        className="cursor-pointer gap-1.5 border-gold-border text-xs font-semibold text-foreground hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                      >
-                        <Edit2
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>Edit Package &amp; Batches</span>
-                      </Button>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={busyId === `toggle-${pkgId}`}
-                        onClick={() => handleToggleActive(pkg)}
-                        className="cursor-pointer gap-1 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                      >
-                        {pkg.isActive ? (
-                          <>
-                            <CheckCircle2
-                              className="size-3.5 text-status-success"
-                              aria-hidden="true"
-                            />
-                            <span className="text-status-success">Active</span>
-                          </>
-                        ) : (
-                          <>
-                            <XCircle
-                              className="size-3.5 text-muted-foreground"
-                              aria-hidden="true"
-                            />
-                            <span className="text-muted-foreground">
-                              Hidden
-                            </span>
-                          </>
-                        )}
-                      </Button>
-
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`Delete ${pkg.title}`}
-                        onClick={() =>
-                          pkg.id &&
-                          setDeleteTarget({
-                            kind: "package",
-                            id: pkg.id,
-                            title: pkg.title,
-                          })
-                        }
-                        className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Expanded Departure Batches Table */}
-                {isExpanded && (
-                  <div className="flex flex-col gap-3 border-t border-border bg-secondary/40 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-foreground">
-                        Departure Batches ({pkg.departures.length})
-                      </span>
-                      {pkg.id && (
-                        <DepartureBatchDialog
-                          packageId={pkg.id}
-                          cities={departureCities}
-                          todayPktIso={todayPktIso}
-                          defaultDurationDays={pkg.durationDays}
-                          onSaved={() => router.refresh()}
-                          trigger={
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              className="cursor-pointer gap-1.5 bg-card text-xs font-semibold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                            >
-                              <Plus className="size-3.5" aria-hidden="true" />
-                              <span>Add Batch</span>
-                            </Button>
-                          }
-                        />
-                      )}
-                    </div>
-
-                    {pkg.departures.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-border bg-background p-6 text-center text-xs text-muted-foreground">
-                        {isLandOnly
-                          ? "Land-only packages do not require flight departure batches."
-                          : "No departure batches scheduled yet. Use Add Batch above or Edit Package & Batches to publish seats across Lahore, Karachi, and Islamabad."}
-                      </div>
-                    ) : (
-                      <div
-                        tabIndex={0}
-                        className="overflow-x-auto rounded-lg border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        <table className="w-full min-w-[780px] text-left text-xs">
-                          <thead>
-                            <tr className="border-b border-border bg-secondary/60 text-xs font-semibold text-muted-foreground">
-                              <th className="px-3 py-2.5">Batch Code</th>
-                              <th className="px-3 py-2.5">Gateway</th>
-                              <th className="px-3 py-2.5">Dates</th>
-                              <th className="px-3 py-2.5">
-                                Flights &amp; Baggage
-                              </th>
-                              <th className="px-3 py-2.5">Seat Occupancy</th>
-                              <th className="px-3 py-2.5">Status</th>
-                              <th className="px-3 py-2.5 text-right">
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border/70">
-                            {pkg.departures.map((batch) => {
-                              const remaining = Math.max(
-                                0,
-                                batch.totalSeats - batch.bookedSeats
-                              )
-                              const occupancyPct = Math.min(
-                                100,
-                                Math.round(
-                                  (batch.bookedSeats /
-                                    Math.max(1, batch.totalSeats)) *
-                                    100
-                                )
-                              )
-                              const statusBadgeClass =
-                                batch.status === "open"
-                                  ? "border-status-success-border bg-status-success-bg text-status-success"
-                                  : batch.status === "filling_fast"
-                                    ? "border-status-warning-border bg-status-warning-bg text-status-warning"
-                                    : batch.status === "sold_out"
-                                      ? "border-status-danger-border bg-status-danger-bg text-status-danger"
-                                      : "border-border bg-secondary text-muted-foreground"
-
-                              return (
-                                <tr
-                                  key={batch.id ?? batch.batchCode}
-                                  className="transition-colors hover:bg-secondary/25 motion-reduce:transition-none"
-                                >
-                                  <td className="px-3 py-2.5 align-middle">
-                                    <span className="font-mono font-bold text-foreground tabular-nums">
-                                      {batch.batchCode}
-                                    </span>
-                                  </td>
-
-                                  <td className="px-3 py-2.5 align-middle">
-                                    <span className="font-semibold text-foreground">
-                                      {batch.departureCity?.cityName ||
-                                        "Pakistan"}
-                                    </span>{" "}
-                                    <span className="font-mono text-muted-foreground">
-                                      (
-                                      {batch.departureCity?.airportCode || "PK"}
-                                      )
-                                    </span>
-                                  </td>
-
-                                  <td className="px-3 py-2.5 align-middle">
-                                    <div className="flex items-center gap-1.5 text-foreground">
-                                      <Calendar
-                                        className="size-3.5 text-primary"
-                                        aria-hidden="true"
-                                      />
-                                      <span className="font-mono tabular-nums">
-                                        {batch.departureDate}
-                                      </span>
-                                      <span className="text-muted-foreground">
-                                        to
-                                      </span>
-                                      <span className="font-mono tabular-nums">
-                                        {batch.returnDate}
-                                      </span>
-                                    </div>
-                                  </td>
-
-                                  <td className="px-3 py-2.5 align-middle">
-                                    <div className="flex flex-col gap-0.5">
-                                      <span className="font-medium text-foreground">
-                                        <span className="font-mono">
-                                          {batch.outboundFlightNumber || "TBA"}
-                                        </span>{" "}
-                                        /{" "}
-                                        <span className="font-mono">
-                                          {batch.returnFlightNumber || "TBA"}
-                                        </span>
-                                      </span>
-                                      {batch.baggageAllowance && (
-                                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                                          <Luggage
-                                            className="size-3"
-                                            aria-hidden="true"
-                                          />
-                                          <span>{batch.baggageAllowance}</span>
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-
-                                  <td className="px-3 py-2.5 align-middle">
-                                    <div className="flex w-36 flex-col gap-1">
-                                      <div className="flex items-center justify-between text-[11px]">
-                                        <span className="font-mono font-medium text-muted-foreground tabular-nums">
-                                          {batch.bookedSeats} /{" "}
-                                          {batch.totalSeats}
-                                        </span>
-                                        <span
-                                          className={cn(
-                                            "font-semibold",
-                                            remaining <= 5
-                                              ? "text-status-danger"
-                                              : remaining <= 10
-                                                ? "text-status-warning"
-                                                : "text-status-success"
-                                          )}
-                                        >
-                                          <span className="font-mono tabular-nums">
-                                            {remaining}
-                                          </span>{" "}
-                                          left
-                                        </span>
-                                      </div>
-                                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                                        <div
-                                          className={cn(
-                                            "h-full transition-colors motion-reduce:transition-none",
-                                            occupancyPct >= 100
-                                              ? "bg-status-danger"
-                                              : occupancyPct >= 80
-                                                ? "bg-status-warning"
-                                                : "bg-status-success"
-                                          )}
-                                          style={{ width: `${occupancyPct}%` }}
-                                        />
-                                      </div>
-                                    </div>
-                                  </td>
-
-                                  <td className="px-3 py-2.5 align-middle">
-                                    <Badge
-                                      variant="outline"
-                                      className={cn(
-                                        "text-[11px] font-semibold capitalize",
-                                        statusBadgeClass
-                                      )}
-                                    >
-                                      {batch.status.replace("_", " ")}
-                                    </Badge>
-                                  </td>
-
-                                  <td className="px-3 py-2.5 text-right align-middle">
-                                    <div className="flex items-center justify-end gap-1">
-                                      {batch.id && (
-                                        <Button
-                                          type="button"
-                                          size="xs"
-                                          variant="outline"
-                                          onClick={() =>
-                                            setCloneTarget({ pkg, batch })
-                                          }
-                                          className="cursor-pointer gap-1 border-gold-border text-[11px] font-semibold text-primary hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                                        >
-                                          <Copy
-                                            className="size-3 text-gold-text"
-                                            aria-hidden="true"
-                                          />
-                                          <span>Clone to Gateways</span>
-                                        </Button>
-                                      )}
-
-                                      {pkg.id && (
-                                        <DepartureBatchDialog
-                                          batch={batch}
-                                          packageId={pkg.id}
-                                          cities={departureCities}
-                                          todayPktIso={todayPktIso}
-                                          defaultDurationDays={pkg.durationDays}
-                                          onSaved={() => router.refresh()}
-                                          trigger={
-                                            <Button
-                                              type="button"
-                                              size="icon-xs"
-                                              variant="ghost"
-                                              aria-label={`Edit batch ${batch.batchCode}`}
-                                              className="cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                                            >
-                                              <Edit2
-                                                className="size-3.5"
-                                                aria-hidden="true"
-                                              />
-                                            </Button>
-                                          }
-                                        />
-                                      )}
-
-                                      {batch.id && (
-                                        <Button
-                                          type="button"
-                                          size="icon-xs"
-                                          variant="ghost"
-                                          aria-label={`Delete batch ${batch.batchCode}`}
-                                          onClick={() =>
-                                            setDeleteTarget({
-                                              kind: "batch",
-                                              id: batch.id!,
-                                              batchCode: batch.batchCode,
-                                              packageId: pkgId,
-                                            })
-                                          }
-                                          className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px"
-                                        >
-                                          <Trash2
-                                            className="size-3.5"
-                                            aria-hidden="true"
-                                          />
-                                        </Button>
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
+                pkg={pkg}
+                todayPktIso={todayPktIso}
+                isSuperAdmin={isSuperAdmin}
+                isExpanded={Boolean(expandedIds[pkgId])}
+                isToggleBusy={isTogglingThis}
+                departureCities={departureCities}
+                onToggleCombinations={() => handleToggleCombinations(pkg)}
+                onToggleActive={() => {
+                  if (!pkg.id) return
+                  toggleVisibilityMutation.mutate({
+                    pkg,
+                    nextActive: !pkg.isActive,
+                  })
+                }}
+                onEdit={() => openEditBuilder(pkg)}
+                onDeletePackage={() =>
+                  pkg.id &&
+                  setDeleteTarget({
+                    kind: "package",
+                    id: pkg.id,
+                    title: pkg.title,
+                  })
+                }
+                onCloneBatch={(batch) => setCloneTarget({ pkg, batch })}
+                onDeleteBatch={(batchId, batchCode) =>
+                  setDeleteTarget({
+                    kind: "batch",
+                    id: batchId,
+                    batchCode,
+                    packageId: pkgId,
+                  })
+                }
+                onBatchSaved={() => {
+                  if (pkg.id) {
+                    void queryClient.invalidateQueries({
+                      queryKey: ["admin-flight-options", pkg.id],
+                    })
+                  }
+                  toast.add({
+                    title: "Departure batch saved",
+                    description: `Updated departures for "${pkg.title}".`,
+                    type: "success",
+                  })
+                  router.refresh()
+                }}
+              />
             )
           })}
+
+          {/* Pagination Footer */}
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-2xs">
+              <span className="text-muted-foreground">
+                Showing{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {((safePage - 1) * FLIGHTS_PER_PAGE + 1).toLocaleString(
+                    "en-PK"
+                  )}
+                  -
+                  {Math.min(
+                    safePage * FLIGHTS_PER_PAGE,
+                    filteredPackages.length
+                  ).toLocaleString("en-PK")}
+                </span>{" "}
+                of{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {filteredPackages.length.toLocaleString("en-PK")}
+                </span>{" "}
+                flight groups
+              </span>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="cursor-pointer gap-1 text-xs"
+                >
+                  <ChevronLeft className="size-3.5" aria-hidden="true" />
+                  <span>Prev</span>
+                </Button>
+                <span className="text-xs font-semibold text-foreground">
+                  Page{" "}
+                  <span className="font-mono tabular-nums">{safePage}</span> of{" "}
+                  <span className="font-mono tabular-nums">{totalPages}</span>
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={safePage >= totalPages}
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  className="cursor-pointer gap-1 text-xs"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1726,19 +2501,38 @@ export function PackageWorkbenchClient({
           setPackages((prev) => {
             const exists = prev.some((p) => p.id === savedPkg.id)
             if (exists) {
-              return prev.map((p) => (p.id === savedPkg.id ? savedPkg : p))
+              return prev.map((p) =>
+                p.id === savedPkg.id
+                  ? {
+                      ...savedPkg,
+                      optionsCount: savedPkg.multiHotelOptions?.length
+                        ? 1 + savedPkg.multiHotelOptions.length
+                        : 1,
+                    }
+                  : p
+              )
             }
-            return [savedPkg, ...prev]
+            return [
+              {
+                ...savedPkg,
+                optionsCount: savedPkg.multiHotelOptions?.length
+                  ? 1 + savedPkg.multiHotelOptions.length
+                  : 1,
+              },
+              ...prev,
+            ]
           })
           if (savedPkg.id) {
-            setExpandedPackageIds((prev) => ({
-              ...prev,
-              [savedPkg.id!]: true,
-            }))
+            void queryClient.invalidateQueries({
+              queryKey: ["admin-flight-options", savedPkg.id],
+            })
           }
-          setNotice({
+          const savedMsg = `Saved package "${savedPkg.title}" with ${savedPkg.departures.length} departure ${savedPkg.departures.length === 1 ? "batch" : "batches"}.`
+          setNotice({ type: "success", text: savedMsg })
+          toast.add({
+            title: "Umrah package saved",
+            description: savedMsg,
             type: "success",
-            text: `Saved package "${savedPkg.title}" with ${savedPkg.departures.length} departure ${savedPkg.departures.length === 1 ? "batch" : "batches"}.`,
           })
           router.refresh()
         }}
@@ -1772,9 +2566,12 @@ export function PackageWorkbenchClient({
                   )
                 )
                 setCloneTarget(null)
-                setNotice({
+                const cloneMsg = `Cloned ${clonedBatches.map((b) => b.batchCode).join(", ")} cleanly.`
+                setNotice({ type: "success", text: cloneMsg })
+                toast.add({
+                  title: "Batches cloned",
+                  description: cloneMsg,
                   type: "success",
-                  text: `Cloned ${clonedBatches.map((b) => b.batchCode).join(", ")} cleanly.`,
                 })
                 router.refresh()
               }}
@@ -1783,58 +2580,61 @@ export function PackageWorkbenchClient({
         </DialogContent>
       </Dialog>
 
-      {/* Accessible Delete Confirmation Dialog */}
-      <Dialog
+      {/* Delete Confirmation AlertDialog */}
+      <AlertDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
+          if (!open && !deleteMutation.isPending) {
+            setDeleteTarget(null)
+          }
         }}
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-sans text-base font-bold text-status-danger">
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <AlertTriangle aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle className="font-sans text-base font-bold text-status-danger">
               {deleteTarget?.kind === "package"
                 ? "Delete Group Package"
                 : "Delete Departure Batch"}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-muted-foreground">
               {deleteTarget?.kind === "package"
                 ? `Delete "${deleteTarget.title}" and its batches? Packages with active pilgrim applications are deactivated safely instead.`
                 : deleteTarget
                   ? `Delete departure batch "${deleteTarget.batchCode}"? Batches with existing pilgrim applications will be closed instead.`
                   : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={Boolean(busyId)}
-              onClick={() => setDeleteTarget(null)}
-              className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={deleteMutation.isPending}
+              className="cursor-pointer text-xs"
             >
               Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
+            </AlertDialogCancel>
+            <AlertDialogAction
               variant="destructive"
-              disabled={Boolean(busyId)}
-              onClick={executeConfirmedDelete}
-              className="cursor-pointer gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (deleteTarget) {
+                  deleteMutation.mutate(deleteTarget)
+                }
+              }}
+              className="cursor-pointer gap-1.5 text-xs font-semibold"
             >
-              {busyId?.startsWith("delete-") && (
+              {deleteMutation.isPending && (
                 <Loader2
                   className="size-3.5 animate-spin motion-reduce:animate-none"
                   aria-hidden="true"
                 />
               )}
               <span>Confirm Delete</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

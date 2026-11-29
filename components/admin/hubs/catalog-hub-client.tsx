@@ -19,13 +19,42 @@ import {
   Sparkles,
   Server,
   ShieldAlert,
+  X,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import {
   Dialog,
   DialogContent,
@@ -306,7 +335,11 @@ export function CatalogHubClient({
     TAB_CONFIG.find((t) => t.key === activeTab) || TAB_CONFIG[0]
 
   return (
-    <div className="flex flex-col gap-6">
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => handleTabChange(v as CatalogTabKey)}
+      className="flex flex-col gap-6"
+    >
       {/* Hub Header */}
       <div className="flex flex-col gap-2 border-b border-border/80 pb-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -369,11 +402,8 @@ export function CatalogHubClient({
           </div>
         </div>
 
-        {/* Tab Navigation Pill Bar */}
-        <div
-          tabIndex={0}
-          className="mt-3 no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border/80 bg-muted/40 p-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
+        {/* Official Base UI Tab Navigation */}
+        <TabsList className="mt-3 no-scrollbar flex h-auto w-full justify-start gap-1.5 overflow-x-auto rounded-xl border border-border/80 bg-muted/40 p-1.5">
           {TAB_CONFIG.filter(
             (tab) => tab.key !== "suppliers" || isSuperAdmin
           ).map((tab) => {
@@ -382,16 +412,10 @@ export function CatalogHubClient({
             const count = tabCounts[tab.key]
 
             return (
-              <button
+              <TabsTrigger
                 key={tab.key}
-                type="button"
-                onClick={() => handleTabChange(tab.key)}
-                className={cn(
-                  "flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                  isActive
-                    ? "border border-gold-border bg-card text-primary shadow-xs"
-                    : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
-                )}
+                value={tab.key}
+                className="flex h-auto flex-none shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-active:border data-active:border-gold-border data-active:bg-card data-active:text-primary data-active:shadow-xs"
               >
                 <Icon
                   className={cn(
@@ -413,10 +437,10 @@ export function CatalogHubClient({
                 >
                   {count}
                 </span>
-              </button>
+              </TabsTrigger>
             )
           })}
-        </div>
+        </TabsList>
       </div>
 
       {/* Tab Context Banner */}
@@ -439,71 +463,95 @@ export function CatalogHubClient({
 
       {/* Tab Views */}
       <div className="min-h-[500px]">
-        {activeTab === "hotels" && <HotelsClient initialHotels={hotels} />}
+        <TabsContent value="hotels" className="mt-0">
+          {activeTab === "hotels" && <HotelsClient initialHotels={hotels} />}
+        </TabsContent>
 
-        {activeTab === "visa" && (
-          <VisaClient
-            initialRates={visaRates}
-            initialSarToPkrRate={sarToPkrRate}
-          />
-        )}
+        <TabsContent value="visa" className="mt-0">
+          {activeTab === "visa" && (
+            <VisaClient
+              initialRates={visaRates}
+              initialSarToPkrRate={sarToPkrRate}
+            />
+          )}
+        </TabsContent>
 
-        {activeTab === "transport" && (
-          <TransportClient
-            initialVehicles={vehicles}
-            initialSectors={transportSectors}
-            initialRates={transportRates}
-          />
-        )}
+        <TabsContent value="transport" className="mt-0">
+          {activeTab === "transport" && (
+            <TransportClient
+              initialVehicles={vehicles}
+              initialSectors={transportSectors}
+              initialRates={transportRates}
+            />
+          )}
+        </TabsContent>
 
-        {activeTab === "ziyarat" && (
-          <ZiyaratClient initialPlaces={ziyaratPlaces} />
-        )}
+        <TabsContent value="ziyarat" className="mt-0">
+          {activeTab === "ziyarat" && (
+            <ZiyaratClient initialPlaces={ziyaratPlaces} />
+          )}
+        </TabsContent>
 
-        {activeTab === "flights" && (
-          <FlightsClient
-            initialAirlines={airlines}
-            initialCities={departureCities}
-          />
-        )}
+        <TabsContent value="flights" className="mt-0">
+          {activeTab === "flights" && (
+            <FlightsClient
+              initialAirlines={airlines}
+              initialCities={departureCities}
+            />
+          )}
+        </TabsContent>
 
-        {activeTab === "hajj" && <HajjClient initialPackages={hajjPackages} />}
+        <TabsContent value="hajj" className="mt-0">
+          {activeTab === "hajj" && (
+            <HajjClient initialPackages={hajjPackages} />
+          )}
+        </TabsContent>
 
-        {activeTab === "suppliers" &&
-          (isSuperAdmin ? (
-            <B2BSuppliersTab initialSuppliers={initialSuppliers} />
-          ) : (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-10 text-center">
-              <ShieldAlert
-                className="size-8 text-status-warning"
-                aria-hidden="true"
-              />
-              <h2 className="text-sm font-bold text-foreground">
-                Super Administrator Access Required
-              </h2>
-              <p className="max-w-md text-xs text-muted-foreground">
-                B2B supplier wholesale markup rules and MCP feed adapters are
-                restricted to Super Administrators.
-              </p>
-            </div>
-          ))}
+        {isSuperAdmin || activeTab === "suppliers" ? (
+          <TabsContent value="suppliers" className="mt-0">
+            {activeTab === "suppliers" &&
+              (isSuperAdmin ? (
+                <B2BSuppliersTab initialSuppliers={initialSuppliers} />
+              ) : (
+                <Empty className="border border-border bg-card p-10">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <ShieldAlert
+                        className="size-6 text-status-warning"
+                        aria-hidden="true"
+                      />
+                    </EmptyMedia>
+                    <EmptyTitle>Super Administrator Access Required</EmptyTitle>
+                    <EmptyDescription>
+                      B2B supplier wholesale markup rules and MCP feed adapters
+                      are restricted to Super Administrators.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ))}
+          </TabsContent>
+        ) : null}
 
-        {activeTab === "cms" && (
-          <ContentClient
-            initialSlides={heroSlides}
-            initialTestimonials={testimonials}
-            initialFaqs={faqs}
-            initialHotels={hotels}
-            initialSubTab={resolvedTab.cmsSubTab ?? "slides"}
-            canManageCms={canManageCms}
-          />
-        )}
+        <TabsContent value="cms" className="mt-0">
+          {activeTab === "cms" && (
+            <ContentClient
+              initialSlides={heroSlides}
+              initialTestimonials={testimonials}
+              initialFaqs={faqs}
+              initialHotels={hotels}
+              initialSubTab={resolvedTab.cmsSubTab ?? "slides"}
+              canManageCms={canManageCms}
+            />
+          )}
+        </TabsContent>
 
-        {activeTab === "messages" && (
-          <MessagesClient initialMessages={contactMessages} />
-        )}
+        <TabsContent value="messages" className="mt-0">
+          {activeTab === "messages" && (
+            <MessagesClient initialMessages={contactMessages} />
+          )}
+        </TabsContent>
       </div>
-    </div>
+    </Tabs>
   )
 }
 
@@ -603,12 +651,21 @@ function SupplierFormBody({
       })
 
       if (res.success && res.supplier) {
+        toast.add({
+          title: supplier ? "Supplier updated" : "Supplier created",
+          description: res.supplier.name,
+          type: "success",
+        })
         onSaved()
       } else {
-        setFormError(res.error || "Failed to save supplier.")
+        const msg = res.error || "Failed to save supplier."
+        setFormError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Error saving supplier")
+      const msg = err instanceof Error ? err.message : "Error saving supplier"
+      setFormError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setIsSubmitting(false)
     }
@@ -627,9 +684,14 @@ function SupplierFormBody({
       </DialogHeader>
 
       {formError && (
-        <div className="mt-3 rounded-md border border-status-danger-border bg-status-danger-bg p-2.5 text-xs font-medium text-status-danger">
-          {formError}
-        </div>
+        <Alert
+          variant="destructive"
+          className="mt-3 border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs font-medium text-status-danger">
+            {formError}
+          </AlertDescription>
+        </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-3 py-4 sm:grid-cols-2">
@@ -680,7 +742,7 @@ function SupplierFormBody({
           <Label htmlFor="sup-adapter" className="text-xs font-semibold">
             Vendor MCP Feed Adapter
           </Label>
-          <select
+          <NativeSelect
             id="sup-adapter"
             value={vendorAdapter}
             onChange={(e) =>
@@ -688,30 +750,42 @@ function SupplierFormBody({
                 e.target.value as SupplierRecord["vendorAdapter"]
               )
             }
-            className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="mt-1 w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
           >
-            <option value="manual">Manual Inventory</option>
-            <option value="upsky_mcp">UpSky MCP (:8788)</option>
-            <option value="saer_mcp">SAER.PK MCP (:8789)</option>
-            <option value="tfc_mcp">TFC Tours MCP (:8790)</option>
-          </select>
+            <NativeSelectOption value="manual">
+              Manual Inventory
+            </NativeSelectOption>
+            <NativeSelectOption value="upsky_mcp">
+              UpSky MCP (:8788)
+            </NativeSelectOption>
+            <NativeSelectOption value="saer_mcp">
+              SAER.PK MCP (:8789)
+            </NativeSelectOption>
+            <NativeSelectOption value="tfc_mcp">
+              TFC Tours MCP (:8790)
+            </NativeSelectOption>
+          </NativeSelect>
         </div>
 
         <div>
           <Label htmlFor="sup-umrah-mode" className="text-xs font-semibold">
             Umrah Markup Mode
           </Label>
-          <select
+          <NativeSelect
             id="sup-umrah-mode"
             value={umrahMarkupMode}
             onChange={(e) =>
               setUmrahMarkupMode(e.target.value as "fixed_pkr" | "percent")
             }
-            className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="mt-1 w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
           >
-            <option value="fixed_pkr">Fixed PKR / Pax</option>
-            <option value="percent">Percent (%)</option>
-          </select>
+            <NativeSelectOption value="fixed_pkr">
+              Fixed PKR / Pax
+            </NativeSelectOption>
+            <NativeSelectOption value="percent">
+              Percent (%)
+            </NativeSelectOption>
+          </NativeSelect>
         </div>
 
         <div>
@@ -734,17 +808,21 @@ function SupplierFormBody({
           <Label htmlFor="sup-ticket-mode" className="text-xs font-semibold">
             Ticket Markup Mode
           </Label>
-          <select
+          <NativeSelect
             id="sup-ticket-mode"
             value={ticketMarkupMode}
             onChange={(e) =>
               setTicketMarkupMode(e.target.value as "fixed_pkr" | "percent")
             }
-            className="mt-1 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="mt-1 w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
           >
-            <option value="fixed_pkr">Fixed PKR / Seat</option>
-            <option value="percent">Percent (%)</option>
-          </select>
+            <NativeSelectOption value="fixed_pkr">
+              Fixed PKR / Seat
+            </NativeSelectOption>
+            <NativeSelectOption value="percent">
+              Percent (%)
+            </NativeSelectOption>
+          </NativeSelect>
         </div>
 
         <div>
@@ -987,9 +1065,16 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
             item.id === s.id ? { ...item, isActive: s.isActive } : item
           )
         )
-        setBannerError(res.error || "Failed to update supplier status.")
+        const msg = res.error || "Failed to update supplier status."
+        setBannerError(msg)
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
         return
       }
+      toast.add({
+        title: nextStatus ? "Supplier activated" : "Supplier deactivated",
+        description: s.name,
+        type: "success",
+      })
       router.refresh()
     } catch (err: unknown) {
       setSuppliersList((prev) =>
@@ -997,61 +1082,108 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
           item.id === s.id ? { ...item, isActive: s.isActive } : item
         )
       )
-      setBannerError(
+      const msg =
         err instanceof Error ? err.message : "Failed to update supplier status."
-      )
+      setBannerError(msg)
+      toast.add({ title: "Status update failed", description: msg, type: "error" })
     }
   }
 
   return (
     <div className="flex flex-col gap-5">
       {bannerError && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg px-4 py-2.5 text-xs font-medium text-status-danger">
-          {bannerError}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs font-medium text-status-danger">
+            {bannerError}
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* Search & Actions Header */}
       <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-xs sm:flex-row sm:items-center">
         <div className="flex max-w-md flex-1 items-center gap-2">
-          <div className="relative w-full">
-            <Search
-              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
+          <InputGroup className="h-9 bg-background">
+            <InputGroupAddon align="inline-start">
+              <Search className="size-4 text-muted-foreground" aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search suppliers by name, slug, prefix…"
-              className="h-9 pl-9 text-xs"
+              className="text-xs"
             />
-          </div>
+            {searchQuery && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  aria-label="Clear supplier search"
+                  onClick={() => setSearchQuery("")}
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <Select
+            items={[
+              { value: "all", label: "All Adapters" },
+              { value: "manual", label: "Manual" },
+              { value: "upsky_mcp", label: "UpSky MCP" },
+              { value: "saer_mcp", label: "SAER.PK MCP" },
+              { value: "tfc_mcp", label: "TFC Tours MCP" },
+            ]}
             value={adapterFilter}
-            onChange={(e) => setAdapterFilter(e.target.value)}
-            aria-label="Filter by MCP adapter"
-            className="h-9 cursor-pointer rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onValueChange={(v) => {
+              if (v !== null) setAdapterFilter(v)
+            }}
           >
-            <option value="all">All Adapters</option>
-            <option value="manual">Manual</option>
-            <option value="upsky_mcp">UpSky MCP</option>
-            <option value="saer_mcp">SAER.PK MCP</option>
-            <option value="tfc_mcp">TFC Tours MCP</option>
-          </select>
+            <SelectTrigger
+              aria-label="Filter by MCP adapter"
+              className="data-[size=default]:h-9 min-w-[140px] bg-background text-xs font-medium"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">All Adapters</SelectItem>
+                <SelectItem value="manual">Manual</SelectItem>
+                <SelectItem value="upsky_mcp">UpSky MCP</SelectItem>
+                <SelectItem value="saer_mcp">SAER.PK MCP</SelectItem>
+                <SelectItem value="tfc_mcp">TFC Tours MCP</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
 
-          <select
+          <Select
+            items={[
+              { value: "all", label: "All Status" },
+              { value: "active", label: "Active Only" },
+              { value: "inactive", label: "Inactive Only" },
+            ]}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by status"
-            className="h-9 cursor-pointer rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onValueChange={(v) => {
+              if (v !== null) setStatusFilter(v)
+            }}
           >
-            <option value="all">All Status</option>
-            <option value="active">Active Only</option>
-            <option value="inactive">Inactive Only</option>
-          </select>
+            <SelectTrigger
+              aria-label="Filter by status"
+              className="data-[size=default]:h-9 min-w-[125px] bg-background text-xs font-medium"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="active">Active Only</SelectItem>
+                <SelectItem value="inactive">Inactive Only</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
 
           <Button
             onClick={openAddDialog}
@@ -1217,16 +1349,17 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
         })}
 
         {filteredSuppliers.length === 0 && (
-          <div className="col-span-full py-12 text-center text-sm text-muted-foreground">
-            <Coins
-              className="mx-auto mb-2 size-8 text-muted-foreground/50"
-              aria-hidden="true"
-            />
-            <p className="font-semibold text-foreground">No suppliers found</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Try adjusting your search query or add a new wholesale supplier.
-            </p>
-          </div>
+          <Empty className="col-span-full border border-border bg-card py-12">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Coins className="size-5 text-muted-foreground" aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>No suppliers found</EmptyTitle>
+              <EmptyDescription className="text-xs">
+                Try adjusting your search query or add a new wholesale supplier.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
       </div>
 

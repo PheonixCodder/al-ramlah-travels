@@ -2,28 +2,48 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Command } from "cmdk"
+import { useQuery } from "@tanstack/react-query"
 import {
-  Search,
-  Sparkles,
-  Plane,
-  Building2,
   ArrowRight,
-  Copy,
+  Boxes,
+  Building2,
   Check,
-  X,
-  Loader2,
+  Copy,
+  Inbox,
+  LayoutDashboard,
+  Plane,
+  Settings,
+  Share2,
+  Sparkles,
   UserPlus,
+  X,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
   convertCommandLookupToApplicationAction,
   searchPostPackagesCommandAction,
   type CommandLookupItem,
 } from "@/app/actions/command-lookup"
+import { useSafeQueryClient } from "@/components/providers/query-provider"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from "@/components/ui/command"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
+import { Spinner } from "@/components/ui/spinner"
+import { toast } from "@/components/ui/toast"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatCmdkPassengerSummary } from "@/lib/constants/admin-labels"
 import { cn } from "@/lib/utils"
 
@@ -93,23 +113,60 @@ function tierPriceForItem(
   }
 }
 
+const QUICK_HUB_ROUTES = [
+  {
+    label: "Executive Dashboard",
+    href: "/admin",
+    shortcut: "G D",
+    icon: LayoutDashboard,
+  },
+  {
+    label: "Packages & Vendor Sync",
+    href: "/admin/studio",
+    shortcut: "G S",
+    icon: Sparkles,
+  },
+  {
+    label: "Bookings & Quote Desk",
+    href: "/admin/desk",
+    shortcut: "G B",
+    icon: Inbox,
+  },
+  {
+    label: "Social Scheduler",
+    href: "/admin/campaigns",
+    shortcut: "G C",
+    icon: Share2,
+  },
+  {
+    label: "Catalog & Suppliers",
+    href: "/admin/catalog",
+    shortcut: "G I",
+    icon: Boxes,
+  },
+  {
+    label: "Settings & Access",
+    href: "/admin/settings",
+    shortcut: "G ,",
+    icon: Settings,
+  },
+] as const
+
 export function CommandPalette({
   open: controlledOpen,
   onOpenChange,
 }: CommandPaletteProps) {
   const router = useRouter()
+  const queryClient = useSafeQueryClient()
   const [internalOpen, setInternalOpen] = React.useState(false)
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen
 
   const [query, setQuery] = React.useState("")
-  const [results, setResults] = React.useState<CommandLookupItem[]>([])
-  const [fetchedKey, setFetchedKey] = React.useState<string | null>(null)
+  const [debouncedQuery, setDebouncedQuery] = React.useState("")
   const [selectedItem, setSelectedItem] =
     React.useState<CommandLookupItem | null>(null)
   const selectedItemIdRef = React.useRef<string | null>(null)
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null)
-
-  const isLoading = isOpen && fetchedKey !== query.trim()
 
   // Quick 1-Click Conversion Form State
   const [showConvertForm, setShowConvertForm] = React.useState(false)
@@ -132,7 +189,6 @@ export function CommandPalette({
     setChildrenCount(0)
     setInfantsCount(0)
     setConvertError(null)
-    setFetchedKey(null)
   }, [])
 
   const setOpen = React.useCallback(
@@ -162,8 +218,6 @@ export function CommandPalette({
       if (isCommandPaletteShortcut(e)) {
         e.preventDefault()
         setOpen(!isOpen)
-      } else if (e.key === "Escape" && isOpen) {
-        setOpen(false)
       }
     }
 
@@ -187,41 +241,43 @@ export function CommandPalette({
     }
   }, [isOpen, setOpen])
 
-  // Debounced search against PostgreSQL
+  // Debounce search query (180ms) before triggering React Query server action
   React.useEffect(() => {
     if (!isOpen) return
-
-    let active = true
-    const currentKey = query.trim()
-
-    const timer = setTimeout(async () => {
-      try {
-        const items = await searchPostPackagesCommandAction(query)
-        if (active) {
-          const prevSelectedId = selectedItemIdRef.current
-          const nextSel =
-            items.find((it) => it.id === prevSelectedId) ?? items[0] ?? null
-          selectedItemIdRef.current = nextSel?.id ?? null
-          setResults(items)
-          setFetchedKey(currentKey)
-          setSelectedItem(nextSel)
-          if (nextSel && nextSel.id !== prevSelectedId) {
-            setRoomType(firstAvailableTier(nextSel))
-          }
-        }
-      } catch {
-        if (active) {
-          setResults([])
-          setFetchedKey(currentKey)
-        }
-      }
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query.trim())
     }, 180)
-
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
+    return () => clearTimeout(timer)
   }, [query, isOpen])
+
+  const searchQuery = useQuery(
+    {
+      queryKey: ["admin", "command-lookup", debouncedQuery],
+      queryFn: () => searchPostPackagesCommandAction(debouncedQuery),
+      enabled: isOpen,
+      staleTime: 30_000,
+    },
+    queryClient
+  )
+
+  const results = React.useMemo(
+    () => searchQuery.data ?? [],
+    [searchQuery.data]
+  )
+  const isLoading =
+    isOpen && (searchQuery.isFetching || query.trim() !== debouncedQuery)
+
+  React.useEffect(() => {
+    if (!isOpen) return
+    const prevSelectedId = selectedItemIdRef.current
+    const nextSel =
+      results.find((it) => it.id === prevSelectedId) ?? results[0] ?? null
+    selectedItemIdRef.current = nextSel?.id ?? null
+    setSelectedItem(nextSel)
+    if (nextSel && nextSel.id !== prevSelectedId) {
+      setRoomType(firstAvailableTier(nextSel))
+    }
+  }, [results, isOpen])
 
   const handleCopyDetails = (item: CommandLookupItem) => {
     const isTicket = item.sourceKind === "group_ticket"
@@ -230,6 +286,11 @@ export function CommandPalette({
       : `*AL RAMLAH TRAVELS — ${item.durationDays} DAYS UMRAH*\n📌 *Ref:* ${item.postCode}\n✈️ *Airline:* ${item.airlineName} (${item.outboundRoute})\n🗓 *Dates:* ${item.outboundDateLabel} — ${item.returnDateLabel}\n🕋 *Makkah (${item.makkahNights}):* ${item.makkahHotelName} (${item.makkahDistanceLabel})\n🕌 *Madinah (${item.madinahNights}):* ${item.madinahHotelName} (${item.madinahDistanceLabel})\n\n💰 *Sharing:* ${item.retailSharingPkr > 0 ? `PKR ${item.retailSharingPkr.toLocaleString()}` : "On Request"}\n💰 *Quint:* ${(item.quintPricePkr ?? 0) > 0 ? `PKR ${(item.quintPricePkr ?? 0).toLocaleString()}` : "On Request"}\n💰 *Quad:* ${item.retailQuadPkr > 0 ? `PKR ${item.retailQuadPkr.toLocaleString()}` : "On Request"}\n💰 *Triple:* ${item.retailTriplePkr > 0 ? `PKR ${item.retailTriplePkr.toLocaleString()}` : "On Request"}\n💰 *Double:* ${item.retailDoublePkr > 0 ? `PKR ${item.retailDoublePkr.toLocaleString()}` : "On Request"}\n\n📞 Call / WhatsApp: 03274029701`
     navigator.clipboard.writeText(msg)
     setCopiedCode(item.postCode)
+    toast.add({
+      title: "Copied WhatsApp Reply",
+      description: `${item.postCode} retail summary copied to clipboard.`,
+      type: "success",
+    })
     setTimeout(() => setCopiedCode(null), 2000)
   }
 
@@ -257,6 +318,11 @@ export function CommandPalette({
       })
 
       if (res.success && res.applicationId) {
+        toast.add({
+          title: "Quotation dossier created",
+          description: `Opening worksheet for ${customerName.trim()}.`,
+          type: "success",
+        })
         resetFormState()
         setOpen(false)
         router.push(`/admin/applications/${res.applicationId}`)
@@ -286,65 +352,60 @@ export function CommandPalette({
         <LookupSearchParamBridge onTriggerLookup={handleUrlLookup} />
       </React.Suspense>
 
-      {!isOpen ? null : (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-foreground/45 p-3 pt-[8vh] sm:p-6 sm:pt-[10vh]"
-          onClick={() => setOpen(false)}
+      <CommandDialog
+        open={isOpen}
+        onOpenChange={setOpen}
+        title="Inventory & Rate Lookup"
+        description="Search batch codes, group tickets, hotels, airlines, PKR prices, or jump to operational hubs."
+        showCloseButton={false}
+        className="top-[8vh] max-h-[82vh] ring-gold-border/60 sm:top-[10vh] sm:max-w-4xl"
+      >
+        <Command
+          shouldFilter={false}
+          className="flex h-full max-h-[80vh] flex-col rounded-none! bg-card p-0 text-foreground"
         >
-          <div
-            className="w-full max-w-4xl overflow-hidden rounded-2xl bg-card shadow-2xl ring-1 ring-gold-border/60"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Command
-              shouldFilter={false}
-              className="flex h-full max-h-[78vh] flex-col bg-background text-foreground"
+          {/* Command Search Input Header */}
+          <div className="flex items-center gap-2 border-b border-border bg-secondary/45 px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <CommandInput
+                autoFocus
+                value={query}
+                onValueChange={(val) => {
+                  setQuery(val)
+                  setShowConvertForm(false)
+                  setConvertError(null)
+                }}
+                placeholder="Lookup Batch/Ticket Code (LHE-1226-01, TKT-...), hotel, sector, airline, or PKR price…"
+              />
+            </div>
+            {isLoading && <Spinner className="text-gold-text" />}
+            <Kbd className="hidden border border-border bg-card text-[10px] font-semibold text-muted-foreground sm:inline-flex">
+              ESC
+            </Kbd>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => setOpen(false)}
+              aria-label="Close Reverse-Lookup Modal"
+              className="text-muted-foreground hover:text-foreground"
             >
-              {/* Search Input Header */}
-              <div className="flex items-center gap-3 border-b border-border bg-secondary/45 px-4 py-3">
-                <Search
-                  className="size-4 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                <Command.Input
-                  autoFocus
-                  value={query}
-                  onValueChange={(val) => {
-                    setQuery(val)
-                    setShowConvertForm(false)
-                    setConvertError(null)
-                  }}
-                  placeholder="Lookup Batch/Ticket Code (LHE-1226-01, TKT-...), hotel, sector, airline, or PKR price…"
-                  className="flex-1 rounded bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                />
-                {isLoading && (
-                  <Loader2
-                    className="size-4 animate-spin text-gold-text motion-reduce:animate-none"
-                    aria-hidden="true"
-                  />
-                )}
-                <kbd className="hidden rounded border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground sm:inline-block">
-                  ESC
-                </kbd>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="Close Reverse-Lookup Modal"
-                  className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              </div>
+              <X aria-hidden="true" />
+            </Button>
+          </div>
 
-              {/* Split Master-Detail Results */}
-              <div className="grid min-h-[380px] flex-1 grid-cols-1 divide-y divide-border overflow-hidden md:grid-cols-12 md:divide-x md:divide-y-0">
-                {/* Left List (5 cols) */}
-                <Command.List className="max-h-[340px] overflow-y-auto p-2 md:col-span-5 md:max-h-[62vh]">
-                  <Command.Empty className="py-12 text-center text-xs text-muted-foreground">
-                    {isLoading
-                      ? "Searching active group packages & group tickets…"
-                      : "No matching batch codes, tickets, or packages found."}
-                  </Command.Empty>
+          {/* Split Master-Detail Results */}
+          <div className="grid min-h-[380px] flex-1 grid-cols-1 divide-y divide-border overflow-hidden md:grid-cols-12 md:divide-x md:divide-y-0">
+            {/* Left List (5 cols) */}
+            <CommandList className="max-h-[340px] p-1 md:col-span-5 md:max-h-[64vh]">
+              <CommandEmpty className="py-12 text-center text-xs text-muted-foreground">
+                {isLoading
+                  ? "Searching active group packages & group tickets…"
+                  : "No matching batch codes, tickets, or packages found."}
+              </CommandEmpty>
 
+              {results.length > 0 && (
+                <CommandGroup heading="Matching Packages & Tickets">
                   {results.map((item) => {
                     const isSelected = selectedItem?.id === item.id
                     const isTicket = item.sourceKind === "group_ticket"
@@ -356,9 +417,9 @@ export function CommandPalette({
                       item.retailDoublePkr ||
                       0
                     return (
-                      <Command.Item
+                      <CommandItem
                         key={item.id}
-                        value={item.postCode}
+                        value={`${item.postCode}-${item.id}`}
                         onSelect={() => {
                           selectedItemIdRef.current = item.id
                           setSelectedItem(item)
@@ -367,26 +428,29 @@ export function CommandPalette({
                           setConvertError(null)
                         }}
                         className={cn(
-                          "mb-1 flex cursor-pointer flex-col gap-1 rounded-xl border p-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                          "mb-1 flex cursor-pointer flex-col items-stretch gap-1 rounded-xl border p-2.5 text-left transition-colors motion-reduce:transition-none",
                           isSelected
                             ? "border-gold-border bg-primary/8 shadow-2xs"
-                            : "border-transparent hover:bg-secondary/60"
+                            : "border-transparent"
                         )}
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex w-full items-center justify-between gap-2">
                           <span className="font-mono text-xs font-bold text-primary tabular-nums">
                             {item.postCode}
                           </span>
-                          <span className="font-mono text-xs font-bold text-foreground tabular-nums">
-                            PKR {leadPrice.toLocaleString()}
+                          <span className="text-xs font-bold text-foreground tabular-nums">
+                            PKR{" "}
+                            <span className="font-mono">
+                              {leadPrice.toLocaleString()}
+                            </span>
                           </span>
                         </div>
-                        <div className="truncate text-xs font-medium text-foreground">
+                        <div className="w-full truncate text-xs font-medium text-foreground">
                           {isTicket
                             ? `${item.outboundRoute} (${item.returnDateLabel})`
                             : `${item.makkahHotelName} • ${item.madinahHotelName}`}
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <div className="flex w-full items-center justify-between text-[11px] text-muted-foreground">
                           <span>
                             {isTicket
                               ? `${item.airlineName} • ${item.availableSeats ?? 0} seats`
@@ -394,452 +458,473 @@ export function CommandPalette({
                           </span>
                           <span>{item.outboundDateLabel}</span>
                         </div>
-                      </Command.Item>
+                      </CommandItem>
                     )
                   })}
-                </Command.List>
+                </CommandGroup>
+              )}
 
-                {/* Right Detail & 1-Click Quote Conversion (7 cols) */}
-                <div className="flex flex-col justify-between overflow-y-auto bg-background/60 p-4 md:col-span-7 md:max-h-[62vh]">
-                  {selectedItem ? (
-                    <>
-                      <div className="flex flex-col gap-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge className="bg-primary font-mono text-xs text-primary-foreground tabular-nums">
-                                {selectedItem.postCode}
-                              </Badge>
+              <CommandSeparator />
+
+              <CommandGroup heading="Quick Hub Navigation">
+                {QUICK_HUB_ROUTES.map((route) => (
+                  <CommandItem
+                    key={route.href}
+                    value={`nav-${route.label}`}
+                    onSelect={() => {
+                      setOpen(false)
+                      router.push(route.href)
+                    }}
+                    className="cursor-pointer"
+                  >
+                    <route.icon aria-hidden="true" />
+                    <span>{route.label}</span>
+                    <CommandShortcut>{route.shortcut}</CommandShortcut>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+
+            {/* Right Detail & 1-Click Quote Conversion (7 cols) */}
+            <div className="flex flex-col justify-between overflow-y-auto bg-background/60 p-4 md:col-span-7 md:max-h-[64vh]">
+              {selectedItem ? (
+                <>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge className="bg-primary font-mono text-xs text-primary-foreground tabular-nums">
+                            {selectedItem.postCode}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="border-gold-border/60 bg-accent/60 text-[11px] font-semibold text-foreground"
+                          >
+                            {selectedItem.supplierName}
+                          </Badge>
+                          {selectedItem.availableSeats !== undefined &&
+                            selectedItem.availableSeats !== null && (
                               <Badge
                                 variant="outline"
-                                className="border-gold-border/60 bg-accent/60 text-[11px] font-semibold text-foreground"
+                                className="border-primary/25 bg-primary/5 text-[11px] font-semibold text-primary tabular-nums"
                               >
-                                {selectedItem.supplierName}
+                                <span className="font-mono">
+                                  {selectedItem.availableSeats}
+                                </span>{" "}
+                                Seats Open
                               </Badge>
-                              {selectedItem.availableSeats !== undefined &&
-                                selectedItem.availableSeats !== null && (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-primary/25 bg-primary/5 font-mono text-[11px] font-semibold text-primary tabular-nums"
-                                  >
-                                    {selectedItem.availableSeats} Seats Open
-                                  </Badge>
-                                )}
-                            </div>
-                            <h4 className="mt-1.5 font-display text-base font-bold text-foreground">
-                              {selectedItem.flyerTitle}
-                            </h4>
-                          </div>
+                            )}
                         </div>
+                        <h4 className="mt-1.5 font-display text-base font-bold text-foreground">
+                          {selectedItem.flyerTitle}
+                        </h4>
+                      </div>
+                    </div>
 
-                        {/* Flights & Hotels / Baggage Grid */}
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          <div className="rounded-xl bg-secondary/70 p-3">
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                              <Plane
-                                className="size-3.5 text-primary"
-                                aria-hidden="true"
-                              />
-                              <span>Flight Schedule</span>
-                            </div>
-                            <p className="mt-1 text-xs font-bold text-foreground">
-                              {selectedItem.airlineName} (
-                              {selectedItem.outboundRoute})
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
-                              Out: {selectedItem.outboundFlightNo} •{" "}
-                              {selectedItem.outboundDateLabel}
+                    {/* Flights & Hotels / Baggage Grid */}
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-xl border border-border bg-card p-3">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                          <Plane
+                            className="size-3.5 text-primary"
+                            aria-hidden="true"
+                          />
+                          <span>Flight Schedule</span>
+                        </div>
+                        <p className="mt-1 text-xs font-bold text-foreground">
+                          {selectedItem.airlineName} (
+                          {selectedItem.outboundRoute})
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          Out: {selectedItem.outboundFlightNo} •{" "}
+                          {selectedItem.outboundDateLabel}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Ret: {selectedItem.returnFlightNo} •{" "}
+                          {selectedItem.returnDateLabel}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-border bg-card p-3">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                          <Building2
+                            className="size-3.5 text-gold-text"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {selectedItem.sourceKind === "group_ticket"
+                              ? "Baggage & Service"
+                              : "Haramain Hotels"}
+                          </span>
+                        </div>
+                        {selectedItem.sourceKind === "group_ticket" ? (
+                          <>
+                            <p className="mt-1 truncate text-xs font-bold text-foreground">
+                              {selectedItem.makkahDistanceLabel}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              Ret: {selectedItem.returnFlightNo} •{" "}
-                              {selectedItem.returnDateLabel}
+                              {selectedItem.madinahHotelName}
                             </p>
-                          </div>
+                            <p className="mt-1 text-[11px] font-medium text-primary">
+                              {selectedItem.madinahDistanceLabel}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="mt-1 truncate text-xs font-bold text-foreground">
+                              Makkah ({selectedItem.makkahNights}):{" "}
+                              {selectedItem.makkahHotelName}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {selectedItem.makkahDistanceLabel}
+                            </p>
+                            <p className="mt-1 truncate text-xs font-bold text-foreground">
+                              Madinah ({selectedItem.madinahNights}):{" "}
+                              {selectedItem.madinahHotelName}
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </div>
 
-                          <div className="rounded-xl bg-secondary/70 p-3">
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                              <Building2
-                                className="size-3.5 text-gold-text"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {selectedItem.sourceKind === "group_ticket"
-                                  ? "Baggage & Service"
-                                  : "Haramain Hotels"}
-                              </span>
-                            </div>
-                            {selectedItem.sourceKind === "group_ticket" ? (
-                              <>
-                                <p className="mt-1 truncate text-xs font-bold text-foreground">
-                                  {selectedItem.makkahDistanceLabel}
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">
-                                  {selectedItem.madinahHotelName}
-                                </p>
-                                <p className="mt-1 text-[11px] font-medium text-primary">
-                                  {selectedItem.madinahDistanceLabel}
-                                </p>
-                              </>
-                            ) : (
-                              <>
-                                <p className="mt-1 truncate text-xs font-bold text-foreground">
-                                  Makkah ({selectedItem.makkahNights}):{" "}
-                                  {selectedItem.makkahHotelName}
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">
-                                  {selectedItem.makkahDistanceLabel}
-                                </p>
-                                <p className="mt-1 truncate text-xs font-bold text-foreground">
-                                  Madinah ({selectedItem.madinahNights}):{" "}
-                                  {selectedItem.madinahHotelName}
-                                </p>
-                              </>
-                            )}
+                    {/* Retail Pricing Matrix */}
+                    {selectedItem.sourceKind === "group_ticket" ? (
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="rounded-xl border border-primary bg-primary/8 p-2 text-center ring-1 ring-primary/30">
+                          <div className="text-[11px] font-semibold text-muted-foreground">
+                            Adult
+                          </div>
+                          <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                            {selectedItem.retailSharingPkr > 0
+                              ? selectedItem.retailSharingPkr.toLocaleString()
+                              : "N/A"}
                           </div>
                         </div>
-
-                        {/* Retail Pricing Matrix */}
-                        {selectedItem.sourceKind === "group_ticket" ? (
-                          <div className="grid grid-cols-3 gap-2">
-                            <div className="rounded-xl border border-primary bg-primary/8 p-2 text-center ring-1 ring-primary/30">
-                              <div className="text-[11px] font-semibold text-muted-foreground">
-                                Adult
-                              </div>
-                              <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
-                                {selectedItem.retailSharingPkr > 0
-                                  ? selectedItem.retailSharingPkr.toLocaleString()
-                                  : "N/A"}
-                              </div>
-                            </div>
-                            <div className="rounded-xl border border-border bg-background p-2 text-center">
-                              <div className="text-[11px] font-semibold text-muted-foreground">
-                                Child
-                              </div>
-                              <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
-                                {(selectedItem.retailTriplePkr > 0
-                                  ? selectedItem.retailTriplePkr
-                                  : selectedItem.retailSharingPkr
-                                ).toLocaleString()}
-                              </div>
-                            </div>
-                            <div className="rounded-xl border border-border bg-background p-2 text-center">
-                              <div className="text-[11px] font-semibold text-muted-foreground">
-                                Infant
-                              </div>
-                              <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
-                                {(selectedItem.infantPricePkr ?? 0) > 0
-                                  ? (
-                                      selectedItem.infantPricePkr ?? 0
-                                    ).toLocaleString()
-                                  : "N/A"}
-                              </div>
-                            </div>
+                        <div className="rounded-xl border border-border bg-card p-2 text-center">
+                          <div className="text-[11px] font-semibold text-muted-foreground">
+                            Child
                           </div>
-                        ) : (
-                          <div className="grid grid-cols-5 gap-2">
-                            {(
-                              [
-                                {
-                                  key: "sharing",
-                                  label: "Sharing",
-                                  val: selectedItem.retailSharingPkr,
-                                },
-                                {
-                                  key: "quint",
-                                  label: "Quint",
-                                  val: selectedItem.quintPricePkr ?? 0,
-                                },
-                                {
-                                  key: "quad",
-                                  label: "Quad",
-                                  val: selectedItem.retailQuadPkr,
-                                },
-                                {
-                                  key: "triple",
-                                  label: "Triple",
-                                  val: selectedItem.retailTriplePkr,
-                                },
-                                {
-                                  key: "double",
-                                  label: "Double",
-                                  val: selectedItem.retailDoublePkr,
-                                },
-                              ] as const
-                            ).map((tier) => {
-                              const isUnpriced = !tier.val || tier.val <= 0
-                              return (
-                                <button
-                                  key={tier.key}
-                                  type="button"
-                                  disabled={isUnpriced}
-                                  onClick={() => setRoomType(tier.key)}
-                                  className={cn(
-                                    "rounded-xl border p-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                                    isUnpriced
-                                      ? "cursor-not-allowed border-border/50 bg-muted/40 opacity-50"
-                                      : roomType === tier.key
-                                        ? "border-primary bg-primary/8 ring-1 ring-primary/30"
-                                        : "border-border bg-background hover:border-gold-border"
-                                  )}
-                                >
-                                  <div className="text-[11px] font-semibold text-muted-foreground">
-                                    {tier.label}
-                                  </div>
-                                  <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
-                                    {isUnpriced
-                                      ? "N/A"
-                                      : tier.val.toLocaleString()}
-                                  </div>
-                                </button>
-                              )
-                            })}
+                          <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                            {(selectedItem.retailTriplePkr > 0
+                              ? selectedItem.retailTriplePkr
+                              : selectedItem.retailSharingPkr
+                            ).toLocaleString()}
                           </div>
-                        )}
-
-                        {/* Internal Supplier Net & Margin Strip (super_admin only; zeroed for staff) */}
-                        {(selectedItem.netSharingPkr > 0 ||
-                          selectedItem.commissionPkr > 0) && (
-                          <div className="flex items-center justify-between rounded-lg border border-dashed border-gold-border/60 bg-accent/40 px-3 py-1.5 text-[11px]">
-                            <span className="text-muted-foreground">
-                              Wholesale Net (Sharing):{" "}
-                              <strong className="font-mono text-foreground tabular-nums">
-                                PKR{" "}
-                                {selectedItem.netSharingPkr.toLocaleString()}
-                              </strong>
-                            </span>
-                            <span className="font-semibold text-status-success tabular-nums">
-                              Margin: PKR{" "}
-                              {selectedItem.commissionPkr.toLocaleString()}/pax
-                            </span>
+                        </div>
+                        <div className="rounded-xl border border-border bg-card p-2 text-center">
+                          <div className="text-[11px] font-semibold text-muted-foreground">
+                            Infant
                           </div>
-                        )}
-
-                        {/* Optional Inline 1-Click Quote Conversion Form */}
-                        {showConvertForm && (
-                          <form
-                            onSubmit={handleOneClickConvert}
-                            className="flex flex-col gap-2.5 rounded-xl bg-secondary/75 p-3.5 ring-1 ring-primary/25"
-                          >
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                                <Sparkles
-                                  className="size-3.5 text-gold-text"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  1-Click Convert to Official Quotation (
-                                  {roomType.charAt(0).toUpperCase() +
-                                    roomType.slice(1)}
-                                  )
-                                </span>
-                              </div>
-                              <span className="font-mono text-[11px] font-bold text-foreground tabular-nums">
-                                Est: PKR{" "}
-                                {estimatedGrandTotalPkr.toLocaleString()}
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                              <Input
-                                required
-                                placeholder="Pilgrim Full Name *"
-                                value={customerName}
-                                onChange={(e) =>
-                                  setCustomerName(e.target.value)
-                                }
-                                className="h-8 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                              />
-                              <Input
-                                required
-                                placeholder="WhatsApp / Phone *"
-                                value={customerPhone}
-                                onChange={(e) =>
-                                  setCustomerPhone(e.target.value)
-                                }
-                                className="h-8 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                              />
-                              <Input
-                                placeholder="City (e.g. Lahore)"
-                                value={customerCity}
-                                onChange={(e) =>
-                                  setCustomerCity(e.target.value)
-                                }
-                                className="h-8 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                              />
-                            </div>
-
-                            <div className="grid grid-cols-3 gap-2">
-                              <div>
-                                <label
-                                  htmlFor="cmd-adults"
-                                  className="mb-0.5 block text-[11px] font-semibold text-muted-foreground"
-                                >
-                                  Adults (12+ yrs)
-                                </label>
-                                <Input
-                                  id="cmd-adults"
-                                  type="number"
-                                  min={1}
-                                  max={50}
-                                  value={adults}
-                                  onChange={(e) =>
-                                    setAdults(
-                                      Math.max(1, Number(e.target.value) || 1)
-                                    )
-                                  }
-                                  className="h-8 font-mono text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                />
-                              </div>
-                              <div>
-                                <label
-                                  htmlFor="cmd-children"
-                                  className="mb-0.5 block text-[11px] font-semibold text-muted-foreground"
-                                >
-                                  Children (2-11 yrs)
-                                </label>
-                                <Input
-                                  id="cmd-children"
-                                  type="number"
-                                  min={0}
-                                  max={50}
-                                  value={childrenCount}
-                                  onChange={(e) =>
-                                    setChildrenCount(
-                                      Math.max(0, Number(e.target.value) || 0)
-                                    )
-                                  }
-                                  className="h-8 font-mono text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                />
-                              </div>
-                              <div>
-                                <label
-                                  htmlFor="cmd-infants"
-                                  className="mb-0.5 block text-[11px] font-semibold text-muted-foreground"
-                                >
-                                  Infants (&lt;2 yrs)
-                                </label>
-                                <Input
-                                  id="cmd-infants"
-                                  type="number"
-                                  min={0}
-                                  max={20}
-                                  value={infantsCount}
-                                  onChange={(e) =>
-                                    setInfantsCount(
-                                      Math.max(0, Number(e.target.value) || 0)
-                                    )
-                                  }
-                                  className="h-8 font-mono text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                />
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                              <span>
-                                {formatCmdkPassengerSummary(
-                                  bedAndSeatCount,
-                                  totalPassportCount
-                                )}
-                              </span>
-                              {infantsCount > 0 && (
-                                <span className="tabular-nums">
-                                  Infant Visa/Ticket: PKR{" "}
-                                  {estimatedInfantRate.toLocaleString()}/inf
-                                </span>
-                              )}
-                            </div>
-
-                            {convertError && (
-                              <p className="text-[11px] font-medium text-status-danger">
-                                {convertError}
-                              </p>
-                            )}
-
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setShowConvertForm(false)}
-                                className="h-7 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                type="submit"
-                                size="sm"
-                                disabled={isConverting || selectedTierRate <= 0}
-                                className="h-7 gap-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                              >
-                                {isConverting ? (
-                                  <Loader2
-                                    className="size-3.5 animate-spin motion-reduce:animate-none"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <ArrowRight
-                                    className="size-3.5"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                <span>Create Dossier &amp; Open Quote</span>
-                              </Button>
-                            </div>
-                          </form>
-                        )}
+                          <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                            {(selectedItem.infantPricePkr ?? 0) > 0
+                              ? (
+                                  selectedItem.infantPricePkr ?? 0
+                                ).toLocaleString()
+                              : "N/A"}
+                          </div>
+                        </div>
                       </div>
+                    ) : (
+                      <ToggleGroup
+                        multiple={false}
+                        variant="outline"
+                        spacing={2}
+                        value={[roomType]}
+                        onValueChange={(vals) => {
+                          const next = vals[0] as PaletteRoomTier | undefined
+                          if (next) setRoomType(next)
+                        }}
+                        aria-label="Select room sharing tier"
+                        className="grid w-full grid-cols-5"
+                      >
+                        {(
+                          [
+                            {
+                              key: "sharing",
+                              label: "Sharing",
+                              val: selectedItem.retailSharingPkr,
+                            },
+                            {
+                              key: "quint",
+                              label: "Quint",
+                              val: selectedItem.quintPricePkr ?? 0,
+                            },
+                            {
+                              key: "quad",
+                              label: "Quad",
+                              val: selectedItem.retailQuadPkr,
+                            },
+                            {
+                              key: "triple",
+                              label: "Triple",
+                              val: selectedItem.retailTriplePkr,
+                            },
+                            {
+                              key: "double",
+                              label: "Double",
+                              val: selectedItem.retailDoublePkr,
+                            },
+                          ] as const
+                        ).map((tier) => {
+                          const isUnpriced = !tier.val || tier.val <= 0
+                          return (
+                            <ToggleGroupItem
+                              key={tier.key}
+                              value={tier.key}
+                              disabled={isUnpriced}
+                              className="h-auto flex-col gap-0.5 rounded-xl bg-card px-2 py-2 text-center aria-pressed:border-primary aria-pressed:bg-primary/8 aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-primary/30"
+                            >
+                              <span className="text-[11px] font-semibold text-muted-foreground">
+                                {tier.label}
+                              </span>
+                              <span className="font-mono text-xs font-bold text-foreground tabular-nums">
+                                {isUnpriced ? "N/A" : tier.val.toLocaleString()}
+                              </span>
+                            </ToggleGroupItem>
+                          )
+                        })}
+                      </ToggleGroup>
+                    )}
 
-                      {/* Footer Action Bar */}
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleCopyDetails(selectedItem)}
-                          className="gap-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        >
-                          {copiedCode === selectedItem.postCode ? (
-                            <>
-                              <Check
-                                className="size-3.5 text-status-success"
-                                aria-hidden="true"
+                    {/* Internal Supplier Net & Margin Strip (super_admin only; zeroed for staff) */}
+                    {(selectedItem.netSharingPkr > 0 ||
+                      selectedItem.commissionPkr > 0) && (
+                      <div className="flex items-center justify-between rounded-lg border border-dashed border-gold-border/60 bg-accent/40 px-3 py-1.5 text-[11px]">
+                        <span className="text-muted-foreground">
+                          Wholesale Net (Sharing):{" "}
+                          <strong className="text-foreground tabular-nums">
+                            PKR{" "}
+                            <span className="font-mono">
+                              {selectedItem.netSharingPkr.toLocaleString()}
+                            </span>
+                          </strong>
+                        </span>
+                        <span className="font-semibold text-status-success tabular-nums">
+                          Margin: PKR{" "}
+                          {selectedItem.commissionPkr.toLocaleString()}/pax
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Optional Inline 1-Click Quote Conversion Form */}
+                    {showConvertForm && (
+                      <form
+                        onSubmit={handleOneClickConvert}
+                        className="flex flex-col gap-2.5 rounded-xl border border-primary/25 bg-card p-3.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                            <Sparkles
+                              className="size-3.5 text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              1-Click Convert to Official Quotation (
+                              {roomType.charAt(0).toUpperCase() +
+                                roomType.slice(1)}
+                              )
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-bold text-foreground tabular-nums">
+                            Est: PKR{" "}
+                            <span className="font-mono">
+                              {estimatedGrandTotalPkr.toLocaleString()}
+                            </span>
+                          </span>
+                        </div>
+
+                        <FieldGroup className="gap-2.5">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <Input
+                              required
+                              placeholder="Pilgrim Full Name *"
+                              value={customerName}
+                              onChange={(e) => setCustomerName(e.target.value)}
+                              className="h-8 text-xs"
+                            />
+                            <Input
+                              required
+                              placeholder="WhatsApp / Phone *"
+                              value={customerPhone}
+                              onChange={(e) => setCustomerPhone(e.target.value)}
+                              className="h-8 text-xs"
+                            />
+                            <Input
+                              placeholder="City (e.g. Lahore)"
+                              value={customerCity}
+                              onChange={(e) => setCustomerCity(e.target.value)}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2">
+                            <Field className="gap-1">
+                              <FieldLabel
+                                htmlFor="cmd-adults"
+                                className="text-[11px] text-muted-foreground"
+                              >
+                                Adults (12+ yrs)
+                              </FieldLabel>
+                              <Input
+                                id="cmd-adults"
+                                type="number"
+                                min={1}
+                                max={50}
+                                value={adults}
+                                onChange={(e) =>
+                                  setAdults(
+                                    Math.max(1, Number(e.target.value) || 1)
+                                  )
+                                }
+                                className="h-8 font-mono text-xs tabular-nums"
                               />
-                              <span>Copied WhatsApp Reply!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="size-3.5" aria-hidden="true" />
-                              <span>Copy WhatsApp Reply</span>
-                            </>
-                          )}
-                        </Button>
+                            </Field>
+                            <Field className="gap-1">
+                              <FieldLabel
+                                htmlFor="cmd-children"
+                                className="text-[11px] text-muted-foreground"
+                              >
+                                Children (2-11 yrs)
+                              </FieldLabel>
+                              <Input
+                                id="cmd-children"
+                                type="number"
+                                min={0}
+                                max={50}
+                                value={childrenCount}
+                                onChange={(e) =>
+                                  setChildrenCount(
+                                    Math.max(0, Number(e.target.value) || 0)
+                                  )
+                                }
+                                className="h-8 font-mono text-xs tabular-nums"
+                              />
+                            </Field>
+                            <Field className="gap-1">
+                              <FieldLabel
+                                htmlFor="cmd-infants"
+                                className="text-[11px] text-muted-foreground"
+                              >
+                                Infants (&lt;2 yrs)
+                              </FieldLabel>
+                              <Input
+                                id="cmd-infants"
+                                type="number"
+                                min={0}
+                                max={20}
+                                value={infantsCount}
+                                onChange={(e) =>
+                                  setInfantsCount(
+                                    Math.max(0, Number(e.target.value) || 0)
+                                  )
+                                }
+                                className="h-8 font-mono text-xs tabular-nums"
+                              />
+                            </Field>
+                          </div>
+                        </FieldGroup>
 
-                        {!showConvertForm && (
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span>
+                            {formatCmdkPassengerSummary(
+                              bedAndSeatCount,
+                              totalPassportCount
+                            )}
+                          </span>
+                          {infantsCount > 0 && (
+                            <span className="tabular-nums">
+                              Infant Visa/Ticket: PKR{" "}
+                              {estimatedInfantRate.toLocaleString()}/inf
+                            </span>
+                          )}
+                        </div>
+
+                        {convertError && (
+                          <p
+                            role="alert"
+                            className="text-[11px] font-medium text-status-danger"
+                          >
+                            {convertError}
+                          </p>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2">
                           <Button
                             type="button"
+                            variant="ghost"
                             size="sm"
-                            disabled={selectedTierRate <= 0}
-                            onClick={() => setShowConvertForm(true)}
-                            className="gap-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            onClick={() => setShowConvertForm(false)}
                           >
-                            <UserPlus className="size-3.5" aria-hidden="true" />
-                            <span>1-Click Convert to Quote</span>
+                            Cancel
                           </Button>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                      Select a package code from the left list to inspect rates
-                      and convert to a pilgrim quotation.
-                    </div>
-                  )}
+                          <Button
+                            type="submit"
+                            size="sm"
+                            disabled={isConverting || selectedTierRate <= 0}
+                          >
+                            {isConverting ? (
+                              <Spinner data-icon="inline-start" />
+                            ) : (
+                              <ArrowRight
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>Create Dossier &amp; Open Quote</span>
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+
+                  {/* Footer Action Bar */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCopyDetails(selectedItem)}
+                    >
+                      {copiedCode === selectedItem.postCode ? (
+                        <>
+                          <Check
+                            data-icon="inline-start"
+                            className="text-status-success"
+                            aria-hidden="true"
+                          />
+                          <span>Copied WhatsApp Reply!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy data-icon="inline-start" aria-hidden="true" />
+                          <span>Copy WhatsApp Reply</span>
+                        </>
+                      )}
+                    </Button>
+
+                    {!showConvertForm && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={selectedTierRate <= 0}
+                        onClick={() => setShowConvertForm(true)}
+                      >
+                        <UserPlus data-icon="inline-start" aria-hidden="true" />
+                        <span>1-Click Convert to Quote</span>
+                      </Button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                  Select a package code from the left list to inspect rates and
+                  convert to a pilgrim quotation.
                 </div>
-              </div>
-            </Command>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        </Command>
+      </CommandDialog>
     </>
   )
 }

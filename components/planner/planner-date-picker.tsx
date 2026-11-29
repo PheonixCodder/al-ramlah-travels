@@ -4,13 +4,16 @@ import * as React from "react"
 import { useState } from "react"
 import { format } from "date-fns"
 import { Calendar as CalendarIcon } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
+import { FieldLabel } from "@/components/ui/field"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { cn } from "@/lib/utils"
 
 export interface PlannerDatePickerProps {
   value: string // Format: YYYY-MM-DD
@@ -29,7 +32,12 @@ export interface PlannerDatePickerProps {
  */
 export function parseLocalIsoDate(isoStr: string): Date {
   const parts = isoStr.split("-").map(Number)
-  if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+  if (
+    parts.length === 3 &&
+    !isNaN(parts[0]) &&
+    !isNaN(parts[1]) &&
+    !isNaN(parts[2])
+  ) {
     return new Date(parts[0], parts[1] - 1, parts[2])
   }
   return new Date()
@@ -86,41 +94,49 @@ export function PlannerDatePicker({
     return d
   }, [minDate])
 
-  const triggerButton = (
-    <PopoverTrigger
-      render={
-        <button
-          id={id}
-          type="button"
-          disabled={disabled}
-          className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1A1D1A] transition-colors hover:bg-white hover:border-[#C5A059] focus:outline-none focus:ring-1 focus:ring-[#C5A059] disabled:opacity-50 disabled:pointer-events-none",
-            className
-          )}
-        />
-      }
-    >
-      <span className="flex items-center gap-1.5 truncate">
-        <CalendarIcon className="size-3.5 text-[#C5A059] shrink-0" />
-        <span className={cn("truncate", !formattedDisplay && "text-[#686E65]")}>
-          {formattedDisplay || placeholder}
-        </span>
-      </span>
-      {badgeText && (
-        <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[9px] font-bold text-[#0A3622] border border-[#E6DEC8]">
-          {badgeText}
-        </span>
-      )}
-    </PopoverTrigger>
-  )
-
   const datePickerContent = (
     <Popover open={open} onOpenChange={setOpen}>
-      {triggerButton}
+      <PopoverTrigger
+        render={
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            className={cn(
+              "h-9 w-full justify-between gap-2 rounded-lg border-border bg-secondary px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-gold-border hover:bg-card motion-reduce:transition-none",
+              className
+            )}
+          />
+        }
+      >
+        <span className="flex items-center gap-1.5 truncate">
+          <CalendarIcon
+            className="size-3.5 shrink-0 text-gold-text"
+            aria-hidden="true"
+          />
+          <span
+            className={cn(
+              "truncate tabular-nums",
+              !formattedDisplay && "text-muted-foreground"
+            )}
+          >
+            {formattedDisplay || placeholder}
+          </span>
+        </span>
+        {badgeText && (
+          <Badge
+            variant="outline"
+            className="shrink-0 rounded border-border bg-card px-1.5 py-0 text-xs font-bold text-primary"
+          >
+            {badgeText}
+          </Badge>
+        )}
+      </PopoverTrigger>
       <PopoverContent
         align="start"
         sideOffset={6}
-        className="w-auto p-2.5 border-[#E6DEC8] bg-white shadow-xl shadow-[#0A3622]/10 rounded-2xl z-50"
+        className="z-50 w-auto rounded-2xl border-border bg-card p-2.5 shadow-xl shadow-primary/10"
       >
         <Calendar
           mode="single"
@@ -139,7 +155,8 @@ export function PlannerDatePicker({
           }}
           autoFocus
           classNames={{
-            today: "rounded-md bg-[#FAF7F0] font-bold text-[#7A5C1E] border border-[#E6DEC8]",
+            today:
+              "rounded-md bg-secondary font-bold text-gold-text border border-border",
           }}
         />
       </PopoverContent>
@@ -148,18 +165,21 @@ export function PlannerDatePicker({
 
   if (label) {
     return (
-      <div className="flex flex-col gap-1 w-full">
-        <div className="flex items-center justify-between">
-          <label
+      <div className="flex w-full flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel
             htmlFor={id}
-            className="block text-[11px] font-medium text-[#686E65]"
+            className="text-xs font-medium text-muted-foreground"
           >
             {label}
-          </label>
+          </FieldLabel>
           {badgeText && !disabled && (
-            <span className="text-[9px] font-bold text-[#7A5C1E] bg-[#FAF7F0] px-1.5 py-0.5 rounded border border-[#E6DEC8]">
+            <Badge
+              variant="outline"
+              className="rounded border-border bg-secondary px-1.5 py-0 text-xs font-bold text-gold-text"
+            >
               {badgeText}
-            </span>
+            </Badge>
           )}
         </div>
         {datePickerContent}

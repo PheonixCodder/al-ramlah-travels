@@ -14,8 +14,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertTransportSector } from "@/app/actions/catalog"
 import { Bus, Loader2, Plus } from "lucide-react"
 
@@ -110,17 +117,22 @@ function SectorFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: sector ? "Sector updated" : "Sector created",
+          description: code,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save sector.")
+        const msg = res.error || "Failed to save sector."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save sector.")
-      }
+      const msg = err instanceof Error ? err.message : "Failed to save sector."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -139,9 +151,14 @@ function SectorFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3 py-2">
@@ -193,31 +210,39 @@ function SectorFormBody({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="s-origin-type">Origin Point Type</Label>
-            <select
+            <NativeSelect
               id="s-origin-type"
               value={originType}
               onChange={(e) =>
                 setOriginType(e.target.value as "airport" | "hotel")
               }
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="airport">Airport Terminal</option>
-              <option value="hotel">Hotel / Residence</option>
-            </select>
+              <NativeSelectOption value="airport">
+                Airport Terminal
+              </NativeSelectOption>
+              <NativeSelectOption value="hotel">
+                Hotel / Residence
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="s-dest-type">Destination Point Type</Label>
-            <select
+            <NativeSelect
               id="s-dest-type"
               value={destinationType}
               onChange={(e) =>
                 setDestinationType(e.target.value as "airport" | "hotel")
               }
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <option value="hotel">Hotel / Residence</option>
-              <option value="airport">Airport Terminal</option>
-            </select>
+              <NativeSelectOption value="hotel">
+                Hotel / Residence
+              </NativeSelectOption>
+              <NativeSelectOption value="airport">
+                Airport Terminal
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
         </div>
 
@@ -259,15 +284,19 @@ function SectorFormBody({
                 Shared Bus &amp; Parking Parameters
               </span>
             </div>
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="s-bus-eligible"
+              className="flex cursor-pointer items-center gap-1.5 text-xs font-medium"
+            >
+              <Checkbox
+                id="s-bus-eligible"
                 checked={isSharedBusEligible}
-                onChange={(e) => setIsSharedBusEligible(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) =>
+                  setIsSharedBusEligible(checked === true)
+                }
               />
               <span>Shared Bus Eligible</span>
-            </label>
+            </Label>
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-1">
@@ -305,26 +334,32 @@ function SectorFormBody({
 
         <div className="flex items-center justify-between border-t border-border pt-3">
           <div className="flex items-center gap-4">
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="s-train"
+              className="flex cursor-pointer items-center gap-2 text-xs"
+            >
+              <Checkbox
+                id="s-train"
                 checked={supportsTrain}
-                onChange={(e) => setSupportsTrain(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) =>
+                  setSupportsTrain(checked === true)
+                }
               />
               <span className="font-medium text-status-success">
                 Supports Train
               </span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="s-active"
+              className="flex cursor-pointer items-center gap-2 text-xs"
+            >
+              <Checkbox
+                id="s-active"
                 checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsActive(checked === true)}
               />
               <span>Active</span>
-            </label>
+            </Label>
           </div>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="s-sort" className="text-xs">

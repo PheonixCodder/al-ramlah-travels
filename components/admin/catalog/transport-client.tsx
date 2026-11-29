@@ -18,6 +18,35 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import {
   Dialog,
   DialogClose,
@@ -40,7 +69,7 @@ import {
   Compass,
   Edit2,
   Loader2,
-  Table,
+  Table as TableIcon,
   Train,
   Trash2,
   Users,
@@ -111,6 +140,12 @@ export function TransportClient({
   const [modalRateSar, setModalRateSar] = useState<number>(250)
   const [rateSaving, setRateSaving] = useState(false)
   const [rateError, setRateError] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: "vehicle" | "sector"
+    id: string
+    label: string
+  } | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   function handleVehicleToggle(id: string, current: boolean) {
     const next = !current
@@ -121,12 +156,15 @@ export function TransportClient({
         setVehicles((prev) =>
           prev.map((v) => (v.id === id ? { ...v, isActive: next } : v))
         )
+        toast.add({
+          title: next ? "Vehicle activated" : "Vehicle deactivated",
+          type: "success",
+        })
         router.refresh()
       } else {
-        setNotice({
-          tone: "error",
-          text: res.error || "Unable to update vehicle status.",
-        })
+        const msg = res.error || "Unable to update vehicle status."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
       }
     })
   }
@@ -150,44 +188,17 @@ export function TransportClient({
         orderedIds,
       })
       if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to reorder vehicles.",
-        })
+        const msg = res.error || "Failed to reorder vehicles."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleVehicleDelete(id: string, name: string) {
-    if (!window.confirm(`Delete vehicle "${name}"?`)) return
-    setNotice(null)
-    startTransition(async () => {
-      const res = await deleteVehicle(id)
-      if (res.softDeleted) {
-        setVehicles((prev) =>
-          prev.map((v) => (v.id === id ? { ...v, isActive: false } : v))
-        )
-        setNotice({
-          tone: "info",
-          text:
-            res.error ||
-            "Vehicle is referenced by transport rates or bookings, so it was deactivated instead.",
-        })
-        router.refresh()
-        return
-      }
-      if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to delete vehicle.",
-        })
-        return
-      }
-      setVehicles((prev) => prev.filter((v) => v.id !== id))
-      router.refresh()
-    })
+  function requestVehicleDelete(id: string, name: string) {
+    setDeleteTarget({ kind: "vehicle", id, label: name })
   }
 
   function handleSectorToggle(id: string, current: boolean) {
@@ -199,12 +210,15 @@ export function TransportClient({
         setSectors((prev) =>
           prev.map((s) => (s.id === id ? { ...s, isActive: next } : s))
         )
+        toast.add({
+          title: next ? "Sector enabled" : "Sector disabled",
+          type: "success",
+        })
         router.refresh()
       } else {
-        setNotice({
-          tone: "error",
-          text: res.error || "Unable to update sector status.",
-        })
+        const msg = res.error || "Unable to update sector status."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
       }
     })
   }
@@ -228,44 +242,72 @@ export function TransportClient({
         orderedIds,
       })
       if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to reorder transport sectors.",
-        })
+        const msg = res.error || "Failed to reorder transport sectors."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleSectorDelete(id: string, code: string) {
-    if (!window.confirm(`Delete sector "${code}"?`)) return
+  function requestSectorDelete(id: string, code: string) {
+    setDeleteTarget({ kind: "sector", id, label: code })
+  }
+
+  async function confirmDeleteTarget() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setIsDeleting(true)
     setNotice(null)
-    startTransition(async () => {
-      const res = await deleteTransportSector(id)
-      if (res.softDeleted) {
-        setSectors((prev) =>
-          prev.map((s) => (s.id === id ? { ...s, isActive: false } : s))
-        )
-        setNotice({
-          tone: "info",
-          text:
+
+    try {
+      if (target.kind === "vehicle") {
+        const res = await deleteVehicle(target.id)
+        if (res.softDeleted) {
+          setVehicles((prev) =>
+            prev.map((v) => (v.id === target.id ? { ...v, isActive: false } : v))
+          )
+          const msg =
             res.error ||
-            "Sector is referenced by transport rates, so it was deactivated instead.",
-        })
-        router.refresh()
-        return
+            "Vehicle is referenced by transport rates or bookings, so it was deactivated instead."
+          setNotice({ tone: "info", text: msg })
+          toast.add({ title: "Vehicle deactivated", description: msg, type: "info" })
+        } else if (!res.success) {
+          const msg = res.error || "Failed to delete vehicle."
+          setNotice({ tone: "error", text: msg })
+          toast.add({ title: "Delete failed", description: msg, type: "error" })
+          return
+        } else {
+          setVehicles((prev) => prev.filter((v) => v.id !== target.id))
+          toast.add({ title: "Vehicle deleted", description: target.label, type: "success" })
+        }
+      } else {
+        const res = await deleteTransportSector(target.id)
+        if (res.softDeleted) {
+          setSectors((prev) =>
+            prev.map((s) => (s.id === target.id ? { ...s, isActive: false } : s))
+          )
+          const msg =
+            res.error ||
+            "Sector is referenced by transport rates, so it was deactivated instead."
+          setNotice({ tone: "info", text: msg })
+          toast.add({ title: "Sector deactivated", description: msg, type: "info" })
+        } else if (!res.success) {
+          const msg = res.error || "Failed to delete sector."
+          setNotice({ tone: "error", text: msg })
+          toast.add({ title: "Delete failed", description: msg, type: "error" })
+          return
+        } else {
+          setSectors((prev) => prev.filter((s) => s.id !== target.id))
+          toast.add({ title: "Sector deleted", description: target.label, type: "success" })
+        }
       }
-      if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to delete sector.",
-        })
-        return
-      }
-      setSectors((prev) => prev.filter((s) => s.id !== id))
+      setDeleteTarget(null)
       router.refresh()
-    })
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   function openRateModal(sector: SectorData, vehicle: VehicleData) {
@@ -311,24 +353,34 @@ export function TransportClient({
           )
           return [...filtered, res.data as TransportRateData]
         })
+        toast.add({
+          title: "Route rate updated",
+          description: `${editingCell.sectorLabel} · SAR ${modalRateSar}`,
+          type: "success",
+        })
         setEditingCell(null)
         router.refresh()
       } else {
-        setRateError(res.error || "Failed to update transport rate.")
+        const msg = res.error || "Failed to update transport rate."
+        setRateError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setRateError(err.message)
-      } else {
-        setRateError("Failed to update transport rate.")
-      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to update transport rate."
+      setRateError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setRateSaving(false)
     }
   }
 
   return (
-    <div className="space-y-6">
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => setActiveTab(v as "vehicles" | "sectors" | "matrix")}
+      className="space-y-6"
+    >
       {/* Header & Dialog Trigger */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -350,60 +402,52 @@ export function TransportClient({
       </div>
 
       {notice && (
-        <div
-          className={`rounded-xl border p-3 text-xs font-medium ${
+        <Alert
+          variant={notice.tone === "error" ? "destructive" : "default"}
+          className={
             notice.tone === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : "border-status-warning-border bg-status-warning-bg text-status-warning"
-          }`}
+          }
         >
-          {notice.text}
-        </div>
+          <AlertDescription className="text-xs font-medium text-current">
+            {notice.text}
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Tabs Switcher */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab("vehicles")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "vehicles"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+      {/* Official Base UI Tabs */}
+      <TabsList
+        variant="line"
+        className="flex h-auto w-full flex-wrap justify-start gap-2 border-b border-border pb-3"
+      >
+        <TabsTrigger
+          value="vehicles"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <Car className="size-4" aria-hidden="true" />
           <span>Fleet Vehicles ({vehicles.length})</span>
-        </button>
+        </TabsTrigger>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("sectors")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "sectors"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+        <TabsTrigger
+          value="sectors"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <Compass className="size-4" aria-hidden="true" />
           <span>Transit Sectors ({sectors.length})</span>
-        </button>
+        </TabsTrigger>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("matrix")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "matrix"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+        <TabsTrigger
+          value="matrix"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
-          <Table className="size-4" aria-hidden="true" />
+          <TableIcon className="size-4" aria-hidden="true" />
           <span>Route × Vehicle Matrix</span>
-        </button>
-      </div>
+        </TabsTrigger>
+      </TabsList>
 
       {/* Vehicles Tab Content */}
+      <TabsContent value="vehicles" className="mt-0">
       {activeTab === "vehicles" && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {vehicles.map((v, idx) => (
@@ -565,7 +609,7 @@ export function TransportClient({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => v.id && handleVehicleDelete(v.id, v.name)}
+                    onClick={() => v.id && requestVehicleDelete(v.id, v.name)}
                     className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     title="Delete Vehicle"
                   >
@@ -577,8 +621,10 @@ export function TransportClient({
           ))}
         </div>
       )}
+      </TabsContent>
 
       {/* Sectors Tab Content */}
+      <TabsContent value="sectors" className="mt-0">
       {activeTab === "sectors" && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {sectors.map((s, idx) => (
@@ -707,7 +753,7 @@ export function TransportClient({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => s.id && handleSectorDelete(s.id, s.code)}
+                    onClick={() => s.id && requestSectorDelete(s.id, s.code)}
                     className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     title="Delete Sector"
                   >
@@ -719,15 +765,17 @@ export function TransportClient({
           ))}
         </div>
       )}
+      </TabsContent>
 
       {/* 3rd Tab: Route × Vehicle Rate Matrix */}
+      <TabsContent value="matrix" className="mt-0">
       {activeTab === "matrix" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
-                  <Table className="size-4 text-gold-text" aria-hidden="true" />
+                  <TableIcon className="size-4 text-gold-text" aria-hidden="true" />
                   <span>Interactive Route × Vehicle SAR Rate Matrix</span>
                 </h3>
                 <p className="text-xs text-muted-foreground">
@@ -737,16 +785,32 @@ export function TransportClient({
               </div>
             </div>
 
+            {sectors.length === 0 || vehicles.length === 0 ? (
+              <Empty className="border border-dashed border-border py-10">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <TableIcon className="size-5 text-muted-foreground" aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle>Matrix unavailable</EmptyTitle>
+                  <EmptyDescription className="text-xs">
+                    Add at least one fleet vehicle and one transit sector to
+                    configure custom SAR route tariffs.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
             <div
               tabIndex={0}
               className="overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
-                  <tr>
-                    <th className="min-w-[200px] px-4 py-3">Sector / Route</th>
+              <Table className="w-full text-left text-xs">
+                <TableHeader className="bg-muted/40 text-xs font-semibold text-muted-foreground">
+                  <TableRow>
+                    <TableHead className="min-w-[200px] px-4 py-3">
+                      Sector / Route
+                    </TableHead>
                     {vehicles.map((v) => (
-                      <th
+                      <TableHead
                         key={v.id}
                         className="min-w-[130px] px-3 py-3 text-center"
                       >
@@ -756,24 +820,21 @@ export function TransportClient({
                         <span className="text-[10px] text-muted-foreground capitalize">
                           {v.category}
                         </span>
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {sectors.map((s) => (
-                    <tr
-                      key={s.id}
-                      className="transition-colors hover:bg-muted/10 motion-reduce:transition-none"
-                    >
-                      <td className="px-4 py-3">
+                    <TableRow key={s.id} className="hover:bg-muted/10">
+                      <TableCell className="px-4 py-3 whitespace-normal">
                         <div className="font-semibold text-foreground">
                           {s.label}
                         </div>
                         <div className="font-mono text-[10px] text-muted-foreground">
                           {s.code}
                         </div>
-                      </td>
+                      </TableCell>
                       {vehicles.map((v) => {
                         const rateObj = rates.find(
                           (r) => r.sectorId === s.id && r.vehicleId === v.id
@@ -783,7 +844,7 @@ export function TransportClient({
                         const isCustom = Boolean(rateObj)
 
                         return (
-                          <td
+                          <TableCell
                             key={v.id}
                             className="px-3 py-2 text-center align-middle"
                           >
@@ -804,17 +865,19 @@ export function TransportClient({
                                 {isCustom ? "Custom" : "Default"}
                               </span>
                             </button>
-                          </td>
+                          </TableCell>
                         )
                       })}
-                    </tr>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
+            )}
           </div>
         </div>
       )}
+      </TabsContent>
 
       {/* Edit Cell Modal */}
       {editingCell && (
@@ -832,9 +895,14 @@ export function TransportClient({
             </DialogHeader>
 
             {rateError && (
-              <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2 text-xs text-status-danger">
-                {rateError}
-              </div>
+              <Alert
+                variant="destructive"
+                className="border-status-danger-border bg-status-danger-bg text-status-danger"
+              >
+                <AlertDescription className="text-xs text-status-danger">
+                  {rateError}
+                </AlertDescription>
+              </Alert>
             )}
 
             <form onSubmit={handleSaveRate} className="space-y-3.5 py-2">
@@ -893,6 +961,41 @@ export function TransportClient({
           </DialogContent>
         </Dialog>
       )}
-    </div>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              Delete {deleteTarget?.kind === "vehicle" ? "vehicle" : "transit sector"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes{" "}
+              <span className="font-semibold text-foreground">
+                &ldquo;{deleteTarget?.label}&rdquo;
+              </span>
+              . Referenced records are safely deactivated instead of hard-deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={confirmDeleteTarget}
+            >
+              {isDeleting ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Tabs>
   )
 }

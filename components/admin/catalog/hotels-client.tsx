@@ -12,7 +12,41 @@ import {
 } from "@/app/actions/catalog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import {
   ArrowDown,
   ArrowUp,
@@ -27,6 +61,7 @@ import {
   Search,
   Star,
   Trash2,
+  X,
   XCircle,
 } from "lucide-react"
 
@@ -52,6 +87,11 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
     tone: "error" | "info"
     text: string
   } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string
+    name: string
+  } | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [, startTransition] = useTransition()
 
   const filteredHotels = hotels.filter((h) => {
@@ -75,12 +115,15 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
         setHotels((prev) =>
           prev.map((h) => (h.id === id ? { ...h, isActive: nextStatus } : h))
         )
+        toast.add({
+          title: nextStatus ? "Hotel activated" : "Hotel hidden",
+          type: "success",
+        })
         router.refresh()
       } else {
-        setNotice({
-          tone: "error",
-          text: res.error || "Unable to update hotel visibility.",
-        })
+        const msg = res.error || "Unable to update hotel visibility."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
       }
     })
   }
@@ -105,50 +148,50 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
         orderedIds,
       })
       if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to reorder hotels.",
-        })
+        const msg = res.error || "Failed to reorder hotels."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleDelete(id: string, name: string) {
-    if (
-      !window.confirm(
-        `Are you sure you want to remove "${name}" from the catalog?`
-      )
-    ) {
-      return
-    }
+  function requestDelete(id: string, name: string) {
+    setDeleteTarget({ id, name })
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setIsDeleting(true)
     setNotice(null)
-    startTransition(async () => {
-      const res = await deleteHotel(id)
+
+    try {
+      const res = await deleteHotel(target.id)
       if (res.softDeleted) {
         setHotels((prev) =>
-          prev.map((h) => (h.id === id ? { ...h, isActive: false } : h))
+          prev.map((h) => (h.id === target.id ? { ...h, isActive: false } : h))
         )
-        setNotice({
-          tone: "info",
-          text:
-            res.error ||
-            "Hotel is referenced by packages or applications, so it was deactivated instead.",
-        })
-        router.refresh()
+        const msg =
+          res.error ||
+          "Hotel is referenced by packages or applications, so it was deactivated instead."
+        setNotice({ tone: "info", text: msg })
+        toast.add({ title: "Hotel deactivated", description: msg, type: "info" })
+      } else if (!res.success) {
+        const msg = res.error || "Failed to delete hotel."
+        setNotice({ tone: "error", text: msg })
+        toast.add({ title: "Delete failed", description: msg, type: "error" })
         return
+      } else {
+        setHotels((prev) => prev.filter((h) => h.id !== target.id))
+        toast.add({ title: "Hotel deleted", description: target.name, type: "success" })
       }
-      if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to delete hotel.",
-        })
-        return
-      }
-      setHotels((prev) => prev.filter((h) => h.id !== id))
+      setDeleteTarget(null)
       router.refresh()
-    })
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   return (
@@ -168,110 +211,132 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
       </div>
 
       {notice && (
-        <div
-          className={`rounded-xl border p-3 text-xs font-medium ${
+        <Alert
+          variant={notice.tone === "error" ? "destructive" : "default"}
+          className={
             notice.tone === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : "border-status-warning-border bg-status-warning-bg text-status-warning"
-          }`}
+          }
         >
-          {notice.text}
-        </div>
+          <AlertDescription className="text-xs font-medium text-current">
+            {notice.text}
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1 rounded-lg bg-muted p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setSelectedCity("all")}
-            className={`cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              selectedCity === "all"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            All Cities ({hotels.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedCity("makkah")}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              selectedCity === "makkah"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <span
-              className={`size-2 rounded-full ${
-                selectedCity === "makkah" ? "bg-gold" : "bg-status-success"
-              }`}
-            />
-            Makkah ({hotels.filter((h) => h.city === "makkah").length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedCity("madinah")}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              selectedCity === "madinah"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <span
-              className={`size-2 rounded-full ${
-                selectedCity === "madinah" ? "bg-gold" : "bg-status-warning"
-              }`}
-            />
-            Madinah ({hotels.filter((h) => h.city === "madinah").length})
-          </button>
-        </div>
+        <Tabs
+          value={selectedCity}
+          onValueChange={(v) =>
+            setSelectedCity(v as "all" | "makkah" | "madinah")
+          }
+        >
+          <TabsList className="h-auto rounded-lg bg-muted p-1 text-xs">
+            <TabsTrigger
+              value="all"
+              className="h-auto flex-none cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              All Cities ({hotels.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="makkah"
+              className="flex h-auto flex-none cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              <span
+                className={`size-2 rounded-full ${
+                  selectedCity === "makkah" ? "bg-gold" : "bg-status-success"
+                }`}
+              />
+              Makkah ({hotels.filter((h) => h.city === "makkah").length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="madinah"
+              className="flex h-auto flex-none cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              <span
+                className={`size-2 rounded-full ${
+                  selectedCity === "madinah" ? "bg-gold" : "bg-status-warning"
+                }`}
+              />
+              Madinah ({hotels.filter((h) => h.city === "madinah").length})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-60">
-            <Search
-              className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
+          <InputGroup className="h-9 w-full bg-background sm:w-60">
+            <InputGroupAddon align="inline-start">
+              <Search className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
               type="text"
               placeholder="Search hotel or landmark"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 bg-background pl-8 text-xs"
+              className="text-xs"
             />
-          </div>
-          <select
-            aria-label="Filter hotels by star rating"
+            {searchQuery && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  aria-label="Clear hotel search"
+                  onClick={() => setSearchQuery("")}
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+
+          <Select
+            items={[
+              { value: "all", label: "All Stars" },
+              { value: "5", label: "5 Stars" },
+              { value: "4", label: "4 Stars" },
+              { value: "3", label: "3 Stars" },
+              { value: "2", label: "2 Stars" },
+              { value: "1", label: "Economy" },
+            ]}
             value={selectedRating}
-            onChange={(e) => setSelectedRating(e.target.value)}
-            className="rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onValueChange={(v) => {
+              if (v !== null) setSelectedRating(v)
+            }}
           >
-            <option value="all">All Stars</option>
-            <option value="5">5 Stars</option>
-            <option value="4">4 Stars</option>
-            <option value="3">3 Stars</option>
-            <option value="2">2 Stars</option>
-            <option value="1">Economy</option>
-          </select>
+            <SelectTrigger
+              aria-label="Filter hotels by star rating"
+              className="data-[size=default]:h-9 min-w-[115px] bg-background text-xs font-medium"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">All Stars</SelectItem>
+                <SelectItem value="5">5 Stars</SelectItem>
+                <SelectItem value="4">4 Stars</SelectItem>
+                <SelectItem value="3">3 Stars</SelectItem>
+                <SelectItem value="2">2 Stars</SelectItem>
+                <SelectItem value="1">Economy</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
       {/* Grid of Hotels */}
       {filteredHotels.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-16 text-center">
-          <Building2
-            className="mb-2 size-10 text-muted-foreground/60"
-            aria-hidden="true"
-          />
-          <h3 className="text-base font-semibold text-foreground">
-            No hotels found
-          </h3>
-          <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-            Try adjusting your search criteria or add a new property to the
-            inventory.
-          </p>
-        </div>
+        <Empty className="rounded-2xl border border-dashed border-border py-16">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Building2 className="size-6 text-muted-foreground" aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>No hotels found</EmptyTitle>
+            <EmptyDescription className="text-xs">
+              Try adjusting your search criteria or add a new property to the
+              inventory.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredHotels.map((hotel) => {
@@ -523,7 +588,7 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
                       variant="ghost"
                       size="icon-xs"
                       onClick={() =>
-                        hotel.id && handleDelete(hotel.id, hotel.name)
+                        hotel.id && requestDelete(hotel.id, hotel.name)
                       }
                       className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       title="Delete Hotel"
@@ -537,6 +602,39 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
           })}
         </div>
       )}
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Remove hotel from catalog?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes{" "}
+              <span className="font-semibold text-foreground">
+                &ldquo;{deleteTarget?.name}&rdquo;
+              </span>{" "}
+              from your hotel inventory. Referenced properties are safely deactivated.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={confirmDelete}
+            >
+              {isDeleting ? "Removing…" : "Remove Hotel"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

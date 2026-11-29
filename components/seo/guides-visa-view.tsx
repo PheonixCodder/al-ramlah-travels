@@ -14,6 +14,17 @@ import {
 import { ArabicText } from "@/components/public/arabic-text"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import {
   buildUmrahVisaFaqs,
   normalizePublicVisaTierRows,
@@ -136,87 +147,110 @@ export function GuidesVisaSpokeView({
           </p>
         </div>
 
-        <div
-          tabIndex={0}
-          className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <table className="w-full min-w-[820px] border-collapse text-left text-sm">
-            <caption className="sr-only">
-              Published PKR tariffs for standalone short-term and long-term
-              Saudi Umrah visas versus Nusuk Masar hotel bundles
-            </caption>
-            <thead>
-              <tr className="border-b border-border bg-primary text-xs font-semibold text-primary-foreground">
-                <th scope="col" className="px-4 py-3.5">
-                  Auto-Calculated Visa Tier
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Inclusive KSA Stay Window
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Standalone Visa-Only Rate (Per Passport)
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  With Haramain Hotels (Nusuk Masar)
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Coverage &amp; Eligibility Notes
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {tierRows.map((row) => (
-                <tr
-                  key={row.tier}
-                  className="align-top transition-colors hover:bg-background/80 motion-reduce:transition-none"
-                >
-                  <td className="px-4 py-4">
-                    <div className="font-semibold text-primary">
-                      {row.label}
-                    </div>
-                    <span className="mt-1 inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text tabular-nums">
-                      {row.tier === "short_term"
-                        ? "short_term (<= 30d)"
-                        : "long_term (31 to 90d)"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-4 text-xs font-semibold text-foreground tabular-nums">
-                    {row.stayWindowLabel}
-                  </td>
-                  <td className="px-4 py-4">
-                    {row.pricePkr !== null ? (
-                      <div className="font-mono text-base font-extrabold text-primary tabular-nums">
-                        {formatPkr(row.pricePkr)}
+        <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+          <div
+            tabIndex={0}
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Table className="min-w-[820px] text-left text-sm">
+              <TableCaption className="sr-only">
+                Published PKR tariffs for standalone short-term and long-term
+                Saudi Umrah visas versus Nusuk Masar hotel bundles
+              </TableCaption>
+              <TableHeader className="bg-primary">
+                <TableRow className="border-border bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary">
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Auto-Calculated Visa Tier
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Inclusive KSA Stay Window
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Standalone Visa-Only Rate (Per Passport)
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    With Haramain Hotels (Nusuk Masar)
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Coverage &amp; Eligibility Notes
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {tierRows.map((row) => (
+                  <TableRow
+                    key={row.tier}
+                    className="border-border align-top hover:bg-background/80"
+                  >
+                    <TableCell className="whitespace-normal px-4 py-4 align-top">
+                      <div className="font-semibold text-primary">
+                        {row.label}
                       </div>
-                    ) : (
-                      <div className="text-xs font-bold text-gold-text">
-                        {VISA_BUILDER_FALLBACK_RATE_LABEL}
+                      <Badge
+                        variant="secondary"
+                        className="mt-1 h-auto rounded-md px-2 py-0.5 text-xs font-semibold text-gold-text tabular-nums"
+                      >
+                        {row.tier === "short_term"
+                          ? "short_term (<= 30d)"
+                          : "long_term (31 to 90d)"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs font-semibold text-foreground tabular-nums">
+                      {row.stayWindowLabel}
+                    </TableCell>
+                    <TableCell className="whitespace-normal px-4 py-4 align-top">
+                      {row.pricePkr !== null ? (
+                        <div className="font-mono text-base font-extrabold text-primary tabular-nums">
+                          {formatPkr(row.pricePkr)}
+                        </div>
+                      ) : (
+                        <div className="text-xs font-bold text-gold-text">
+                          {VISA_BUILDER_FALLBACK_RATE_LABEL}
+                        </div>
+                      )}
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        Applies to Adults, Children &amp; Infants
                       </div>
-                    )}
-                    <div className="mt-0.5 text-xs text-muted-foreground">
-                      Applies to Adults, Children &amp; Infants
-                    </div>
-                  </td>
-                  <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                    <span className="inline-flex items-center rounded-md border border-gold-border bg-background px-2 py-0.5 font-semibold text-gold-text">
-                      {LIVE_RATE_CONFIRMATION_LABEL}
-                    </span>
-                    <p className="mt-1.5 text-muted-foreground">
-                      {row.masarBundleRule}
-                    </p>
-                  </td>
-                  <td className="px-4 py-4 text-xs leading-relaxed text-muted-foreground">
-                    {row.notes}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    </TableCell>
+                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                      <Badge
+                        variant="outline"
+                        className="h-auto rounded-md border-gold-border bg-background px-2 py-0.5 font-semibold text-gold-text"
+                      >
+                        {LIVE_RATE_CONFIRMATION_LABEL}
+                      </Badge>
+                      <p className="mt-1.5 text-muted-foreground">
+                        {row.masarBundleRule}
+                      </p>
+                    </TableCell>
+                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-muted-foreground">
+                      {row.notes}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
 
         {/* Auto-Calculation & Infant Passport Callout Cards */}
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="flex items-start gap-3 rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <Card className="flex-row items-start gap-3 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
             <CalendarClock
               className="mt-0.5 size-5 shrink-0 text-primary"
               aria-hidden="true"
@@ -240,9 +274,9 @@ export function GuidesVisaSpokeView({
                 desk.
               </p>
             </div>
-          </div>
+          </Card>
 
-          <div className="flex items-start gap-3 rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <Card className="flex-row items-start gap-3 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
             <Sparkles
               className="mt-0.5 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
@@ -268,7 +302,7 @@ export function GuidesVisaSpokeView({
                 transport seats.
               </p>
             </div>
-          </div>
+          </Card>
         </div>
       </section>
 
@@ -297,21 +331,20 @@ export function GuidesVisaSpokeView({
 
               <ol className="space-y-3">
                 {SAUDI_BIO_ENROLLMENT_STEPS.map((step) => (
-                  <li
-                    key={step.stepNumber}
-                    className="flex items-start gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs"
-                  >
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary font-mono text-xs font-bold text-gold tabular-nums">
-                      {step.stepNumber}
-                    </span>
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-primary">
-                        {step.title}
-                      </h3>
-                      <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                        {step.instruction}
-                      </p>
-                    </div>
+                  <li key={step.stepNumber}>
+                    <Card className="flex-row items-start gap-4 rounded-2xl border border-border px-4 py-4 ring-0 shadow-xs">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary font-mono text-xs font-bold text-gold tabular-nums">
+                        {step.stepNumber}
+                      </span>
+                      <div className="space-y-1">
+                        <h3 className="text-sm font-bold text-primary">
+                          {step.title}
+                        </h3>
+                        <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                          {step.instruction}
+                        </p>
+                      </div>
+                    </Card>
                   </li>
                 ))}
               </ol>
@@ -338,22 +371,25 @@ export function GuidesVisaSpokeView({
 
               <div className="space-y-3">
                 {VACCINATION_AND_ENTRY_RULES.map((item) => (
-                  <div
+                  <Card
                     key={item.title}
-                    className="rounded-2xl border border-border bg-card p-4 shadow-xs"
+                    className="gap-1.5 rounded-2xl border border-border px-4 py-4 ring-0 shadow-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-bold text-primary">
                         {item.title}
                       </h3>
-                      <span className="inline-flex items-center rounded-md bg-secondary px-2.5 py-0.5 text-xs font-semibold text-gold-text">
+                      <Badge
+                        variant="secondary"
+                        className="h-auto rounded-md px-2.5 py-0.5 text-xs font-semibold text-gold-text"
+                      >
                         {item.badge}
-                      </span>
+                      </Badge>
                     </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                    <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
                       {item.requirement}
                     </p>
-                  </div>
+                  </Card>
                 ))}
               </div>
             </div>
@@ -380,51 +416,68 @@ export function GuidesVisaSpokeView({
           </p>
         </div>
 
-        <div
-          tabIndex={0}
-          className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <table className="w-full min-w-[820px] border-collapse text-left text-sm">
-            <caption className="sr-only">
-              Comparison of Saudi Umrah visa eligibility across Pakistani, GCC,
-              UK, US, Canadian, and EU passport and residency profiles
-            </caption>
-            <thead>
-              <tr className="border-b border-border bg-primary text-xs font-semibold text-primary-foreground">
-                <th scope="col" className="px-4 py-3.5">
-                  Traveler Passport / Residency Profile
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Applicable Saudi Permit
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Hotel &amp; Nusuk Masar Coupling
-                </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Biometrics &amp; Health Clearance
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {VISA_ELIGIBILITY_MATRIX_ROWS.map((row) => (
-                <tr key={row.travelerCategory} className="align-top">
-                  <td className="px-4 py-4 font-semibold text-primary">
-                    {row.travelerCategory}
-                  </td>
-                  <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                    {row.recommendedPermit}
-                  </td>
-                  <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                    {row.hotelMasarRule}
-                  </td>
-                  <td className="px-4 py-4 text-xs leading-relaxed text-muted-foreground">
-                    {row.biometricsAndHealth}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+          <div
+            tabIndex={0}
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Table className="min-w-[820px] text-left text-sm">
+              <TableCaption className="sr-only">
+                Comparison of Saudi Umrah visa eligibility across Pakistani,
+                GCC, UK, US, Canadian, and EU passport and residency profiles
+              </TableCaption>
+              <TableHeader className="bg-primary">
+                <TableRow className="border-border bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary">
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Traveler Passport / Residency Profile
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Applicable Saudi Permit
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Hotel &amp; Nusuk Masar Coupling
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                  >
+                    Biometrics &amp; Health Clearance
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {VISA_ELIGIBILITY_MATRIX_ROWS.map((row) => (
+                  <TableRow
+                    key={row.travelerCategory}
+                    className="border-border align-top hover:bg-background/80"
+                  >
+                    <TableCell className="whitespace-normal px-4 py-4 align-top font-semibold text-primary">
+                      {row.travelerCategory}
+                    </TableCell>
+                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                      {row.recommendedPermit}
+                    </TableCell>
+                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                      {row.hotelMasarRule}
+                    </TableCell>
+                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-muted-foreground">
+                      {row.biometricsAndHealth}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
       </section>
 
       {/* 1:1 DOM-Matched Visa FAQs */}
@@ -445,22 +498,21 @@ export function GuidesVisaSpokeView({
 
           <div className="space-y-4">
             {faqs.map((faq) => (
-              <article
-                key={faq.question}
-                className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6"
-              >
-                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
-                  {faq.question}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-foreground">
-                  {faq.answer}
-                </p>
+              <article key={faq.question}>
+                <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
+                  <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                    {faq.question}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-foreground">
+                    {faq.answer}
+                  </p>
+                </Card>
               </article>
             ))}
           </div>
 
           {/* Conversion CTA Banner */}
-          <div className="mt-12 rounded-3xl border border-gold/45 bg-primary p-6 text-primary-foreground shadow-sm sm:p-8">
+          <Card className="mt-12 gap-0 rounded-3xl border border-gold/45 bg-primary px-6 py-6 text-primary-foreground ring-0 shadow-sm sm:px-8 sm:py-8">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="max-w-2xl space-y-2">
                 <h3 className="font-display text-xl font-bold text-primary-foreground sm:text-2xl">
@@ -535,7 +587,7 @@ export function GuidesVisaSpokeView({
                 </Link>
               </div>
             </div>
-          </div>
+          </Card>
         </div>
       </section>
     </div>

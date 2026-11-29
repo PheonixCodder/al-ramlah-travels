@@ -14,8 +14,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertGroupPackage } from "@/app/actions/groups"
 import { Baby, Gift, Loader2, Plus } from "lucide-react"
 
@@ -238,6 +245,11 @@ function GroupPackageFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: pkg ? "Package updated" : "Package created",
+          description: title,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
@@ -246,13 +258,13 @@ function GroupPackageFormBody({
             ? res.error
             : "Failed to save package."
         setError(maybeError)
+        toast.add({ title: "Save failed", description: maybeError, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save package.")
-      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to save package."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -274,9 +286,14 @@ function GroupPackageFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4 py-2">
@@ -307,37 +324,53 @@ function GroupPackageFormBody({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <div className="space-y-1.5">
             <Label htmlFor="gp-mode">Mode</Label>
-            <select
+            <NativeSelect
               id="gp-mode"
               value={packageMode}
               onChange={(e) =>
                 setPackageMode(e.target.value as "with_flight" | "land_only")
               }
-              className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
             >
-              <option value="with_flight">With Flight</option>
-              <option value="land_only">Land Only</option>
-            </select>
+              <NativeSelectOption value="with_flight">
+                With Flight
+              </NativeSelectOption>
+              <NativeSelectOption value="land_only">
+                Land Only
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="gp-tier">Tier</Label>
-            <select
+            <NativeSelect
               id="gp-tier"
               value={tier}
               onChange={(e) =>
                 setTier(
                   e.target.value as
-                    "economy" | "bronze" | "silver" | "gold" | "vip_5star"
+                    | "economy"
+                    | "bronze"
+                    | "silver"
+                    | "gold"
+                    | "vip_5star"
                 )
               }
-              className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
             >
-              <option value="economy">Economy Standard</option>
-              <option value="bronze">Bronze Comfort</option>
-              <option value="silver">Silver Executive</option>
-              <option value="gold">Gold Elite</option>
-              <option value="vip_5star">VIP 5-Star Luxury</option>
-            </select>
+              <NativeSelectOption value="economy">
+                Economy Standard
+              </NativeSelectOption>
+              <NativeSelectOption value="bronze">
+                Bronze Comfort
+              </NativeSelectOption>
+              <NativeSelectOption value="silver">
+                Silver Executive
+              </NativeSelectOption>
+              <NativeSelectOption value="gold">Gold Elite</NativeSelectOption>
+              <NativeSelectOption value="vip_5star">
+                VIP 5-Star Luxury
+              </NativeSelectOption>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="gp-duration">Total Days</Label>
@@ -380,51 +413,55 @@ function GroupPackageFormBody({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="gp-airline">Partner Airline</Label>
-            <select
+            <NativeSelect
               id="gp-airline"
               value={airlineId}
               onChange={(e) => setAirlineId(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
             >
-              <option value="">Select Airline…</option>
+              <NativeSelectOption value="">Select Airline…</NativeSelectOption>
               {airlines.map((a) => (
-                <option key={a.id} value={a.id}>
+                <NativeSelectOption key={a.id} value={a.id}>
                   {a.name} ({a.iataCode})
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="gp-makkah-hotel">Makkah Hotel</Label>
-            <select
+            <NativeSelect
               id="gp-makkah-hotel"
               value={makkahHotelId}
               onChange={(e) => setMakkahHotelId(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
             >
-              <option value="">Select or use snapshot…</option>
+              <NativeSelectOption value="">
+                Select or use snapshot…
+              </NativeSelectOption>
               {makkahHotels.map((h) => (
-                <option key={h.id} value={h.id}>
+                <NativeSelectOption key={h.id} value={h.id}>
                   {h.name} ({h.starRating}★)
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="gp-madinah-hotel">Madinah Hotel</Label>
-            <select
+            <NativeSelect
               id="gp-madinah-hotel"
               value={madinahHotelId}
               onChange={(e) => setMadinahHotelId(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
             >
-              <option value="">Select or use snapshot…</option>
+              <NativeSelectOption value="">
+                Select or use snapshot…
+              </NativeSelectOption>
               {madinahHotels.map((h) => (
-                <option key={h.id} value={h.id}>
+                <NativeSelectOption key={h.id} value={h.id}>
                   {h.name} ({h.starRating}★)
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
 
@@ -586,33 +623,41 @@ function GroupPackageFormBody({
         </div>
 
         <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-3">
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          <Label
+            htmlFor="gp-includes-visa"
+            className="flex cursor-pointer items-center gap-2 text-xs font-normal"
+          >
+            <Checkbox
+              id="gp-includes-visa"
               checked={includesVisa}
-              onChange={(e) => setIncludesVisa(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) => setIncludesVisa(checked === true)}
             />
             <span>Includes Saudi Visa</span>
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          </Label>
+          <Label
+            htmlFor="gp-includes-transport"
+            className="flex cursor-pointer items-center gap-2 text-xs font-normal"
+          >
+            <Checkbox
+              id="gp-includes-transport"
               checked={includesTransport}
-              onChange={(e) => setIncludesTransport(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) =>
+                setIncludesTransport(checked === true)
+              }
             />
             <span>Includes Transport</span>
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          </Label>
+          <Label
+            htmlFor="gp-includes-ziyarat"
+            className="flex cursor-pointer items-center gap-2 text-xs font-normal"
+          >
+            <Checkbox
+              id="gp-includes-ziyarat"
               checked={includesZiyarat}
-              onChange={(e) => setIncludesZiyarat(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) => setIncludesZiyarat(checked === true)}
             />
             <span>Includes Ziyarat</span>
-          </label>
+          </Label>
         </div>
 
         <div className="space-y-1.5">
@@ -627,24 +672,28 @@ function GroupPackageFormBody({
 
         <div className="flex items-center justify-between border-t border-border pt-3">
           <div className="flex items-center gap-4">
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="gp-is-active"
+              className="flex cursor-pointer items-center gap-2 text-xs"
+            >
+              <Checkbox
+                id="gp-is-active"
                 checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsActive(checked === true)}
               />
               <span className="font-medium">Active Package</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            </Label>
+            <Label
+              htmlFor="gp-is-featured"
+              className="flex cursor-pointer items-center gap-2 text-xs"
+            >
+              <Checkbox
+                id="gp-is-featured"
                 checked={isFeatured}
-                onChange={(e) => setIsFeatured(e.target.checked)}
-                className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIsFeatured(checked === true)}
               />
               <span className="font-medium">Featured on Home</span>
-            </label>
+            </Label>
           </div>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="gp-sort" className="text-xs">

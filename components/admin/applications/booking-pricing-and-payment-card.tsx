@@ -32,6 +32,7 @@ import {
 } from "@/app/actions/quotes"
 import { evaluateAdminVoucherGate } from "@/components/admin/applications/voucher-gate"
 import { StatusBadge, TabularPrice } from "@/components/layout/status-badge"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -41,8 +42,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import { toast } from "@/components/ui/toast"
 import type { ApplicationRateHintsResult } from "@/lib/domain/quote-hints"
 import { formatWhatsAppPhone, toWaMeUrl } from "@/lib/phone"
 
@@ -295,9 +300,15 @@ export function BookingPricingAndPaymentCard({
       })
 
       if (!res.success) {
+        const message = res.error || "Unable to save direct booking pricing."
         setPricingFeedback({
           tone: "error",
-          message: res.error || "Unable to save direct booking pricing.",
+          message,
+        })
+        toast.add({
+          title: "Pricing save failed",
+          description: message,
+          type: "error",
         })
         return
       }
@@ -306,18 +317,30 @@ export function BookingPricingAndPaymentCard({
       if (res.voucherToken) {
         setIssuedVoucherUrl(`/voucher/${encodeURIComponent(res.voucherToken)}`)
       }
+      const message = `Saved PKR ${res.agreedTotalPkr.toLocaleString("en-PK")} (${res.status.replace(/_/g, " ")}).`
       setPricingFeedback({
         tone: "success",
-        message: `Saved PKR ${res.agreedTotalPkr.toLocaleString("en-PK")} (${res.status.replace(/_/g, " ")}).`,
+        message,
+      })
+      toast.add({
+        title: "Booking pricing saved",
+        description: message,
+        type: "success",
       })
       router.refresh()
     } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unexpected error saving booking pricing."
       setPricingFeedback({
         tone: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Unexpected error saving booking pricing.",
+        message,
+      })
+      toast.add({
+        title: "Pricing save failed",
+        description: message,
+        type: "error",
       })
     } finally {
       setSavingPricing(false)
@@ -370,15 +393,27 @@ export function BookingPricingAndPaymentCard({
       }
 
       setReceiptR2Key(presignJson.key)
+      const message = `Uploaded receipt to private R2: ${presignJson.key}`
       setPaymentFeedback({
         tone: "success",
-        message: `Uploaded receipt to private R2: ${presignJson.key}`,
+        message,
+      })
+      toast.add({
+        title: "Receipt uploaded",
+        description: message,
+        type: "success",
       })
     } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to upload receipt file."
       setPaymentFeedback({
         tone: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to upload receipt file.",
+        message,
+      })
+      toast.add({
+        title: "Receipt upload failed",
+        description: message,
+        type: "error",
       })
     } finally {
       setUploadingReceipt(false)
@@ -390,9 +425,15 @@ export function BookingPricingAndPaymentCard({
     e.preventDefault()
     const amountPkr = Math.max(0, Math.floor(Number(paymentAmountInput) || 0))
     if (amountPkr <= 0) {
+      const message = "Enter a positive payment amount in PKR."
       setPaymentFeedback({
         tone: "error",
-        message: "Enter a positive payment amount in PKR.",
+        message,
+      })
+      toast.add({
+        title: "Invalid payment amount",
+        description: message,
+        type: "error",
       })
       return
     }
@@ -410,9 +451,15 @@ export function BookingPricingAndPaymentCard({
       })
 
       if (!res.success) {
+        const message = res.error || "Unable to record payment receipt."
         setPaymentFeedback({
           tone: "error",
-          message: res.error || "Unable to record payment receipt.",
+          message,
+        })
+        toast.add({
+          title: "Payment recording failed",
+          description: message,
+          type: "error",
         })
         return
       }
@@ -424,16 +471,28 @@ export function BookingPricingAndPaymentCard({
       if (res.voucherToken) {
         setIssuedVoucherUrl(`/voucher/${encodeURIComponent(res.voucherToken)}`)
       }
+      const message = `Payment recorded. Verified paid total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`
       setPaymentFeedback({
         tone: "success",
-        message: `Payment recorded. Verified paid total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`,
+        message,
+      })
+      toast.add({
+        title: "Payment recorded",
+        description: message,
+        type: "success",
       })
       router.refresh()
     } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to record payment."
       setPaymentFeedback({
         tone: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to record payment.",
+        message,
+      })
+      toast.add({
+        title: "Payment recording failed",
+        description: message,
+        type: "error",
       })
     } finally {
       setRecordingPayment(false)
@@ -449,25 +508,43 @@ export function BookingPricingAndPaymentCard({
         paymentId,
       })
       if (!res.success) {
+        const message = res.error || "Unable to verify payment row."
         setPaymentFeedback({
           tone: "error",
-          message: res.error || "Unable to verify payment row.",
+          message,
+        })
+        toast.add({
+          title: "Verification failed",
+          description: message,
+          type: "error",
         })
         return
       }
       if (res.voucherToken) {
         setIssuedVoucherUrl(`/voucher/${encodeURIComponent(res.voucherToken)}`)
       }
+      const message = `Payment verified. Updated settled total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`
       setPaymentFeedback({
         tone: "success",
-        message: `Payment verified. Updated settled total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`,
+        message,
+      })
+      toast.add({
+        title: "Payment verified",
+        description: message,
+        type: "success",
       })
       router.refresh()
     } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to verify payment."
       setPaymentFeedback({
         tone: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to verify payment.",
+        message,
+      })
+      toast.add({
+        title: "Verification failed",
+        description: message,
+        type: "error",
       })
     } finally {
       setVerifyingPaymentId(null)
@@ -483,23 +560,41 @@ export function BookingPricingAndPaymentCard({
         recipientEmail: recipientEmailOverride.trim() || undefined,
       })
       if (!res.success) {
+        const message = res.error || "Failed to email booking summary."
         setDispatchFeedback({
           tone: "error",
-          message: res.error || "Failed to email booking summary.",
+          message,
+        })
+        toast.add({
+          title: "Email dispatch failed",
+          description: message,
+          type: "error",
         })
         return
       }
+      const message = res.dryRun
+        ? `Booking summary email logged (dry run) for ${res.recipientEmail}.`
+        : `Booking summary email dispatched to ${res.recipientEmail}.`
       setDispatchFeedback({
         tone: "success",
-        message: res.dryRun
-          ? `Booking summary email logged (dry run) for ${res.recipientEmail}.`
-          : `Booking summary email dispatched to ${res.recipientEmail}.`,
+        message,
+      })
+      toast.add({
+        title: "Booking summary emailed",
+        description: message,
+        type: "success",
       })
     } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to send booking email."
       setDispatchFeedback({
         tone: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to send booking email.",
+        message,
+      })
+      toast.add({
+        title: "Email dispatch failed",
+        description: message,
+        type: "error",
       })
     } finally {
       setSendingEmail(false)
@@ -514,23 +609,41 @@ export function BookingPricingAndPaymentCard({
         applicationId: application.id,
       })
       if (!res.success) {
+        const message = res.error || "Voucher could not be issued."
         setDispatchFeedback({
           tone: "error",
-          message: res.error || "Voucher could not be issued.",
+          message,
+        })
+        toast.add({
+          title: "Voucher locked",
+          description: message,
+          type: "error",
         })
         return
       }
       setIssuedVoucherUrl(res.voucherUrl)
+      const message = `Official confirmation voucher active (${res.paymentBanner}).`
       setDispatchFeedback({
         tone: "success",
-        message: `Official confirmation voucher active (${res.paymentBanner}).`,
+        message,
+      })
+      toast.add({
+        title: "Public QR voucher ready",
+        description: message,
+        type: "success",
       })
       router.refresh()
     } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to activate voucher."
       setDispatchFeedback({
         tone: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to activate voucher.",
+        message,
+      })
+      toast.add({
+        title: "Voucher activation failed",
+        description: message,
+        type: "error",
       })
     } finally {
       setIssuingVoucher(false)
@@ -544,6 +657,11 @@ export function BookingPricingAndPaymentCard({
         `${window.location.origin}${issuedVoucherUrl}`
       )
       setCopiedVoucher(true)
+      toast.add({
+        title: "Voucher link copied",
+        description: "Public confirmation link copied to clipboard.",
+        type: "info",
+      })
       window.setTimeout(() => setCopiedVoucher(false), 2000)
     } catch {
       // Clipboard fallback ignored
@@ -633,7 +751,7 @@ export function BookingPricingAndPaymentCard({
                         String(rateHints.estimatedGrandTotalPkr)
                       )
                     }
-                    className="border-gold-border bg-white text-[11px] font-semibold text-gold-text hover:bg-secondary"
+                    className="border-gold-border bg-card text-[11px] font-semibold text-gold-text hover:bg-secondary"
                   >
                     Apply Estimate
                   </Button>
@@ -678,13 +796,13 @@ export function BookingPricingAndPaymentCard({
 
           {/* Pricing Form */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label
+            <Field className="gap-1.5">
+              <FieldLabel
                 htmlFor="booking-agreed-total-pkr"
                 className="text-xs font-semibold text-foreground"
               >
                 Agreed Package Total (PKR) *
-              </label>
+              </FieldLabel>
               <Input
                 id="booking-agreed-total-pkr"
                 type="number"
@@ -695,15 +813,15 @@ export function BookingPricingAndPaymentCard({
                 placeholder="e.g. 320000"
                 className="font-mono tabular-nums"
               />
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <label
+            <Field className="gap-1.5">
+              <FieldLabel
                 htmlFor="booking-deposit-required-pkr"
                 className="text-xs font-semibold text-foreground"
               >
                 Required Deposit (PKR)
-              </label>
+              </FieldLabel>
               <Input
                 id="booking-deposit-required-pkr"
                 type="number"
@@ -714,17 +832,17 @@ export function BookingPricingAndPaymentCard({
                 placeholder="0 = any verified deposit unlocks voucher"
                 className="font-mono tabular-nums"
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label
+          <Field className="gap-1.5">
+            <FieldLabel
               htmlFor="booking-target-status"
               className="text-xs font-semibold text-foreground"
             >
               Booking Pipeline Stage
-            </label>
-            <select
+            </FieldLabel>
+            <NativeSelect
               id="booking-target-status"
               value={targetStatus}
               onChange={(e) =>
@@ -732,26 +850,36 @@ export function BookingPricingAndPaymentCard({
                   e.target.value as DirectBookingApplicationProps["status"]
                 )
               }
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs [&_select]:font-medium"
             >
-              <option value="pending_quote">Pending Quote</option>
-              <option value="quoted">Quoted (Rates Confirmed)</option>
-              <option value="revision_requested">Revision Requested</option>
-              <option value="approved">
+              <NativeSelectOption value="pending_quote">
+                Pending Quote
+              </NativeSelectOption>
+              <NativeSelectOption value="quoted">
+                Quoted (Rates Confirmed)
+              </NativeSelectOption>
+              <NativeSelectOption value="revision_requested">
+                Revision Requested
+              </NativeSelectOption>
+              <NativeSelectOption value="approved">
                 Approved (Locks Group/Ticket Seats)
-              </option>
-              <option value="rejected">Rejected (Releases Seats)</option>
-              <option value="cancelled">Cancelled (Releases Seats)</option>
-            </select>
-          </div>
+              </NativeSelectOption>
+              <NativeSelectOption value="rejected">
+                Rejected (Releases Seats)
+              </NativeSelectOption>
+              <NativeSelectOption value="cancelled">
+                Cancelled (Releases Seats)
+              </NativeSelectOption>
+            </NativeSelect>
+          </Field>
 
-          <div className="flex flex-col gap-1.5">
-            <label
+          <Field className="gap-1.5">
+            <FieldLabel
               htmlFor="booking-customer-price-notes"
               className="text-xs font-semibold text-foreground"
             >
               Pilgrim-Facing Inclusions &amp; Price Note
-            </label>
+            </FieldLabel>
             <Textarea
               id="booking-customer-price-notes"
               rows={2}
@@ -760,7 +888,7 @@ export function BookingPricingAndPaymentCard({
               placeholder="Shown on the public status tracker and official confirmation voucher..."
               className="text-xs"
             />
-          </div>
+          </Field>
 
           {/* Super-Admin Only Wholesale Supplier Cost & Commission Controls (T-061) */}
           {isSuperAdmin && (
@@ -784,35 +912,37 @@ export function BookingPricingAndPaymentCard({
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <label
+                <Field className="gap-1.5">
+                  <FieldLabel
                     htmlFor="booking-supplier-id"
                     className="text-[11px] font-semibold text-foreground"
                   >
                     B2B Supplier
-                  </label>
-                  <select
+                  </FieldLabel>
+                  <NativeSelect
                     id="booking-supplier-id"
                     value={supplierId}
                     onChange={(e) => setSupplierId(e.target.value)}
-                    className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
                   >
-                    <option value="">Unassigned / Direct</option>
+                    <NativeSelectOption value="">
+                      Unassigned / Direct
+                    </NativeSelectOption>
                     {suppliers.map((sup) => (
-                      <option key={sup.id} value={sup.id}>
+                      <NativeSelectOption key={sup.id} value={sup.id}>
                         {sup.name} ({sup.codePrefix})
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
-                </div>
+                  </NativeSelect>
+                </Field>
 
-                <div className="flex flex-col gap-1.5">
-                  <label
+                <Field className="gap-1.5">
+                  <FieldLabel
                     htmlFor="booking-supplier-net-pkr"
                     className="text-[11px] font-semibold text-foreground"
                   >
                     Wholesale Supplier Net Cost (PKR)
-                  </label>
+                  </FieldLabel>
                   <Input
                     id="booking-supplier-net-pkr"
                     type="number"
@@ -821,19 +951,23 @@ export function BookingPricingAndPaymentCard({
                     value={supplierNetCostInput}
                     onChange={(e) => setSupplierNetCostInput(e.target.value)}
                     placeholder="0"
-                    className="font-mono text-xs tabular-nums bg-background"
+                    className="bg-background font-mono text-xs tabular-nums"
                   />
-                </div>
+                </Field>
               </div>
 
               {isBelowNet && (
-                <label className="flex items-start gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-[11px] text-status-danger">
-                  <input
+                <label
+                  htmlFor="booking-allow-below-net"
+                  className="flex cursor-pointer items-start gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-[11px] text-status-danger"
+                >
+                  <Checkbox
                     id="booking-allow-below-net"
-                    type="checkbox"
                     checked={allowBelowNetCost}
-                    onChange={(e) => setAllowBelowNetCost(e.target.checked)}
-                    className="mt-0.5 size-3.5 rounded border-status-danger"
+                    onCheckedChange={(checked) =>
+                      setAllowBelowNetCost(Boolean(checked))
+                    }
+                    className="mt-0.5"
                   />
                   <span>
                     <strong className="block">Below Supplier Net Cost Warning</strong>
@@ -843,13 +977,13 @@ export function BookingPricingAndPaymentCard({
                 </label>
               )}
 
-              <div className="flex flex-col gap-1.5">
-                <label
+              <Field className="gap-1.5">
+                <FieldLabel
                   htmlFor="booking-internal-admin-notes"
                   className="text-[11px] font-semibold text-foreground"
                 >
                   Confidential Desk Notes (Super Admin Only)
-                </label>
+                </FieldLabel>
                 <Textarea
                   id="booking-internal-admin-notes"
                   rows={2}
@@ -858,26 +992,28 @@ export function BookingPricingAndPaymentCard({
                   placeholder="PNR remarks, supplier confirmation code, or internal cost notes..."
                   className="bg-background text-xs"
                 />
-              </div>
+              </Field>
             </div>
           )}
 
           {pricingFeedback && (
-            <div
-              role={pricingFeedback.tone === "error" ? "alert" : "status"}
-              className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
+            <Alert
+              variant={pricingFeedback.tone === "error" ? "destructive" : "default"}
+              className={`p-2.5 text-xs ${
                 pricingFeedback.tone === "error"
                   ? "border-status-danger-border bg-status-danger-bg text-status-danger"
                   : "border-status-success-border bg-status-success-bg text-status-success"
               }`}
             >
               {pricingFeedback.tone === "error" ? (
-                <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
               ) : (
-                <CheckCircle2 className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
               )}
-              <span>{pricingFeedback.message}</span>
-            </div>
+              <AlertDescription className="text-xs text-current">
+                {pricingFeedback.message}
+              </AlertDescription>
+            </Alert>
           )}
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1018,14 +1154,14 @@ export function BookingPricingAndPaymentCard({
                 />
               </div>
 
-              <div className="flex flex-col gap-1">
-                <label
+              <Field className="gap-1">
+                <FieldLabel
                   htmlFor="payment-method-select"
                   className="text-[11px] font-semibold text-foreground"
                 >
                   Payment Channel
-                </label>
-                <select
+                </FieldLabel>
+                <NativeSelect
                   id="payment-method-select"
                   value={paymentMethod}
                   onChange={(e) =>
@@ -1033,15 +1169,25 @@ export function BookingPricingAndPaymentCard({
                       e.target.value as PaymentHistoryRow["paymentMethod"]
                     )
                   }
-                  className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
                 >
-                  <option value="bank_transfer">Bank Transfer (IBFT / Meezan)</option>
-                  <option value="cash_lahore_hq">Cash at Lahore HQ</option>
-                  <option value="cheque_pay_order">Cheque / Pay Order</option>
-                  <option value="online_gateway">Online Gateway</option>
-                  <option value="other">Other Method</option>
-                </select>
-              </div>
+                  <NativeSelectOption value="bank_transfer">
+                    Bank Transfer (IBFT / Meezan)
+                  </NativeSelectOption>
+                  <NativeSelectOption value="cash_lahore_hq">
+                    Cash at Lahore HQ
+                  </NativeSelectOption>
+                  <NativeSelectOption value="cheque_pay_order">
+                    Cheque / Pay Order
+                  </NativeSelectOption>
+                  <NativeSelectOption value="online_gateway">
+                    Online Gateway
+                  </NativeSelectOption>
+                  <NativeSelectOption value="other">
+                    Other Method
+                  </NativeSelectOption>
+                </NativeSelect>
+              </Field>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1128,21 +1274,23 @@ export function BookingPricingAndPaymentCard({
             </div>
 
             {paymentFeedback && (
-              <div
-                role={paymentFeedback.tone === "error" ? "alert" : "status"}
-                className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
+              <Alert
+                variant={paymentFeedback.tone === "error" ? "destructive" : "default"}
+                className={`p-2.5 text-xs ${
                   paymentFeedback.tone === "error"
                     ? "border-status-danger-border bg-status-danger-bg text-status-danger"
                     : "border-status-success-border bg-status-success-bg text-status-success"
                 }`}
               >
                 {paymentFeedback.tone === "error" ? (
-                  <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <CheckCircle2 className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
                 )}
-                <span>{paymentFeedback.message}</span>
-              </div>
+                <AlertDescription className="text-xs text-current">
+                  {paymentFeedback.message}
+                </AlertDescription>
+              </Alert>
             )}
 
             <Button
@@ -1198,7 +1346,7 @@ export function BookingPricingAndPaymentCard({
                   variant="outline"
                   disabled={issuingVoucher}
                   onClick={handleIssueVoucherToken}
-                  className="border-status-success-border bg-white text-xs font-semibold text-status-success hover:bg-secondary"
+                  className="border-status-success-border bg-card text-xs font-semibold text-status-success hover:bg-secondary"
                 >
                   <ShieldCheck className="size-3.5" aria-hidden="true" />
                   <span>
@@ -1216,7 +1364,7 @@ export function BookingPricingAndPaymentCard({
                     size="sm"
                     variant="outline"
                     onClick={handleCopyVoucherUrl}
-                    className="border-border bg-white text-xs text-foreground hover:bg-secondary"
+                    className="border-border bg-card text-xs text-foreground hover:bg-secondary"
                   >
                     {copiedVoucher ? (
                       <Check className="size-3.5 text-status-success" aria-hidden="true" />
@@ -1303,16 +1451,23 @@ export function BookingPricingAndPaymentCard({
           </div>
 
           {dispatchFeedback && (
-            <div
-              role={dispatchFeedback.tone === "error" ? "alert" : "status"}
-              className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
+            <Alert
+              variant={dispatchFeedback.tone === "error" ? "destructive" : "default"}
+              className={`p-2.5 text-xs ${
                 dispatchFeedback.tone === "error"
                   ? "border-status-danger-border bg-status-danger-bg text-status-danger"
                   : "border-status-success-border bg-status-success-bg text-status-success"
               }`}
             >
-              <span>{dispatchFeedback.message}</span>
-            </div>
+              {dispatchFeedback.tone === "error" ? (
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+              )}
+              <AlertDescription className="text-xs text-current">
+                {dispatchFeedback.message}
+              </AlertDescription>
+            </Alert>
           )}
         </CardContent>
       </Card>

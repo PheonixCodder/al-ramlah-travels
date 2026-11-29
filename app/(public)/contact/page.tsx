@@ -17,6 +17,16 @@ import {
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
+import { Card } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
 import {
   buildTravelAgencyJsonLd,
@@ -126,7 +136,7 @@ export default async function ContactPage() {
           aria-label="Direct contact channels"
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
         >
-          <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
             <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
               <MessageCircle className="size-4" aria-hidden="true" />
               <span>Primary WhatsApp &amp; Call</span>
@@ -148,10 +158,10 @@ export default async function ContactPage() {
                 <ExternalLink className="size-3" aria-hidden="true" />
               </a>
             </div>
-          </div>
+          </Card>
 
           {secondaryDisplay && secondaryTelHref ? (
-            <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
                 <Phone className="size-4" aria-hidden="true" />
                 <span>Reservations Line</span>
@@ -165,10 +175,10 @@ export default async function ContactPage() {
               <p className="text-xs text-muted-foreground">
                 Direct international E.164 calling supported
               </p>
-            </div>
+            </Card>
           ) : null}
 
-          <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
             <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
               <Mail className="size-4" aria-hidden="true" />
               <span>Official Email Desk</span>
@@ -182,9 +192,9 @@ export default async function ContactPage() {
             <p className="text-xs text-muted-foreground">
               24-hour written response SLA
             </p>
-          </div>
+          </Card>
 
-          <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
             <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
               <MapPin className="size-4" aria-hidden="true" />
               <span>Physical HQ (Lahore)</span>
@@ -201,12 +211,12 @@ export default async function ContactPage() {
               <span>Open in Google Maps</span>
               <ExternalLink className="size-3" aria-hidden="true" />
             </a>
-          </div>
+          </Card>
         </section>
 
         {/* PKT Office Hours Table & LHE / Ring Road Directions */}
         <section className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8 lg:col-span-7">
+          <Card className="gap-5 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8 lg:col-span-7">
             <div className="flex items-center gap-2">
               <Clock className="size-5 text-gold-text" aria-hidden="true" />
               <h2 className="font-display text-2xl font-bold text-primary">
@@ -218,44 +228,56 @@ export default async function ContactPage() {
               tabIndex={0}
               className="overflow-x-auto rounded-2xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <table className="w-full border-collapse text-left text-xs sm:text-sm">
-                <caption className="sr-only">
+              <Table className="text-left text-xs sm:text-sm">
+                <TableCaption className="sr-only">
                   Al Ramlah Travels Askari 10 Lahore Cantt operating hours in
                   Pakistan Standard Time
-                </caption>
-                <thead className="border-b border-border bg-secondary text-primary">
-                  <tr>
-                    <th scope="col" className="px-4 py-3 font-bold">
+                </TableCaption>
+                <TableHeader className="bg-secondary">
+                  <TableRow className="border-border hover:bg-secondary">
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                    >
                       Days
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-bold">
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                    >
                       PKT Hours (UTC+5)
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-bold">
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3 font-bold text-primary"
+                    >
                       Available Concierge Services
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border text-muted-foreground tabular-nums">
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="text-muted-foreground tabular-nums">
                   {OFFICE_SCHEDULE_ROWS.map((row) => (
-                    <tr key={row.days}>
-                      <td className="px-4 py-3 font-semibold text-foreground">
+                    <TableRow
+                      key={row.days}
+                      className="border-border hover:bg-secondary/40"
+                    >
+                      <TableCell className="whitespace-normal px-4 py-3 font-semibold text-foreground">
                         {row.days}
-                      </td>
-                      <td className="px-4 py-3 font-mono font-semibold text-primary">
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-3 font-mono font-semibold text-primary">
                         {row.hoursPkt}
-                      </td>
-                      <td className="px-4 py-3 leading-relaxed">
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-3 leading-relaxed">
                         {row.services}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
-          </div>
+          </Card>
 
-          <div className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8 lg:col-span-5">
+          <Card className="gap-4 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8 lg:col-span-5">
             <div className="flex items-center gap-2">
               <Navigation
                 className="size-5 text-gold-text"
@@ -312,7 +334,7 @@ export default async function ContactPage() {
                 About Our Lahore Team
               </Link>
             </div>
-          </div>
+          </Card>
         </section>
       </div>
 

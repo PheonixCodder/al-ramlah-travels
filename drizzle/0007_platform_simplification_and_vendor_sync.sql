@@ -24,6 +24,9 @@ DROP TABLE IF EXISTS "whatsapp_templates" CASCADE;--> statement-breakpoint
 DROP TABLE IF EXISTS "whatsapp_linked_device_sessions" CASCADE;--> statement-breakpoint
 DROP TABLE IF EXISTS "whatsapp_accounts" CASCADE;--> statement-breakpoint
 DROP TABLE IF EXISTS "application_quotes" CASCADE;--> statement-breakpoint
+ALTER TABLE "suppliers" DROP COLUMN IF EXISTS "category";--> statement-breakpoint
+ALTER TABLE "suppliers" DROP COLUMN IF EXISTS "default_commission_mode";--> statement-breakpoint
+ALTER TABLE "suppliers" DROP COLUMN IF EXISTS "default_commission_pkr";--> statement-breakpoint
 DROP TYPE IF EXISTS "public"."supplier_category";--> statement-breakpoint
 DROP TYPE IF EXISTS "public"."commission_mode";--> statement-breakpoint
 DROP TYPE IF EXISTS "public"."flyer_status";--> statement-breakpoint
@@ -49,9 +52,6 @@ CREATE TYPE "public"."group_ticket_category" AS ENUM('umrah', 'ksa_one_way', 'ua
 ALTER TYPE "public"."room_type" ADD VALUE IF NOT EXISTS 'quint' BEFORE 'quad';--> statement-breakpoint
 ALTER TYPE "public"."application_source" ADD VALUE IF NOT EXISTS 'group_ticket';--> statement-breakpoint
 ALTER TYPE "public"."builder_preset_mode" ADD VALUE IF NOT EXISTS 'group_ticket';--> statement-breakpoint
-ALTER TABLE "suppliers" DROP COLUMN IF EXISTS "category";--> statement-breakpoint
-ALTER TABLE "suppliers" DROP COLUMN IF EXISTS "default_commission_mode";--> statement-breakpoint
-ALTER TABLE "suppliers" DROP COLUMN IF EXISTS "default_commission_pkr";--> statement-breakpoint
 ALTER TABLE "suppliers" ADD COLUMN "vendor_adapter" "vendor_adapter" DEFAULT 'manual' NOT NULL;--> statement-breakpoint
 ALTER TABLE "suppliers" ADD COLUMN "umrah_markup_mode" "markup_mode" DEFAULT 'fixed_pkr' NOT NULL;--> statement-breakpoint
 ALTER TABLE "suppliers" ADD COLUMN "umrah_markup_value" integer DEFAULT 20000 NOT NULL;--> statement-breakpoint

@@ -2,14 +2,6 @@
 
 import React from "react"
 import {
-  type PlannerTransportSectorItem,
-  type PlannerVehicleItem,
-  type TransportSegmentConfig,
-} from "./planner-context"
-import { VehicleCapacityPill } from "./vehicle-capacity-pill"
-import { PlannerDatePicker, formatDisplayDate } from "./planner-date-picker"
-import { getTodayPktIso } from "@/components/public/public-utils"
-import {
   Clock,
   Route,
   Car,
@@ -20,7 +12,22 @@ import {
   Check,
   Calendar,
 } from "lucide-react"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { FieldLabel } from "@/components/ui/field"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { getTodayPktIso } from "@/components/public/public-utils"
 import { cn } from "@/lib/utils"
+import {
+  type PlannerTransportSectorItem,
+  type PlannerVehicleItem,
+  type TransportSegmentConfig,
+} from "./planner-context"
+import { PlannerDatePicker, formatDisplayDate } from "./planner-date-picker"
+import { VehicleCapacityPill } from "./vehicle-capacity-pill"
 
 interface SegmentCardProps {
   segment: TransportSegmentConfig
@@ -37,11 +44,46 @@ interface SegmentCardProps {
 }
 
 const PICKUP_TIMES = [
-  "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00",
-  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
-  "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
-  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30",
-  "20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30",
+  "00:00",
+  "01:00",
+  "02:00",
+  "03:00",
+  "04:00",
+  "05:00",
+  "06:00",
+  "07:00",
+  "08:00",
+  "08:30",
+  "09:00",
+  "09:30",
+  "10:00",
+  "10:30",
+  "11:00",
+  "11:30",
+  "12:00",
+  "12:30",
+  "13:00",
+  "13:30",
+  "14:00",
+  "14:30",
+  "15:00",
+  "15:30",
+  "16:00",
+  "16:30",
+  "17:00",
+  "17:30",
+  "18:00",
+  "18:30",
+  "19:00",
+  "19:30",
+  "20:00",
+  "20:30",
+  "21:00",
+  "21:30",
+  "22:00",
+  "22:30",
+  "23:00",
+  "23:30",
 ]
 
 function formatPickupTime(time: string): string {
@@ -71,10 +113,11 @@ export function SegmentCard({
 
   const todayPktIso = getTodayPktIso()
   const isItineraryMode = presetMode !== "transport_only"
-  const canShareSector = Boolean(sector.isSharedBusEligible || sector.supportsTrain)
+  const canShareSector = Boolean(
+    sector.isSharedBusEligible || sector.supportsTrain
+  )
   const isPrivate = !canShareSector || segment.serviceType === "private"
 
-  // Filter vehicles based on serviceType and train sector support
   const availableVehicles = vehicles.filter((v) => {
     if (isPrivate) {
       return (
@@ -82,15 +125,14 @@ export function SegmentCard({
         v.bookingMode !== "shared_only" &&
         (v.isActive === undefined || v.isActive)
       )
-    } else {
-      if (v.category === "train") {
-        return sector.supportsTrain && (v.isActive === undefined || v.isActive)
-      }
-      return (
-        v.bookingMode !== "private_only" &&
-        (v.isActive === undefined || v.isActive)
-      )
     }
+    if (v.category === "train") {
+      return sector.supportsTrain && (v.isActive === undefined || v.isActive)
+    }
+    return (
+      v.bookingMode !== "private_only" &&
+      (v.isActive === undefined || v.isActive)
+    )
   })
 
   const effectiveVehicles =
@@ -104,418 +146,482 @@ export function SegmentCard({
   const isStandardMakMed = sector.code === "MAK_MED"
 
   return (
-    <div className="rounded-xl border border-[#E6DEC8] bg-white p-4 transition-all hover:border-[#C5A059]/80 shadow-2xs">
-      {/* 1. Card Top Header */}
-      <div className="flex flex-col gap-2.5 border-b border-[#E6DEC8]/60 pb-3">
-        {/* Main Title Row: Leg Badge + Title + Service Mode */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <span className="flex items-center justify-center rounded-lg bg-[#0A3622] text-white px-2.5 py-1 text-xs font-bold shrink-0 tabular-nums">
-              Leg {segment.segmentOrder}
-            </span>
-            <h4 className="text-sm sm:text-base font-bold text-[#0A3622] leading-tight truncate sm:whitespace-normal">
-              {sector.label}
-            </h4>
-          </div>
+    <Card className="rounded-xl border border-border py-0 shadow-2xs ring-0 transition-colors hover:border-gold-border motion-reduce:transition-none">
+      <CardContent className="p-4">
+        {/* 1. Card Top Header */}
+        <div className="flex flex-col gap-2.5 border-b border-border pb-3">
+          {/* Main Title Row: Leg Badge + Title + Service Mode */}
+          <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <Badge className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground tabular-nums">
+                Leg {segment.segmentOrder}
+              </Badge>
+              <h4 className="truncate text-sm leading-tight font-bold text-primary sm:text-base sm:whitespace-normal">
+                {sector.label}
+              </h4>
+            </div>
 
-          {/* Service Mode Selector / Pill */}
-          {canShareSector ? (
-            <div className="inline-flex shrink-0 items-center rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] p-1 gap-1 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  const validVehicles = vehicles.filter(
-                    (v) =>
-                      v.category !== "train" &&
-                      v.bookingMode !== "shared_only" &&
-                      (v.isActive === undefined || v.isActive)
-                  )
-                  const fallbackVehicle =
-                    validVehicles[0]?.id ?? segment.vehicleId
-                  onUpdate({
-                    serviceType: "private",
-                    vehicleId: fallbackVehicle,
-                    pickupTime: segment.pickupTime || "10:00",
-                  })
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors",
-                  isPrivate
-                    ? "bg-[#0A3622] text-white shadow-2xs"
-                    : "text-[#686E65] hover:text-[#1A1D1A]"
-                )}
-              >
-                <UserCheck className="size-3.5" />
-                Private
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const validVehicles = vehicles.filter((v) => {
-                    if (v.category === "train") {
+            {/* Service Mode Selector / Pill */}
+            {canShareSector ? (
+              <ToggleGroup
+                multiple={false}
+                value={[isPrivate ? "private" : "shared"]}
+                onValueChange={(vals) => {
+                  const next = vals[0]
+                  if (next === "private") {
+                    const validVehicles = vehicles.filter(
+                      (v) =>
+                        v.category !== "train" &&
+                        v.bookingMode !== "shared_only" &&
+                        (v.isActive === undefined || v.isActive)
+                    )
+                    const fallbackVehicle =
+                      validVehicles[0]?.id ?? segment.vehicleId
+                    onUpdate({
+                      serviceType: "private",
+                      vehicleId: fallbackVehicle,
+                      pickupTime: segment.pickupTime || "10:00",
+                    })
+                  } else if (next === "shared") {
+                    const validVehicles = vehicles.filter((v) => {
+                      if (v.category === "train") {
+                        return (
+                          sector.supportsTrain &&
+                          (v.isActive === undefined || v.isActive)
+                        )
+                      }
                       return (
-                        sector.supportsTrain &&
+                        v.bookingMode !== "private_only" &&
                         (v.isActive === undefined || v.isActive)
                       )
-                    }
-                    return (
-                      v.bookingMode !== "private_only" &&
-                      (v.isActive === undefined || v.isActive)
-                    )
-                  })
-                  const fallbackVehicle =
-                    validVehicles[0]?.id ?? segment.vehicleId
-                  onUpdate({
-                    serviceType: "shared",
-                    vehicleId: fallbackVehicle,
-                    pickupTime: "",
-                  })
+                    })
+                    const fallbackVehicle =
+                      validVehicles[0]?.id ?? segment.vehicleId
+                    onUpdate({
+                      serviceType: "shared",
+                      vehicleId: fallbackVehicle,
+                      pickupTime: "",
+                    })
+                  }
                 }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors",
-                  !isPrivate
-                    ? "bg-[#0A3622] text-white shadow-2xs"
-                    : "text-[#686E65] hover:text-[#1A1D1A]"
-                )}
+                className="shrink-0 self-start rounded-lg border border-border bg-secondary p-1 sm:self-auto"
               >
-                <Users className="size-3.5" />
-                Shared
-              </button>
-            </div>
-          ) : (
-            <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E6DEC8] bg-[#FAF7F0] px-2.5 py-1 text-[11px] font-semibold text-[#7A5C1E] self-start sm:self-auto">
-              <Lock className="size-3 text-[#C5A059]" />
-              Private Only
-            </div>
-          )}
-        </div>
-
-        {/* Metadata Pills Row */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Read-Only Scheduled Date Pill (Itinerary Mode) */}
-          {isItineraryMode && segment.scheduledDate && (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#FAF7F0] border border-[#E6DEC8] px-2.5 py-1 text-xs font-medium text-[#1A1D1A]">
-              <Calendar className="size-3.5 text-[#C5A059]" />
-              <span>
-                Transit Date:{" "}
-                <strong className="font-bold text-[#0A3622] tabular-nums">
-                  {formatDisplayDate(segment.scheduledDate)}
-                </strong>
-              </span>
-            </span>
-          )}
-
-          {/* Distance & Duration Pill */}
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#FAF7F0] border border-[#E6DEC8] px-2.5 py-1 text-xs text-[#686E65] tabular-nums">
-            <Route className="size-3.5 text-[#C5A059]" />
-            <span>
-              {sector.approxDistanceKm ?? 80} km · ~{sector.approxDurationMinutes ?? 60} mins
-            </span>
-          </span>
-
-          {/* Rail Eligible Badge */}
-          {sector.supportsTrain && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#FAF7F0] border border-[#C5A059]/60 px-2 py-1 text-xs font-semibold text-[#7A5C1E]">
-              <Sparkles className="size-3 text-[#C5A059]" />
-              Haramain High-Speed Rail Eligible
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* 2. Optional Intercity Route Upgrade Callout (MAK_MED / MAK_BADR_MED) */}
-      {isStandardMakMed && onSwitchRoute && (
-        <div className="my-3 rounded-xl border border-[#C5A059]/40 bg-gradient-to-r from-[#FAF7F0] to-[#F5EFE6] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-          <div className="flex items-center gap-2">
-            <Sparkles className="size-4 text-[#C5A059] shrink-0" />
-            <div>
-              <span className="font-bold text-[#0A3622]">
-                Historical Ziyarat Detour Available:
-              </span>
-              <span className="text-[#686E65] ml-1">
-                Route via sacred Badr Battlefield (+2 hours, historical landmarks).
-              </span>
-            </div>
+                <ToggleGroupItem
+                  value="private"
+                  size="sm"
+                  className={cn(
+                    "gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none",
+                    isPrivate
+                      ? "bg-primary text-primary-foreground shadow-2xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <UserCheck className="size-3.5" aria-hidden="true" />
+                  <span>Private</span>
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="shared"
+                  size="sm"
+                  className={cn(
+                    "gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none",
+                    !isPrivate
+                      ? "bg-primary text-primary-foreground shadow-2xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Users className="size-3.5" aria-hidden="true" />
+                  <span>Shared</span>
+                </ToggleGroupItem>
+              </ToggleGroup>
+            ) : (
+              <Badge
+                variant="outline"
+                className="shrink-0 self-start border-border bg-secondary px-2.5 py-1 text-xs font-semibold text-gold-text sm:self-auto"
+              >
+                <Lock className="size-3 text-gold-text" aria-hidden="true" />
+                <span>Private Only</span>
+              </Badge>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => onSwitchRoute(segment.segmentOrder, "MAK_BADR_MED")}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-[#C5A059] bg-white px-3 py-1.5 text-xs font-bold text-[#7A5C1E] hover:bg-[#FAF7F0] transition-colors shadow-2xs self-start sm:self-auto"
-          >
-            <Sparkles className="size-3 text-[#C5A059]" />
-            Upgrade: Via Badr Detour
-          </button>
-        </div>
-      )}
 
-      {isBadrRoute && onSwitchRoute && (
-        <div className="my-3 rounded-xl border border-[#0A3622]/30 bg-[#0A3622]/5 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-          <div className="flex items-center gap-2">
-            <Check className="size-4 text-[#0A3622] shrink-0" />
-            <div>
-              <span className="font-bold text-[#0A3622]">
-                Badr Battlefield Detour Selected:
+          {/* Metadata Pills Row */}
+          <div className="flex flex-wrap items-center gap-2">
+            {isItineraryMode && segment.scheduledDate && (
+              <Badge
+                variant="outline"
+                className="rounded-md border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground"
+              >
+                <Calendar
+                  className="size-3.5 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>
+                  Transit Date:{" "}
+                  <strong className="font-bold text-primary tabular-nums">
+                    {formatDisplayDate(segment.scheduledDate)}
+                  </strong>
+                </span>
+              </Badge>
+            )}
+
+            <Badge
+              variant="outline"
+              className="rounded-md border-border bg-secondary px-2.5 py-1 text-xs font-normal text-muted-foreground tabular-nums"
+            >
+              <Route className="size-3.5 text-gold-text" aria-hidden="true" />
+              <span>
+                {sector.approxDistanceKm ?? 80} km, ~
+                {sector.approxDurationMinutes ?? 60} mins
               </span>
-              <span className="text-[#686E65] ml-1">
+            </Badge>
+
+            {sector.supportsTrain && (
+              <Badge
+                variant="outline"
+                className="rounded-md border-gold-border bg-secondary px-2 py-1 text-xs font-semibold text-gold-text"
+              >
+                <Sparkles
+                  className="size-3 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Haramain High-Speed Rail Eligible</span>
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        {/* 2. Optional Intercity Route Upgrade Callout (MAK_MED / MAK_BADR_MED) */}
+        {isStandardMakMed && onSwitchRoute && (
+          <Alert className="my-3 rounded-xl border-gold-border/50 bg-secondary p-3 pr-3 sm:pr-48">
+            <Sparkles className="size-4 text-gold-text" aria-hidden="true" />
+            <AlertDescription className="text-xs">
+              <span className="font-bold text-primary">
+                Historical Ziyarat Detour Available:
+              </span>{" "}
+              <span className="text-muted-foreground">
+                Route via sacred Badr Battlefield (+2 hours, historical
+                landmarks).
+              </span>
+            </AlertDescription>
+            <AlertAction className="static mt-2 sm:absolute sm:top-2.5 sm:right-3 sm:mt-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  onSwitchRoute(segment.segmentOrder, "MAK_BADR_MED")
+                }
+                className="border-gold-border bg-card text-xs font-bold whitespace-nowrap text-gold-text shadow-2xs hover:bg-muted"
+              >
+                <Sparkles
+                  className="size-3 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Via Badr Detour</span>
+              </Button>
+            </AlertAction>
+          </Alert>
+        )}
+
+        {isBadrRoute && onSwitchRoute && (
+          <Alert className="my-3 rounded-xl border-primary/30 bg-primary/5 p-3 pr-3 sm:pr-48">
+            <Check className="size-4 text-primary" aria-hidden="true" />
+            <AlertDescription className="text-xs">
+              <span className="font-bold text-primary">
+                Badr Battlefield Detour Selected:
+              </span>{" "}
+              <span className="text-muted-foreground">
                 Transfer includes guided stop at historical Badr landmarks.
               </span>
+            </AlertDescription>
+            <AlertAction className="static mt-2 sm:absolute sm:top-2.5 sm:right-3 sm:mt-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onSwitchRoute(segment.segmentOrder, "MAK_MED")}
+                className="border-border bg-card text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs hover:bg-secondary"
+              >
+                Switch to Direct Highway
+              </Button>
+            </AlertAction>
+          </Alert>
+        )}
+
+        {/* 3. Bottom Controls Grid */}
+        {useSameVehicle && isPrivate && isItineraryMode ? (
+          /* Case A: Global Vehicle is Active & Private Transport & Itinerary Mode */
+          <div className="mt-3 grid grid-cols-1 items-center gap-4 pt-3 sm:grid-cols-2">
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                Assigned Vehicle Fleet
+              </span>
+              <div className="flex items-center justify-between rounded-lg border border-border bg-secondary px-3 py-2 text-xs">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Car
+                    className="size-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-bold text-primary">
+                    {selectedVehicle?.name ?? "Private Vehicle"}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    ({selectedVehicle?.seatCapacity} Seats,{" "}
+                    {selectedVehicle?.luggageCapacity} Bags)
+                  </span>
+                </div>
+                {onEnableCustomPerLeg && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    onClick={onEnableCustomPerLeg}
+                    className="ml-2 h-auto p-0 text-xs font-bold whitespace-nowrap text-gold-text hover:text-primary"
+                  >
+                    Change per leg
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <FieldLabel
+                htmlFor={`pickup-select-${segment.segmentOrder}`}
+                className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+              >
+                <Clock className="size-3 text-gold-text" aria-hidden="true" />
+                <span>Pickup Time</span>
+              </FieldLabel>
+              <NativeSelect
+                id={`pickup-select-${segment.segmentOrder}`}
+                value={segment.pickupTime || "10:00"}
+                onChange={(e) => onUpdate({ pickupTime: e.target.value })}
+                className="w-full *:data-[slot=native-select]:h-9 *:data-[slot=native-select]:bg-card *:data-[slot=native-select]:text-xs *:data-[slot=native-select]:font-semibold *:data-[slot=native-select]:tabular-nums"
+              >
+                {PICKUP_TIMES.map((time) => (
+                  <NativeSelectOption key={time} value={time}>
+                    {formatPickupTime(time)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onSwitchRoute(segment.segmentOrder, "MAK_MED")}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-[#E6DEC8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1A1D1A] hover:bg-[#FAF7F0] transition-colors shadow-2xs self-start sm:self-auto"
-          >
-            Switch to Direct Highway
-          </button>
-        </div>
-      )}
+        ) : !isItineraryMode ? (
+          /* Case B (transport_only Mode): 3-Column Grid including PKT-anchored Date Picker */
+          <div className="mt-3 grid grid-cols-1 items-start gap-4 pt-3 md:grid-cols-3">
+            <div>
+              <PlannerDatePicker
+                id={`transit-date-${segment.segmentOrder}`}
+                label="Transit Date"
+                value={segment.scheduledDate ?? ""}
+                minDate={todayPktIso}
+                onChange={(date) => onUpdate({ scheduledDate: date })}
+              />
+            </div>
 
-      {/* 3. Bottom Controls Grid */}
-      {useSameVehicle && isPrivate && isItineraryMode ? (
-        /* Case A: Global Vehicle is Active & Private Transport & Itinerary Mode */
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center mt-3 pt-3">
-          <div>
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#686E65] mb-1.5">
-              Assigned Vehicle Fleet
-            </span>
-            <div className="flex items-center justify-between rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <Car className="size-4 text-[#0A3622] shrink-0" />
-                <span className="font-bold text-[#0A3622] truncate">
-                  {selectedVehicle?.name ?? "Private Vehicle"}
+            <div>
+              <FieldLabel
+                htmlFor={`vehicle-select-${segment.segmentOrder}`}
+                className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+              >
+                <Car className="size-3 text-gold-text" aria-hidden="true" />
+                <span>
+                  {isPrivate
+                    ? "Transit Vehicle Fleet"
+                    : "Transit Rail / Bus Service"}
                 </span>
-                <span className="text-[11px] text-[#686E65] shrink-0 tabular-nums">
-                  ({selectedVehicle?.seatCapacity} Seats, {selectedVehicle?.luggageCapacity} Bags)
-                </span>
-              </div>
-              {onEnableCustomPerLeg && (
-                <button
-                  type="button"
-                  onClick={onEnableCustomPerLeg}
-                  className="ml-2 text-[11px] font-bold text-[#7A5C1E] hover:text-[#0A3622] whitespace-nowrap transition-colors"
+              </FieldLabel>
+              <NativeSelect
+                id={`vehicle-select-${segment.segmentOrder}`}
+                value={segment.vehicleId}
+                onChange={(e) => onUpdate({ vehicleId: e.target.value })}
+                className="w-full *:data-[slot=native-select]:h-9 *:data-[slot=native-select]:bg-card *:data-[slot=native-select]:text-xs *:data-[slot=native-select]:font-medium"
+              >
+                {effectiveVehicles.map((v) => (
+                  <NativeSelectOption key={v.id} value={v.id}>
+                    {v.name} ({v.seatCapacity} Seats, {v.luggageCapacity} Bags)
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+
+              {isPrivate && (
+                <VehicleCapacityPill
+                  bedAndSeatCount={bedAndSeatCount}
+                  vehicle={selectedVehicle}
+                  allVehicles={vehicles}
+                  onSelectVehicle={(id) => onUpdate({ vehicleId: id })}
+                />
+              )}
+            </div>
+
+            <div>
+              <FieldLabel
+                htmlFor={`pickup-select-${segment.segmentOrder}`}
+                className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+              >
+                <Clock className="size-3 text-gold-text" aria-hidden="true" />
+                <span>Pickup Schedule</span>
+              </FieldLabel>
+
+              {isPrivate ? (
+                <NativeSelect
+                  id={`pickup-select-${segment.segmentOrder}`}
+                  value={segment.pickupTime || "10:00"}
+                  onChange={(e) => onUpdate({ pickupTime: e.target.value })}
+                  className="w-full *:data-[slot=native-select]:h-9 *:data-[slot=native-select]:bg-card *:data-[slot=native-select]:text-xs *:data-[slot=native-select]:font-semibold *:data-[slot=native-select]:tabular-nums"
                 >
-                  Change per leg
-                </button>
+                  {PICKUP_TIMES.map((time) => (
+                    <NativeSelectOption key={time} value={time}>
+                      {formatPickupTime(time)}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-secondary p-2.5 text-xs text-muted-foreground">
+                  <Lock
+                    className="size-3.5 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>Fixed Schedule:</strong> Departure schedule assigned
+                    by station operator.
+                  </span>
+                </div>
               )}
             </div>
           </div>
-
-          <div>
-            <label
-              htmlFor={`pickup-select-${segment.segmentOrder}`}
-              className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#686E65] mb-1.5"
-            >
-              <Clock className="size-3 text-[#C5A059]" />
-              Pickup Time
-            </label>
-            <select
-              id={`pickup-select-${segment.segmentOrder}`}
-              value={segment.pickupTime || "10:00"}
-              onChange={(e) => onUpdate({ pickupTime: e.target.value })}
-              className="w-full rounded-lg border border-[#E6DEC8] bg-white px-3 py-2 text-xs font-semibold text-[#1A1D1A] transition-colors focus:border-[#C5A059] focus:outline-none focus:ring-1 focus:ring-[#C5A059] tabular-nums"
-            >
-              {PICKUP_TIMES.map((time) => (
-                <option key={time} value={time}>
-                  {formatPickupTime(time)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      ) : !isItineraryMode ? (
-        /* Case B (transport_only Mode): 3-Column Grid including PKT-anchored Date Picker */
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start mt-3 pt-3">
-          <div>
-            <PlannerDatePicker
-              id={`transit-date-${segment.segmentOrder}`}
-              label="Transit Date"
-              value={segment.scheduledDate ?? ""}
-              minDate={todayPktIso}
-              onChange={(date) => onUpdate({ scheduledDate: date })}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor={`vehicle-select-${segment.segmentOrder}`}
-              className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#686E65] mb-1.5"
-            >
-              <Car className="size-3 text-[#C5A059]" />
-              {isPrivate ? "Transit Vehicle Fleet" : "Transit Rail / Bus Service"}
-            </label>
-            <select
-              id={`vehicle-select-${segment.segmentOrder}`}
-              value={segment.vehicleId}
-              onChange={(e) => onUpdate({ vehicleId: e.target.value })}
-              className="w-full rounded-lg border border-[#E6DEC8] bg-white px-3 py-2 text-xs font-medium text-[#1A1D1A] transition-colors focus:border-[#C5A059] focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
-            >
-              {effectiveVehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} ({v.seatCapacity} Seats, {v.luggageCapacity} Bags)
-                </option>
-              ))}
-            </select>
-
-            {isPrivate && (
-              <VehicleCapacityPill
-                bedAndSeatCount={bedAndSeatCount}
-                vehicle={selectedVehicle}
-                allVehicles={vehicles}
-                onSelectVehicle={(id) => onUpdate({ vehicleId: id })}
-              />
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor={`pickup-select-${segment.segmentOrder}`}
-              className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#686E65] mb-1.5"
-            >
-              <Clock className="size-3 text-[#C5A059]" />
-              Pickup Schedule
-            </label>
-
-            {isPrivate ? (
-              <select
-                id={`pickup-select-${segment.segmentOrder}`}
-                value={segment.pickupTime || "10:00"}
-                onChange={(e) => onUpdate({ pickupTime: e.target.value })}
-                className="w-full rounded-lg border border-[#E6DEC8] bg-white px-3 py-2 text-xs font-semibold text-[#1A1D1A] transition-colors focus:border-[#C5A059] focus:outline-none focus:ring-1 focus:ring-[#C5A059] tabular-nums"
+        ) : (
+          /* Case C (Per-Leg Customization / Shared Service in Itinerary Mode): 2 Spacious Columns */
+          <div className="mt-3 grid grid-cols-1 items-start gap-4 pt-3 sm:grid-cols-2">
+            <div>
+              <FieldLabel
+                htmlFor={`vehicle-select-${segment.segmentOrder}`}
+                className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-muted-foreground"
               >
-                {PICKUP_TIMES.map((time) => (
-                  <option key={time} value={time}>
-                    {formatPickupTime(time)}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="flex items-center gap-2 rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] p-2.5 text-xs text-[#686E65]">
-                <Lock className="size-3.5 text-[#7A5C1E] shrink-0" />
+                <Car className="size-3 text-gold-text" aria-hidden="true" />
                 <span>
-                  <strong>Fixed Schedule:</strong> Departure schedule assigned by station operator.
+                  {isPrivate
+                    ? "Transit Vehicle Fleet"
+                    : "Transit Rail / Bus Service"}
                 </span>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        /* Case C (Per-Leg Customization / Shared Service in Itinerary Mode): 2 Spacious Columns */
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start mt-3 pt-3">
-          <div>
-            <label
-              htmlFor={`vehicle-select-${segment.segmentOrder}`}
-              className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#686E65] mb-1.5"
-            >
-              <Car className="size-3 text-[#C5A059]" />
-              {isPrivate ? "Transit Vehicle Fleet" : "Transit Rail / Bus Service"}
-            </label>
-            <select
-              id={`vehicle-select-${segment.segmentOrder}`}
-              value={segment.vehicleId}
-              onChange={(e) => onUpdate({ vehicleId: e.target.value })}
-              className="w-full rounded-lg border border-[#E6DEC8] bg-white px-3 py-2 text-xs font-medium text-[#1A1D1A] transition-colors focus:border-[#C5A059] focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
-            >
-              {effectiveVehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} ({v.seatCapacity} Seats, {v.luggageCapacity} Bags)
-                </option>
-              ))}
-            </select>
-
-            {isPrivate && (
-              <VehicleCapacityPill
-                bedAndSeatCount={bedAndSeatCount}
-                vehicle={selectedVehicle}
-                allVehicles={vehicles}
-                onSelectVehicle={(id) => onUpdate({ vehicleId: id })}
-              />
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor={`pickup-select-${segment.segmentOrder}`}
-              className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#686E65] mb-1.5"
-            >
-              <Clock className="size-3 text-[#C5A059]" />
-              Pickup Schedule
-            </label>
-
-            {isPrivate ? (
-              <select
-                id={`pickup-select-${segment.segmentOrder}`}
-                value={segment.pickupTime || "10:00"}
-                onChange={(e) => onUpdate({ pickupTime: e.target.value })}
-                className="w-full rounded-lg border border-[#E6DEC8] bg-white px-3 py-2 text-xs font-semibold text-[#1A1D1A] transition-colors focus:border-[#C5A059] focus:outline-none focus:ring-1 focus:ring-[#C5A059] tabular-nums"
+              </FieldLabel>
+              <NativeSelect
+                id={`vehicle-select-${segment.segmentOrder}`}
+                value={segment.vehicleId}
+                onChange={(e) => onUpdate({ vehicleId: e.target.value })}
+                className="w-full *:data-[slot=native-select]:h-9 *:data-[slot=native-select]:bg-card *:data-[slot=native-select]:text-xs *:data-[slot=native-select]:font-medium"
               >
-                {PICKUP_TIMES.map((time) => (
-                  <option key={time} value={time}>
-                    {formatPickupTime(time)}
-                  </option>
+                {effectiveVehicles.map((v) => (
+                  <NativeSelectOption key={v.id} value={v.id}>
+                    {v.name} ({v.seatCapacity} Seats, {v.luggageCapacity} Bags)
+                  </NativeSelectOption>
                 ))}
-              </select>
-            ) : (
-              <div className="flex items-center gap-2 rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] p-2.5 text-xs text-[#686E65]">
-                <Lock className="size-3.5 text-[#7A5C1E] shrink-0" />
-                <span>
-                  <strong>Fixed Schedule:</strong> Departure schedule assigned by station operator.
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              </NativeSelect>
 
-      {/* 4. Haramain Rail Station Transfers Callout */}
-      {selectedVehicle?.category === "train" && (
-        <div className="mt-4 rounded-xl border border-[#C5A059]/40 bg-gradient-to-r from-[#FAF7F0] to-[#F5EFE6] p-3.5 shadow-2xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#0A3622]">
-                <Sparkles className="size-3.5 text-[#C5A059]" />
+              {isPrivate && (
+                <VehicleCapacityPill
+                  bedAndSeatCount={bedAndSeatCount}
+                  vehicle={selectedVehicle}
+                  allVehicles={vehicles}
+                  onSelectVehicle={(id) => onUpdate({ vehicleId: id })}
+                />
+              )}
+            </div>
+
+            <div>
+              <FieldLabel
+                htmlFor={`pickup-select-${segment.segmentOrder}`}
+                className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+              >
+                <Clock className="size-3 text-gold-text" aria-hidden="true" />
+                <span>Pickup Schedule</span>
+              </FieldLabel>
+
+              {isPrivate ? (
+                <NativeSelect
+                  id={`pickup-select-${segment.segmentOrder}`}
+                  value={segment.pickupTime || "10:00"}
+                  onChange={(e) => onUpdate({ pickupTime: e.target.value })}
+                  className="w-full *:data-[slot=native-select]:h-9 *:data-[slot=native-select]:bg-card *:data-[slot=native-select]:text-xs *:data-[slot=native-select]:font-semibold *:data-[slot=native-select]:tabular-nums"
+                >
+                  {PICKUP_TIMES.map((time) => (
+                    <NativeSelectOption key={time} value={time}>
+                      {formatPickupTime(time)}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-secondary p-2.5 text-xs text-muted-foreground">
+                  <Lock
+                    className="size-3.5 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>Fixed Schedule:</strong> Departure schedule assigned
+                    by station operator.
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 4. Haramain Rail Station Transfers Callout */}
+        {selectedVehicle?.category === "train" && (
+          <Alert className="mt-4 rounded-xl border-gold-border/50 bg-secondary p-3.5 pr-3 sm:pr-52">
+            <Sparkles className="size-4 text-gold-text" aria-hidden="true" />
+            <AlertDescription className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-primary">
                 <span>Haramain High-Speed Rail Station Connection</span>
-                <span className="rounded-full bg-[#0A3622]/10 px-2 py-0.5 text-[10px] font-semibold text-[#0A3622]">
+                <Badge
+                  variant="secondary"
+                  className="bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
+                >
                   {hasStationTransfers
                     ? "Station Transfers Active"
                     : "Station Transfers Not Added"}
-                </span>
+                </Badge>
               </div>
-              <p className="text-[11px] text-[#686E65] leading-relaxed max-w-xl">
-                The Haramain High-Speed Rail drops passengers at Makkah Rusaifah
-                Station and Madinah Knowledge Economic City Station.
+              <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">
+                The Haramain High-Speed Rail drops passengers at Makkah
+                Rusaifah Station and Madinah Knowledge Economic City Station.
                 {hasStationTransfers
-                  ? " Private hotel ↔ station road transfers (Makkah & Madinah) are included in your itinerary."
-                  : " Add dedicated private hotel ↔ station road transfers to complete your journey seamlessly."}
+                  ? " Private hotel and station road transfers (Makkah & Madinah) are included in your itinerary."
+                  : " Add dedicated private hotel and station road transfers to complete your transfers directly."}
               </p>
-            </div>
+            </AlertDescription>
             {onToggleStationTransfers && (
-              <button
-                type="button"
-                onClick={onToggleStationTransfers}
-                className={cn(
-                  "shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors shadow-2xs flex items-center gap-1.5",
-                  hasStationTransfers
-                    ? "border-[#E6DEC8] bg-white text-[#1A1D1A] hover:bg-[#FAF7F0]"
-                    : "border-[#0A3622] bg-[#0A3622] text-white hover:bg-[#0A3622]/90"
-                )}
-              >
-                {hasStationTransfers ? (
-                  <>
-                    <Check className="size-3.5 text-[#059669]" />
-                    Remove Station Transfers
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="size-3.5 text-[#C5A059]" />
-                    + Add Station Transfers
-                  </>
-                )}
-              </button>
+              <AlertAction className="static mt-2 sm:absolute sm:top-3.5 sm:right-3.5 sm:mt-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={hasStationTransfers ? "outline" : "default"}
+                  onClick={onToggleStationTransfers}
+                  className="whitespace-nowrap shadow-2xs"
+                >
+                  {hasStationTransfers ? (
+                    <>
+                      <Check
+                        className="size-3.5 text-status-success"
+                        aria-hidden="true"
+                      />
+                      <span>Remove Transfers</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles
+                        className="size-3.5 text-gold"
+                        aria-hidden="true"
+                      />
+                      <span>+ Station Transfers</span>
+                    </>
+                  )}
+                </Button>
+              </AlertAction>
             )}
-          </div>
-        </div>
-      )}
-    </div>
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
   )
 }

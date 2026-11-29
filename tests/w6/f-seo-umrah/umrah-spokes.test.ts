@@ -295,19 +295,24 @@ describe("W6B F-SEO-UMRAH: /umrah-packages Hub, [slug] Detail & from-[city] Gate
     }
   })
 
-  it("(b) locks dynamicParams = false, static params [lahore, karachi, islamabad], 404 on from-peshawar, and >= 60% pairwise 4-gram Jaccard uniqueness across rendered city HTML", async () => {
+  it("(b) locks dynamicParams = false, static params across all 8 Pakistan gateways, 404 on unknown city slugs, and >= 60% pairwise 4-gram Jaccard uniqueness across rendered city HTML", async () => {
     assert.equal(cityDynamicParams, false)
     assert.deepEqual(generateCityStaticParams(), [
       { city: "lahore" },
       { city: "karachi" },
       { city: "islamabad" },
+      { city: "multan" },
+      { city: "sialkot" },
+      { city: "faisalabad" },
+      { city: "peshawar" },
+      { city: "quetta" },
     ])
 
     // Non-whitelisted cities MUST call Next.js notFound() -> 404
     await assert.rejects(
       async () => {
         await UmrahPackagesFromCityPage({
-          params: Promise.resolve({ city: "peshawar" }),
+          params: Promise.resolve({ city: "atlantis" }),
         })
       },
       (err: unknown) =>
@@ -319,7 +324,7 @@ describe("W6B F-SEO-UMRAH: /umrah-packages Hub, [slug] Detail & from-[city] Gate
     await assert.rejects(
       async () => {
         await UmrahPackageDetailPage({
-          params: Promise.resolve({ slug: "from-peshawar" }),
+          params: Promise.resolve({ slug: "from-atlantis" }),
         })
       },
       (err: unknown) =>

@@ -16,10 +16,12 @@ import {
   Key,
   Loader2,
   RefreshCw,
+  ScrollText,
   Share2,
   Shield,
   ShieldAlert,
   Sparkles,
+  Trash2,
 } from "lucide-react"
 
 import {
@@ -41,6 +43,10 @@ import {
 import type { ConfigHealthSnapshot } from "@/components/admin/settings/config-health"
 import { ConfigHealthPanel } from "@/components/admin/settings/config-health-panel"
 import {
+  AuditLogsClient,
+  type AuditLogRow,
+} from "@/components/admin/settings/audit-logs-client"
+import {
   resolveSettingsTab,
   type SettingsTabKey,
 } from "@/components/admin/settings/safe-settings-dto"
@@ -49,7 +55,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -64,7 +69,33 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import type {
   SafeSocialAccountCandidate,
   SocialProviderId,
@@ -87,6 +118,7 @@ export interface ConnectionsSettingsClientProps {
   socialIntegrations: SafeSocialIntegration[]
   configHealth?: ConfigHealthSnapshot
   staffUsers: UserAccountData[]
+  auditLogs?: AuditLogRow[]
   currentUserId: string
   currentUserRole: string
   initialNowMs?: number
@@ -282,6 +314,14 @@ const TAB_CONFIG: TabMeta[] = [
       "Administrative staff accounts, role-based access control, active status & password resets",
     superAdminOnly: true,
   },
+  {
+    key: "audit-logs",
+    label: "Audit Logs",
+    icon: ScrollText,
+    description:
+      "Immutable security and financial audit trail covering quotes, payments, markups & RBAC",
+    superAdminOnly: true,
+  },
 ]
 
 // ==========================================
@@ -298,6 +338,7 @@ export function ConnectionsSettingsClient({
   socialIntegrations: initialSocialIntegrations,
   configHealth,
   staffUsers,
+  auditLogs = [],
   currentUserId,
   currentUserRole,
   initialNowMs = 0,
@@ -393,6 +434,10 @@ export function ConnectionsSettingsClient({
   const [manualError, setManualError] = useState<string | null>(null)
 
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
+  const [disconnectTarget, setDisconnectTarget] = useState<{
+    id: string
+    name: string
+  } | null>(null)
   const [refreshingTokenId, setRefreshingTokenId] = useState<string | null>(
     null
   )
@@ -552,6 +597,11 @@ export function ConnectionsSettingsClient({
 
       setIsCandidateModalOpen(false)
       setSuccessBanner(candidateProvider || "social")
+      toast.add({
+        title: "Social channel activated",
+        description: candidateProvider || "Connected account",
+        type: "success",
+      })
 
       const params = new URLSearchParams(searchParams.toString())
       params.delete("oauth_select")
@@ -563,11 +613,12 @@ export function ConnectionsSettingsClient({
         router.refresh()
       })
     } catch (err: unknown) {
-      setCandidateError(
+      const msg =
         err instanceof Error
           ? err.message
           : "Unexpected error activating selected account"
-      )
+      setCandidateError(msg)
+      toast.add({ title: "Activation failed", description: msg, type: "error" })
     } finally {
       setIsSelectingCandidate(false)
     }
@@ -578,18 +629,20 @@ export function ConnectionsSettingsClient({
     try {
       const res = await refreshSocialIntegrationTokenAction({ integrationId })
       if (res.success) {
+        toast.add({ title: "OAuth token refreshed", type: "success" })
         startTransition(() => {
           router.refresh()
         })
       } else {
-        setErrorBanner(
+        const msg =
           res.error || "Token refresh failed. Please reconnect via OAuth."
-        )
+        setErrorBanner(msg)
+        toast.add({ title: "Token refresh failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      setErrorBanner(
-        err instanceof Error ? err.message : "Error refreshing token"
-      )
+      const msg = err instanceof Error ? err.message : "Error refreshing token"
+      setErrorBanner(msg)
+      toast.add({ title: "Token refresh failed", description: msg, type: "error" })
     } finally {
       setRefreshingTokenId(null)
     }
@@ -600,13 +653,14 @@ export function ConnectionsSettingsClient({
     try {
       const res = await refreshSocialIntegrationTokenAction({ withinHours: 168 })
       if (res.success) {
+        toast.add({ title: "Expiring tokens refreshed", type: "success" })
         startTransition(() => {
           router.refresh()
         })
       } else {
-        setErrorBanner(
-          res.error || "Proactive token sweep encountered an issue"
-        )
+        const msg = res.error || "Proactive token sweep encountered an issue"
+        setErrorBanner(msg)
+        toast.add({ title: "Token sweep issue", description: msg, type: "error" })
       }
     } finally {
       setIsSweepingTokens(false)
@@ -654,60 +708,77 @@ export function ConnectionsSettingsClient({
       })
 
       if (!result.success) {
-        setManualError(result.error || "Failed to save integration token")
+        const msg = result.error || "Failed to save integration token"
+        setManualError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
         setManualSubmitting(false)
         return
       }
 
       setIsManualModalOpen(false)
       setSuccessBanner(manualProvider)
+      toast.add({
+        title: "Manual channel saved",
+        description: manualProvider,
+        type: "success",
+      })
       startTransition(() => {
         router.refresh()
       })
     } catch (err: unknown) {
-      setManualError(
+      const msg =
         err instanceof Error ? err.message : "Unexpected error saving token"
-      )
+      setManualError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setManualSubmitting(false)
     }
   }
 
-  const handleDisconnect = async (integrationId: string) => {
-    if (
-      !confirm(
-        "Are you sure you want to disconnect this social integration? Scheduled posts may fail."
-      )
-    ) {
-      return
-    }
+  const requestDisconnect = (integrationId: string, label: string) => {
+    setDisconnectTarget({ id: integrationId, name: label })
+  }
 
-    setDisconnectingId(integrationId)
+  const confirmDisconnect = async () => {
+    if (!disconnectTarget) return
+    const target = disconnectTarget
+    setDisconnectingId(target.id)
     try {
-      const res = await disconnectSocialIntegrationAction({ integrationId })
+      const res = await disconnectSocialIntegrationAction({
+        integrationId: target.id,
+      })
       if (res.success) {
         setSocialIntegrations((prev) =>
           prev.map((item) =>
-            item.id === integrationId ? { ...item, isActive: false } : item
+            item.id === target.id ? { ...item, isActive: false } : item
           )
         )
+        setDisconnectTarget(null)
+        toast.add({
+          title: "Social channel disconnected",
+          description: target.name,
+          type: "info",
+        })
         startTransition(() => {
           router.refresh()
         })
       } else {
-        setErrorBanner(res.error || "Failed to disconnect integration")
+        const msg = res.error || "Failed to disconnect integration"
+        setErrorBanner(msg)
+        toast.add({ title: "Disconnect failed", description: msg, type: "error" })
       }
     } catch (err) {
-      setErrorBanner(
+      const msg =
         err instanceof Error ? err.message : "Error disconnecting integration"
-      )
+      setErrorBanner(msg)
+      toast.add({ title: "Disconnect failed", description: msg, type: "error" })
     } finally {
       setDisconnectingId(null)
     }
   }
 
   // ------------------------------------------
-  // Tab Counts for 4-Tab Pill Bar
+  // Tab Counts for Multi-Tab Pill Bar
   // ------------------------------------------
   const activeSocialCount = socialIntegrations.filter((s) => s.isActive).length
 
@@ -718,13 +789,18 @@ export function ConnectionsSettingsClient({
       ? `${configHealth.readyCount}/${configHealth.totalSubsystems}`
       : "8",
     staff: `${staffUsers.length}`,
+    "audit-logs": `${auditLogs.length}`,
   }
 
   const activeMeta =
     TAB_CONFIG.find((t) => t.key === activeTab) || TAB_CONFIG[0]!
 
   return (
-    <div className="flex flex-col gap-6">
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => handleTabChange(v as SettingsTabKey)}
+      className="flex flex-col gap-6"
+    >
       {/* Hub Header */}
       <div className="flex flex-col gap-2 border-b border-border/80 pb-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -733,7 +809,7 @@ export function ConnectionsSettingsClient({
               Settings &amp; Access Control
             </h1>
             <p className="mt-1 max-w-3xl text-xs text-muted-foreground sm:text-sm">
-              Manage Core 5 social publishing OAuth channels, agency branding &amp; banking parameters, 8-subsystem configuration readiness, and staff RBAC.
+              Manage Core 5 social publishing OAuth channels, agency branding &amp; banking parameters, 8-subsystem config readiness, audit trail, and staff RBAC.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <Badge
@@ -768,11 +844,10 @@ export function ConnectionsSettingsClient({
           </div>
         </div>
 
-        {/* 4-Tab Navigation Pill Bar */}
-        <div
-          role="tablist"
+        {/* Official Base UI Tab Navigation */}
+        <TabsList
           aria-label="Settings sections"
-          className="mt-3 no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border/80 bg-muted/40 p-1.5"
+          className="mt-3 no-scrollbar flex h-auto w-full justify-start gap-1.5 overflow-x-auto rounded-xl border border-border/80 bg-muted/40 p-1.5"
         >
           {TAB_CONFIG.filter((t) => !t.superAdminOnly || isSuperAdmin).map(
             (tab) => {
@@ -781,18 +856,10 @@ export function ConnectionsSettingsClient({
               const badgeValue = tabCounts[tab.key]
 
               return (
-                <button
+                <TabsTrigger
                   key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => handleTabChange(tab.key)}
-                  className={cn(
-                    "flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                    isActive
-                      ? "border border-gold-border bg-card text-primary shadow-xs"
-                      : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
-                  )}
+                  value={tab.key}
+                  className="flex h-auto flex-none shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-active:border data-active:border-gold-border data-active:bg-card data-active:text-primary data-active:shadow-xs"
                 >
                   <Icon
                     className={cn(
@@ -812,11 +879,11 @@ export function ConnectionsSettingsClient({
                   >
                     {badgeValue}
                   </span>
-                </button>
+                </TabsTrigger>
               )
             }
           )}
-        </div>
+        </TabsList>
       </div>
 
       {/* Tab Context Banner */}
@@ -867,15 +934,16 @@ export function ConnectionsSettingsClient({
       {/* ========================================================================= */}
       {/* TAB 1: Core 5 Social Publishing Accounts (Native OAuth)                   */}
       {/* ========================================================================= */}
+      <TabsContent value="connections" className="mt-0">
       {activeTab === "connections" && (
         <div className="flex flex-col gap-6">
           {!isSuperAdmin && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-status-info-border bg-status-info-bg p-3.5 text-xs text-status-info">
-              <Shield className="size-4 shrink-0" aria-hidden="true" />
-              <span>
+            <Alert className="border-status-info-border bg-status-info-bg p-3.5 text-xs text-status-info">
+              <Shield className="size-4 text-status-info" aria-hidden="true" />
+              <AlertDescription className="text-xs text-status-info">
                 Read-only channel status view. Connecting, refreshing, or disconnecting Social OAuth accounts requires a Super Administrator session.
-              </span>
-            </div>
+              </AlertDescription>
+            </Alert>
           )}
 
           {successBanner && (
@@ -1197,7 +1265,12 @@ export function ConnectionsSettingsClient({
                               variant="destructive"
                               size="xs"
                               disabled={disconnectingId === integration.id}
-                              onClick={() => handleDisconnect(integration.id)}
+                              onClick={() =>
+                                requestDisconnect(
+                                  integration.id,
+                                  integration.name || provider.name
+                                )
+                              }
                               className="cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
                               {disconnectingId === integration.id ? (
@@ -1268,9 +1341,14 @@ export function ConnectionsSettingsClient({
                 className="flex flex-col gap-4 py-2"
               >
                 {candidateError && (
-                  <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-                    {candidateError}
-                  </div>
+                  <Alert
+                    variant="destructive"
+                    className="border-status-danger-border bg-status-danger-bg text-status-danger"
+                  >
+                    <AlertDescription className="text-xs text-status-danger">
+                      {candidateError}
+                    </AlertDescription>
+                  </Alert>
                 )}
 
                 {isLoadingCandidates ? (
@@ -1282,17 +1360,27 @@ export function ConnectionsSettingsClient({
                     <span>Loading discovered OAuth accounts…</span>
                   </div>
                 ) : pendingCandidates.length === 0 ? (
-                  <div className="rounded-lg bg-secondary/60 p-6 text-center text-xs text-muted-foreground">
-                    No pending candidate accounts found. Close this dialog and click &ldquo;Connect via OAuth&rdquo; to re-authorize.
-                  </div>
+                  <Empty className="bg-secondary/60 p-6">
+                    <EmptyHeader>
+                      <EmptyDescription className="text-xs">
+                        No pending candidate accounts found. Close this dialog and click &ldquo;Connect via OAuth&rdquo; to re-authorize.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
                 ) : (
-                  <div className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1">
+                  <RadioGroup
+                    value={selectedCandidateInternalId}
+                    onValueChange={(v) => setSelectedCandidateInternalId(v)}
+                    className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1"
+                  >
                     {pendingCandidates.map((cand) => {
                       const isSelected =
                         selectedCandidateInternalId === cand.internalAccountId
+                      const candId = `social-cand-${cand.internalAccountId}`
                       return (
-                        <label
+                        <Label
                           key={cand.internalAccountId}
+                          htmlFor={candId}
                           className={cn(
                             "flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 text-xs transition-colors motion-reduce:transition-none",
                             isSelected
@@ -1301,16 +1389,9 @@ export function ConnectionsSettingsClient({
                           )}
                         >
                           <div className="flex min-w-0 items-center gap-3">
-                            <input
-                              type="radio"
-                              name="socialCandidate"
-                              checked={isSelected}
-                              onChange={() =>
-                                setSelectedCandidateInternalId(
-                                  cand.internalAccountId
-                                )
-                              }
-                              className="accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            <RadioGroupItem
+                              id={candId}
+                              value={cand.internalAccountId}
                             />
                             <div className="min-w-0">
                               <p className="truncate font-bold text-foreground">
@@ -1330,10 +1411,10 @@ export function ConnectionsSettingsClient({
                           >
                             {cand.provider}
                           </Badge>
-                        </label>
+                        </Label>
                       )
                     })}
-                  </div>
+                  </RadioGroup>
                 )}
 
                 <DialogFooter className="pt-2">
@@ -1393,9 +1474,14 @@ export function ConnectionsSettingsClient({
                 className="flex flex-col gap-4 py-2"
               >
                 {manualError && (
-                  <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-                    {manualError}
-                  </div>
+                  <Alert
+                    variant="destructive"
+                    className="border-status-danger-border bg-status-danger-bg text-status-danger"
+                  >
+                    <AlertDescription className="text-xs text-status-danger">
+                      {manualError}
+                    </AlertDescription>
+                  </Alert>
                 )}
 
                 <div className="flex flex-col gap-1.5">
@@ -1405,20 +1491,20 @@ export function ConnectionsSettingsClient({
                   >
                     Target Social Channel
                   </Label>
-                  <select
+                  <NativeSelect
                     id="manual-provider"
                     value={manualProvider}
                     onChange={(e) =>
                       setManualProvider(e.target.value as SocialProviderId)
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
                   >
                     {CORE_SOCIAL_PROVIDERS.map((p) => (
-                      <option key={p.id} value={p.id}>
+                      <NativeSelectOption key={p.id} value={p.id}>
                         {p.name}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -1565,10 +1651,12 @@ export function ConnectionsSettingsClient({
           </Dialog>
         </div>
       )}
+      </TabsContent>
 
       {/* ========================================================================= */}
       {/* TAB 2: Agency Parameters & Defaults                                       */}
       {/* ========================================================================= */}
+      <TabsContent value="agency" className="mt-0">
       {activeTab === "agency" && (
         <div className="min-h-[500px]">
           <SettingsClient
@@ -1577,43 +1665,113 @@ export function ConnectionsSettingsClient({
           />
         </div>
       )}
+      </TabsContent>
 
       {/* ========================================================================= */}
       {/* TAB 3: Zero-Secret System Configuration Health (`?tab=health`)            */}
       {/* ========================================================================= */}
+      <TabsContent value="health" className="mt-0">
       {activeTab === "health" && configHealth && (
         <div className="min-h-[500px]">
           <ConfigHealthPanel initialSnapshot={configHealth} />
         </div>
       )}
+      </TabsContent>
 
       {/* ========================================================================= */}
       {/* TAB 4: Staff Accounts & RBAC (Super Admin Only)                           */}
       {/* ========================================================================= */}
-      {activeTab === "staff" && (
-        <div className="min-h-[500px]">
-          {isSuperAdmin ? (
-            <UsersClient
-              initialUsers={staffUsers}
-              currentUserId={currentUserId}
-              currentUserRole={currentUserRole}
-            />
-          ) : (
-            <Card className="border-status-danger-border bg-status-danger-bg/40 p-8 text-center">
-              <ShieldAlert
-                className="mx-auto mb-3 size-10 text-status-danger"
-                aria-hidden="true"
+      {isSuperAdmin && (
+        <TabsContent value="staff" className="mt-0">
+          {activeTab === "staff" && (
+            <div className="min-h-[500px]">
+              <UsersClient
+                initialUsers={staffUsers}
+                currentUserId={currentUserId}
+                currentUserRole={currentUserRole}
               />
-              <CardTitle className="text-lg font-bold text-foreground">
-                Access Restricted to Super Administrators
-              </CardTitle>
-              <CardDescription className="mx-auto mt-2 max-w-md text-xs text-muted-foreground">
-                Managing staff accounts, role-based access control, and password resets requires <code>super_admin</code> privileges.
-              </CardDescription>
-            </Card>
+            </div>
           )}
-        </div>
+        </TabsContent>
       )}
-    </div>
+      {!isSuperAdmin && activeTab === "staff" && (
+        <TabsContent value="staff" className="mt-0">
+          <Empty className="border-status-danger-border bg-status-danger-bg/40 p-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ShieldAlert className="size-6 text-status-danger" aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>Access Restricted to Super Administrators</EmptyTitle>
+              <EmptyDescription className="text-xs">
+                Managing staff accounts, role-based access control, and password resets requires <code>super_admin</code> privileges.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </TabsContent>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 5: Immutable Audit Logs (Super Admin Only)                            */}
+      {/* ========================================================================= */}
+      {isSuperAdmin && (
+        <TabsContent value="audit-logs" className="mt-0">
+          {activeTab === "audit-logs" && (
+            <div className="min-h-[500px]">
+              <AuditLogsClient logs={auditLogs} />
+            </div>
+          )}
+        </TabsContent>
+      )}
+      {!isSuperAdmin && activeTab === "audit-logs" && (
+        <TabsContent value="audit-logs" className="mt-0">
+          <Empty className="border-status-danger-border bg-status-danger-bg/40 p-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ShieldAlert className="size-6 text-status-danger" aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>Access Restricted to Super Administrators</EmptyTitle>
+              <EmptyDescription className="text-xs">
+                Viewing the security &amp; financial audit trail requires <code>super_admin</code> privileges.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </TabsContent>
+      )}
+
+      <AlertDialog
+        open={Boolean(disconnectTarget)}
+        onOpenChange={(open) => {
+          if (!open && !disconnectingId) setDisconnectTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Disconnect social channel?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to disconnect{" "}
+              <span className="font-semibold text-foreground">
+                &ldquo;{disconnectTarget?.name}&rdquo;
+              </span>
+              ? Scheduled posts targeting this account may fail until reconnected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={Boolean(disconnectingId)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={Boolean(disconnectingId)}
+              onClick={confirmDisconnect}
+            >
+              {disconnectingId ? "Disconnecting…" : "Disconnect"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Tabs>
   )
 }

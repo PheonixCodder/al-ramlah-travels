@@ -2,6 +2,18 @@
 
 import React, { useRef, useState } from "react"
 import {
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  MessageCircle,
+  Loader2,
+  AlertCircle,
+  Search,
+} from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -9,7 +21,9 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import {
   submitCustomApplication,
   type CustomApplicationResult,
@@ -19,15 +33,6 @@ import {
   usePlanner,
   type PlannerSubmissionPayload,
 } from "./planner-context"
-import {
-  CheckCircle2,
-  Copy,
-  ExternalLink,
-  MessageCircle,
-  Loader2,
-  AlertCircle,
-  Search,
-} from "lucide-react"
 
 interface LeadCaptureDialogProps {
   isOpen: boolean
@@ -135,41 +140,45 @@ export function LeadCaptureDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md bg-white border border-[#E6DEC8] p-5">
+      <DialogContent className="border border-border bg-card p-5 sm:max-w-md">
         {result?.success ? (
-          <div className="flex flex-col items-center text-center py-2">
-            <div className="flex size-14 items-center justify-center rounded-full bg-[#D1FAE5] text-[#065F46] mb-3">
-              <CheckCircle2 className="size-8" />
+          <div className="flex flex-col items-center py-2 text-center">
+            <div className="mb-3 flex size-14 items-center justify-center rounded-full bg-status-success-bg text-status-success">
+              <CheckCircle2 className="size-8" aria-hidden="true" />
             </div>
 
-            <DialogTitle className="text-lg font-bold text-[#0A3622]">
+            <DialogTitle className="text-lg font-bold text-primary">
               Inquiry Dispatched Successfully!
             </DialogTitle>
 
-            <DialogDescription className="text-xs text-[#686E65] mt-1 max-w-sm">
-              Your customized pilgrimage inquiry has been registered in our quoting desk.
+            <DialogDescription className="mt-1 max-w-sm text-xs text-muted-foreground">
+              Your customized pilgrimage inquiry has been registered in our
+              quoting desk.
             </DialogDescription>
 
             {/* Reference Number Box */}
-            <div className="mt-4 flex w-full flex-col items-center justify-center rounded-xl border border-[#C5A059]/40 bg-[#FAF7F0] p-3.5">
-              <span className="text-[10px] font-semibold tracking-wider uppercase text-[#7A5C1E]">
+            <div className="mt-4 flex w-full flex-col items-center justify-center rounded-xl border border-gold-border/50 bg-secondary p-3.5">
+              <span className="text-xs font-semibold text-gold-text">
                 Official Reference Code
               </span>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="font-mono text-xl font-bold tracking-wider text-[#0A3622] tabular-nums">
+              <div className="mt-1 flex items-center gap-2">
+                <span className="font-mono text-xl font-bold tracking-wider text-primary tabular-nums">
                   {result.referenceNumber}
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   onClick={handleCopyRef}
-                  className="rounded-md p-1 text-[#686E65] hover:text-[#0A3622] hover:bg-[#F5EFE6] transition-colors"
                   title="Copy reference code"
+                  aria-label="Copy reference code"
+                  className="text-muted-foreground hover:bg-muted hover:text-primary"
                 >
-                  <Copy className="size-4" />
-                </button>
+                  <Copy className="size-4" aria-hidden="true" />
+                </Button>
               </div>
               {copied && (
-                <span className="text-[10px] font-semibold text-[#065F46] mt-0.5">
+                <span className="mt-0.5 text-xs font-semibold text-status-success">
                   Copied to clipboard!
                 </span>
               )}
@@ -177,13 +186,13 @@ export function LeadCaptureDialog({
 
             {/* Pricing note if visa only */}
             {result.isVisaOnly && result.calculatedVisaTotalPkr && (
-              <div className="mt-3 w-full rounded-lg bg-[#FAF7F0] border border-[#E6DEC8] p-2.5 text-xs tabular-nums">
-                <span className="text-[#686E65]">Fixed Visa Total: </span>
-                <strong className="font-mono text-[#0A3622] text-sm font-bold">
+              <div className="mt-3 w-full rounded-lg border border-border bg-secondary p-2.5 text-xs tabular-nums">
+                <span className="text-muted-foreground">Fixed Visa Total: </span>
+                <strong className="text-sm font-bold text-primary tabular-nums">
                   PKR {result.calculatedVisaTotalPkr.toLocaleString()}
                 </strong>
-                <p className="text-[10px] text-[#686E65] mt-0.5">
-                  ({result.totalKsaDays} Days in KSA •{" "}
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  ({result.totalKsaDays} Days in KSA,{" "}
                   {result.calculatedVisaTier?.replace("_", " ").toUpperCase()})
                 </p>
               </div>
@@ -192,48 +201,68 @@ export function LeadCaptureDialog({
             {/* Action Buttons */}
             <div className="mt-5 flex w-full flex-col gap-2">
               {result.whatsappUrl && (
-                <a
-                  href={result.whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A3622] py-2.5 px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0F4C31]"
+                <Button
+                  nativeButton={false}
+                  render={
+                    <a
+                      href={result.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  }
+                  className="h-auto w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover"
                 >
-                  <MessageCircle className="size-4 text-[#C5A059]" />
+                  <MessageCircle
+                    className="size-4 text-gold"
+                    aria-hidden="true"
+                  />
                   <span>Send Itinerary to WhatsApp Concierge</span>
-                  <ExternalLink className="size-3 text-[#C5A059]" />
-                </a>
+                  <ExternalLink
+                    className="size-3 text-gold"
+                    aria-hidden="true"
+                  />
+                </Button>
               )}
 
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={handleTrackStatus}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6DEC8] bg-[#FAF7F0] py-2 px-4 text-xs font-semibold text-[#1A1D1A] transition-colors hover:bg-white"
+                className="h-auto w-full rounded-xl border-border bg-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap text-foreground hover:bg-card"
               >
-                <Search className="size-3.5 text-[#C5A059]" />
+                <Search
+                  className="size-3.5 text-gold-text"
+                  aria-hidden="true"
+                />
                 <span>Track Application Status Live</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setResult(null)
                   resetSubmissionSession()
                   onClose()
                 }}
-                className="text-[11px] text-[#686E65] hover:text-[#1A1D1A] mt-1"
+                className="mt-1 text-xs whitespace-nowrap text-muted-foreground hover:text-foreground"
               >
                 Close and start another inquiry
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate>
             <DialogHeader className="mb-3">
-              <DialogTitle className="text-base font-bold text-[#0A3622]">
-                {isVisaOnly ? "Confirm Visa Inquiry" : "Request Official Journey Quote"}
+              <DialogTitle className="text-base font-bold text-primary">
+                {isVisaOnly
+                  ? "Confirm Visa Inquiry"
+                  : "Request Official Journey Quote"}
               </DialogTitle>
-              <DialogDescription className="text-xs text-[#686E65]">
-                Provide your contact details. Our pilgrimage consultants will prepare your personalized itinerary quote.
+              <DialogDescription className="text-xs text-muted-foreground">
+                Provide your contact details. Our pilgrimage consultants will
+                prepare your personalized itinerary quote.
               </DialogDescription>
             </DialogHeader>
 
@@ -252,25 +281,32 @@ export function LeadCaptureDialog({
             </div>
 
             {error && (
-              <div
-                role="alert"
-                className="mb-3 flex items-start gap-2 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/30 p-2.5 text-xs text-[#991B1B]"
+              <Alert
+                variant="destructive"
+                className="mb-3 border-status-danger-border bg-status-danger-bg text-status-danger"
               >
-                <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
-              </div>
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription className="text-xs text-status-danger">
+                  {error}
+                </AlertDescription>
+              </Alert>
             )}
 
             <div className="flex flex-col gap-3">
               {/* Full Name */}
-              <div>
-                <label
+              <Field
+                data-invalid={
+                  Boolean(fieldErrors["contact.customerName"]) || undefined
+                }
+                className="gap-1"
+              >
+                <FieldLabel
                   htmlFor="dialog-lead-full-name"
-                  className="block text-[11px] font-medium text-[#686E65] mb-1"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Lead Pilgrim Full Name *
-                </label>
-                <input
+                </FieldLabel>
+                <Input
                   id="dialog-lead-full-name"
                   type="text"
                   required
@@ -285,25 +321,30 @@ export function LeadCaptureDialog({
                   onChange={(e) =>
                     updateContactDraft({ customerName: e.target.value })
                   }
-                  className="w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1A1D1A] focus:border-[#C5A059] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                  className="h-9 border-border bg-secondary text-xs font-medium text-foreground focus-visible:border-gold-border focus-visible:bg-card md:text-xs"
                 />
                 {fieldErrors["contact.customerName"] && (
-                  <p id="dialog-err-name" className="mt-1 text-[11px] text-[#991B1B]">
+                  <FieldError id="dialog-err-name" className="text-xs">
                     {fieldErrors["contact.customerName"]}
-                  </p>
+                  </FieldError>
                 )}
-              </div>
+              </Field>
 
               {/* Phone & City */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Field
+                  data-invalid={
+                    Boolean(fieldErrors["contact.customerPhone"]) || undefined
+                  }
+                  className="gap-1"
+                >
+                  <FieldLabel
                     htmlFor="dialog-lead-phone"
-                    className="block text-[11px] font-medium text-[#686E65] mb-1"
+                    className="text-xs font-medium text-muted-foreground"
                   >
                     Phone Number *
-                  </label>
-                  <input
+                  </FieldLabel>
+                  <Input
                     id="dialog-lead-phone"
                     type="tel"
                     required
@@ -313,28 +354,33 @@ export function LeadCaptureDialog({
                         ? "dialog-err-phone"
                         : undefined
                     }
-                    placeholder="0327 4029701 or +44..."
+                    placeholder="0327 4029701 or +44…"
                     value={contactDraft.customerPhone}
                     onChange={(e) =>
                       updateContactDraft({ customerPhone: e.target.value })
                     }
-                    className="w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1A1D1A] focus:border-[#C5A059] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                    className="h-9 border-border bg-secondary text-xs font-medium text-foreground focus-visible:border-gold-border focus-visible:bg-card md:text-xs"
                   />
                   {fieldErrors["contact.customerPhone"] && (
-                    <p id="dialog-err-phone" className="mt-1 text-[11px] text-[#991B1B]">
+                    <FieldError id="dialog-err-phone" className="text-xs">
                       {fieldErrors["contact.customerPhone"]}
-                    </p>
+                    </FieldError>
                   )}
-                </div>
+                </Field>
 
-                <div>
-                  <label
+                <Field
+                  data-invalid={
+                    Boolean(fieldErrors["contact.customerCity"]) || undefined
+                  }
+                  className="gap-1"
+                >
+                  <FieldLabel
                     htmlFor="dialog-lead-city"
-                    className="block text-[11px] font-medium text-[#686E65] mb-1"
+                    className="text-xs font-medium text-muted-foreground"
                   >
                     City of Residence *
-                  </label>
-                  <input
+                  </FieldLabel>
+                  <Input
                     id="dialog-lead-city"
                     type="text"
                     required
@@ -352,72 +398,83 @@ export function LeadCaptureDialog({
                         customerCity: e.target.value,
                       })
                     }
-                    className="w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1A1D1A] focus:border-[#C5A059] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                    className="h-9 border-border bg-secondary text-xs font-medium text-foreground focus-visible:border-gold-border focus-visible:bg-card md:text-xs"
                   />
                   {fieldErrors["contact.customerCity"] && (
-                    <p id="dialog-err-city" className="mt-1 text-[11px] text-[#991B1B]">
+                    <FieldError id="dialog-err-city" className="text-xs">
                       {fieldErrors["contact.customerCity"]}
-                    </p>
+                    </FieldError>
                   )}
-                </div>
+                </Field>
               </div>
 
               {/* WhatsApp number if different */}
               <div className="flex items-center gap-2">
-                <input
+                <Checkbox
                   id="dialog-lead-same-whatsapp"
-                  type="checkbox"
                   checked={contactDraft.sameAsPhone}
-                  onChange={(e) =>
-                    updateContactDraft({ sameAsPhone: e.target.checked })
+                  onCheckedChange={(checked) =>
+                    updateContactDraft({ sameAsPhone: Boolean(checked) })
                   }
-                  className="size-3.5 accent-[#0A3622] rounded"
                 />
-                <label
+                <FieldLabel
                   htmlFor="dialog-lead-same-whatsapp"
-                  className="text-[11px] text-[#686E65]"
+                  className="cursor-pointer text-xs text-muted-foreground"
                 >
                   WhatsApp is same as phone number
-                </label>
+                </FieldLabel>
               </div>
 
               {!contactDraft.sameAsPhone && (
-                <div>
-                  <label
+                <Field
+                  data-invalid={
+                    Boolean(fieldErrors["contact.customerWhatsapp"]) ||
+                    undefined
+                  }
+                  className="gap-1"
+                >
+                  <FieldLabel
                     htmlFor="dialog-lead-whatsapp"
-                    className="block text-[11px] font-medium text-[#686E65] mb-1"
+                    className="text-xs font-medium text-muted-foreground"
                   >
                     WhatsApp Number *
-                  </label>
-                  <input
+                  </FieldLabel>
+                  <Input
                     id="dialog-lead-whatsapp"
                     type="tel"
                     required
-                    aria-invalid={Boolean(fieldErrors["contact.customerWhatsapp"])}
-                    placeholder="0327 4029701 or +44..."
+                    aria-invalid={Boolean(
+                      fieldErrors["contact.customerWhatsapp"]
+                    )}
+                    placeholder="0327 4029701 or +44…"
                     value={contactDraft.customerWhatsapp}
                     onChange={(e) =>
                       updateContactDraft({ customerWhatsapp: e.target.value })
                     }
-                    className="w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1A1D1A] focus:border-[#C5A059] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                    className="h-9 border-border bg-secondary text-xs font-medium text-foreground focus-visible:border-gold-border focus-visible:bg-card md:text-xs"
                   />
                   {fieldErrors["contact.customerWhatsapp"] && (
-                    <p className="mt-1 text-[11px] text-[#991B1B]">
+                    <FieldError className="text-xs">
                       {fieldErrors["contact.customerWhatsapp"]}
-                    </p>
+                    </FieldError>
                   )}
-                </div>
+                </Field>
               )}
 
               {/* Email Address (Optional) */}
-              <div>
-                <label
+              <Field
+                data-invalid={
+                  Boolean(fieldErrors["contact.customerEmail"]) || undefined
+                }
+                className="gap-1"
+              >
+                <FieldLabel
                   htmlFor="dialog-lead-email"
-                  className="block text-[11px] font-medium text-[#686E65] mb-1"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Email Address (Optional)
-                </label>
-                <input
+                </FieldLabel>
+                <Input
                   id="dialog-lead-email"
                   type="email"
                   aria-invalid={Boolean(fieldErrors["contact.customerEmail"])}
@@ -426,24 +483,29 @@ export function LeadCaptureDialog({
                   onChange={(e) =>
                     updateContactDraft({ customerEmail: e.target.value })
                   }
-                  className="w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1A1D1A] focus:border-[#C5A059] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                  className="h-9 border-border bg-secondary text-xs font-medium text-foreground focus-visible:border-gold-border focus-visible:bg-card md:text-xs"
                 />
                 {fieldErrors["contact.customerEmail"] && (
-                  <p className="mt-1 text-[11px] text-[#991B1B]">
+                  <FieldError className="text-xs">
                     {fieldErrors["contact.customerEmail"]}
-                  </p>
+                  </FieldError>
                 )}
-              </div>
+              </Field>
 
               {/* Special Requests */}
-              <div>
-                <label
+              <Field
+                data-invalid={
+                  Boolean(fieldErrors["contact.specialRequests"]) || undefined
+                }
+                className="gap-1"
+              >
+                <FieldLabel
                   htmlFor="dialog-lead-special-requests"
-                  className="block text-[11px] font-medium text-[#686E65] mb-1"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Special Requests / Elderly Care / Hotel Floor Preferences
-                </label>
-                <textarea
+                </FieldLabel>
+                <Textarea
                   id="dialog-lead-special-requests"
                   rows={2}
                   aria-invalid={Boolean(fieldErrors["contact.specialRequests"])}
@@ -452,12 +514,12 @@ export function LeadCaptureDialog({
                   onChange={(e) =>
                     updateContactDraft({ specialRequests: e.target.value })
                   }
-                  className="w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1A1D1A] focus:border-[#C5A059] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                  className="border-border bg-secondary text-xs font-medium text-foreground focus-visible:border-gold-border focus-visible:bg-card md:text-xs"
                 />
-              </div>
+              </Field>
             </div>
 
-            <DialogFooter className="mt-4 pt-3 border-t border-[#E6DEC8]">
+            <DialogFooter className="mt-4 border-t border-border bg-transparent px-0 pt-3 pb-0 sm:mx-0 sm:mb-0">
               <div className="flex w-full items-center justify-between gap-3">
                 <Button
                   type="button"
@@ -479,17 +541,20 @@ export function LeadCaptureDialog({
                     !contactDraft.customerCity.trim()
                   }
                   size="sm"
-                  className="bg-[#0A3622] hover:bg-[#0F4C31] text-white text-xs font-semibold px-4"
+                  className="bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
                 >
                   {isLoading ? (
                     <>
-                      <Loader2 className="size-3.5 animate-spin mr-1.5" />
-                      Submitting...
+                      <Loader2
+                        className="mr-1.5 size-3.5 motion-safe:animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>Submitting…</span>
                     </>
                   ) : isVisaOnly ? (
                     "Submit Visa Application"
                   ) : (
-                    "Request Official Quote →"
+                    "Request Official Quote"
                   )}
                 </Button>
               </div>

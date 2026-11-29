@@ -1,4 +1,12 @@
 export type UmrahGatewayCitySlug = "lahore" | "karachi" | "islamabad"
+export type PakistanGatewayCitySlug =
+  | UmrahGatewayCitySlug
+  | "multan"
+  | "sialkot"
+  | "faisalabad"
+  | "peshawar"
+  | "quetta"
+
 export type HaramainCitySlug = "makkah" | "madinah"
 
 export interface UmrahGatewayCityInfo {
@@ -7,6 +15,18 @@ export interface UmrahGatewayCityInfo {
   cityName: string
   province: string
   airportCode: "LHE" | "KHI" | "ISB"
+  airportName: string
+  terminalBriefing: string
+  catchmentCities: readonly string[]
+  directCarriersSummary: string
+}
+
+export interface PakistanGatewayCityInfo {
+  slug: PakistanGatewayCitySlug
+  routeSegment: `from-${PakistanGatewayCitySlug}`
+  cityName: string
+  province: string
+  airportCode: "LHE" | "KHI" | "ISB" | "MUX" | "SKT" | "LYP" | "PEW" | "UET"
   airportName: string
   terminalBriefing: string
   catchmentCities: readonly string[]
@@ -81,11 +101,342 @@ export const UMRAH_GATEWAY_CITIES: Record<
   },
 } as const
 
+export const ALL_PAKISTAN_GATEWAY_CITIES: Record<
+  PakistanGatewayCitySlug,
+  PakistanGatewayCityInfo
+> = {
+  ...UMRAH_GATEWAY_CITIES,
+  multan: {
+    slug: "multan",
+    routeSegment: "from-multan",
+    cityName: "Multan",
+    province: "Southern Punjab",
+    airportCode: "MUX",
+    airportName: "Multan International Airport",
+    terminalBriefing:
+      "Direct Southern Punjab international departures to Jeddah (JED), Madinah (MED), and Gulf transit hubs with convenient regional ground access across Multan, Bahawalpur, and D.G. Khan.",
+    catchmentCities: [
+      "Multan",
+      "Bahawalpur",
+      "Muzaffargarh",
+      "Khanewal",
+      "Vehari",
+      "Dera Ghazi Khan",
+      "Lodhran",
+    ],
+    directCarriersSummary:
+      "Direct flights to Jeddah (JED) and Madinah (MED) via Saudia (SV), PIA (PK), and Airblue (PA), plus Gulf connections via Flydubai (FZ), SalamAir (OV), and Air Arabia (G9).",
+  },
+  sialkot: {
+    slug: "sialkot",
+    routeSegment: "from-sialkot",
+    cityName: "Sialkot",
+    province: "Central-Northern Punjab",
+    airportCode: "SKT",
+    airportName: "Sialkot International Airport",
+    terminalBriefing:
+      "Pakistan's flagship private international terminal serving the Sialkot, Gujranwala, Gujrat, and Narowal industrial belt with streamlined Umrah check-in counters.",
+    catchmentCities: [
+      "Sialkot",
+      "Gujranwala",
+      "Gujrat",
+      "Wazirabad",
+      "Daska",
+      "Narowal",
+      "Jhelum",
+    ],
+    directCarriersSummary:
+      "Direct and 1-stop Umrah departures to Jeddah (JED), Madinah (MED), and UAE/Oman via PIA (PK), Flydubai (FZ), SalamAir (OV), Gulf Air (GF), and Emirates (EK).",
+  },
+  faisalabad: {
+    slug: "faisalabad",
+    routeSegment: "from-faisalabad",
+    cityName: "Faisalabad",
+    province: "Central Punjab",
+    airportCode: "LYP",
+    airportName: "Faisalabad International Airport",
+    terminalBriefing:
+      "Serving Faisalabad, Jhang, Sargodha, and Toba Tek Singh pilgrims with direct Gulf connections and seasonal Saudi Umrah group blocks.",
+    catchmentCities: [
+      "Faisalabad",
+      "Sargodha",
+      "Jhang",
+      "Toba Tek Singh",
+      "Chiniot",
+      "Gojra",
+    ],
+    directCarriersSummary:
+      "Umrah and Gulf group air blocks operated via Flydubai (FZ), Air Arabia (G9), SalamAir (OV), PIA (PK), and Gulf Air (GF) into Jeddah and Madinah.",
+  },
+  peshawar: {
+    slug: "peshawar",
+    routeSegment: "from-peshawar",
+    cityName: "Peshawar",
+    province: "Khyber Pakhtunkhwa",
+    airportCode: "PEW",
+    airportName: "Bacha Khan International Airport",
+    terminalBriefing:
+      "Primary Khyber Pakhtunkhwa international gateway offering direct Saudia, PIA, and Gulf carrier connections to Jeddah (JED) and Madinah (MED).",
+    catchmentCities: [
+      "Peshawar",
+      "Mardan",
+      "Swat",
+      "Nowshera",
+      "Charsadda",
+      "Kohat",
+      "Swabi",
+    ],
+    directCarriersSummary:
+      "Frequent Jeddah (JED), Madinah (MED), and Gulf departures via Saudia (SV), PIA (PK), Airblue (PA), SalamAir (OV), Emirates (EK), and Qatar Airways (QR).",
+  },
+  quetta: {
+    slug: "quetta",
+    routeSegment: "from-quetta",
+    cityName: "Quetta",
+    province: "Balochistan",
+    airportCode: "UET",
+    airportName: "Quetta International Airport",
+    terminalBriefing:
+      "Dedicated Balochistan international gateway connecting Quetta and surrounding districts to Jeddah, Madinah, and Gulf hubs with coordinated Umrah assistance.",
+    catchmentCities: ["Quetta", "Chaman", "Pishin", "Mastung", "Zhob", "Kalat"],
+    directCarriersSummary:
+      "Direct and 1-stop Umrah flights via PIA (PK), Flydubai (FZ), and SalamAir (OV) to Jeddah (JED) and Madinah (MED).",
+  },
+} as const
+
 export const UMRAH_GATEWAY_CITY_SLUGS: readonly UmrahGatewayCitySlug[] = [
   "lahore",
   "karachi",
   "islamabad",
 ] as const
+
+export const ALL_PAKISTAN_GATEWAY_CITY_SLUGS: readonly PakistanGatewayCitySlug[] =
+  [
+    "lahore",
+    "karachi",
+    "islamabad",
+    "multan",
+    "sialkot",
+    "faisalabad",
+    "peshawar",
+    "quetta",
+  ] as const
+
+export interface AirportDirectoryEntry {
+  code: string
+  citySlug: string
+  cityName: string
+  airportName: string
+  country: string
+}
+
+export const AIRPORT_DIRECTORY: Readonly<
+  Record<string, AirportDirectoryEntry>
+> = {
+  LHE: {
+    code: "LHE",
+    citySlug: "lahore",
+    cityName: "Lahore",
+    airportName: "Allama Iqbal International Airport",
+    country: "Pakistan",
+  },
+  KHI: {
+    code: "KHI",
+    citySlug: "karachi",
+    cityName: "Karachi",
+    airportName: "Jinnah International Airport",
+    country: "Pakistan",
+  },
+  ISB: {
+    code: "ISB",
+    citySlug: "islamabad",
+    cityName: "Islamabad",
+    airportName: "Islamabad International Airport",
+    country: "Pakistan",
+  },
+  MUX: {
+    code: "MUX",
+    citySlug: "multan",
+    cityName: "Multan",
+    airportName: "Multan International Airport",
+    country: "Pakistan",
+  },
+  SKT: {
+    code: "SKT",
+    citySlug: "sialkot",
+    cityName: "Sialkot",
+    airportName: "Sialkot International Airport",
+    country: "Pakistan",
+  },
+  LYP: {
+    code: "LYP",
+    citySlug: "faisalabad",
+    cityName: "Faisalabad",
+    airportName: "Faisalabad International Airport",
+    country: "Pakistan",
+  },
+  PEW: {
+    code: "PEW",
+    citySlug: "peshawar",
+    cityName: "Peshawar",
+    airportName: "Bacha Khan International Airport",
+    country: "Pakistan",
+  },
+  UET: {
+    code: "UET",
+    citySlug: "quetta",
+    cityName: "Quetta",
+    airportName: "Quetta International Airport",
+    country: "Pakistan",
+  },
+  DGK: {
+    code: "DGK",
+    citySlug: "dera-ghazi-khan",
+    cityName: "Dera Ghazi Khan",
+    airportName: "Dera Ghazi Khan International Airport",
+    country: "Pakistan",
+  },
+  RYK: {
+    code: "RYK",
+    citySlug: "rahim-yar-khan",
+    cityName: "Rahim Yar Khan",
+    airportName: "Shaikh Zayed International Airport",
+    country: "Pakistan",
+  },
+  JED: {
+    code: "JED",
+    citySlug: "jeddah",
+    cityName: "Jeddah",
+    airportName: "King Abdulaziz International Airport",
+    country: "Saudi Arabia",
+  },
+  MED: {
+    code: "MED",
+    citySlug: "madinah",
+    cityName: "Madinah",
+    airportName: "Prince Mohammad bin Abdulaziz International Airport",
+    country: "Saudi Arabia",
+  },
+  RUH: {
+    code: "RUH",
+    citySlug: "riyadh",
+    cityName: "Riyadh",
+    airportName: "King Khalid International Airport",
+    country: "Saudi Arabia",
+  },
+  DMM: {
+    code: "DMM",
+    citySlug: "dammam",
+    cityName: "Dammam",
+    airportName: "King Fahd International Airport",
+    country: "Saudi Arabia",
+  },
+  ELQ: {
+    code: "ELQ",
+    citySlug: "qassim",
+    cityName: "Qassim",
+    airportName: "Prince Naif bin Abdulaziz International Airport",
+    country: "Saudi Arabia",
+  },
+  TUU: {
+    code: "TUU",
+    citySlug: "tabuk",
+    cityName: "Tabuk",
+    airportName: "Prince Sultan bin Abdulaziz Airport",
+    country: "Saudi Arabia",
+  },
+  TIF: {
+    code: "TIF",
+    citySlug: "taif",
+    cityName: "Taif",
+    airportName: "Taif International Airport",
+    country: "Saudi Arabia",
+  },
+  YNB: {
+    code: "YNB",
+    citySlug: "yanbu",
+    cityName: "Yanbu",
+    airportName: "Prince Abdul Mohsin bin Abdulaziz Airport",
+    country: "Saudi Arabia",
+  },
+  GIZ: {
+    code: "GIZ",
+    citySlug: "jizan",
+    cityName: "Jizan",
+    airportName: "King Abdullah bin Abdulaziz Airport",
+    country: "Saudi Arabia",
+  },
+  AHB: {
+    code: "AHB",
+    citySlug: "abha",
+    cityName: "Abha",
+    airportName: "Abha International Airport",
+    country: "Saudi Arabia",
+  },
+  DXB: {
+    code: "DXB",
+    citySlug: "dubai",
+    cityName: "Dubai",
+    airportName: "Dubai International Airport",
+    country: "United Arab Emirates",
+  },
+  SHJ: {
+    code: "SHJ",
+    citySlug: "sharjah",
+    cityName: "Sharjah",
+    airportName: "Sharjah International Airport",
+    country: "United Arab Emirates",
+  },
+  AUH: {
+    code: "AUH",
+    citySlug: "abu-dhabi",
+    cityName: "Abu Dhabi",
+    airportName: "Zayed International Airport",
+    country: "United Arab Emirates",
+  },
+  MCT: {
+    code: "MCT",
+    citySlug: "muscat",
+    cityName: "Muscat",
+    airportName: "Muscat International Airport",
+    country: "Oman",
+  },
+  BAH: {
+    code: "BAH",
+    citySlug: "bahrain",
+    cityName: "Bahrain",
+    airportName: "Bahrain International Airport",
+    country: "Bahrain",
+  },
+  DOH: {
+    code: "DOH",
+    citySlug: "doha",
+    cityName: "Doha",
+    airportName: "Hamad International Airport",
+    country: "Qatar",
+  },
+  KWI: {
+    code: "KWI",
+    citySlug: "kuwait",
+    cityName: "Kuwait",
+    airportName: "Kuwait International Airport",
+    country: "Kuwait",
+  },
+  LHR: {
+    code: "LHR",
+    citySlug: "london",
+    cityName: "London",
+    airportName: "London Heathrow Airport",
+    country: "United Kingdom",
+  },
+  MAN: {
+    code: "MAN",
+    citySlug: "manchester",
+    cityName: "Manchester",
+    airportName: "Manchester Airport",
+    country: "United Kingdom",
+  },
+} as const
 
 export interface HaramainCityInfo {
   slug: HaramainCitySlug
@@ -134,6 +485,123 @@ export function resolveUmrahGatewayCity(
     return UMRAH_GATEWAY_CITIES.islamabad
   }
   return null
+}
+
+const GATEWAY_ALIASES: Readonly<Record<string, PakistanGatewayCitySlug>> = {
+  lahore: "lahore",
+  lhe: "lahore",
+  karachi: "karachi",
+  khi: "karachi",
+  islamabad: "islamabad",
+  rawalpindi: "islamabad",
+  isb: "islamabad",
+  multan: "multan",
+  mux: "multan",
+  sialkot: "sialkot",
+  skt: "sialkot",
+  faisalabad: "faisalabad",
+  lyp: "faisalabad",
+  peshawar: "peshawar",
+  pew: "peshawar",
+  quetta: "quetta",
+  uet: "quetta",
+}
+
+export function resolveAnyPakistanGatewayCity(
+  slugOrCode: string | null | undefined
+): PakistanGatewayCityInfo | null {
+  const cleaned = (slugOrCode ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^from-/, "")
+    .replace(/\s+\/.*$/, "")
+    .trim()
+  const matchedSlug = GATEWAY_ALIASES[cleaned]
+  if (!matchedSlug) {
+    return null
+  }
+  return ALL_PAKISTAN_GATEWAY_CITIES[matchedSlug]
+}
+
+export function resolveAirportDirectoryEntry(
+  codeOrCitySlug: string | null | undefined
+): AirportDirectoryEntry | null {
+  const raw = (codeOrCitySlug ?? "").trim()
+  if (!raw) return null
+  const upper = raw.toUpperCase()
+  const direct = AIRPORT_DIRECTORY[upper]
+  if (direct) return direct
+
+  const slug = raw.toLowerCase()
+  const slugAlias =
+    slug === "medina"
+      ? "madinah"
+      : slug === "gassim"
+        ? "qassim"
+        : slug === "kuwait-city"
+          ? "kuwait"
+          : slug === "rawalpindi"
+            ? "islamabad"
+            : slug
+
+  for (const entry of Object.values(AIRPORT_DIRECTORY)) {
+    if (entry.citySlug === slugAlias) {
+      return entry
+    }
+  }
+  return null
+}
+
+export function buildCorridorRouteSlug(
+  originCode: string,
+  destCode: string
+): string {
+  const originEntry = resolveAirportDirectoryEntry(originCode)
+  const destEntry = resolveAirportDirectoryEntry(destCode)
+  const originPart =
+    originEntry?.citySlug ?? (normalizeRouteSlug(originCode, 24) || "origin")
+  const destPart =
+    destEntry?.citySlug ?? (normalizeRouteSlug(destCode, 24) || "destination")
+  return `${originPart}-to-${destPart}`
+}
+
+export interface ParsedCorridorRouteSlug {
+  originCode: string
+  originCityName: string
+  originAirportName: string
+  destCode: string
+  destCityName: string
+  destAirportName: string
+  routeSlug: string
+}
+
+export function parseCorridorRouteSlug(
+  routeSlug: string
+): ParsedCorridorRouteSlug | null {
+  const cleaned = (routeSlug ?? "").trim().toLowerCase()
+  if (!cleaned) return null
+
+  const parts = cleaned.split("-to-")
+  if (parts.length !== 2) return null
+
+  const [originSegment, destSegment] = parts as [string, string]
+  if (!originSegment || !destSegment) return null
+
+  const origin = resolveAirportDirectoryEntry(originSegment)
+  const dest = resolveAirportDirectoryEntry(destSegment)
+  if (!origin || !dest || origin.code === dest.code) {
+    return null
+  }
+
+  return {
+    originCode: origin.code,
+    originCityName: origin.cityName,
+    originAirportName: origin.airportName,
+    destCode: dest.code,
+    destCityName: dest.cityName,
+    destAirportName: dest.airportName,
+    routeSlug: `${origin.citySlug}-to-${dest.citySlug}`,
+  }
 }
 
 export function resolveHaramainCity(
@@ -205,7 +673,9 @@ export function buildSemanticPackageSlug(
     parts.push("umrah-package")
   }
 
-  const gateway = resolveUmrahGatewayCity(input.departureCityCode)
+  const gateway =
+    resolveAnyPakistanGatewayCity(input.departureCityCode) ??
+    resolveUmrahGatewayCity(input.departureCityCode)
   if (gateway) {
     parts.push(gateway.slug)
   } else if (input.departureCityCode?.trim()) {

@@ -14,6 +14,17 @@ import {
 import { ArabicText } from "@/components/public/arabic-text"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { toWaMeUrl } from "@/components/public/public-utils"
+import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import {
   buildZiyaratCollectionPageJsonLd,
   describeLiveVehiclesSummary,
@@ -149,7 +160,7 @@ export function GuidesZiyaratHubView({
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           {/* Makkah Ziyarat Summary Card */}
-          <div className="flex flex-col justify-between rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8">
+          <Card className="justify-between gap-0 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-2xl font-bold text-primary">
@@ -159,13 +170,16 @@ export function GuidesZiyaratHubView({
                   مكة المكرمة
                 </ArabicText>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-bold text-gold-text">
+              <Badge
+                variant="secondary"
+                className="h-auto gap-1.5 px-3 py-1 text-xs font-bold text-gold-text"
+              >
                 <MapPin className="size-3.5" aria-hidden="true" />
                 <span className="font-mono tabular-nums">
                   {makkahPlaces.length}
                 </span>{" "}
                 Core Landmarks + Taif
-              </span>
+              </Badge>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Visit Jabal al-Nour, Ghar-e-Thawr, the Mashair plains of Mina,
                 Muzdalifah &amp; Arafat, Jannat al-Mu&apos;alla, Masjid Aisha
@@ -204,10 +218,10 @@ export function GuidesZiyaratHubView({
                 Select Makkah Ziyarat in Planner
               </Link>
             </div>
-          </div>
+          </Card>
 
           {/* Madinah Ziyarat Summary Card */}
-          <div className="flex flex-col justify-between rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8">
+          <Card className="justify-between gap-0 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-2xl font-bold text-primary">
@@ -217,13 +231,16 @@ export function GuidesZiyaratHubView({
                   المدينة المنورة
                 </ArabicText>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-bold text-gold-text">
+              <Badge
+                variant="secondary"
+                className="h-auto gap-1.5 px-3 py-1 text-xs font-bold text-gold-text"
+              >
                 <MapPin className="size-3.5" aria-hidden="true" />
                 <span className="font-mono tabular-nums">
                   {madinahPlaces.length}
                 </span>{" "}
                 Core Landmarks + Badr
-              </span>
+              </Badge>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Earn the Prophetic reward of two rak&apos;ahs at Masjid Quba,
                 greet the Shuhada at Mount Uhud, pray at Masjid al-Qiblatain and
@@ -261,7 +278,7 @@ export function GuidesZiyaratHubView({
                 Select Madinah Ziyarat in Planner
               </Link>
             </div>
-          </div>
+          </Card>
         </div>
       </section>
 
@@ -293,68 +310,91 @@ export function GuidesZiyaratHubView({
             </p>
           </div>
 
-          <div
-            className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            tabIndex={0}
-          >
-            <table className="w-full min-w-[860px] border-collapse text-left text-sm">
-              <caption className="sr-only">
-                Private Ziyarat vehicle seating capacity bands, representative
-                models, booking mode rules, and Haramain High-Speed Rail scope
-              </caption>
-              <thead>
-                <tr className="border-b border-border bg-primary text-xs font-semibold text-primary-foreground">
-                  <th scope="col" className="px-4 py-3.5">
-                    Passenger Capacity Band
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Fleet Category
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Representative Models
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Booking Mode &amp; Rail Rule
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Rate Policy
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {ZIYARAT_FLEET_CAPACITY_BANDS.map((band) => (
-                  <tr key={band.passengerBand} className="align-top">
-                    <td className="px-4 py-4 text-xs font-bold text-primary tabular-nums">
-                      {band.passengerBand}
-                    </td>
-                    <td className="px-4 py-4 font-semibold text-primary">
-                      {band.vehicleClass}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                      <p className="font-medium text-primary">
-                        {band.representativeModels}
-                      </p>
-                      <p className="mt-1 text-muted-foreground">
-                        {band.luggageAndAccess}
-                      </p>
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                      {band.bookingModeNote}
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className="inline-flex items-center rounded-md border border-gold-border bg-background px-2.5 py-1 text-xs font-semibold text-gold-text">
-                        {LIVE_RATE_CONFIRMATION_LABEL}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+            <div
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              tabIndex={0}
+            >
+              <Table className="min-w-[860px] text-left text-sm">
+                <TableCaption className="sr-only">
+                  Private Ziyarat vehicle seating capacity bands, representative
+                  models, booking mode rules, and Haramain High-Speed Rail scope
+                </TableCaption>
+                <TableHeader className="bg-primary">
+                  <TableRow className="border-border bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary">
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Passenger Capacity Band
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Fleet Category
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Representative Models
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Booking Mode &amp; Rail Rule
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Rate Policy
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ZIYARAT_FLEET_CAPACITY_BANDS.map((band) => (
+                    <TableRow
+                      key={band.passengerBand}
+                      className="border-border align-top hover:bg-secondary/40"
+                    >
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs font-bold text-primary tabular-nums">
+                        {band.passengerBand}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top font-semibold text-primary">
+                        {band.vehicleClass}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                        <p className="font-medium text-primary">
+                          {band.representativeModels}
+                        </p>
+                        <p className="mt-1 text-muted-foreground">
+                          {band.luggageAndAccess}
+                        </p>
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                        {band.bookingModeNote}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top">
+                        <Badge
+                          variant="outline"
+                          className="h-auto rounded-md border-gold-border bg-background px-2.5 py-1 text-xs font-semibold text-gold-text"
+                        >
+                          {LIVE_RATE_CONFIRMATION_LABEL}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
 
           {/* Live Catalog Fleet Roster Strip (when DB vehicles exist) */}
           {sortedVehicles.length > 0 ? (
-            <div className="mt-6 rounded-2xl border border-border bg-card p-5">
+            <Card className="mt-6 gap-0 rounded-2xl border border-border px-5 py-5 ring-0">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-primary">
                   Active KSA Fleet Models in Custom Journey Planner
@@ -384,60 +424,77 @@ export function GuidesZiyaratHubView({
                   </span>
                 ))}
               </div>
-            </div>
+            </Card>
           ) : null}
 
           {/* Intercity Badr & Taif Excursions Table */}
-          <div
-            className="mt-10 overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            tabIndex={0}
-          >
-            <table className="w-full min-w-[820px] border-collapse text-left text-sm">
-              <caption className="sr-only">
-                Intercity Taif and Battlefield of Badr Ziyarat excursions,
-                distances, Miqat rules, and heritage stops
-              </caption>
-              <thead>
-                <tr className="border-b border-border bg-background text-xs font-semibold text-primary">
-                  <th scope="col" className="px-4 py-3.5">
-                    Excursion Sector
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Distance &amp; Drive Time
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Miqat &amp; Ihram Fiqh Check
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Key Heritage Stops
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {INTERCITY_ZIYARAT_EXCURSIONS.map((exc) => (
-                  <tr key={exc.sectorCode} className="align-top">
-                    <td className="px-4 py-4">
-                      <div className="font-semibold text-primary">
-                        {exc.routeTitle}
-                      </div>
-                      <code className="mt-1 inline-block rounded bg-secondary px-2 py-0.5 font-mono text-xs font-bold text-gold-text tabular-nums">
-                        {exc.sectorCode}
-                      </code>
-                    </td>
-                    <td className="px-4 py-4 text-xs font-semibold text-foreground tabular-nums">
-                      {exc.distanceAndDuration}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                      {exc.miqatAndRitualRule}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-muted-foreground">
-                      {exc.highlights}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Card className="mt-10 gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+            <div
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              tabIndex={0}
+            >
+              <Table className="min-w-[820px] text-left text-sm">
+                <TableCaption className="sr-only">
+                  Intercity Taif and Battlefield of Badr Ziyarat excursions,
+                  distances, Miqat rules, and heritage stops
+                </TableCaption>
+                <TableHeader className="bg-background">
+                  <TableRow className="border-border bg-background text-xs font-semibold text-primary hover:bg-background">
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Excursion Sector
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Distance &amp; Drive Time
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Miqat &amp; Ihram Fiqh Check
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary"
+                    >
+                      Key Heritage Stops
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {INTERCITY_ZIYARAT_EXCURSIONS.map((exc) => (
+                    <TableRow
+                      key={exc.sectorCode}
+                      className="border-border align-top hover:bg-secondary/40"
+                    >
+                      <TableCell className="whitespace-normal px-4 py-4 align-top">
+                        <div className="font-semibold text-primary">
+                          {exc.routeTitle}
+                        </div>
+                        <code className="mt-1 inline-block rounded bg-secondary px-2 py-0.5 font-mono text-xs font-bold text-gold-text tabular-nums">
+                          {exc.sectorCode}
+                        </code>
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs font-semibold text-foreground tabular-nums">
+                        {exc.distanceAndDuration}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                        {exc.miqatAndRitualRule}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-muted-foreground">
+                        {exc.highlights}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
         </div>
       </section>
 
@@ -455,21 +512,20 @@ export function GuidesZiyaratHubView({
 
         <div className="space-y-4">
           {ZIYARAT_HUB_FAQS.map((faq) => (
-            <article
-              key={faq.question}
-              className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6"
-            >
-              <h3 className="font-display text-base font-bold text-primary sm:text-lg">
-                {faq.question}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">
-                {faq.answer}
-              </p>
+            <article key={faq.question}>
+              <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
+                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                  {faq.question}
+                </h3>
+                <p className="text-sm leading-relaxed text-foreground">
+                  {faq.answer}
+                </p>
+              </Card>
             </article>
           ))}
         </div>
 
-        <div className="mt-12 rounded-3xl border border-border bg-secondary p-6 sm:p-8">
+        <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1.5">
               <h3 className="font-display text-lg font-bold text-primary sm:text-xl">
@@ -528,7 +584,7 @@ export function GuidesZiyaratHubView({
               </Link>
             </div>
           </div>
-        </div>
+        </Card>
       </section>
     </div>
   )
@@ -621,45 +677,47 @@ export function GuidesZiyaratCitySpokeView({
           <h2 className="font-display text-2xl font-bold text-balance text-primary sm:text-3xl">
             Included &amp; Optional {config.cityLabel} Ziyarat Stops
           </h2>
-          <span className="inline-flex self-start rounded-full border border-gold-border bg-card px-3.5 py-1.5 text-xs font-semibold text-gold-text">
+          <Badge
+            variant="outline"
+            className="h-auto self-start border-gold-border bg-card px-3.5 py-1.5 text-xs font-semibold text-gold-text"
+          >
             {LIVE_RATE_CONFIRMATION_LABEL}
-          </span>
+          </Badge>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {displayPlaces.map((place, idx) => (
-            <article
-              key={place.id}
-              className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 shadow-xs"
-            >
-              <div className="space-y-2.5">
-                <h3 className="font-display text-lg font-bold text-primary">
-                  {place.name}
-                </h3>
-                <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-                  <span className="text-xs font-bold text-gold-text">
-                    Stop{" "}
-                    <span className="font-mono tabular-nums">
-                      {String(idx + 1).padStart(2, "0")}
+            <article key={place.id}>
+              <Card className="h-full justify-between gap-0 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs">
+                <div className="space-y-2.5">
+                  <h3 className="font-display text-lg font-bold text-primary">
+                    {place.name}
+                  </h3>
+                  <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+                    <span className="text-xs font-bold text-gold-text">
+                      Stop{" "}
+                      <span className="font-mono tabular-nums">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
                     </span>
-                  </span>
-                  <ArabicText className="text-base font-semibold text-primary">
-                    {place.arabicName}
-                  </ArabicText>
+                    <ArabicText className="text-base font-semibold text-primary">
+                      {place.arabicName}
+                    </ArabicText>
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                    {place.description}
+                  </p>
                 </div>
-                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                  {place.description}
-                </p>
-              </div>
-              <div className="mt-4 pt-2">
-                <Link
-                  href={config.builderCtaHref}
-                  className="inline-flex min-h-8 items-center gap-1 text-xs font-bold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  Include in {config.cityLabel} Itinerary
-                  <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              </div>
+                <div className="mt-4 pt-2">
+                  <Link
+                    href={config.builderCtaHref}
+                    className="inline-flex min-h-8 items-center gap-1 text-xs font-bold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                  >
+                    Include in {config.cityLabel} Itinerary
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </Card>
             </article>
           ))}
         </div>
@@ -677,72 +735,92 @@ export function GuidesZiyaratCitySpokeView({
             </p>
           </div>
 
-          <div
-            className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            tabIndex={0}
-          >
-            <table className="w-full min-w-[860px] border-collapse text-left text-sm">
-              <caption className="sr-only">
-                {config.cityLabel} sacred Ziyarat landmarks, distances, Seerah
-                context, and visiting etiquette
-              </caption>
-              <thead>
-                <tr className="border-b border-border bg-primary text-xs font-semibold text-primary-foreground">
-                  <th scope="col" className="px-4 py-3.5">
-                    Sacred Landmark
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Location &amp; Distance
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Seerah &amp; Historical Significance
-                  </th>
-                  <th scope="col" className="px-4 py-3.5">
-                    Sunnah Etiquette &amp; Senior Access
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {config.editorialRows.map((row) => (
-                  <tr key={row.landmarkName} className="align-top">
-                    <td className="px-4 py-4">
-                      <div className="font-semibold text-primary">
-                        {row.landmarkName}
-                      </div>
-                      <ArabicText className="mt-1 text-sm text-gold-text">
-                        {row.arabicTitle}
-                      </ArabicText>
-                    </td>
-                    <td className="px-4 py-4 text-xs font-semibold text-foreground tabular-nums">
-                      {row.zoneAndDistance}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-foreground">
-                      {row.seerahSignificance}
-                    </td>
-                    <td className="px-4 py-4 text-xs leading-relaxed text-muted-foreground">
-                      {row.pilgrimEtiquetteAndAccess}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+            <div
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              tabIndex={0}
+            >
+              <Table className="min-w-[860px] text-left text-sm">
+                <TableCaption className="sr-only">
+                  {config.cityLabel} sacred Ziyarat landmarks, distances, Seerah
+                  context, and visiting etiquette
+                </TableCaption>
+                <TableHeader className="bg-primary">
+                  <TableRow className="border-border bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary">
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Sacred Landmark
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Location &amp; Distance
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Seerah &amp; Historical Significance
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
+                    >
+                      Sunnah Etiquette &amp; Senior Access
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {config.editorialRows.map((row) => (
+                    <TableRow
+                      key={row.landmarkName}
+                      className="border-border align-top hover:bg-secondary/40"
+                    >
+                      <TableCell className="whitespace-normal px-4 py-4 align-top">
+                        <div className="font-semibold text-primary">
+                          {row.landmarkName}
+                        </div>
+                        <ArabicText className="mt-1 text-sm text-gold-text">
+                          {row.arabicTitle}
+                        </ArabicText>
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs font-semibold text-foreground tabular-nums">
+                        {row.zoneAndDistance}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
+                        {row.seerahSignificance}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-muted-foreground">
+                        {row.pilgrimEtiquetteAndAccess}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
 
           {/* Special Sunnah / Miqat Banner */}
-          <div className="mt-8 rounded-3xl border border-gold-border bg-card p-6 shadow-xs sm:p-8">
+          <Card className="mt-8 gap-0 rounded-3xl border border-gold-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
             <h3 className="font-display text-xl font-bold text-primary sm:text-2xl">
               {config.specialRuleBanner.heading}
             </h3>
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-secondary px-3 py-1 text-xs font-bold text-gold-text">
+            <Badge
+              variant="secondary"
+              className="mt-2 h-auto gap-1.5 rounded-md px-3 py-1 text-xs font-bold text-gold-text"
+            >
               <Sparkles className="size-3.5" aria-hidden="true" />
               {config.specialRuleBanner.badge}
-            </div>
+            </Badge>
             <div className="mt-3 space-y-2 text-xs leading-relaxed text-foreground sm:text-sm">
               {config.specialRuleBanner.paragraphs.map((p) => (
                 <p key={p}>{p}</p>
               ))}
             </div>
-          </div>
+          </Card>
         </div>
       </section>
 
@@ -760,22 +838,21 @@ export function GuidesZiyaratCitySpokeView({
 
         <div className="space-y-4">
           {config.faqs.map((faq) => (
-            <article
-              key={faq.question}
-              className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6"
-            >
-              <h3 className="font-display text-base font-bold text-primary sm:text-lg">
-                {faq.question}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">
-                {faq.answer}
-              </p>
+            <article key={faq.question}>
+              <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
+                <h3 className="font-display text-base font-bold text-primary sm:text-lg">
+                  {faq.question}
+                </h3>
+                <p className="text-sm leading-relaxed text-foreground">
+                  {faq.answer}
+                </p>
+              </Card>
             </article>
           ))}
         </div>
 
         {/* Cross-Links Footer */}
-        <div className="mt-12 rounded-3xl border border-border bg-secondary p-6 sm:p-8">
+        <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1.5">
               <h3 className="font-display text-lg font-bold text-primary sm:text-xl">
@@ -846,7 +923,7 @@ export function GuidesZiyaratCitySpokeView({
               </Link>
             </div>
           </div>
-        </div>
+        </Card>
       </section>
     </div>
   )

@@ -14,6 +14,27 @@ import {
 } from "@/app/actions/catalog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import {
   ArrowDown,
   ArrowUp,
@@ -55,6 +76,12 @@ export function FlightsClient({
     tone: "error" | "info"
     text: string
   } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: "airline" | "city"
+    id: string
+    name: string
+  } | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [, startTransition] = useTransition()
 
   function handleAirlineToggle(id: string, current: boolean) {
@@ -66,12 +93,18 @@ export function FlightsClient({
         setAirlines((prev) =>
           prev.map((a) => (a.id === id ? { ...a, isActive: next } : a))
         )
+        toast.add({
+          title: next ? "Airline activated" : "Airline deactivated",
+          type: "success",
+        })
         router.refresh()
       } else {
+        const msg = res.error || "Unable to update airline status."
         setNotice({
           tone: "error",
-          text: res.error || "Unable to update airline status.",
+          text: msg,
         })
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
       }
     })
   }
@@ -95,44 +128,20 @@ export function FlightsClient({
         orderedIds,
       })
       if (!res.success) {
+        const msg = res.error || "Failed to reorder airlines."
         setNotice({
           tone: "error",
-          text: res.error || "Failed to reorder airlines.",
+          text: msg,
         })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleAirlineDelete(id: string, name: string) {
-    if (!window.confirm(`Delete airline "${name}"?`)) return
-    setNotice(null)
-    startTransition(async () => {
-      const res = await deleteAirline(id)
-      if (res.softDeleted) {
-        setAirlines((prev) =>
-          prev.map((a) => (a.id === id ? { ...a, isActive: false } : a))
-        )
-        setNotice({
-          tone: "info",
-          text:
-            res.error ||
-            "Airline is referenced by packages or applications, so it was deactivated instead.",
-        })
-        router.refresh()
-        return
-      }
-      if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to delete airline.",
-        })
-        return
-      }
-      setAirlines((prev) => prev.filter((a) => a.id !== id))
-      router.refresh()
-    })
+  function requestAirlineDelete(id: string, name: string) {
+    setDeleteTarget({ kind: "airline", id, name })
   }
 
   function handleCityToggle(id: string, current: boolean) {
@@ -144,12 +153,18 @@ export function FlightsClient({
         setCities((prev) =>
           prev.map((c) => (c.id === id ? { ...c, isActive: next } : c))
         )
+        toast.add({
+          title: next ? "Departure city enabled" : "Departure city disabled",
+          type: "success",
+        })
         router.refresh()
       } else {
+        const msg = res.error || "Unable to update departure gateway status."
         setNotice({
           tone: "error",
-          text: res.error || "Unable to update departure gateway status.",
+          text: msg,
         })
+        toast.add({ title: "Status update failed", description: msg, type: "error" })
       }
     })
   }
@@ -173,48 +188,83 @@ export function FlightsClient({
         orderedIds,
       })
       if (!res.success) {
+        const msg = res.error || "Failed to reorder departure gateways."
         setNotice({
           tone: "error",
-          text: res.error || "Failed to reorder departure gateways.",
+          text: msg,
         })
+        toast.add({ title: "Reorder failed", description: msg, type: "error" })
         return
       }
       router.refresh()
     })
   }
 
-  function handleCityDelete(id: string, name: string) {
-    if (!window.confirm(`Delete departure city "${name}"?`)) return
+  function requestCityDelete(id: string, name: string) {
+    setDeleteTarget({ kind: "city", id, name })
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setIsDeleting(true)
     setNotice(null)
-    startTransition(async () => {
-      const res = await deleteDepartureCity(id)
-      if (res.softDeleted) {
-        setCities((prev) =>
-          prev.map((c) => (c.id === id ? { ...c, isActive: false } : c))
-        )
-        setNotice({
-          tone: "info",
-          text:
+
+    try {
+      if (target.kind === "airline") {
+        const res = await deleteAirline(target.id)
+        if (res.softDeleted) {
+          setAirlines((prev) =>
+            prev.map((a) => (a.id === target.id ? { ...a, isActive: false } : a))
+          )
+          const msg =
             res.error ||
-            "Departure city is referenced by batches or applications, so it was deactivated instead.",
-        })
-        router.refresh()
-        return
+            "Airline is referenced by packages or applications, so it was deactivated instead."
+          setNotice({ tone: "info", text: msg })
+          toast.add({ title: "Airline deactivated", description: msg, type: "info" })
+        } else if (!res.success) {
+          const msg = res.error || "Failed to delete airline."
+          setNotice({ tone: "error", text: msg })
+          toast.add({ title: "Delete failed", description: msg, type: "error" })
+          return
+        } else {
+          setAirlines((prev) => prev.filter((a) => a.id !== target.id))
+          toast.add({ title: "Airline deleted", description: target.name, type: "success" })
+        }
+      } else {
+        const res = await deleteDepartureCity(target.id)
+        if (res.softDeleted) {
+          setCities((prev) =>
+            prev.map((c) => (c.id === target.id ? { ...c, isActive: false } : c))
+          )
+          const msg =
+            res.error ||
+            "Departure city is referenced by batches or applications, so it was deactivated instead."
+          setNotice({ tone: "info", text: msg })
+          toast.add({ title: "Gateway deactivated", description: msg, type: "info" })
+        } else if (!res.success) {
+          const msg = res.error || "Failed to delete departure city."
+          setNotice({ tone: "error", text: msg })
+          toast.add({ title: "Delete failed", description: msg, type: "error" })
+          return
+        } else {
+          setCities((prev) => prev.filter((c) => c.id !== target.id))
+          toast.add({ title: "Departure gateway deleted", description: target.name, type: "success" })
+        }
       }
-      if (!res.success) {
-        setNotice({
-          tone: "error",
-          text: res.error || "Failed to delete departure city.",
-        })
-        return
-      }
-      setCities((prev) => prev.filter((c) => c.id !== id))
+      setDeleteTarget(null)
       router.refresh()
-    })
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   return (
-    <div className="space-y-6">
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => setActiveTab(v as "airlines" | "cities")}
+      className="space-y-6"
+    >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -235,47 +285,57 @@ export function FlightsClient({
       </div>
 
       {notice && (
-        <div
-          className={`rounded-xl border p-3 text-xs font-medium ${
+        <Alert
+          variant={notice.tone === "error" ? "destructive" : "default"}
+          className={
             notice.tone === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : "border-status-warning-border bg-status-warning-bg text-status-warning"
-          }`}
+          }
         >
-          {notice.text}
-        </div>
+          <AlertDescription className="text-xs font-medium text-current">
+            {notice.text}
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Tabs Switcher */}
-      <div className="flex items-center gap-2 border-b border-border pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab("airlines")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "airlines"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+      {/* Official Base UI Tabs */}
+      <TabsList
+        variant="line"
+        className="flex h-auto w-full flex-wrap justify-start gap-2 border-b border-border pb-3"
+      >
+        <TabsTrigger
+          value="airlines"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <Plane className="size-4" aria-hidden="true" />
           <span>Preferred Airlines ({airlines.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("cities")}
-          className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-            activeTab === "cities"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
+        </TabsTrigger>
+        <TabsTrigger
+          value="cities"
+          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
         >
           <Building className="size-4" aria-hidden="true" />
           <span>Departure Gateways ({cities.length})</span>
-        </button>
-      </div>
+        </TabsTrigger>
+      </TabsList>
 
       {/* Airlines Tab */}
+      <TabsContent value="airlines" className="mt-0">
       {activeTab === "airlines" && (
+        airlines.length === 0 ? (
+          <Empty className="border border-border bg-card py-10">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Plane className="size-5 text-muted-foreground" aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>No airlines configured</EmptyTitle>
+              <EmptyDescription className="text-xs">
+                Add a preferred flight carrier to populate Umrah flight options.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {airlines.map((a, idx) => (
             <div
@@ -374,7 +434,7 @@ export function FlightsClient({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => a.id && handleAirlineDelete(a.id, a.name)}
+                    onClick={() => a.id && requestAirlineDelete(a.id, a.name)}
                     className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     title="Delete Airline"
                   >
@@ -385,10 +445,26 @@ export function FlightsClient({
             </div>
           ))}
         </div>
+        )
       )}
+      </TabsContent>
 
       {/* Cities Tab */}
+      <TabsContent value="cities" className="mt-0">
       {activeTab === "cities" && (
+        cities.length === 0 ? (
+          <Empty className="border border-border bg-card py-10">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Building className="size-5 text-muted-foreground" aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>No departure cities configured</EmptyTitle>
+              <EmptyDescription className="text-xs">
+                Add a Pakistan international departure gateway airport.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {cities.map((c, idx) => (
             <div
@@ -471,7 +547,7 @@ export function FlightsClient({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => c.id && handleCityDelete(c.id, c.cityName)}
+                    onClick={() => c.id && requestCityDelete(c.id, c.cityName)}
                     className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     title="Delete Gateway"
                   >
@@ -482,7 +558,44 @@ export function FlightsClient({
             </div>
           ))}
         </div>
+        )
       )}
-    </div>
+      </TabsContent>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              Delete {deleteTarget?.kind === "airline" ? "airline" : "departure gateway"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes{" "}
+              <span className="font-semibold text-foreground">
+                &ldquo;{deleteTarget?.name}&rdquo;
+              </span>
+              . Referenced records are safely deactivated instead of hard-deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={confirmDelete}
+            >
+              {isDeleting ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Tabs>
   )
 }

@@ -5,6 +5,16 @@ import { ArrowRight, Compass, MapPin, Phone } from "lucide-react"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
+import { Card } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
 import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import {
@@ -154,7 +164,7 @@ export default async function AboutPage() {
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         {/* Askari 10 Lahore Story & Multi-Origin Diaspora Model */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-8 shadow-xs">
+          <Card className="gap-4 rounded-3xl border border-border px-8 py-8 ring-0 shadow-xs">
             <h2 className="font-display text-2xl font-bold text-primary">
               Why We Operate from Sector C, Askari 10 (Airport Road, Lahore)
             </h2>
@@ -187,9 +197,9 @@ export default async function AboutPage() {
               QR-verified confirmation vouchers without requiring intercity
               courier delays.
             </p>
-          </div>
+          </Card>
 
-          <div className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-8 shadow-xs">
+          <Card className="gap-4 rounded-3xl border border-border px-8 py-8 ring-0 shadow-xs">
             <h2 className="font-display text-2xl font-bold text-primary">
               Synchronizing Pakistani Parents &amp; Overseas Diaspora Families
             </h2>
@@ -239,137 +249,150 @@ export default async function AboutPage() {
                 from initial planning until your return flight lands home.
               </li>
             </ul>
-          </div>
+          </Card>
         </section>
 
         {/* Service Standards Table */}
-        <section
-          aria-labelledby="service-standards-heading"
-          className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-10"
-        >
-          <div className="flex flex-col gap-2">
-            <h2
-              id="service-standards-heading"
-              className="font-display text-2xl font-bold text-primary sm:text-3xl"
-            >
-              Our Operational Service Standards &amp; Pricing Commitments
-            </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Every web inquiry and staff quotation follows strict domain rules
-              designed to prevent hidden surcharges, misrouted airport
-              transfers, and mismatched hotel room capacities.
-            </p>
-          </div>
+        <section aria-labelledby="service-standards-heading">
+          <Card className="gap-6 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-10 sm:py-10">
+            <div className="flex flex-col gap-2">
+              <h2
+                id="service-standards-heading"
+                className="font-display text-2xl font-bold text-primary sm:text-3xl"
+              >
+                Our Operational Service Standards &amp; Pricing Commitments
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Every web inquiry and staff quotation follows strict domain
+                rules designed to prevent hidden surcharges, misrouted airport
+                transfers, and mismatched hotel room capacities.
+              </p>
+            </div>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-2xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <table className="w-full border-collapse text-left text-xs sm:text-sm">
-              <caption className="sr-only">
-                Al Ramlah Travels operational service standards across visas,
-                group packages, Haramain hotels, transport, and Hajj 2027
-              </caption>
-              <thead className="border-b border-border bg-secondary text-primary">
-                <tr>
-                  <th scope="col" className="px-4 py-3.5 font-bold">
-                    Service Pillar
-                  </th>
-                  <th scope="col" className="px-4 py-3.5 font-bold">
-                    Enforced Operational Standard
-                  </th>
-                  <th scope="col" className="px-4 py-3.5 font-bold">
-                    Pilgrim Protection
-                  </th>
-                  <th scope="col" className="px-4 py-3.5 font-bold">
-                    Reference
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-muted-foreground">
-                {SERVICE_STANDARDS.map((row) => (
-                  <tr
-                    key={row.pillar}
-                    className="transition-colors hover:bg-background/70 motion-reduce:transition-none"
-                  >
-                    <td className="px-4 py-3.5 font-semibold text-foreground">
-                      {row.pillar}
-                    </td>
-                    <td className="px-4 py-3.5 leading-relaxed">
-                      {row.standard}
-                    </td>
-                    <td className="px-4 py-3.5 leading-relaxed">
-                      {row.benefit}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Link
-                        href={row.href}
-                        className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                      >
-                        {row.linkText}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            <div
+              tabIndex={0}
+              className="overflow-x-auto rounded-2xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Table className="text-left text-xs sm:text-sm">
+                <TableCaption className="sr-only">
+                  Al Ramlah Travels operational service standards across visas,
+                  group packages, Haramain hotels, transport, and Hajj 2027
+                </TableCaption>
+                <TableHeader className="bg-secondary">
+                  <TableRow className="border-border hover:bg-secondary">
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                    >
+                      Service Pillar
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                    >
+                      Enforced Operational Standard
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                    >
+                      Pilgrim Protection
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
+                    >
+                      Reference
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="text-muted-foreground">
+                  {SERVICE_STANDARDS.map((row) => (
+                    <TableRow
+                      key={row.pillar}
+                      className="border-border hover:bg-background/70"
+                    >
+                      <TableCell className="whitespace-normal px-4 py-3.5 font-semibold text-foreground">
+                        {row.pillar}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-3.5 leading-relaxed">
+                        {row.standard}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-3.5 leading-relaxed">
+                        {row.benefit}
+                      </TableCell>
+                      <TableCell className="whitespace-normal px-4 py-3.5">
+                        <Link
+                          href={row.href}
+                          className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                        >
+                          {row.linkText}
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
         </section>
 
         {/* Truthful E-E-A-T Credentials & Pilgrim Verification Checklist (`OD-10`) */}
         <TrustEeatCredentials company={company} />
 
         {/* Hub Navigation Footer */}
-        <section className="flex flex-col gap-6 rounded-3xl border border-primary bg-primary p-8 text-primary-foreground sm:p-10">
-          <div className="flex max-w-3xl flex-col gap-2">
-            <div className="flex items-center gap-2.5">
-              <Compass
-                className="size-6 shrink-0 text-gold"
-                aria-hidden="true"
-              />
-              <h2 className="font-display text-2xl font-bold text-primary-foreground sm:text-3xl">
-                Explore Our Pakistan Gateways &amp; Haramain Guides
-              </h2>
+        <section>
+          <Card className="gap-6 rounded-3xl border border-primary bg-primary px-8 py-8 text-primary-foreground ring-0 sm:px-10 sm:py-10">
+            <div className="flex max-w-3xl flex-col gap-2">
+              <div className="flex items-center gap-2.5">
+                <Compass
+                  className="size-6 shrink-0 text-gold"
+                  aria-hidden="true"
+                />
+                <h2 className="font-display text-2xl font-bold text-primary-foreground sm:text-3xl">
+                  Explore Our Pakistan Gateways &amp; Haramain Guides
+                </h2>
+              </div>
+              <p className="text-sm leading-relaxed text-primary-foreground/85">
+                Browse live departure batches, compare Makkah and Madinah hotel
+                walking distances, or review our 20+ operational FAQs before
+                speaking with a travel director.
+              </p>
             </div>
-            <p className="text-sm leading-relaxed text-primary-foreground/85">
-              Browse live departure batches, compare Makkah and Madinah hotel
-              walking distances, or review our 20+ operational FAQs before
-              speaking with a travel director.
-            </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold sm:text-sm">
-            <Link
-              href="/umrah-packages/from-lahore"
-              className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Umrah from Lahore (LHE)
-            </Link>
-            <Link
-              href="/umrah-packages/from-karachi"
-              className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Umrah from Karachi (KHI)
-            </Link>
-            <Link
-              href="/umrah-packages/from-islamabad"
-              className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Umrah from Islamabad (ISB)
-            </Link>
-            <Link
-              href="/faq"
-              className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Pilgrimage FAQs
-            </Link>
-            <Link
-              href="/terms"
-              className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Booking Terms
-            </Link>
-          </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs font-semibold sm:text-sm">
+              <Link
+                href="/umrah-packages/from-lahore"
+                className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+              >
+                Umrah from Lahore (LHE)
+              </Link>
+              <Link
+                href="/umrah-packages/from-karachi"
+                className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+              >
+                Umrah from Karachi (KHI)
+              </Link>
+              <Link
+                href="/umrah-packages/from-islamabad"
+                className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+              >
+                Umrah from Islamabad (ISB)
+              </Link>
+              <Link
+                href="/faq"
+                className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+              >
+                Pilgrimage FAQs
+              </Link>
+              <Link
+                href="/terms"
+                className="inline-flex min-h-9 items-center rounded-full border border-gold/40 bg-primary-foreground/10 px-4 py-1.5 text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+              >
+                Booking Terms
+              </Link>
+            </div>
+          </Card>
         </section>
       </div>
     </div>

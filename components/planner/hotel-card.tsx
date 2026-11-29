@@ -2,6 +2,19 @@
 
 import React, { useState } from "react"
 import NextImage, { type ImageProps } from "next/image"
+import {
+  Star,
+  Footprints,
+  Bus,
+  Check,
+  Sparkles,
+  ArrowRight,
+} from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
+import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
+import { cn } from "@/lib/utils"
+import type { PlannerHotelItem } from "./planner-context"
 
 const Image = (
   typeof NextImage === "object" &&
@@ -11,9 +24,6 @@ const Image = (
     ? (NextImage as { default: React.ComponentType<ImageProps> }).default
     : NextImage
 ) as React.ComponentType<ImageProps>
-import type { PlannerHotelItem } from "./planner-context"
-import { Star, Footprints, Bus, Check, Sparkles, ArrowRight } from "lucide-react"
-import { cn } from "@/lib/utils"
 
 interface HotelCardProps {
   hotel: PlannerHotelItem
@@ -51,7 +61,7 @@ export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
   )
 
   return (
-    <div
+    <Card
       onClick={onSelect}
       role="button"
       tabIndex={0}
@@ -63,21 +73,21 @@ export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
         }
       }}
       className={cn(
-        "group relative flex flex-col rounded-2xl border overflow-hidden transition-all duration-200 cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059]",
+        "group relative flex cursor-pointer flex-col gap-0 overflow-hidden rounded-2xl border py-0 text-left ring-0 transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 motion-reduce:transition-none",
         isSelected
-          ? "border-[#0A3622] bg-white ring-2 ring-[#0A3622] shadow-md shadow-[#0A3622]/10"
-          : "border-[#E6DEC8] bg-[#FAF7F0]/30 hover:border-[#C5A059] hover:bg-white hover:shadow-xs"
+          ? "border-primary bg-card shadow-md shadow-primary/10 ring-2 ring-primary"
+          : "border-border bg-secondary/40 hover:border-gold-border hover:bg-card hover:shadow-xs"
       )}
     >
       {/* Top Image Banner */}
-      <div className="relative h-44 w-full shrink-0 overflow-hidden bg-[#0A3622]">
+      <div className="relative h-44 w-full shrink-0 overflow-hidden bg-primary">
         <Image
           src={imgSrc}
           alt={hotel.name}
           fill
           sizes="(max-width: 640px) 100vw, 50vw"
           unoptimized={!isConfiguredImageHost(imgSrc)}
-          className="object-cover transition-transform duration-300 group-hover:scale-105"
+          className="object-cover"
           onError={() => {
             if (imgSrc !== FALLBACK_HOTEL_IMAGE) {
               setImgSrc(FALLBACK_HOTEL_IMAGE)
@@ -86,47 +96,47 @@ export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
         />
 
         {/* Gradient Overlay for Top and Bottom readability */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/35 pointer-events-none" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/35" />
 
         {/* Top-Left Access Type Badge (Walking / Shuttle) */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-md bg-black/75 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs">
+        <Badge className="absolute top-2.5 left-2.5 rounded-md border border-white/15 bg-sidebar px-2.5 py-1 text-xs font-semibold text-sidebar-foreground shadow-xs">
           {isWalking ? (
             <>
-              <Footprints className="size-3.5 text-[#D1FAE5]" />
+              <Footprints
+                className="size-3.5 text-status-success-bg"
+                aria-hidden="true"
+              />
               <span>Walking Distance</span>
             </>
           ) : (
             <>
-              <Bus className="size-3.5 text-[#FEF3C7]" />
+              <Bus className="size-3.5 text-gold" aria-hidden="true" />
               <span>24/7 Free Shuttle</span>
             </>
           )}
-        </div>
+        </Badge>
 
         {/* Top-Right Badge: Selected or Featured */}
         {isSelected ? (
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 rounded-md bg-[#0A3622] border border-[#C5A059] px-2.5 py-1 text-[10px] font-bold text-white shadow-xs">
-            <Check className="size-3 text-[#C5A059] stroke-[3]" />
+          <Badge className="absolute top-2.5 right-2.5 rounded-md border border-gold-border bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground shadow-xs">
+            <Check className="size-3 stroke-[3] text-gold" aria-hidden="true" />
             <span>Selected Property</span>
-          </div>
+          </Badge>
         ) : hotel.isFeatured ? (
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-1 rounded-md bg-[#C5A059] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#0A3622] shadow-xs">
-            <Sparkles className="size-3" />
+          <Badge className="absolute top-2.5 right-2.5 rounded-md bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground shadow-xs">
+            <Sparkles className="size-3" aria-hidden="true" />
             <span>Courtyard Pick</span>
-          </div>
+          </Badge>
         ) : null}
 
         {/* Bottom-Left: Star Rating stars + Star Tier Pill */}
-        <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-md bg-black/60 backdrop-blur-xs px-2.5 py-1 border border-white/10 shadow-xs">
-          <div className="flex items-center gap-0.5">
+        <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-md border border-white/15 bg-sidebar/95 px-2.5 py-1 shadow-xs">
+          <div className="flex items-center gap-0.5" aria-hidden="true">
             {Array.from({ length: hotel.starRating }).map((_, i) => (
-              <Star
-                key={i}
-                className="size-3 fill-[#C5A059] text-[#C5A059]"
-              />
+              <Star key={i} className="size-3 fill-gold text-gold" />
             ))}
           </div>
-          <span className="text-[11px] font-bold text-white ml-0.5">
+          <span className="ml-0.5 text-xs font-bold text-sidebar-foreground">
             {hotel.starRating === 5
               ? "5-Star Luxury"
               : hotel.starRating === 4
@@ -140,28 +150,37 @@ export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
         </div>
 
         {/* Bottom-Right: Invariant #2 — Never expose raw hotel rates; display Live Rate badge */}
-        <div className="absolute bottom-2.5 right-2.5 rounded-md bg-black/65 backdrop-blur-xs px-2 py-0.5 border border-[#C5A059]/40 text-[10px] font-semibold text-[#FAF7F0]">
-          Live Rate — Confirmed upon submission
-        </div>
+        <Badge
+          variant="outline"
+          className="absolute right-2.5 bottom-2.5 rounded-md border-gold-border/60 bg-sidebar/95 px-2 py-0.5 text-xs font-semibold text-sidebar-foreground"
+        >
+          {LIVE_RATE_CONFIRMATION_LABEL}
+        </Badge>
       </div>
 
       {/* Full-Width Card Body */}
       <div className="flex flex-1 flex-col justify-between p-4">
         <div className="space-y-2.5">
           {/* Hotel Name */}
-          <h4 className="text-base font-bold text-[#0A3622] leading-snug group-hover:text-[#7A5C1E] transition-colors">
+          <h4 className="text-base leading-snug font-bold text-primary transition-colors group-hover:text-gold-text motion-reduce:transition-none">
             {hotel.name}
           </h4>
 
           {/* Distance Badge */}
-          <div className="inline-flex items-center gap-1.5 rounded-md bg-[#FAF7F0] px-2.5 py-1 text-xs font-semibold text-[#0A3622] border border-[#E6DEC8]">
-            <Footprints className="size-3.5 text-[#C5A059] shrink-0" />
+          <Badge
+            variant="outline"
+            className="rounded-md border-border bg-secondary px-2.5 py-1 text-xs font-semibold text-primary"
+          >
+            <Footprints
+              className="size-3.5 shrink-0 text-gold-text"
+              aria-hidden="true"
+            />
             <span>{hotel.distanceLabel}</span>
-          </div>
+          </Badge>
 
           {/* Location Note (if present) */}
           {hotel.locationNotes && (
-            <p className="text-[11px] text-[#686E65] leading-relaxed line-clamp-2">
+            <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
               {hotel.locationNotes}
             </p>
           )}
@@ -170,44 +189,53 @@ export function HotelCard({ hotel, isSelected, onSelect }: HotelCardProps) {
           {hotel.amenities && hotel.amenities.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               {hotel.amenities.slice(0, 4).map((amenity, idx) => (
-                <span
+                <Badge
                   key={idx}
-                  className="rounded-md bg-[#F5EFE6] border border-[#E6DEC8]/60 px-2 py-0.5 text-[10px] font-medium text-[#686E65]"
+                  variant="secondary"
+                  className="rounded-md border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
                 >
                   {amenity}
-                </span>
+                </Badge>
               ))}
             </div>
           )}
         </div>
 
         {/* Card Footer */}
-        <div className="mt-4 pt-3 border-t border-[#E6DEC8]/70 flex items-center justify-between gap-2">
-          <span className="text-xs text-[#686E65] font-medium">
-            {hotel.city === "makkah" ? "Makkah Holy City" : "Madinah Al-Munawwarah"}
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
+          <span className="text-xs font-medium text-muted-foreground">
+            {hotel.city === "makkah"
+              ? "Makkah Holy City"
+              : "Madinah Al-Munawwarah"}
           </span>
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all",
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors motion-reduce:transition-none",
               isSelected
-                ? "bg-[#0A3622] text-white shadow-xs"
-                : "bg-[#FAF7F0] text-[#0A3622] border border-[#E6DEC8] group-hover:bg-[#0A3622] group-hover:text-white group-hover:border-[#0A3622]"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "border border-border bg-secondary text-primary group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground"
             )}
           >
             {isSelected ? (
               <>
-                <Check className="size-3.5 stroke-[3] text-[#C5A059]" />
-                <span>Selected Property ✓</span>
+                <Check
+                  className="size-3.5 stroke-[3] text-gold"
+                  aria-hidden="true"
+                />
+                <span>Selected Property</span>
               </>
             ) : (
               <>
                 <span>Select Hotel</span>
-                <ArrowRight className="size-3.5 text-[#C5A059]" />
+                <ArrowRight
+                  className="size-3.5 text-gold-text group-hover:text-gold"
+                  aria-hidden="true"
+                />
               </>
             )}
           </span>
         </div>
       </div>
-    </div>
+    </Card>
   )
 }

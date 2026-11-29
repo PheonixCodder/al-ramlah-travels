@@ -5,9 +5,11 @@ import { useState } from "react"
 import { updateAgencySettings } from "@/app/actions/catalog"
 import { DEFAULT_OFFICE_ADDRESS } from "@/lib/company-info"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
+import { toast } from "@/components/ui/toast"
 import {
   Building2,
   Phone,
@@ -202,14 +204,19 @@ export function SettingsClient({
         ibanVerified: Boolean(officialIban.trim()) && ibanVerified,
       })
       if (!res.success) {
-        setError(res.error || "Failed to update agency settings.")
+        const msg = res.error || "Failed to update agency settings."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
         return
       }
       setSuccess(true)
+      toast.add({ title: "Agency settings saved", type: "success" })
       setTimeout(() => setSuccess(false), 3500)
     } catch (err: unknown) {
-      if (err instanceof Error) setError(err.message)
-      else setError("Failed to update agency settings.")
+      const msg =
+        err instanceof Error ? err.message : "Failed to update agency settings."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -428,26 +435,29 @@ export function SettingsClient({
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-secondary/50 p-3 text-xs">
-              <input
-                type="checkbox"
+            <Label
+              htmlFor="as-iban-verified"
+              className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-secondary/50 p-3 text-xs"
+            >
+              <Checkbox
+                id="as-iban-verified"
                 checked={ibanVerified && Boolean(officialIban.trim())}
                 disabled={!officialIban.trim()}
-                onChange={(e) => setIbanVerified(e.target.checked)}
-                className="mt-0.5 size-4 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                onCheckedChange={(checked) => setIbanVerified(checked === true)}
+                className="mt-0.5"
               />
               <div>
                 <span className="block font-semibold text-foreground">
                   Confirm IBAN is verified by Finance &amp; authorize printing
                   on pilgrim PDF quotations
                 </span>
-                <span className="text-muted-foreground">
+                <span className="font-normal text-muted-foreground">
                   When unchecked, pilgrim quotations display a safe Lahore HQ
                   bank-verification instruction instead of an unverified account
                   number.
                 </span>
               </div>
-            </label>
+            </Label>
           </div>
 
           {/* Contact Communications Card */}

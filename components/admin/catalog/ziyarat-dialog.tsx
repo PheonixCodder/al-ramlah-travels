@@ -14,9 +14,16 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import { upsertZiyaratPlace } from "@/app/actions/catalog"
 import { Loader2, Plus } from "lucide-react"
 
@@ -77,17 +84,23 @@ function ZiyaratFormBody({
         sortOrder,
       })
       if (res.success) {
+        toast.add({
+          title: place ? "Ziyarat site updated" : "Ziyarat site added",
+          description: name,
+          type: "success",
+        })
         onSuccess()
         router.refresh()
       } else {
-        setError(res.error || "Failed to save Ziyarat place.")
+        const msg = res.error || "Failed to save Ziyarat place."
+        setError(msg)
+        toast.add({ title: "Save failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("Failed to save Ziyarat place.")
-      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to save Ziyarat place."
+      setError(msg)
+      toast.add({ title: "Save failed", description: msg, type: "error" })
     } finally {
       setLoading(false)
     }
@@ -105,23 +118,32 @@ function ZiyaratFormBody({
       </DialogHeader>
 
       {error && (
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertDescription className="text-xs text-status-danger">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5 py-2">
         <div className="space-y-1.5">
           <Label htmlFor="z-city">Holy City</Label>
-          <select
+          <NativeSelect
             id="z-city"
             value={city}
             onChange={(e) => setCity(e.target.value as "makkah" | "madinah")}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full [&_select]:h-9 [&_select]:bg-background"
           >
-            <option value="makkah">Makkah Al-Mukarramah</option>
-            <option value="madinah">Madinah Al-Munawwarah</option>
-          </select>
+            <NativeSelectOption value="makkah">
+              Makkah Al-Mukarramah
+            </NativeSelectOption>
+            <NativeSelectOption value="madinah">
+              Madinah Al-Munawwarah
+            </NativeSelectOption>
+          </NativeSelect>
         </div>
 
         <div className="space-y-1.5">
@@ -172,15 +194,17 @@ function ZiyaratFormBody({
         </div>
 
         <div className="flex items-center justify-between border-t border-border pt-3">
-          <label className="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+          <Label
+            htmlFor="z-active"
+            className="flex cursor-pointer items-center gap-2 text-xs"
+          >
+            <Checkbox
+              id="z-active"
               checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onCheckedChange={(checked) => setIsActive(checked === true)}
             />
             <span className="font-medium">Active in Ziyarat Tour</span>
-          </label>
+          </Label>
           <div className="flex items-center gap-1.5">
             <Label htmlFor="z-sort" className="text-xs">
               Sort:

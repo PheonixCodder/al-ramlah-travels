@@ -1,4 +1,4 @@
-/* Hallmark · Al Ramlah Travels — Sacred Haramain Luxury */
+/* Al Ramlah Travels — Royal Midnight Petrol Teal & Champagne Gold (Official Brand System) */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -7,14 +7,20 @@
 @custom-variant dark (&:where(.never-dark *));
 
 @theme inline {
-  --font-display: var(--font-display);
-  --font-serif: var(--font-display);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
-  --font-arabic: var(--font-arabic), "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif;
+  --font-display: var(--font-display), Georgia, serif;
+  --font-serif: var(--font-display), Georgia, serif;
+  --font-heading: var(--font-sans), system-ui, sans-serif;
+  --font-sans: var(--font-sans), system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+  --font-arabic-ui:
+    var(--font-arabic-ui), "Noto Naskh Arabic", system-ui, sans-serif;
+  --font-arabic:
+    var(--font-arabic), var(--font-arabic-ui), "Noto Naskh Arabic", serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
 
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -23,6 +29,7 @@
   --color-popover-foreground: var(--popover-foreground);
 
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
 
   --color-secondary: var(--secondary);
@@ -86,93 +93,96 @@
 :root {
   color-scheme: light;
 
-  /* Warm Ivory canvas */
-  --background: oklch(0.975 0.012 85);
-  --foreground: oklch(0.18 0.015 155);
+  /* Warm Alabaster Pearl Canvas (~#FAF9F6) with cool-slate ink (#0F2230) */
+  --background: oklch(0.985 0.004 90);
+  --foreground: oklch(0.21 0.025 232);
+  --surface: oklch(0.968 0.006 220);
+  --surface-foreground: oklch(0.21 0.025 232);
 
-  /* Elevated Alabaster Card & Popover */
+  /* Pure White Elevated Card & Popover (#FFFFFF) */
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.015 155);
+  --card-foreground: oklch(0.21 0.025 232);
 
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.015 155);
+  --popover-foreground: oklch(0.21 0.025 232);
 
-  /* Deep Haramain Emerald */
-  --primary: oklch(0.26 0.08 155);
-  --primary-foreground: oklch(1 0 0);
+  /* Royal Midnight Petrol Teal (Sampled directly from al-ramlah-travels-banner.jpg #0A2433 -> #11374B) */
+  --primary: oklch(0.25 0.045 232);
+  --primary-hover: oklch(0.31 0.055 228);
+  --primary-foreground: oklch(0.99 0.003 90);
 
-  /* Alabaster Parchment */
-  --secondary: oklch(0.95 0.018 80);
-  --secondary-foreground: oklch(0.26 0.08 155);
+  /* Crisp Alabaster-Mist Secondary (#F3F5F6) */
+  --secondary: oklch(0.96 0.006 220);
+  --secondary-foreground: oklch(0.25 0.045 232);
 
-  --muted: oklch(0.95 0.018 80);
-  /* WCAG 2.2 AA calibrated (>= 7.4:1 solid, >= 4.5:1 at /80 opacity on Warm Ivory) */
-  --muted-foreground: oklch(0.42 0.025 150);
+  --muted: oklch(0.958 0.006 220);
+  /* WCAG 2.2 AA calibrated (>= 7.2:1 solid on Alabaster Pearl) */
+  --muted-foreground: oklch(0.44 0.022 232);
 
-  /* Metallic Gold (decorative fills/borders) + AA text-safe Burnished Gold (--gold-text >= 6.2:1) */
-  --accent: oklch(0.92 0.04 85);
-  --accent-foreground: oklch(0.26 0.08 155);
+  /* Brushed Champagne Gold (matches banner calligraphy #D4B06A) + AA text-safe Burnished Gold (#8A6420 >= 5.2:1) */
+  --accent: oklch(0.94 0.032 84);
+  --accent-foreground: oklch(0.25 0.045 232);
 
-  --gold: oklch(0.79 0.11 85);
-  --gold-text: oklch(0.46 0.11 80);
-  --gold-foreground: oklch(0.20 0.06 155);
-  --gold-border: oklch(0.76 0.09 85);
+  --gold: oklch(0.77 0.095 82);
+  --gold-text: oklch(0.48 0.105 76);
+  --gold-foreground: oklch(0.19 0.04 234);
+  --gold-border: oklch(0.76 0.08 82);
 
-  --destructive: oklch(0.48 0.20 27);
+  --destructive: oklch(0.48 0.2 27);
   --destructive-foreground: oklch(0.98 0 0);
 
   /* Semantic Operational Status Palette (Spec 0028 — >= 6.4:1 AA text contrast on light status fills) */
   --status-success: oklch(0.32 0.09 155);
   --status-success-bg: oklch(0.95 0.025 155);
-  --status-success-border: oklch(0.80 0.05 155);
+  --status-success-border: oklch(0.8 0.05 155);
 
   --status-warning: oklch(0.42 0.11 78);
   --status-warning-bg: oklch(0.95 0.035 85);
-  --status-warning-border: oklch(0.80 0.08 82);
+  --status-warning-border: oklch(0.8 0.08 82);
 
   --status-danger: oklch(0.44 0.18 27);
   --status-danger-bg: oklch(0.95 0.025 25);
-  --status-danger-border: oklch(0.80 0.07 25);
+  --status-danger-border: oklch(0.8 0.07 25);
 
   --status-info: oklch(0.36 0.09 235);
   --status-info-bg: oklch(0.95 0.02 235);
-  --status-info-border: oklch(0.80 0.05 235);
+  --status-info-border: oklch(0.8 0.05 235);
 
-  /* Form boundaries calibrated to >= 3.3:1 UI component contrast (WCAG 1.4.11 AA) */
-  --border: oklch(0.84 0.022 85);
-  --input: oklch(0.62 0.025 85);
-  --ring: oklch(0.26 0.08 155);
+  /* Form & card boundaries calibrated for clean visual definition (>= 3.3:1 UI input contrast) */
+  --border: oklch(0.895 0.008 225);
+  --input: oklch(0.64 0.018 228);
+  --ring: oklch(0.31 0.055 228);
 
-  /* Admin Sidebar: Deep Emerald Night */
-  --sidebar: oklch(0.16 0.05 155);
-  --sidebar-foreground: oklch(0.95 0.01 85);
-  --sidebar-primary: oklch(0.72 0.12 85);
-  --sidebar-primary-foreground: oklch(0.16 0.05 155);
-  --sidebar-accent: oklch(0.22 0.06 155);
-  --sidebar-accent-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(0.22 0.04 155);
-  --sidebar-ring: oklch(0.72 0.12 85);
+  /* Deep Midnight Sanctuary Rail & Hero Backdrop Anchor (#071A26) */
+  --sidebar: oklch(0.19 0.04 234);
+  --sidebar-foreground: oklch(0.96 0.008 85);
+  --sidebar-primary: oklch(0.77 0.095 82);
+  --sidebar-primary-foreground: oklch(0.19 0.04 234);
+  --sidebar-accent: oklch(0.25 0.048 232);
+  --sidebar-accent-foreground: oklch(0.99 0 0);
+  --sidebar-border: oklch(0.26 0.038 232);
+  --sidebar-ring: oklch(0.77 0.095 82);
 
   /* Recharts Luxury Palette */
-  --chart-1: oklch(0.26 0.08 155);
-  --chart-2: oklch(0.72 0.12 85);
-  --chart-3: oklch(0.58 0.16 230);
-  --chart-4: oklch(0.68 0.16 75);
-  --chart-5: oklch(0.42 0.025 150);
+  --chart-1: oklch(0.25 0.045 232);
+  --chart-2: oklch(0.74 0.105 82);
+  --chart-3: oklch(0.48 0.11 210);
+  --chart-4: oklch(0.66 0.14 70);
+  --chart-5: oklch(0.46 0.03 232);
 
   --radius: 0.625rem;
 
-  /* Haramain Pattern & Metallic Gold Gradient Stops */
-  --haramain-pattern-gold: oklch(0.72 0.12 85 / 0.12);
-  --haramain-pattern-emerald: oklch(0.26 0.08 155 / 0.08);
-  --haramain-pattern-dark-gold: oklch(0.72 0.12 85 / 0.14);
-  --gold-gradient-bright: #d4af37;
-  --gold-gradient-sheen: #f5e6c8;
-  --gold-gradient-deep: #aa771c;
-  --gold-gradient-base: #c5a059;
-  --gold-gradient-warm: #ecd9b0;
-  --gold-gradient-bronze: #8f6e2a;
-  --gold-gradient-ivory: #f5efe6;
+  /* Haramain Pattern & Brushed Champagne Gold Stops */
+  --haramain-pattern-gold: oklch(0.77 0.095 82 / 0.11);
+  --haramain-pattern-emerald: oklch(0.31 0.055 228 / 0.09);
+  --haramain-pattern-dark-gold: oklch(0.77 0.095 82 / 0.14);
+  --gold-gradient-bright: #e5cfa0;
+  --gold-gradient-sheen: #f4e6c4;
+  --gold-gradient-deep: #b68e4e;
+  --gold-gradient-base: #d4b06a;
+  --gold-gradient-warm: #ebd5a6;
+  --gold-gradient-bronze: #967236;
+  --gold-gradient-ivory: #f8f2e4;
 }
 
 @layer base {
@@ -186,42 +196,77 @@
   body {
     @apply bg-background text-foreground antialiased;
     color-scheme: light;
+    caret-color: var(--primary);
   }
   html {
     @apply font-sans;
     color-scheme: light;
   }
+  a {
+    text-underline-offset: 3px;
+  }
 }
 
-/* Islamic Geometric Watermark Utilities */
+/* Subtle Islamic Geometric Watermark Utilities */
 .bg-haramain-pattern {
-  background-image: radial-gradient(circle at center, var(--haramain-pattern-gold) 1.5px, transparent 1.5px),
-                    radial-gradient(circle at center, var(--haramain-pattern-emerald) 1.5px, transparent 1.5px);
+  background-image:
+    radial-gradient(
+      circle at center,
+      var(--haramain-pattern-gold) 1.5px,
+      transparent 1.5px
+    ),
+    radial-gradient(
+      circle at center,
+      var(--haramain-pattern-emerald) 1.5px,
+      transparent 1.5px
+    );
   background-size: 24px 24px;
-  background-position: 0 0, 12px 12px;
+  background-position:
+    0 0,
+    12px 12px;
 }
 
 .bg-haramain-dark-pattern {
-  background-image: radial-gradient(circle at center, var(--haramain-pattern-dark-gold) 1.5px, transparent 1.5px);
+  background-image: radial-gradient(
+    circle at center,
+    var(--haramain-pattern-dark-gold) 1.5px,
+    transparent 1.5px
+  );
   background-size: 28px 28px;
 }
 
-/* Metallic Gold Gradients */
+/* Metallic Gold Utilities */
 .text-gold-gradient {
-  background: linear-gradient(135deg, var(--gold-gradient-bright) 0%, var(--gold-gradient-sheen) 45%, var(--gold-gradient-deep) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--gold-gradient-bright) 0%,
+    var(--gold-gradient-sheen) 45%,
+    var(--gold-gradient-deep) 100%
+  );
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .bg-gold-gradient {
-  background: linear-gradient(135deg, var(--gold-gradient-base) 0%, var(--gold-gradient-warm) 50%, var(--gold-gradient-bronze) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--gold-gradient-base) 0%,
+    var(--gold-gradient-warm) 50%,
+    var(--gold-gradient-bronze) 100%
+  );
 }
 
 .border-gold-gradient {
-  border-image: linear-gradient(to right, var(--gold-gradient-base), var(--gold-gradient-ivory), var(--gold-gradient-base)) 1;
+  border-image: linear-gradient(
+      to right,
+      var(--gold-gradient-base),
+      var(--gold-gradient-ivory),
+      var(--gold-gradient-base)
+    )
+    1;
 }
 
-/* Monospace & Tabular Number Alignments (mandatory for PKR/SAR prices, refs, dates & SLA timers) */
+/* Tabular Numeral Alignment (for PKR/SAR prices, refs, dates & SLA timers) */
 .font-mono,
 .tabular-nums {
   font-variant-numeric: tabular-nums;

@@ -3,16 +3,6 @@
 import React, { useState } from "react"
 import dynamic from "next/dynamic"
 import {
-  usePlanner,
-  type PlannerSubmissionPayload,
-} from "./planner-context"
-import { formatDisplayDate } from "./planner-date-picker"
-import { formatCitySequence } from "@/lib/domain"
-
-const LeadCaptureDialog = dynamic(() =>
-  import("./lead-capture-dialog").then((mod) => mod.LeadCaptureDialog)
-)
-import {
   Calendar,
   Users,
   ShieldCheck,
@@ -22,7 +12,27 @@ import {
   Compass,
   Sparkles,
   ArrowRight,
+  Pencil,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
+import { formatCitySequence } from "@/lib/domain"
+import {
+  usePlanner,
+  type PlannerSubmissionPayload,
+} from "./planner-context"
+import { formatDisplayDate } from "./planner-date-picker"
+
+const LeadCaptureDialog = dynamic(() =>
+  import("./lead-capture-dialog").then((mod) => mod.LeadCaptureDialog)
+)
 
 export function LiveSummaryCard() {
   const {
@@ -126,14 +136,14 @@ export function LiveSummaryCard() {
 
   return (
     <>
-      <div className="sticky top-20 w-full rounded-2xl border border-[#C5A059]/50 bg-white p-5 shadow-lg shadow-[#0A3622]/5">
+      <Card className="sticky top-20 w-full rounded-2xl border border-gold-border/60 py-0 shadow-lg shadow-primary/5 ring-0">
         {/* Header */}
-        <div className="mb-4 flex items-center justify-between border-b border-[#E6DEC8] pb-3">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border px-5 pt-5 pb-3">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#7A5C1E]">
+            <span className="text-xs font-semibold text-gold-text">
               Live Itinerary Card
             </span>
-            <h3 className="text-base font-bold text-[#0A3622]">
+            <CardTitle className="text-base font-bold text-primary">
               {presetMode === "complete_umrah"
                 ? "Complete Umrah Journey"
                 : presetMode === "visa_only"
@@ -145,250 +155,329 @@ export function LiveSummaryCard() {
                       : presetMode === "transport_only"
                         ? "VIP Transport Fleet"
                         : "Custom Package"}
-            </h3>
+            </CardTitle>
           </div>
-          <span className="flex size-7 items-center justify-center rounded-full bg-[#FAF7F0] border border-[#C5A059] text-[#7A5C1E]">
-            <Sparkles className="size-3.5" />
+          <span className="flex size-7 items-center justify-center rounded-full border border-gold-border bg-secondary text-gold-text">
+            <Sparkles className="size-3.5" aria-hidden="true" />
           </span>
-        </div>
+        </CardHeader>
 
-        {/* Travel Parameters Summary */}
-        <div className="mb-4 flex flex-col gap-2 rounded-xl bg-[#FAF7F0] p-3 border border-[#E6DEC8]">
-          <button
-            type="button"
-            onClick={() => goToStep("setup")}
-            className="flex items-center justify-between text-xs text-left w-full hover:opacity-80 transition-opacity"
-          >
-            <span className="flex items-center gap-1.5 text-[#686E65]">
-              <Calendar className="size-3 text-[#C5A059]" />
-              Dates in KSA:
-            </span>
-            <span className="font-semibold text-[#1A1D1A] tabular-nums">
-              {dates.totalKsaDays} Days ({formatDisplayDate(dates.arrivalDate)} → {formatDisplayDate(dates.departureDate)})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => goToStep("setup")}
-            className="flex items-center justify-between text-xs text-left w-full hover:opacity-80 transition-opacity"
-          >
-            <span className="flex items-center gap-1.5 text-[#686E65]">
-              <Users className="size-3 text-[#C5A059]" />
-              Pilgrims:
-            </span>
-            <span className="font-semibold text-[#1A1D1A] tabular-nums">
-              {travellers.bedAndSeatCount} Beds/Seats ({travellers.totalPassportCount} Passports)
-            </span>
-          </button>
-
-          {hasCityLegs && itinerary.citySequence && (
-            <button
-              type="button"
-              onClick={() => goToStep("setup")}
-              className="flex items-center justify-between text-xs text-left w-full hover:opacity-80 transition-opacity"
-            >
-              <span className="flex items-center gap-1.5 text-[#686E65]">
-                <Compass className="size-3 text-[#C5A059]" />
-                Route:
+        <CardContent className="p-5">
+          {/* Travel Parameters Summary */}
+          <div className="mb-4 flex flex-col gap-2 rounded-xl border border-border bg-secondary p-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <Calendar
+                  className="size-3 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Dates in KSA:</span>
               </span>
-              <span className="font-semibold text-[#1A1D1A]">
-                {formatCitySequence(itinerary.citySequence)}
+              <span className="text-right font-semibold text-foreground tabular-nums">
+                {dates.totalKsaDays} Days ({formatDisplayDate(dates.arrivalDate)}{" "}
+                → {formatDisplayDate(dates.departureDate)})
               </span>
-            </button>
-          )}
-        </div>
+            </div>
 
-        {/* Itemized Summary Items */}
-        <div className="mb-5 flex flex-col gap-2.5 text-xs">
-          {pillars.visa && (
-            <button
-              type="button"
-              onClick={() => goToStep("setup")}
-              className="flex items-start justify-between border-b border-[#E6DEC8]/60 pb-2 text-left w-full hover:bg-[#FAF7F0]/40 rounded px-1 transition-colors"
-            >
-              <div className="flex items-center gap-1.5">
-                <ShieldCheck className="size-3.5 text-[#0A3622]" />
-                <span className="font-semibold text-[#1A1D1A]">
-                  Umrah Visa
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <Users className="size-3 text-gold-text" aria-hidden="true" />
+                <span>Pilgrims:</span>
+              </span>
+              <span className="font-semibold text-foreground tabular-nums">
+                {travellers.bedAndSeatCount} Beds/Seats (
+                {travellers.totalPassportCount} Passports)
+              </span>
+            </div>
+
+            {hasCityLegs && itinerary.citySequence && (
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <Compass
+                    className="size-3 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>Route:</span>
+                </span>
+                <span className="font-semibold text-foreground">
+                  {formatCitySequence(itinerary.citySequence)}
                 </span>
               </div>
-              <span className="text-[11px] text-[#0A3622] font-medium tabular-nums">
-                {travellers.totalPassportCount} Passports
-              </span>
-            </button>
-          )}
+            )}
 
-          {pillars.flights && (
-            <button
-              type="button"
-              onClick={() => goToStep("flights")}
-              className="flex items-start justify-between border-b border-[#E6DEC8]/60 pb-2 text-left w-full hover:bg-[#FAF7F0]/40 rounded px-1 transition-colors"
-            >
-              <div className="flex items-center gap-1.5">
-                <Plane className="size-3.5 text-[#0A3622]" />
-                <div>
-                  <span className="font-semibold text-[#1A1D1A]">
-                    Flights ({flights.routeType === "direct" ? "Direct" : "1-Stop"})
+            <div className="flex justify-end border-t border-border/60 pt-1.5">
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={() => goToStep("setup")}
+                className="h-auto p-0 text-xs font-semibold text-gold-text hover:text-primary"
+              >
+                <Pencil className="size-3" aria-hidden="true" />
+                <span>Edit Dates &amp; Pilgrims</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* Itemized Summary Items */}
+          <div className="mb-5 flex flex-col gap-2.5 text-xs">
+            {pillars.visa && (
+              <div className="flex items-start justify-between gap-2 border-b border-border pb-2">
+                <div className="flex items-center gap-1.5">
+                  <ShieldCheck
+                    className="size-3.5 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span className="font-semibold text-foreground">
+                    Umrah Visa
                   </span>
-                  <p className="text-[10px] text-[#686E65]">
-                    From {depCity?.cityName ?? "Pakistan"} ({flights.cabinClass})
-                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-primary tabular-nums">
+                    {travellers.totalPassportCount} Passports
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => goToStep("setup")}
+                    aria-label="Edit Umrah Visa setup"
+                    className="h-5 px-1.5 text-xs text-gold-text hover:text-primary"
+                  >
+                    Edit
+                  </Button>
                 </div>
               </div>
-              <span className="text-[11px] text-[#686E65]">
-                {airline?.iataCode ?? "Best Rate"}
-              </span>
-            </button>
-          )}
+            )}
 
-          {pillars.hotels && (
-            <button
-              type="button"
-              onClick={() => goToStep("hotels")}
-              className="flex flex-col gap-1 border-b border-[#E6DEC8]/60 pb-2 text-left w-full hover:bg-[#FAF7F0]/40 rounded px-1 transition-colors"
-            >
-              <div className="flex items-center gap-1.5">
-                <Building className="size-3.5 text-[#0A3622]" />
-                <span className="font-semibold text-[#1A1D1A] tabular-nums">
-                  Courtyard Hotels ({itinerary.stays.length} Leg{itinerary.stays.length > 1 ? "s" : ""})
-                </span>
-              </div>
-              {itinerary.stays.map((stay) => {
-                const hotel = hotels.find((h) => h.id === stay.hotelId)
-                return (
-                  <div
-                    key={stay.stayOrder}
-                    className="flex items-center justify-between pl-5 text-[11px] text-[#686E65]"
-                  >
-                    <span className="truncate max-w-[170px] tabular-nums">
-                      {stay.stayOrder}. {hotel?.name ?? stay.city.toUpperCase()} ({stay.nights}n)
+            {pillars.flights && (
+              <div className="flex items-start justify-between gap-2 border-b border-border pb-2">
+                <div className="flex items-center gap-1.5">
+                  <Plane className="size-3.5 text-primary" aria-hidden="true" />
+                  <div>
+                    <span className="font-semibold text-foreground">
+                      Flights (
+                      {flights.routeType === "direct" ? "Direct" : "1-Stop"})
                     </span>
-                    <span className="font-medium text-[#0A3622]">
-                      {stay.roomCategory === "private" ? "Private" : "Shared"} ·{" "}
-                      {(stay.mealPlan ?? "room_only").replace("_", " ")}
+                    <p className="text-xs text-muted-foreground">
+                      From {depCity?.cityName ?? "Pakistan"} (
+                      {flights.cabinClass})
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    {airline?.iataCode ?? "Best Rate"}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => goToStep("flights")}
+                    aria-label="Edit Flights"
+                    className="h-5 px-1.5 text-xs text-gold-text hover:text-primary"
+                  >
+                    Edit
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {pillars.hotels && (
+              <div className="flex flex-col gap-1 border-b border-border pb-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Building
+                      className="size-3.5 text-primary"
+                      aria-hidden="true"
+                    />
+                    <span className="font-semibold text-foreground tabular-nums">
+                      Courtyard Hotels ({itinerary.stays.length} Leg
+                      {itinerary.stays.length > 1 ? "s" : ""})
                     </span>
                   </div>
-                )
-              })}
-            </button>
-          )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => goToStep("hotels")}
+                    aria-label="Edit Hotels"
+                    className="h-5 px-1.5 text-xs text-gold-text hover:text-primary"
+                  >
+                    Edit
+                  </Button>
+                </div>
+                {itinerary.stays.map((stay) => {
+                  const hotel = hotels.find((h) => h.id === stay.hotelId)
+                  return (
+                    <div
+                      key={stay.stayOrder}
+                      className="flex items-center justify-between gap-2 pl-5 text-xs text-muted-foreground"
+                    >
+                      <span className="max-w-[170px] truncate tabular-nums">
+                        {stay.stayOrder}.{" "}
+                        {hotel?.name ?? stay.city.toUpperCase()} ({stay.nights}
+                        n)
+                      </span>
+                      <span className="font-medium text-primary capitalize">
+                        {stay.roomCategory === "private" ? "Private" : "Shared"}
+                        , {(stay.mealPlan ?? "room_only").replace("_", " ")}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
 
-          {pillars.transport && (
-            <button
-              type="button"
-              onClick={() => goToStep("transport")}
-              className="flex items-start justify-between border-b border-[#E6DEC8]/60 pb-2 text-left w-full hover:bg-[#FAF7F0]/40 rounded px-1 transition-colors"
-            >
-              <div className="flex items-center gap-1.5">
-                <Car className="size-3.5 text-[#0A3622]" />
-                <div>
-                  <span className="font-semibold text-[#1A1D1A]">
-                    Ground Transport Fleet
+            {pillars.transport && (
+              <div className="flex items-start justify-between gap-2 border-b border-border pb-2">
+                <div className="flex items-center gap-1.5">
+                  <Car className="size-3.5 text-primary" aria-hidden="true" />
+                  <div>
+                    <span className="font-semibold text-foreground">
+                      Ground Transport Fleet
+                    </span>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {activeSegments.length} Point-to-Point Leg
+                      {activeSegments.length !== 1 ? "s" : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-primary">
+                    {leadVehicle?.name ?? "Private Fleet"}
                   </span>
-                  <p className="text-[10px] text-[#686E65] tabular-nums">
-                    {activeSegments.length} Point-to-Point Leg{activeSegments.length !== 1 ? "s" : ""}
-                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => goToStep("transport")}
+                    aria-label="Edit Transport"
+                    className="h-5 px-1.5 text-xs text-gold-text hover:text-primary"
+                  >
+                    Edit
+                  </Button>
                 </div>
               </div>
-              <span className="text-[11px] font-medium text-[#0A3622]">
-                {leadVehicle?.name ?? "Private Fleet"}
-              </span>
-            </button>
-          )}
+            )}
 
-          {pillars.ziyarat && (
-            <button
-              type="button"
-              onClick={() => goToStep("ziyarat")}
-              className="flex items-start justify-between border-b border-[#E6DEC8]/60 pb-2 text-left w-full hover:bg-[#FAF7F0]/40 rounded px-1 transition-colors"
-            >
-              <div className="flex items-center gap-1.5">
-                <Compass className="size-3.5 text-[#0A3622]" />
-                <div>
-                  <span className="font-semibold text-[#1A1D1A]">
-                    Sacred Historical Ziyarat
+            {pillars.ziyarat && (
+              <div className="flex items-start justify-between gap-2 border-b border-border pb-2">
+                <div className="flex items-center gap-1.5">
+                  <Compass
+                    className="size-3.5 text-primary"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <span className="font-semibold text-foreground">
+                      Sacred Historical Ziyarat
+                    </span>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {ziyarat.selectedPlaceIds.length} Sanctuary{" "}
+                      {ziyarat.selectedPlaceIds.length === 1
+                        ? "Site"
+                        : "Sites"}{" "}
+                      Selected
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-primary">
+                    {ziyarat.scope === "both"
+                      ? "Makkah & Madinah"
+                      : ziyarat.scope === "makkah_only"
+                        ? "Makkah"
+                        : "Madinah"}
                   </span>
-                  <p className="text-[10px] text-[#686E65] tabular-nums">
-                    {ziyarat.selectedPlaceIds.length} Sanctuary{" "}
-                    {ziyarat.selectedPlaceIds.length === 1 ? "Site" : "Sites"} Selected
-                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => goToStep("ziyarat")}
+                    aria-label="Edit Ziyarat"
+                    className="h-5 px-1.5 text-xs text-gold-text hover:text-primary"
+                  >
+                    Edit
+                  </Button>
                 </div>
               </div>
-              <span className="text-[11px] font-medium text-[#0A3622]">
-                {ziyarat.scope === "both"
-                  ? "Makkah & Madinah"
-                  : ziyarat.scope === "makkah_only"
-                    ? "Makkah"
-                    : "Madinah"}
-              </span>
-            </button>
-          )}
-        </div>
+            )}
+          </div>
 
-        {/* Pricing Display Box (Business Invariant #2) */}
-        <div className="mb-5 rounded-xl border border-[#E6DEC8] bg-[#FAF7F0] p-4 text-center">
-          {isVisaOnly ? (
-            <div>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7A5C1E]">
-                Guaranteed Fixed Total (PKR)
-              </span>
-              <div className="font-mono text-2xl sm:text-3xl font-extrabold text-[#0A3622] my-1 tabular-nums">
-                PKR {visaCalc.totalVisaCostPkr.toLocaleString()}
+          {/* Pricing Display Box (Business Invariant #2) */}
+          <div className="mb-5 rounded-xl border border-border bg-secondary p-4 text-center">
+            {isVisaOnly ? (
+              <div>
+                <span className="text-xs font-semibold text-gold-text">
+                  Guaranteed Fixed Total (PKR)
+                </span>
+                <div className="my-1 font-mono text-2xl font-extrabold text-primary tabular-nums sm:text-3xl">
+                  PKR {visaCalc.totalVisaCostPkr.toLocaleString()}
+                </div>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {travellers.totalPassportCount} &times; PKR{" "}
+                  {visaCalc.pricePerPassportPkr.toLocaleString()} (Includes Visa
+                  &amp; Medical Insurance)
+                </p>
               </div>
-              <p className="text-[11px] text-[#686E65] tabular-nums">
-                {travellers.totalPassportCount} × PKR{" "}
-                {visaCalc.pricePerPassportPkr.toLocaleString()} (Includes Visa &amp; Medical Insurance)
-              </p>
-            </div>
-          ) : (
-            <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#0A3622] px-3 py-1 text-[11px] font-bold text-[#C5A059] shadow-xs">
-                <Sparkles className="size-3 text-[#C5A059]" />
-                <span>Live Rate — Confirmed upon submission</span>
+            ) : (
+              <div>
+                <Badge className="bg-primary px-3 py-1 text-xs font-bold text-gold shadow-xs">
+                  <Sparkles className="size-3 text-gold" aria-hidden="true" />
+                  <span>{LIVE_RATE_CONFIRMATION_LABEL}</span>
+                </Badge>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Airline seats, hotel courtyard rooms, and private fleet
+                  tariffs fluctuate dynamically. Our quoting desk locks in
+                  wholesale rates within 24 hours without hidden charges.
+                </p>
               </div>
-              <p className="text-[11px] text-[#686E65] mt-2 leading-relaxed">
-                Airline seats, hotel courtyard rooms, and private fleet tariffs fluctuate dynamically. Our quoting desk locks in wholesale rates within 24 hours without hidden charges.
-              </p>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
 
-        {/* Action Button */}
-        <button
-          type="button"
-          onClick={() => {
-            if (activeStepId !== "review") {
-              goToStep("review")
-            } else {
-              const formElem = document.getElementById("lead-contact-form")
-              if (formElem) {
-                formElem.scrollIntoView({ behavior: "smooth", block: "center" })
-                const inputElem = document.getElementById("lead-full-name")
-                inputElem?.focus()
+          {/* Action Button */}
+          <Button
+            type="button"
+            size="lg"
+            onClick={() => {
+              if (activeStepId !== "review") {
+                goToStep("review")
               } else {
-                setIsDialogOpen(true)
+                const formElem = document.getElementById("lead-contact-form")
+                if (formElem) {
+                  formElem.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  })
+                  const inputElem = document.getElementById("lead-full-name")
+                  inputElem?.focus()
+                } else {
+                  setIsDialogOpen(true)
+                }
               }
-            }
-          }}
-          className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A3622] py-3 px-4 font-bold text-xs sm:text-sm text-white shadow-md shadow-[#0A3622]/20 transition-all hover:bg-[#0F4C31] hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-[#C5A059]"
-        >
-          <span>
-            {activeStepId !== "review"
-              ? isVisaOnly
-                ? "Proceed to Review & Confirm"
-                : "Proceed to Review & Submit"
-              : isVisaOnly
-                ? "Confirm Visa Booking"
-                : "Request Official Quote"}
-          </span>
-          <ArrowRight className="size-4 text-[#C5A059] transition-transform group-hover:translate-x-1" />
-        </button>
+            }}
+            className="group h-auto w-full rounded-xl bg-primary px-4 py-3 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-md shadow-primary/20 transition-colors hover:bg-primary-hover motion-reduce:transition-none sm:text-sm"
+          >
+            <span>
+              {activeStepId !== "review"
+                ? isVisaOnly
+                  ? "Proceed to Review & Confirm"
+                  : "Proceed to Review & Submit"
+                : isVisaOnly
+                  ? "Confirm Visa Booking"
+                  : "Request Official Quote"}
+            </span>
+            <ArrowRight
+              className="size-4 text-gold transition-transform group-hover:translate-x-1 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+          </Button>
 
-        <div className="mt-2.5 text-center text-[10px] text-[#686E65]">
-          <span>No credit card required</span>
-        </div>
-      </div>
+          <div className="mt-2.5 text-center text-xs text-muted-foreground">
+            <span>No online payment required to request a quote</span>
+          </div>
+        </CardContent>
+      </Card>
 
       {isDialogOpen && (
         <LeadCaptureDialog

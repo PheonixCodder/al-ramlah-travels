@@ -5,16 +5,29 @@ import Link from "next/link"
 import Image from "next/image"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  LayoutDashboard,
-  Sparkles,
-  Share2,
-  Inbox,
   Boxes,
-  Settings,
+  ChevronsUpDown,
   ExternalLink,
+  Inbox,
+  LayoutDashboard,
   LogOut,
+  Settings,
+  Share2,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react"
 
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Sidebar,
   SidebarContent,
@@ -29,6 +42,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
@@ -109,10 +123,152 @@ export interface AdminSidebarProps
   unreadMessagesCount?: number
 }
 
+function getInitials(name?: string | null): string {
+  if (!name) return "AR"
+  const parts = name.trim().split(/\s+/)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function SidebarNavUser({
+  user,
+  onSignOut,
+}: {
+  user?: AdminSidebarUser
+  onSignOut: () => void
+}) {
+  const { isMobile } = useSidebar()
+  const displayName = user?.name || "Admin Staff"
+  const displayEmail = user?.email || "admin@alramlahtravels.com"
+  const isSuperAdmin = user?.role === "super_admin"
+  const formattedRole = isSuperAdmin ? "Super Admin" : "Agency Staff"
+  const initials = getInitials(user?.name)
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuButton
+                size="lg"
+                tooltip={displayName}
+                className="cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
+              />
+            }
+          >
+            <Avatar className="size-8 rounded-lg border border-gold/40">
+              <AvatarFallback className="rounded-lg bg-sidebar-accent text-xs font-bold text-gold">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="grid flex-1 text-left text-sm leading-tight">
+              <span className="truncate font-medium text-sidebar-foreground">
+                {displayName}
+              </span>
+              <span className="truncate text-xs text-sidebar-foreground/75">
+                {displayEmail}
+              </span>
+            </div>
+            <ChevronsUpDown
+              className="ml-auto size-4 text-sidebar-foreground/70"
+              aria-hidden="true"
+            />
+          </DropdownMenuTrigger>
+
+          <DropdownMenuContent
+            className="min-w-56 bg-card"
+            side={isMobile ? "bottom" : "right"}
+            align="end"
+            sideOffset={4}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="p-0 font-normal">
+                <div className="flex items-center gap-2 px-1.5 py-1.5 text-left text-sm">
+                  <Avatar className="size-8 rounded-lg border border-gold/30">
+                    <AvatarFallback className="rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+                      {initials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="grid flex-1 gap-0.5 text-left text-sm leading-tight">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="truncate font-semibold text-foreground">
+                        {displayName}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "px-1.5 py-0 text-[10px]",
+                          isSuperAdmin
+                            ? "border-gold-border bg-accent text-accent-foreground"
+                            : "border-status-success-border bg-status-success-bg text-status-success"
+                        )}
+                      >
+                        {formattedRole}
+                      </Badge>
+                    </div>
+                    <span className="truncate font-mono text-xs text-muted-foreground">
+                      {displayEmail}
+                    </span>
+                  </div>
+                </div>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                render={<Link href="/admin/settings" />}
+                className="cursor-pointer"
+              >
+                <Settings aria-hidden="true" />
+                <span>Agency Settings</span>
+              </DropdownMenuItem>
+              {isSuperAdmin && (
+                <DropdownMenuItem
+                  render={<Link href="/admin/settings?tab=users" />}
+                  className="cursor-pointer"
+                >
+                  <ShieldCheck aria-hidden="true" />
+                  <span>Staff &amp; Roles</span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                render={
+                  <Link href="/" target="_blank" rel="noopener noreferrer" />
+                }
+                className="cursor-pointer"
+              >
+                <ExternalLink aria-hidden="true" />
+                <span>Open Public Website</span>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={onSignOut}
+              className="cursor-pointer"
+            >
+              <LogOut aria-hidden="true" />
+              <span>Sign Out</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}
+
 export function AdminSidebar({
   user,
   pendingQuotesCount,
   unreadMessagesCount,
+  variant = "inset",
+  collapsible = "icon",
+  className,
   ...props
 }: AdminSidebarProps) {
   const pathname = usePathname()
@@ -131,44 +287,49 @@ export function AdminSidebar({
 
   return (
     <Sidebar
-      collapsible="icon"
+      variant={variant}
+      collapsible={collapsible}
       aria-label="Admin navigation"
-      className="border-r border-sidebar-border bg-sidebar text-sidebar-foreground print:hidden"
+      className={cn("text-sidebar-foreground print:hidden", className)}
       {...props}
     >
       {/* Sidebar Header: Brand Emblem & Portal Title */}
-      <SidebarHeader className="p-3">
-        <div className="flex items-center gap-3">
-          <div className="relative size-10 shrink-0 overflow-hidden rounded-lg border border-gold/40 bg-card p-1 shadow-xs">
-            <Image
-              src="/logo.jpg"
-              alt="Al Ramlah Travels Emblem"
-              width={36}
-              height={36}
-              className="size-full object-contain"
-              preload
-            />
-          </div>
-          <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
-            <span className="truncate font-display text-sm font-bold tracking-tight text-sidebar-foreground">
-              Al Ramlah Travels
-            </span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-gold">
-                Admin Portal
-              </span>
-              <span className="text-[10px] text-sidebar-foreground/70">
-                v1.0
-              </span>
-            </div>
-          </div>
-        </div>
+      <SidebarHeader className="p-2.5">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="lg"
+              tooltip="Al Ramlah Travels Admin"
+              render={<Link href="/admin" />}
+              className="transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none"
+            >
+              <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gold/40 bg-card p-0.5 shadow-xs">
+                <Image
+                  src="/logo.jpg"
+                  alt="Al Ramlah Travels Emblem"
+                  width={32}
+                  height={32}
+                  className="size-full object-contain"
+                  preload
+                />
+              </div>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-display font-bold tracking-tight text-sidebar-foreground">
+                  Al Ramlah Travels
+                </span>
+                <span className="truncate text-xs font-medium text-gold">
+                  Admin Portal
+                </span>
+              </div>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarHeader>
 
       <SidebarSeparator className="bg-sidebar-border" />
 
       {/* Sidebar Content: 3 Consolidated Navigation Groups */}
-      <SidebarContent className="gap-2 px-2 py-2">
+      <SidebarContent className="gap-2 px-1 py-2">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter(
             (item) => !item.role || (item.role === "super_admin" && isSuperAdmin)
@@ -177,8 +338,8 @@ export function AdminSidebar({
           if (visibleItems.length === 0) return null
 
           return (
-            <SidebarGroup key={group.groupLabel} className="p-0">
-              <SidebarGroupLabel className="px-2 text-xs font-semibold text-sidebar-foreground/75 group-data-[collapsible=icon]:hidden">
+            <SidebarGroup key={group.groupLabel}>
+              <SidebarGroupLabel className="text-xs font-semibold text-sidebar-foreground/75">
                 {group.groupLabel}
               </SidebarGroupLabel>
               <SidebarGroupContent>
@@ -241,20 +402,24 @@ export function AdminSidebar({
                           tooltip={item.title}
                           render={<Link href={item.href} />}
                           className={cn(
-                            "cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-gold",
-                            badgeValue && (badgeValue.length >= 3 ? "pr-11" : "pr-9")
+                            "cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none data-active:bg-sidebar-accent data-active:font-medium data-active:text-gold",
+                            badgeValue &&
+                              (badgeValue.length >= 3 ? "pr-11" : "pr-9")
                           )}
                         >
-                          <item.icon className="size-4 shrink-0" aria-hidden="true" />
-                          <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                          <item.icon aria-hidden="true" />
+                          <span className="min-w-0 flex-1 truncate">
+                            {item.title}
+                          </span>
                         </SidebarMenuButton>
 
                         {badgeValue && (
                           <SidebarMenuBadge
-                            className={`font-mono tabular-nums ${
+                            className={cn(
+                              "font-mono tabular-nums",
                               item.badgeClass ??
-                              "bg-sidebar-accent text-sidebar-foreground"
-                            }`}
+                                "bg-sidebar-accent text-sidebar-foreground"
+                            )}
                           >
                             {badgeValue}
                           </SidebarMenuBadge>
@@ -267,53 +432,32 @@ export function AdminSidebar({
             </SidebarGroup>
           )
         })}
+
+        <SidebarGroup className="mt-auto">
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  tooltip="Open Public Website"
+                  className="transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none"
+                  render={
+                    <Link href="/" target="_blank" rel="noopener noreferrer" />
+                  }
+                >
+                  <ExternalLink className="text-gold" aria-hidden="true" />
+                  <span className="truncate">Open Public Website</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       </SidebarContent>
 
       <SidebarSeparator className="bg-sidebar-border" />
 
-      {/* Sidebar Footer: User Profile, Open Public Website & Sign Out */}
-      <SidebarFooter className="gap-2 p-2">
-        {user && (
-          <div className="flex items-center gap-2.5 rounded-md border border-sidebar-border bg-sidebar-accent/50 px-2 py-1.5 group-data-[collapsible=icon]:hidden">
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-sidebar-accent text-[11px] font-bold text-gold">
-              {(user.name || "AR").slice(0, 2).toUpperCase()}
-            </div>
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate text-xs font-medium text-sidebar-foreground">
-                {user.name || "Admin Staff"}
-              </span>
-              <span className="truncate text-[11px] text-sidebar-foreground/75 capitalize">
-                {user.role === "super_admin" ? "Super Admin" : "Agency Staff"}
-              </span>
-            </div>
-          </div>
-        )}
-
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip="Open Public Website"
-              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-              render={
-                <Link href="/" target="_blank" rel="noopener noreferrer" />
-              }
-            >
-              <ExternalLink className="size-4 shrink-0 text-gold" aria-hidden="true" />
-              <span className="truncate">Open Public Website</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip="Sign Out"
-              onClick={handleSignOut}
-              className="cursor-pointer text-sidebar-foreground/90 transition-colors hover:bg-destructive/25 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-            >
-              <LogOut className="size-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">Sign Out</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+      {/* Sidebar Footer: Unified NavUser */}
+      <SidebarFooter className="p-2">
+        <SidebarNavUser user={user} onSignOut={handleSignOut} />
       </SidebarFooter>
 
       <SidebarRail />

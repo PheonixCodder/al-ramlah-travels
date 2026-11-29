@@ -1,17 +1,25 @@
 import * as React from "react"
 import {
-  TrendingUp,
-  Wallet,
+  CheckCircle2,
+  Clock,
   DollarSign,
   FileText,
-  Clock,
-  CheckCircle2,
+  TrendingUp,
   Users,
+  Wallet,
 } from "lucide-react"
 
-import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { TabularPrice } from "@/components/layout/status-badge"
+import { cn } from "@/lib/utils"
 
 export interface ExecutiveKpiData {
   collectedRevenuePkr?: number
@@ -41,186 +49,214 @@ export function ExecutiveKpiCards({ data }: { data: ExecutiveKpiData }) {
       ? Math.floor(data.slaOverdueHours)
       : 24
 
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-      {/* 1. Collected Revenue (Verified Cash Ledger) + Approved Bookings */}
-      <Card className="border-border bg-card shadow-xs">
-        <CardContent className="flex h-full flex-col justify-between p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Collected Revenue
-            </span>
-            <div className="flex size-8 items-center justify-center rounded-lg border border-status-success-border bg-status-success-bg text-status-success">
-              <Wallet className="size-4" aria-hidden="true" />
-            </div>
-          </div>
+  const compactFormatter = new Intl.NumberFormat("en-PK", {
+    notation: "compact",
+  })
 
-          <div className="mt-3">
-            <div className="truncate font-display text-lg font-bold text-status-success sm:text-xl">
-              <TabularPrice amount={collectedPkr} />
-            </div>
-            <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-              <span className="inline-flex items-center gap-1">
-                <TrendingUp className="size-3 text-status-success" aria-hidden="true" />
-                Booked: PKR{" "}
-                {new Intl.NumberFormat("en-PK", { notation: "compact" }).format(
-                  data.approvedRevenuePkr
-                )}
-              </span>
-              <span>
-                Due: PKR{" "}
-                {new Intl.NumberFormat("en-PK", { notation: "compact" }).format(
-                  data.unpaidRevenuePkr
-                )}
-              </span>
-            </div>
+  const collectionPct =
+    data.approvedRevenuePkr > 0
+      ? Math.min(
+          100,
+          Math.round((collectedPkr / data.approvedRevenuePkr) * 100)
+        )
+      : 0
+
+  return (
+    <div className="grid grid-cols-1 gap-4 *:data-[slot=card]:bg-linear-to-t *:data-[slot=card]:from-primary/5 *:data-[slot=card]:to-card *:data-[slot=card]:shadow-xs @xl/main:grid-cols-2 @4xl/main:grid-cols-3">
+      {/* 1. Collected Revenue (Verified Cash Ledger) */}
+      <Card className="@container/card border-border">
+        <CardHeader>
+          <CardDescription>Collected Revenue</CardDescription>
+          <CardTitle className="font-mono text-2xl font-semibold text-status-success tabular-nums @[250px]/card:text-3xl">
+            <TabularPrice amount={collectedPkr} className="font-bold" />
+          </CardTitle>
+          <CardAction>
+            <Badge
+              variant="outline"
+              className="border-status-success-border bg-status-success-bg text-status-success tabular-nums"
+            >
+              <Wallet aria-hidden="true" />
+              <span>{collectionPct}% Collected</span>
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardFooter className="flex-col items-start gap-1 border-t-0 bg-transparent pt-0 text-xs">
+          <div className="line-clamp-1 flex items-center gap-1.5 font-medium text-foreground">
+            <span>Booked: PKR {compactFormatter.format(data.approvedRevenuePkr)}</span>
+            <TrendingUp
+              className="size-3.5 text-status-success"
+              aria-hidden="true"
+            />
           </div>
-        </CardContent>
+          <div className="text-muted-foreground tabular-nums">
+            Balance due: PKR {compactFormatter.format(data.unpaidRevenuePkr)}
+          </div>
+        </CardFooter>
       </Card>
 
       {/* 2. Quoted Pipeline */}
-      <Card className="border-border bg-card shadow-xs">
-        <CardContent className="flex h-full flex-col justify-between p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Quoted Pipeline
-            </span>
-            <div className="flex size-8 items-center justify-center rounded-lg border border-status-info-border bg-status-info-bg text-status-info">
-              <DollarSign className="size-4" aria-hidden="true" />
-            </div>
+      <Card className="@container/card border-border">
+        <CardHeader>
+          <CardDescription>Quoted Pipeline</CardDescription>
+          <CardTitle className="font-mono text-2xl font-semibold text-status-info tabular-nums @[250px]/card:text-3xl">
+            <TabularPrice
+              amount={data.quotedPipelinePkr}
+              className="font-bold"
+            />
+          </CardTitle>
+          <CardAction>
+            <Badge
+              variant="outline"
+              className="border-status-info-border bg-status-info-bg text-status-info"
+            >
+              <DollarSign aria-hidden="true" />
+              <span>Active Quotes</span>
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardFooter className="flex-col items-start gap-1 border-t-0 bg-transparent pt-0 text-xs">
+          <div className="line-clamp-1 flex items-center gap-1.5 font-medium text-foreground">
+            Open proposals awaiting confirmation
           </div>
-
-          <div className="mt-3">
-            <div className="truncate font-display text-lg font-bold text-status-info sm:text-xl">
-              <TabularPrice amount={data.quotedPipelinePkr} />
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Open proposals awaiting pilgrim decision
-            </p>
+          <div className="text-muted-foreground">
+            Excludes cancelled &amp; declined dossiers
           </div>
-        </CardContent>
+        </CardFooter>
       </Card>
 
-      {/* 3. Total Applications */}
-      <Card className="border-border bg-card shadow-xs">
-        <CardContent className="flex h-full flex-col justify-between p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Total Inquiries
-            </span>
-            <div className="flex size-8 items-center justify-center rounded-lg border border-border bg-secondary text-primary">
-              <FileText className="size-4" aria-hidden="true" />
-            </div>
+      {/* 3. Total Inquiries */}
+      <Card className="@container/card border-border">
+        <CardHeader>
+          <CardDescription>Total Inquiries</CardDescription>
+          <CardTitle className="font-mono text-2xl font-semibold text-foreground tabular-nums @[250px]/card:text-3xl">
+            {data.totalApplicationsCount.toLocaleString("en-PK")}
+          </CardTitle>
+          <CardAction>
+            <Badge
+              variant="outline"
+              className="border-border bg-secondary text-primary"
+            >
+              <FileText aria-hidden="true" />
+              <span>Intake Volume</span>
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardFooter className="flex-col items-start gap-1 border-t-0 bg-transparent pt-0 text-xs">
+          <div className="line-clamp-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-medium text-foreground tabular-nums">
+            <span>{data.customCount} Custom</span>
+            <span>{data.groupCount} Group</span>
+            <span>{data.hajjCount} Hajj</span>
+            {(data.whatsappIntakeCount ?? 0) > 0 && (
+              <span>{data.whatsappIntakeCount} WA</span>
+            )}
           </div>
-
-          <div className="mt-3">
-            <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
-              {data.totalApplicationsCount}
-            </span>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
-              <span>{data.customCount} Custom</span>
-              <span>{data.groupCount} Group</span>
-              <span>{data.hajjCount} Hajj</span>
-              {(data.whatsappIntakeCount ?? 0) > 0 && (
-                <span>{data.whatsappIntakeCount} WA</span>
-              )}
-            </div>
+          <div className="text-muted-foreground">
+            Across builder, packages, tickets &amp; Hajj
           </div>
-        </CardContent>
+        </CardFooter>
       </Card>
 
       {/* 4. Awaiting Action (Configurable SLA) */}
       <Card
-        className={`border shadow-xs ${
+        className={cn(
+          "@container/card",
           data.overdueSlaCount > 0
-            ? "border-status-danger-border bg-status-danger-bg/50"
-            : "border-border bg-card"
-        }`}
+            ? "border-status-danger-border"
+            : "border-border"
+        )}
       >
-        <CardContent className="flex h-full flex-col justify-between p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Awaiting Action
-            </span>
-            <div
-              className={`flex size-8 items-center justify-center rounded-lg border ${
+        <CardHeader>
+          <CardDescription>Awaiting Action</CardDescription>
+          <CardTitle className="font-mono text-2xl font-semibold text-foreground tabular-nums @[250px]/card:text-3xl">
+            {data.pendingActionCount.toLocaleString("en-PK")}
+          </CardTitle>
+          <CardAction>
+            <Badge
+              variant="outline"
+              className={cn(
+                "tabular-nums",
                 data.overdueSlaCount > 0
                   ? "border-status-danger-border bg-status-danger-bg text-status-danger"
                   : "border-status-warning-border bg-status-warning-bg text-status-warning"
-              }`}
-            >
-              <Clock className="size-4" aria-hidden="true" />
-            </div>
-          </div>
-
-          <div className="mt-3">
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
-                {data.pendingActionCount}
-              </span>
-              {data.overdueSlaCount > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="border-status-danger-border bg-status-danger-bg px-1.5 py-0 text-[11px] text-status-danger tabular-nums"
-                >
-                  {data.overdueSlaCount} &gt; {slaHours}h SLA
-                </Badge>
               )}
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Pending quoting worksheet review
-            </p>
+            >
+              <Clock aria-hidden="true" />
+              <span>
+                {data.overdueSlaCount > 0
+                  ? `${data.overdueSlaCount} > ${slaHours}h SLA`
+                  : `${slaHours}h SLA Target`}
+              </span>
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardFooter className="flex-col items-start gap-1 border-t-0 bg-transparent pt-0 text-xs">
+          <div className="line-clamp-1 flex items-center gap-1.5 font-medium text-foreground">
+            Pending quoting worksheet review
           </div>
-        </CardContent>
+          <div className="text-muted-foreground">
+            {data.overdueSlaCount > 0
+              ? "Prioritize overdue dossiers in Quote Desk"
+              : "All pending quotes within response window"}
+          </div>
+        </CardFooter>
       </Card>
 
       {/* 5. Quote Approval Rate */}
-      <Card className="border-border bg-card shadow-xs">
-        <CardContent className="flex h-full flex-col justify-between p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Approval Rate
-            </span>
-            <div className="flex size-8 items-center justify-center rounded-lg border border-gold-border/60 bg-accent text-gold-text">
-              <CheckCircle2 className="size-4" aria-hidden="true" />
-            </div>
+      <Card className="@container/card border-border">
+        <CardHeader>
+          <CardDescription>Approval Rate</CardDescription>
+          <CardTitle className="font-mono text-2xl font-semibold text-foreground tabular-nums @[250px]/card:text-3xl">
+            {Number.isFinite(data.approvalRatePercent)
+              ? data.approvalRatePercent.toFixed(1)
+              : "0.0"}
+            %
+          </CardTitle>
+          <CardAction>
+            <Badge
+              variant="outline"
+              className="border-gold-border/60 bg-accent text-gold-text"
+            >
+              <CheckCircle2 aria-hidden="true" />
+              <span>Conversion</span>
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardFooter className="flex-col items-start gap-1 border-t-0 bg-transparent pt-0 text-xs">
+          <div className="line-clamp-1 font-medium text-foreground tabular-nums">
+            Across {data.totalDecidedCount.toLocaleString("en-PK")} decided
+            dossiers
           </div>
-
-          <div className="mt-3">
-            <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
-              {Number.isFinite(data.approvalRatePercent)
-                ? data.approvalRatePercent.toFixed(1)
-                : "0.0"}
-              %
-            </span>
-            <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
-              Across {data.totalDecidedCount} decided proposals
-            </p>
+          <div className="text-muted-foreground">
+            Approved vs. declined &amp; cancelled outcomes
           </div>
-        </CardContent>
+        </CardFooter>
       </Card>
 
       {/* 6. Pilgrims Approved */}
-      <Card className="border-border bg-card shadow-xs">
-        <CardContent className="flex h-full flex-col justify-between p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Pilgrims Approved
-            </span>
-            <div className="flex size-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
-              <Users className="size-4" aria-hidden="true" />
-            </div>
+      <Card className="@container/card border-border">
+        <CardHeader>
+          <CardDescription>Pilgrims Approved</CardDescription>
+          <CardTitle className="font-mono text-2xl font-semibold text-foreground tabular-nums @[250px]/card:text-3xl">
+            {data.approvedPilgrimsCount.toLocaleString("en-PK")}
+          </CardTitle>
+          <CardAction>
+            <Badge
+              variant="outline"
+              className="border-primary/25 bg-primary/10 text-primary"
+            >
+              <Users aria-hidden="true" />
+              <span>Passports</span>
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardFooter className="flex-col items-start gap-1 border-t-0 bg-transparent pt-0 text-xs">
+          <div className="line-clamp-1 font-medium text-foreground">
+            Confirmed passports in pipeline
           </div>
-
-          <div className="mt-3">
-            <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
-              {data.approvedPilgrimsCount}
-            </span>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Confirmed passports in pipeline
-            </p>
+          <div className="text-muted-foreground">
+            Adults, children &amp; infants in approved bookings
           </div>
-        </CardContent>
+        </CardFooter>
       </Card>
     </div>
   )

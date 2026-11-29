@@ -2,9 +2,25 @@
 
 import * as React from "react"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
-import { Search, X, Filter } from "lucide-react"
+import { Filter, Search, X } from "lucide-react"
 
-import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 interface ApplicationsFiltersProps {
   currentQuery?: string
@@ -26,10 +42,11 @@ const STATUS_TABS = [
 ]
 
 const SOURCE_OPTIONS = [
-  { key: "all", label: "All Sources" },
-  { key: "custom_builder", label: "Custom Builder" },
-  { key: "group_booking", label: "Group Booking" },
-  { key: "hajj_inquiry", label: "Hajj Inquiry" },
+  { value: "all", label: "All Sources" },
+  { value: "custom_builder", label: "Custom Builder" },
+  { value: "group_booking", label: "Group Booking" },
+  { value: "group_ticket", label: "Group Ticket" },
+  { value: "hajj_inquiry", label: "Hajj Inquiry" },
 ]
 
 export function ApplicationsFilters({
@@ -100,48 +117,63 @@ export function ApplicationsFilters({
     <div className="flex flex-col gap-4">
       {/* Top Bar: Search Input & Source Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 sm:max-w-md">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            id="admin-global-search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search reference (ART-...), pilgrim name, phone, city…"
-            className="pr-8 pl-9 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={clearSearch}
-              aria-label="Clear search"
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
-          )}
+        <form onSubmit={handleSearchSubmit} className="flex flex-1 items-center gap-2 sm:max-w-md">
+          <InputGroup className="h-9 flex-1 bg-card">
+            <InputGroupAddon align="inline-start">
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              id="admin-global-search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search reference (ART-...), pilgrim name, phone, city…"
+              aria-label="Search applications"
+              className="text-sm"
+            />
+            {searchTerm && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  onClick={clearSearch}
+                  aria-label="Clear search"
+                >
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+          <Button type="submit" size="sm" variant="outline" className="h-9 shrink-0 cursor-pointer text-xs">
+            Search
+          </Button>
         </form>
 
-        {/* Source Filter Buttons */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+        {/* Source Filter Select */}
+        <div className="flex items-center gap-2">
           <Filter className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="text-xs font-medium text-muted-foreground">Source:</span>
-          {SOURCE_OPTIONS.map((src) => {
-            const isSelected = currentSource === src.key
-            return (
-              <button
-                key={src.key}
-                type="button"
-                onClick={() => updateFilters({ source: src.key })}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  isSelected
-                    ? "bg-primary font-semibold text-primary-foreground"
-                    : "bg-secondary text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
-                }`}
-              >
-                {src.label}
-              </button>
-            )
-          })}
+          <Select
+            items={SOURCE_OPTIONS}
+            value={currentSource}
+            onValueChange={(value) => {
+              if (value !== null) updateFilters({ source: value })
+            }}
+          >
+            <SelectTrigger
+              aria-label="Filter applications by source"
+              className="min-w-40 cursor-pointer bg-card text-xs font-medium data-[size=default]:h-9"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {SOURCE_OPTIONS.map((src) => (
+                  <SelectItem key={src.value} value={src.value}>
+                    {src.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -154,7 +186,7 @@ export function ApplicationsFilters({
               type="button"
               onClick={() => updateFilters({ filter: "" })}
               aria-label="Clear overdue filter"
-              className="inline-flex size-4 items-center justify-center rounded-full bg-status-danger/15 text-status-danger transition-colors hover:bg-status-danger/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-status-danger/15 text-status-danger transition-colors hover:bg-status-danger/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
               title="Clear Overdue Filter"
             >
               <X className="size-3" aria-hidden="true" />
@@ -164,36 +196,41 @@ export function ApplicationsFilters({
       )}
 
       {/* Status Filter Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-border pb-1">
-        {STATUS_TABS.map((tab) => {
-          const isSelected = currentStatus === tab.key
-          const count = countsByStatus[tab.key] ?? 0
+      <Tabs
+        value={currentStatus}
+        onValueChange={(value) => {
+          if (typeof value === "string") {
+            updateFilters({ status: value })
+          }
+        }}
+      >
+        <TabsList
+          variant="line"
+          aria-label="Filter applications by status"
+          className="no-scrollbar h-auto w-full justify-start gap-1 overflow-x-auto border-b border-border pb-1"
+        >
+          {STATUS_TABS.map((tab) => {
+            const isSelected = currentStatus === tab.key
+            const count = countsByStatus[tab.key] ?? 0
 
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => updateFilters({ status: tab.key })}
-              className={`flex items-center gap-2 border-b-2 px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                isSelected
-                  ? "border-primary font-bold text-primary"
-                  : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
-                  isSelected
-                    ? "bg-primary/10 text-primary"
-                    : "bg-muted text-muted-foreground"
-                }`}
+            return (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex-none cursor-pointer gap-2 px-3 py-2 text-xs font-medium data-active:font-bold data-active:text-primary"
               >
-                {count}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+                <span>{tab.label}</span>
+                <Badge
+                  variant={isSelected ? "secondary" : "outline"}
+                  className="h-5 px-1.5 font-mono text-[11px] font-semibold tabular-nums"
+                >
+                  {count}
+                </Badge>
+              </TabsTrigger>
+            )
+          })}
+        </TabsList>
+      </Tabs>
     </div>
   )
 }

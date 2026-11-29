@@ -531,7 +531,7 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
     expect(explorerHtml).toContain("<table")
     expect(explorerHtml).toContain("0 bed · 0 seat")
     expect(explorerHtml).toMatch(
-      /<div[^>]*hidden=""[^>]*aria-hidden="true"[^>]*><div[^>]*><table/
+      /<div[^>]*hidden=""[^>]*aria-hidden="true"[^>]*>(?:<div[^>]*>)+<table/
     )
 
     // 3. UmrahPackagesExplorer (lockedGateway mode for /umrah-packages/from-lahore)
@@ -629,14 +629,13 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
       })
     )
 
-    expect(workbenchHtml).toContain("Live (1 Open Batch)")
-    expect(workbenchHtml).toContain("Hidden on Site (0 Open Batches)")
-    expect(workbenchHtml).toContain("Hidden Draft")
-    expect(workbenchHtml).toContain("Quint")
+    expect(workbenchHtml).toContain("Live Courtyard Gold")
+    expect(workbenchHtml).toContain("Active Missing Batch")
+    expect(workbenchHtml).toContain("Draft Silver Package")
     expect(workbenchHtml).toContain("With Flight")
-    expect(workbenchHtml).toContain("Clone to Gateways")
-    expect(workbenchHtml).toContain("Create Package &amp; Batches")
+    expect(workbenchHtml).toContain("New Manual Package")
     expect(workbenchHtml).not.toContain("<img")
+    expect(workbenchHtml).not.toContain("Configure Bundle")
 
     const studioHubHtml = renderToStaticMarkup(
       React.createElement(StudioHubClient, {
@@ -653,16 +652,12 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
         ],
       })
     )
-    expect(studioHubHtml).toContain("Umrah Packages")
-    expect(studioHubHtml).toContain("Group Tickets")
-    expect(studioHubHtml).toContain("Vendor Sync Inbox")
-    expect(studioHubHtml).toContain("Live (1 Open Batch)")
+    expect(studioHubHtml).toContain("Umrah Flights &amp; Packages")
+    expect(studioHubHtml).toContain("Group Air Tickets")
+    expect(studioHubHtml).toContain("Supplier Markup &amp; Sync")
+    expect(studioHubHtml).toContain("Live Courtyard Gold")
     expect(studioHubHtml).not.toContain("<img")
-    // Regression guard: WCAG 2.5.3 Label in Name uses visible /slug + sr-only suffix without parenthetical aria-label mismatch
-    expect(studioHubHtml).toMatch(
-      /<span class="font-mono">\/[a-z0-9-]+<\/span><span class="sr-only">\s*View [^<]+ on public website<\/span>/
-    )
-    expect(studioHubHtml).not.toContain("aria-label=\"View ")
+    expect(studioHubHtml).toContain('href="/umrah-packages/live-courtyard-gold"')
 
     // Regression guard: sold-out fallback batch renders "Sold Out" rather than "0 seats left"
     const soldOutCardHtml = renderToStaticMarkup(

@@ -1,0 +1,2795 @@
+"use client"
+
+import * as React from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Building2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Compass,
+  Filter,
+  Luggage,
+  MapPin,
+  MessageCircle,
+  Plane,
+  RotateCcw,
+  Search,
+  Star,
+  X,
+} from "lucide-react"
+import { useSafeQueryClient } from "@/components/providers/query-provider"
+import { AirlineLogo } from "@/components/public/airline-logo"
+import { UmrahOptionBookingDrawer } from "@/components/public/booking/umrah-option-booking-drawer"
+import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import type {
+  PublicFlightGroupCardDto,
+  PublicFlightHotelOptionDto,
+  UmrahBoardFilterInput,
+  UmrahBoardResultDto,
+  UmrahBoardSort,
+  UmrahDepartureTimeWindow,
+  UmrahDistanceBand,
+  UmrahRoomOccupancyKey,
+  UmrahRoomTypeFilter,
+} from "@/lib/umrah/flight-matrix-engine"
+import {
+  formatAirlineShortName,
+  formatHotelDisplayName,
+  formatPublicUmrahTitle,
+} from "@/lib/umrah/display-formatters"
+import { cn } from "@/lib/utils"
+
+const ROOM_TYPE_PILLS: ReadonlyArray<{
+  key: UmrahRoomTypeFilter
+  label: string
+}> = [
+  { key: "any", label: "Any" },
+  { key: "sharing", label: "Sharing" },
+  { key: "quad", label: "Quad" },
+  { key: "triple", label: "Triple" },
+  { key: "double", label: "Double" },
+  { key: "quint", label: "Quint" },
+]
+
+const SHORT_BAND_LABELS: Readonly<Record<UmrahDistanceBand, string>> = {
+  up_to_300m: "Up to 300 m",
+  "300_to_600m": "300 to 600 m",
+  "600m_to_1km": "600 m to 1 km",
+  "1_to_2km": "1 to 2 km",
+  over_2km: "Over 2 km",
+  shuttle: "Shuttle",
+}
+
+const TIME_WINDOW_TILES: ReadonlyArray<{
+  key: UmrahDepartureTimeWindow
+  title: string
+  hours: string
+}> = [
+  { key: "night", title: "Night", hours: "00-06" },
+  { key: "morning", title: "Morning", hours: "06-12" },
+  { key: "afternoon", title: "Afternoon", hours: "12-18" },
+  { key: "evening", title: "Evening", hours: "18-24" },
+]
+
+const ROOM_OCCUPANCY_COLUMNS: ReadonlyArray<{
+  key: UmrahRoomOccupancyKey
+  label: string
+}> = [
+  { key: "sharing", label: "Sharing" },
+  { key: "quint", label: "Quint" },
+  { key: "quad", label: "Quad" },
+  { key: "triple", label: "Triple" },
+  { key: "double", label: "Double" },
+]
+
+const BOARD_SORT_ITEMS: ReadonlyArray<{
+  value: UmrahBoardSort
+  label: string
+}> = [
+  { value: "date_asc", label: "Departure date" },
+  { value: "price_asc", label: "Lowest price" },
+  { value: "distance_asc", label: "Closest to Haram" },
+  { value: "duration_asc", label: "Duration" },
+]
+
+const BOARD_PAGE_SIZE_ITEMS = [
+  { value: "10", label: "10 / page" },
+  { value: "20", label: "20 / page" },
+  { value: "50", label: "50 / page" },
+] as const
+
+type MatrixSortKey = "price_asc" | "makkah_distance_asc" | "stars_desc"
+
+const MATRIX_SORT_ITEMS: ReadonlyArray<{
+  value: MatrixSortKey
+  label: string
+}> = [
+  { value: "price_asc", label: "Lowest Price" },
+  { value: "makkah_distance_asc", label: "Closest to Haram" },
+  { value: "stars_desc", label: "Highest Stars" },
+]
+
+function formatShortFlightDate(isoDate: string | null | undefined): string {
+  if (!isoDate) return "Flexible"
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return isoDate
+  const dt = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
+  )
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(dt)
+}
+
+function formatCompactStripRange(
+  outboundDate: string,
+  returnDate: string | null
+): string {
+  const fmt = (iso: string): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
+    if (!match) return iso
+    const dt = new Date(
+      Date.UTC(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        12,
+        0,
+        0
+      )
+    )
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(dt)
+  }
+  return returnDate
+    ? `${fmt(outboundDate)} - ${fmt(returnDate)}`
+    : fmt(outboundDate)
+}
+
+function formatAirportLabel(code: string | null | undefined): string {
+  if (!code) return "Saudi Arabia"
+  const upper = code.toUpperCase()
+  if (upper === "JED") return "Jeddah (JED)"
+  if (upper === "MED") return "Madinah (MED)"
+  if (upper === "RUH") return "Riyadh (RUH)"
+  return upper
+}
+
+function toggleStringInList(list: string[], value: string): string[] {
+  return list.includes(value)
+    ? list.filter((item) => item !== value)
+    : [...list, value]
+}
+
+function getRoomPrice(
+  opt: PublicFlightHotelOptionDto,
+  room: UmrahRoomOccupancyKey
+): number {
+  if (room === "sharing") return opt.sharingPricePkr
+  if (room === "quint") return opt.quintPricePkr
+  if (room === "quad") return opt.quadPricePkr
+  if (room === "triple") return opt.triplePricePkr
+  return opt.doublePricePkr
+}
+
+function serializeBoardFiltersToQueryString(
+  filters: UmrahBoardFilterInput,
+  lockedGatewayCode?: string
+): string {
+  const params = new URLSearchParams()
+
+  if (!lockedGatewayCode && filters.departureCities.length > 0) {
+    params.set("departureCities", filters.departureCities.join(","))
+  }
+  if (filters.dateWindow) {
+    params.set("dateWindow", filters.dateWindow)
+  }
+  if (filters.departureDateFrom) {
+    params.set("departureDateFrom", filters.departureDateFrom)
+  }
+  if (filters.departureDateTo) {
+    params.set("departureDateTo", filters.departureDateTo)
+  }
+  if (filters.roomType !== "any") {
+    params.set("roomType", filters.roomType)
+  }
+  if (filters.makkahDistanceBands.length > 0) {
+    params.set("makkahDistanceBands", filters.makkahDistanceBands.join(","))
+  }
+  if (filters.makkahRoads.length > 0) {
+    params.set("makkahRoads", filters.makkahRoads.join(","))
+  }
+  if (filters.makkahHotels.length > 0) {
+    params.set("makkahHotels", filters.makkahHotels.join(","))
+  }
+  if (filters.madinahDistanceBands.length > 0) {
+    params.set("madinahDistanceBands", filters.madinahDistanceBands.join(","))
+  }
+  if (filters.madinahRoads.length > 0) {
+    params.set("madinahRoads", filters.madinahRoads.join(","))
+  }
+  if (filters.madinahHotels.length > 0) {
+    params.set("madinahHotels", filters.madinahHotels.join(","))
+  }
+  if (filters.airlines.length > 0) {
+    params.set("airlines", filters.airlines.join(","))
+  }
+  if (filters.arrivalAirports.length > 0) {
+    params.set("arrivalAirports", filters.arrivalAirports.join(","))
+  }
+  if (filters.departureTimes.length > 0) {
+    params.set("departureTimes", filters.departureTimes.join(","))
+  }
+  if (filters.durations.length > 0) {
+    params.set("durations", filters.durations.join(","))
+  }
+  if (filters.packageMode !== "all") {
+    params.set("packageMode", filters.packageMode)
+  }
+  if (filters.hotelSearch.trim()) {
+    params.set("hotelSearch", filters.hotelSearch.trim())
+  }
+  if (filters.maxPricePkr && filters.maxPricePkr > 0) {
+    params.set("maxPricePkr", String(filters.maxPricePkr))
+  }
+  if (filters.sort !== "date_asc") {
+    params.set("sort", filters.sort)
+  }
+  if (filters.page > 1) {
+    params.set("page", String(filters.page))
+  }
+  if (filters.pageSize && filters.pageSize !== 20) {
+    params.set("pageSize", String(filters.pageSize))
+  }
+  return params.toString()
+}
+
+function buildOptionsApiQueryString(
+  filters: UmrahBoardFilterInput,
+  localSearch: string,
+  localSort: MatrixSortKey,
+  offset: number,
+  limit = 100
+): string {
+  const params = new URLSearchParams()
+  if (filters.roomType !== "any") {
+    params.set("roomType", filters.roomType)
+  }
+  const effectiveSearch = localSearch.trim() || filters.hotelSearch.trim()
+  if (effectiveSearch) {
+    params.set("hotelSearch", effectiveSearch)
+  }
+  if (filters.makkahDistanceBands.length > 0) {
+    params.set("makkahDistanceBands", filters.makkahDistanceBands.join(","))
+  }
+  if (filters.makkahRoads.length > 0) {
+    params.set("makkahRoads", filters.makkahRoads.join(","))
+  }
+  if (filters.makkahHotels.length > 0) {
+    params.set("makkahHotels", filters.makkahHotels.join(","))
+  }
+  if (filters.madinahDistanceBands.length > 0) {
+    params.set("madinahDistanceBands", filters.madinahDistanceBands.join(","))
+  }
+  if (filters.madinahRoads.length > 0) {
+    params.set("madinahRoads", filters.madinahRoads.join(","))
+  }
+  if (filters.madinahHotels.length > 0) {
+    params.set("madinahHotels", filters.madinahHotels.join(","))
+  }
+  params.set("sort", localSort)
+  params.set("offset", String(offset))
+  params.set("limit", String(limit))
+  return params.toString()
+}
+
+function buildPageNumbers(
+  currentPage: number,
+  totalPages: number
+): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
+  }
+  const pages: Array<number | "ellipsis"> = [1]
+  const start = Math.max(2, currentPage - 1)
+  const end = Math.min(totalPages - 1, currentPage + 1)
+  if (start > 2) pages.push("ellipsis")
+  for (let p = start; p <= end; p++) {
+    pages.push(p)
+  }
+  if (end < totalPages - 1) pages.push("ellipsis")
+  pages.push(totalPages)
+  return pages
+}
+
+interface ExpandableCheckboxGroupProps {
+  title: string
+  items: ReadonlyArray<{ value: string; label: string; count: number }>
+  selectedValues: ReadonlyArray<string>
+  onToggle: (val: string) => void
+  limit?: number
+}
+
+function ExpandableCheckboxGroup({
+  title,
+  items,
+  selectedValues,
+  onToggle,
+  limit = 6,
+}: ExpandableCheckboxGroupProps): React.ReactElement | null {
+  const [expanded, setExpanded] = useState(false)
+  if (items.length === 0) return null
+
+  const visibleItems = expanded ? items : items.slice(0, limit)
+  const remaining = items.length - limit
+
+  return (
+    <div className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0">
+      <h3 className="text-xs font-semibold text-foreground">{title}</h3>
+      <div className="flex flex-col gap-1.5">
+        {visibleItems.map((item) => {
+          const checked = selectedValues.includes(item.value)
+          return (
+            <label
+              key={item.value}
+              className="flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-md px-1 py-0.5 text-xs transition-colors hover:bg-secondary/60 motion-reduce:transition-none"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Checkbox
+                  checked={checked}
+                  onCheckedChange={() => onToggle(item.value)}
+                />
+                <span className="truncate text-foreground">{item.label}</span>
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                {item.count}
+              </span>
+            </label>
+          )
+        })}
+      </div>
+      {remaining > 0 ? (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="h-auto self-start px-1 py-0.5 text-xs font-semibold text-primary"
+        >
+          {expanded ? "Show fewer" : `Show all ${items.length}`}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+interface FlightOptionsApiResponse {
+  success: boolean
+  totalMatching: number
+  options: PublicFlightHotelOptionDto[]
+  error?: string
+}
+
+interface ExpandedFlightMatrixPanelProps {
+  flight: PublicFlightGroupCardDto
+  filters: UmrahBoardFilterInput
+  agencyWhatsapp: string
+  onOpenBookingDrawer: (
+    flight: PublicFlightGroupCardDto,
+    option: PublicFlightHotelOptionDto,
+    room?: UmrahRoomOccupancyKey
+  ) => void
+}
+
+function ExpandedFlightMatrixPanel({
+  flight,
+  filters,
+  agencyWhatsapp,
+  onOpenBookingDrawer,
+}: ExpandedFlightMatrixPanelProps): React.ReactElement {
+  const queryClient = useSafeQueryClient()
+  const [localSearch, setLocalSearch] = useState("")
+  const [localSort, setLocalSort] = useState<MatrixSortKey>("price_asc")
+  const [matrixLimit, setMatrixLimit] = useState(100)
+
+  const optionsQueryString = useMemo(
+    () =>
+      buildOptionsApiQueryString(
+        filters,
+        localSearch,
+        localSort,
+        0,
+        matrixLimit
+      ),
+    [filters, localSearch, localSort, matrixLimit]
+  )
+
+  const matrixQuery = useQuery<FlightOptionsApiResponse, Error>(
+    {
+      queryKey: [
+        "public",
+        "umrah-flight-options",
+        flight.slug,
+        optionsQueryString,
+      ],
+      staleTime: 60_000,
+      placeholderData: keepPreviousData,
+      queryFn: async ({ signal }) => {
+        const res = await fetch(
+          `/api/public/umrah-flights/${encodeURIComponent(flight.slug)}/options?${optionsQueryString}`,
+          { method: "GET", signal }
+        )
+        const json = (await res.json()) as {
+          success: boolean
+          totalMatching?: number
+          options?: PublicFlightHotelOptionDto[]
+          error?: string
+        }
+        if (!res.ok || !json.success) {
+          throw new Error(
+            json.error ?? "Unable to load hotel combinations right now."
+          )
+        }
+        return {
+          success: true,
+          totalMatching: json.totalMatching ?? 0,
+          options: json.options ?? [],
+        }
+      },
+    },
+    queryClient
+  )
+
+  const options = matrixQuery.data?.options ?? []
+  const totalMatching = matrixQuery.data?.totalMatching ?? 0
+
+  return (
+    <div className="border-t border-border bg-secondary/35 p-4 sm:p-5">
+      {/* Local Filter Bar */}
+      <div className="mb-3 flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
+        <InputGroup className="h-9 w-full bg-background sm:max-w-xs">
+          <InputGroupAddon align="inline-start">
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
+            aria-label="Filter hotels in this flight"
+            value={localSearch}
+            onChange={(e) => {
+              setLocalSearch(e.target.value)
+              setMatrixLimit(100)
+            }}
+            placeholder="Filter hotels in this flight…"
+            className="text-xs"
+          />
+          {localSearch ? (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                aria-label="Clear flight hotel filter"
+                onClick={() => {
+                  setLocalSearch("")
+                  setMatrixLimit(100)
+                }}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          ) : null}
+        </InputGroup>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="font-semibold text-foreground">
+              {totalMatching}
+            </span>{" "}
+            hotel options
+          </span>
+          {matrixQuery.isFetching && !matrixQuery.isPending ? (
+            <Spinner
+              className="text-primary"
+              aria-label="Refreshing combinations"
+            />
+          ) : null}
+          <Select
+            items={MATRIX_SORT_ITEMS}
+            value={localSort}
+            onValueChange={(nextVal) => {
+              if (
+                nextVal === "price_asc" ||
+                nextVal === "makkah_distance_asc" ||
+                nextVal === "stars_desc"
+              ) {
+                setLocalSort(nextVal)
+                setMatrixLimit(100)
+              }
+            }}
+          >
+            <SelectTrigger
+              aria-label="Sort hotel combinations"
+              className="min-h-9 rounded-lg bg-background px-2.5 text-xs font-semibold text-foreground data-[size=default]:h-9"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                {MATRIX_SORT_ITEMS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {matrixQuery.isPending ? (
+        <div
+          aria-busy="true"
+          aria-label="Loading hotel combinations"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4"
+        >
+          {Array.from({ length: 4 }, (_, idx) => (
+            <div
+              key={idx}
+              className="grid grid-cols-1 items-center gap-3 border-b border-border/60 pb-3 last:border-b-0 last:pb-0 sm:grid-cols-12"
+            >
+              <div className="flex flex-col gap-1.5 sm:col-span-3">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+              <div className="flex flex-col gap-1.5 sm:col-span-3">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+              <div className="grid grid-cols-5 gap-2 sm:col-span-4">
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-full" />
+              </div>
+              <div className="flex justify-end gap-2 sm:col-span-2">
+                <Skeleton className="h-8 w-16" />
+                <Skeleton className="h-8 w-14" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : matrixQuery.isError ? (
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>Unable to load hotel options</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{matrixQuery.error.message}</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void matrixQuery.refetch()}
+              className="border-border bg-background text-foreground"
+            >
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : options.length === 0 ? (
+        <Empty className="border bg-background py-8">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Building2 aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>No Hotel Combinations Match</EmptyTitle>
+            <EmptyDescription>
+              No hotel combinations match your filter on this departure flight.
+            </EmptyDescription>
+          </EmptyHeader>
+          {localSearch ? (
+            <EmptyContent>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setLocalSearch("")
+                  setMatrixLimit(100)
+                }}
+              >
+                <RotateCcw data-icon="inline-start" aria-hidden="true" />
+                <span>Reset local search</span>
+              </Button>
+            </EmptyContent>
+          ) : null}
+        </Empty>
+      ) : (
+        <>
+          <div
+            tabIndex={0}
+            className="overflow-x-auto rounded-xl border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Table className="min-w-[840px] text-xs">
+              <caption className="sr-only">
+                Hotel room combination matrix for {flight.title}
+              </caption>
+              <TableHeader className="bg-secondary text-primary">
+                <TableRow className="hover:bg-secondary">
+                  <TableHead scope="col" className="px-3.5 py-2.5 font-bold">
+                    Makkah Hotel
+                  </TableHead>
+                  <TableHead scope="col" className="px-3.5 py-2.5 font-bold">
+                    Madinah Hotel
+                  </TableHead>
+                  {ROOM_OCCUPANCY_COLUMNS.map((col) => (
+                    <TableHead
+                      key={col.key}
+                      scope="col"
+                      className={cn(
+                        "px-2.5 py-2.5 text-right font-bold",
+                        filters.roomType === col.key &&
+                          "bg-primary/10 text-primary"
+                      )}
+                    >
+                      {col.label}
+                    </TableHead>
+                  ))}
+                  <TableHead
+                    scope="col"
+                    className="px-3 py-2.5 text-right font-bold"
+                  >
+                    Action
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {options.map((opt) => {
+                  const cheapestTier = opt.lowestPositiveRoomType
+                  return (
+                    <TableRow
+                      key={opt.optionCode}
+                      className="transition-colors hover:bg-secondary/35 motion-reduce:transition-none"
+                    >
+                      <TableCell className="px-3.5 py-2.5 align-top whitespace-normal">
+                        <span className="block font-semibold text-foreground">
+                          {formatHotelDisplayName(opt.makkahHotelName)}
+                        </span>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <span className="font-semibold text-primary tabular-nums">
+                            {opt.makkahNights}N
+                          </span>
+                          {opt.makkahStars ? (
+                            <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
+                              <Star
+                                className="size-3 fill-current"
+                                aria-hidden="true"
+                              />
+                              {opt.makkahStars}
+                            </span>
+                          ) : null}
+                          <span>{opt.makkahDistanceLabel}</span>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="px-3.5 py-2.5 align-top whitespace-normal">
+                        {opt.madinahHotelName ? (
+                          <>
+                            <span className="block font-semibold text-foreground">
+                              {formatHotelDisplayName(opt.madinahHotelName)}
+                            </span>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span className="font-semibold text-primary tabular-nums">
+                                {opt.madinahNights}N
+                              </span>
+                              {opt.madinahStars ? (
+                                <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
+                                  <Star
+                                    className="size-3 fill-current"
+                                    aria-hidden="true"
+                                  />
+                                  {opt.madinahStars}
+                                </span>
+                              ) : null}
+                              <span>{opt.madinahDistanceLabel}</span>
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            Makkah Only
+                          </span>
+                        )}
+                      </TableCell>
+
+                      {ROOM_OCCUPANCY_COLUMNS.map((col) => {
+                        const val = getRoomPrice(opt, col.key)
+                        const isPositive = val > 0
+                        const isHighlighted =
+                          filters.roomType === col.key ||
+                          (filters.roomType === "any" &&
+                            cheapestTier === col.key)
+                        return (
+                          <TableCell
+                            key={col.key}
+                            className={cn(
+                              "px-2 py-2 text-right align-middle",
+                              filters.roomType === col.key && "bg-primary/5"
+                            )}
+                          >
+                            {isPositive ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenBookingDrawer(flight, opt, col.key)
+                                }
+                                className={cn(
+                                  "inline-flex min-h-8 items-center justify-end rounded-lg border px-2 py-1 text-xs font-bold tabular-nums transition-colors hover:border-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                                  isHighlighted
+                                    ? "border-primary/40 bg-primary/5 text-primary"
+                                    : "border-transparent text-foreground"
+                                )}
+                              >
+                                {formatPkr(val)}
+                              </button>
+                            ) : (
+                              <span className="text-[11px] font-medium text-muted-foreground">
+                                On Request
+                              </span>
+                            )}
+                          </TableCell>
+                        )
+                      })}
+
+                      <TableCell className="px-3 py-2 text-right align-middle">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {opt.lowestPositiveRoomType ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() =>
+                                onOpenBookingDrawer(
+                                  flight,
+                                  opt,
+                                  opt.lowestPositiveRoomType ?? "quad"
+                                )
+                              }
+                              className="min-h-8 bg-primary px-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+                            >
+                              Book
+                            </Button>
+                          ) : (
+                            <a
+                              href={toWaMeUrl(
+                                agencyWhatsapp,
+                                `Assalam-o-Alaikum, please quote ${formatPublicUmrahTitle(
+                                  {
+                                    title: flight.title,
+                                    durationDays: flight.durationDays,
+                                    gatewayCityName: flight.gatewayCityName,
+                                    packageMode: flight.packageMode,
+                                  }
+                                )} (${formatHotelDisplayName(opt.makkahHotelName)}).`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-8 items-center rounded-lg border border-border bg-secondary px-2 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                            >
+                              Inquire
+                            </a>
+                          )}
+
+                          <Link
+                            href={`/umrah-packages/${flight.slug}?opt=${encodeURIComponent(opt.optionCode)}`}
+                            aria-label={`Share ${opt.title}`}
+                            className="inline-flex min-h-8 items-center gap-0.5 rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                          >
+                            <span>Share</span>
+                            <ArrowUpRight
+                              className="size-3"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+
+          {options.length < totalMatching ? (
+            <div className="mt-3 flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={matrixQuery.isFetching || matrixLimit >= 600}
+                onClick={() =>
+                  setMatrixLimit((prev) => Math.min(600, prev + 100))
+                }
+                className="min-h-9 border-border bg-background px-4 text-xs font-semibold text-primary"
+              >
+                {matrixQuery.isFetching ? (
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
+                ) : null}
+                <span className="tabular-nums">
+                  Show More Hotel Options ({totalMatching - options.length}{" "}
+                  remaining)
+                </span>
+              </Button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  )
+}
+
+export interface UmrahFlightBoardProps {
+  initialBoard: UmrahBoardResultDto
+  initialFilters: UmrahBoardFilterInput
+  agencyWhatsapp: string
+  lockedGatewayCode?: string
+  lockedGatewayName?: string
+  basePath?: string
+}
+
+function useSafeAppRouter() {
+  try {
+    return useRouter()
+  } catch {
+    return null
+  }
+}
+
+export function UmrahFlightBoard({
+  initialBoard,
+  initialFilters,
+  agencyWhatsapp,
+  lockedGatewayCode,
+  lockedGatewayName,
+  basePath = "/umrah-packages",
+}: UmrahFlightBoardProps): React.ReactElement {
+  const router = useSafeAppRouter()
+  const [isPending, startTransition] = useTransition()
+
+  const [optimisticState, setOptimisticState] = useState<{
+    base: UmrahBoardFilterInput
+    filters: UmrahBoardFilterInput
+  } | null>(null)
+  const filters =
+    optimisticState && optimisticState.base === initialFilters
+      ? optimisticState.filters
+      : initialFilters
+
+  const [hotelInputState, setHotelInputState] = useState<{
+    base: string
+    value: string
+  }>({
+    base: initialFilters.hotelSearch,
+    value: initialFilters.hotelSearch,
+  })
+  const hotelSearchInput =
+    hotelInputState.base === initialFilters.hotelSearch
+      ? hotelInputState.value
+      : initialFilters.hotelSearch
+
+  const setHotelSearchInput = useCallback(
+    (value: string) => {
+      setHotelInputState({ base: initialFilters.hotelSearch, value })
+    },
+    [initialFilters.hotelSearch]
+  )
+
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+
+  const dateStripRef = useRef<HTMLDivElement | null>(null)
+  const [expandedFlightKey, setExpandedFlightKey] = useState<string | null>(
+    null
+  )
+
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerFlight, setDrawerFlight] =
+    useState<PublicFlightGroupCardDto | null>(null)
+  const [drawerOption, setDrawerOption] =
+    useState<PublicFlightHotelOptionDto | null>(null)
+  const [drawerRoomType, setDrawerRoomType] = useState<
+    UmrahRoomOccupancyKey | undefined
+  >(undefined)
+
+  const buildPageHref = useCallback(
+    (nextFilters: UmrahBoardFilterInput) => {
+      const qs = serializeBoardFiltersToQueryString(
+        nextFilters,
+        lockedGatewayCode
+      )
+      return qs ? `${basePath}?${qs}` : basePath
+    },
+    [basePath, lockedGatewayCode]
+  )
+
+  const pushFilterUpdate = useCallback(
+    (nextFilters: UmrahBoardFilterInput) => {
+      setOptimisticState({ base: initialFilters, filters: nextFilters })
+      const target = buildPageHref(nextFilters)
+      startTransition(() => {
+        if (router) {
+          router.push(target, { scroll: false })
+        } else if (typeof window !== "undefined") {
+          window.location.assign(target)
+        }
+      })
+    },
+    [buildPageHref, initialFilters, router]
+  )
+
+  const updateFilters = useCallback(
+    (updater: (prev: UmrahBoardFilterInput) => UmrahBoardFilterInput) => {
+      const updated = updater(filters)
+      pushFilterUpdate({ ...updated, page: 1 })
+    },
+    [filters, pushFilterUpdate]
+  )
+
+  // Debounce hotelSearch input without triggering initial mount navigation
+  useEffect(() => {
+    const trimmedInput = hotelSearchInput.trim()
+    const trimmedCurrent = filters.hotelSearch.trim()
+    if (trimmedInput === trimmedCurrent) return
+
+    const timer = window.setTimeout(() => {
+      pushFilterUpdate({
+        ...filters,
+        hotelSearch: trimmedInput,
+        page: 1,
+      })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [hotelSearchInput, filters, pushFilterUpdate])
+
+  const handleToggleExpandFlight = useCallback(
+    (flight: PublicFlightGroupCardDto) => {
+      const flightKey = flight.departureId ?? flight.packageId
+      setExpandedFlightKey((prev) => (prev === flightKey ? null : flightKey))
+    },
+    []
+  )
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0
+    if (!lockedGatewayCode && filters.departureCities.length > 0) {
+      count += filters.departureCities.length
+    }
+    if (filters.dateWindow) count += 1
+    if (filters.roomType !== "any") count += 1
+    if (filters.hotelSearch.trim()) count += 1
+    count += filters.makkahDistanceBands.length
+    count += filters.makkahRoads.length
+    count += filters.makkahHotels.length
+    count += filters.madinahDistanceBands.length
+    count += filters.madinahRoads.length
+    count += filters.madinahHotels.length
+    count += filters.airlines.length
+    count += filters.arrivalAirports.length
+    count += filters.departureTimes.length
+    count += filters.durations.length
+    if (filters.packageMode !== "all") count += 1
+    return count
+  }, [filters, lockedGatewayCode])
+
+  const clearAllFilters = () => {
+    setHotelSearchInput("")
+    pushFilterUpdate({
+      departureCities: lockedGatewayCode ? [lockedGatewayCode] : [],
+      dateWindow: null,
+      departureDateFrom: null,
+      departureDateTo: null,
+      roomType: "any",
+      makkahDistanceBands: [],
+      makkahRoads: [],
+      makkahHotels: [],
+      madinahDistanceBands: [],
+      madinahRoads: [],
+      madinahHotels: [],
+      airlines: [],
+      arrivalAirports: [],
+      departureTimes: [],
+      durations: [],
+      packageMode: "all",
+      hotelSearch: "",
+      maxPricePkr: null,
+      sort: "date_asc",
+      page: 1,
+      pageSize: filters.pageSize,
+    })
+  }
+
+  const openBookingDrawer = useCallback(
+    (
+      flight: PublicFlightGroupCardDto,
+      option: PublicFlightHotelOptionDto,
+      room?: UmrahRoomOccupancyKey
+    ) => {
+      setDrawerFlight(flight)
+      setDrawerOption(option)
+      setDrawerRoomType(room ?? option.lowestPositiveRoomType ?? "quad")
+      setDrawerOpen(true)
+    },
+    []
+  )
+
+  const scrollDateStrip = (direction: -1 | 1) => {
+    dateStripRef.current?.scrollBy({
+      left: direction * 260,
+      behavior: "smooth",
+    })
+  }
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(initialBoard.totalFlights / Math.max(1, initialBoard.pageSize))
+  )
+  const pageNumbers = useMemo(
+    () => buildPageNumbers(filters.page, totalPages),
+    [filters.page, totalPages]
+  )
+
+  const waFallbackHref = toWaMeUrl(
+    agencyWhatsapp,
+    lockedGatewayCode
+      ? `Assalam-o-Alaikum Al Ramlah Travels, please share upcoming Umrah packages departing from ${lockedGatewayName ?? lockedGatewayCode} (${lockedGatewayCode}).`
+      : "Assalam-o-Alaikum Al Ramlah Travels, please help me find a suitable Umrah flight and hotel combination in PKR."
+  )
+
+  const renderFilterSidebarContent = () => (
+    <div className="flex flex-col divide-y divide-border">
+      {/* Header */}
+      <div className="flex items-center justify-between pb-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-bold text-foreground">Filters</h2>
+          {activeFilterCount > 0 ? (
+            <Badge
+              variant="secondary"
+              className="bg-primary/10 text-xs font-bold text-primary tabular-nums"
+            >
+              {activeFilterCount}
+            </Badge>
+          ) : null}
+        </div>
+        {activeFilterCount > 0 ? (
+          <Button
+            type="button"
+            variant="link"
+            size="xs"
+            onClick={clearAllFilters}
+            className="h-auto px-1.5 py-0.5 text-xs font-semibold text-primary"
+          >
+            Clear all
+          </Button>
+        ) : null}
+      </div>
+
+      {/* 1. Departing from */}
+      <div className="flex flex-col gap-2 py-3.5">
+        <h3 className="text-xs font-semibold text-foreground">
+          Departing from
+        </h3>
+        {lockedGatewayCode ? (
+          <div className="flex flex-col gap-2">
+            <span className="inline-flex items-center gap-1.5 self-start rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary">
+              <MapPin className="size-3.5" aria-hidden="true" />
+              <span>
+                {lockedGatewayName ?? lockedGatewayCode} ({lockedGatewayCode})
+              </span>
+            </span>
+            <Link
+              href="/umrah-packages"
+              className="inline-flex min-h-6 items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+            >
+              <span>View all departure cities</span>
+              <ArrowUpRight className="size-3" aria-hidden="true" />
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {initialBoard.facets.departureCities.map((city) => {
+              const checked = filters.departureCities.includes(city.value)
+              return (
+                <label
+                  key={city.value}
+                  className="flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-md px-1 py-0.5 text-xs transition-colors hover:bg-secondary/60 motion-reduce:transition-none"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Checkbox
+                      checked={checked}
+                      onCheckedChange={() =>
+                        updateFilters((prev) => ({
+                          ...prev,
+                          departureCities: toggleStringInList(
+                            prev.departureCities,
+                            city.value
+                          ),
+                        }))
+                      }
+                    />
+                    <span className="truncate text-foreground">
+                      {city.label}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {city.count}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 2. Room type */}
+      <div className="flex flex-col gap-2 py-3.5">
+        <h3
+          id="umrah-board-room-heading"
+          className="text-xs font-semibold text-foreground"
+        >
+          Room type
+        </h3>
+        <ToggleGroup
+          multiple={false}
+          spacing={1}
+          value={[filters.roomType]}
+          onValueChange={(vals) => {
+            const next = vals[0] as UmrahRoomTypeFilter | undefined
+            if (next) {
+              updateFilters((prev) => ({ ...prev, roomType: next }))
+            }
+          }}
+          aria-labelledby="umrah-board-room-heading"
+          className="w-full flex-wrap"
+        >
+          {ROOM_TYPE_PILLS.map((pill) => (
+            <ToggleGroupItem
+              key={pill.key}
+              value={pill.key}
+              className="min-h-8 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              {pill.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+
+      {/* 3. Hotel search */}
+      <div className="flex flex-col gap-2 py-3.5">
+        <label
+          htmlFor="umrah-board-hotel-search"
+          className="text-xs font-semibold text-foreground"
+        >
+          Hotel
+        </label>
+        <InputGroup className="h-9 bg-background">
+          <InputGroupAddon align="inline-start">
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
+            id="umrah-board-hotel-search"
+            value={hotelSearchInput}
+            onChange={(e) => setHotelSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault()
+                pushFilterUpdate({
+                  ...filters,
+                  hotelSearch: hotelSearchInput.trim(),
+                  page: 1,
+                })
+              }
+            }}
+            placeholder="Name, road or landmark"
+            className="text-xs"
+          />
+          {hotelSearchInput ? (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                aria-label="Clear hotel search"
+                onClick={() => {
+                  setHotelSearchInput("")
+                  pushFilterUpdate({ ...filters, hotelSearch: "", page: 1 })
+                }}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          ) : null}
+        </InputGroup>
+      </div>
+
+      {/* 4. Makkah: distance to Haram */}
+      {initialBoard.facets.makkahDistanceBands.length > 0 ? (
+        <div className="flex flex-col gap-2 py-3.5">
+          <h3
+            id="umrah-makkah-band-heading"
+            className="text-xs font-semibold text-foreground"
+          >
+            Makkah: distance to Haram
+          </h3>
+          <ToggleGroup
+            multiple
+            spacing={1}
+            value={filters.makkahDistanceBands}
+            onValueChange={(vals) =>
+              updateFilters((prev) => ({
+                ...prev,
+                makkahDistanceBands: vals as UmrahDistanceBand[],
+              }))
+            }
+            aria-labelledby="umrah-makkah-band-heading"
+            className="w-full flex-wrap"
+          >
+            {initialBoard.facets.makkahDistanceBands.map((band) => {
+              const bandKey = band.value as UmrahDistanceBand
+              return (
+                <ToggleGroupItem
+                  key={band.value}
+                  value={bandKey}
+                  className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                >
+                  <span>{SHORT_BAND_LABELS[bandKey] ?? band.label}</span>
+                  <span className="text-[11px] tabular-nums opacity-75">
+                    {band.count}
+                  </span>
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </div>
+      ) : null}
+
+      {/* 5. Makkah: road or side */}
+      <ExpandableCheckboxGroup
+        title="Makkah: road or side"
+        items={initialBoard.facets.makkahRoads}
+        selectedValues={filters.makkahRoads}
+        onToggle={(val) =>
+          updateFilters((prev) => ({
+            ...prev,
+            makkahRoads: toggleStringInList(prev.makkahRoads, val),
+          }))
+        }
+      />
+
+      {/* 6. Makkah hotel */}
+      <ExpandableCheckboxGroup
+        title="Makkah hotel"
+        items={initialBoard.facets.makkahHotels.map((item) => ({
+          ...item,
+          label: formatHotelDisplayName(item.label),
+        }))}
+        selectedValues={filters.makkahHotels}
+        onToggle={(val) =>
+          updateFilters((prev) => ({
+            ...prev,
+            makkahHotels: toggleStringInList(prev.makkahHotels, val),
+          }))
+        }
+      />
+
+      {/* 7. Madinah: distance to Haram */}
+      {initialBoard.facets.madinahDistanceBands.length > 0 ? (
+        <div className="flex flex-col gap-2 py-3.5">
+          <h3
+            id="umrah-madinah-band-heading"
+            className="text-xs font-semibold text-foreground"
+          >
+            Madinah: distance to Haram
+          </h3>
+          <ToggleGroup
+            multiple
+            spacing={1}
+            value={filters.madinahDistanceBands}
+            onValueChange={(vals) =>
+              updateFilters((prev) => ({
+                ...prev,
+                madinahDistanceBands: vals as UmrahDistanceBand[],
+              }))
+            }
+            aria-labelledby="umrah-madinah-band-heading"
+            className="w-full flex-wrap"
+          >
+            {initialBoard.facets.madinahDistanceBands.map((band) => {
+              const bandKey = band.value as UmrahDistanceBand
+              return (
+                <ToggleGroupItem
+                  key={band.value}
+                  value={bandKey}
+                  className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                >
+                  <span>{SHORT_BAND_LABELS[bandKey] ?? band.label}</span>
+                  <span className="text-[11px] tabular-nums opacity-75">
+                    {band.count}
+                  </span>
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </div>
+      ) : null}
+
+      {/* 8. Madinah: road or side */}
+      <ExpandableCheckboxGroup
+        title="Madinah: road or side"
+        items={initialBoard.facets.madinahRoads}
+        selectedValues={filters.madinahRoads}
+        onToggle={(val) =>
+          updateFilters((prev) => ({
+            ...prev,
+            madinahRoads: toggleStringInList(prev.madinahRoads, val),
+          }))
+        }
+      />
+
+      {/* 9. Madinah hotel */}
+      <ExpandableCheckboxGroup
+        title="Madinah hotel"
+        items={initialBoard.facets.madinahHotels.map((item) => ({
+          ...item,
+          label: formatHotelDisplayName(item.label),
+        }))}
+        selectedValues={filters.madinahHotels}
+        onToggle={(val) =>
+          updateFilters((prev) => ({
+            ...prev,
+            madinahHotels: toggleStringInList(prev.madinahHotels, val),
+          }))
+        }
+      />
+
+      {/* 10. Airlines */}
+      {initialBoard.facets.airlines.length > 0 ? (
+        <div className="flex flex-col gap-2 py-3.5">
+          <h3 className="text-xs font-semibold text-foreground">Airlines</h3>
+          <div className="flex flex-col gap-1.5">
+            {initialBoard.facets.airlines.map((airline) => {
+              const checked = filters.airlines.includes(airline.value)
+              const cleanName = airline.label.replace(/\s*\([^)]+\)\s*$/, "")
+              return (
+                <label
+                  key={airline.value}
+                  className="flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-md px-1 py-0.5 text-xs transition-colors hover:bg-secondary/60 motion-reduce:transition-none"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Checkbox
+                      checked={checked}
+                      onCheckedChange={() =>
+                        updateFilters((prev) => ({
+                          ...prev,
+                          airlines: toggleStringInList(
+                            prev.airlines,
+                            airline.value
+                          ),
+                        }))
+                      }
+                    />
+                    <AirlineLogo
+                      iataCode={airline.value}
+                      airlineName={cleanName}
+                      size="xs"
+                    />
+                    <span className="truncate text-foreground">
+                      {formatAirlineShortName(cleanName, airline.value)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {airline.count}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* 11. Arrival airport */}
+      {initialBoard.facets.arrivalAirports.length > 0 ? (
+        <div className="flex flex-col gap-2 py-3.5">
+          <h3
+            id="umrah-arrival-airport-heading"
+            className="text-xs font-semibold text-foreground"
+          >
+            Arrival airport
+          </h3>
+          <ToggleGroup
+            multiple
+            spacing={1}
+            value={
+              filters.arrivalAirports.length === 0
+                ? ["ANY"]
+                : filters.arrivalAirports
+            }
+            onValueChange={(vals) => {
+              const hadAnyBefore = filters.arrivalAirports.length === 0
+              if (vals.includes("ANY") && !hadAnyBefore) {
+                updateFilters((prev) => ({ ...prev, arrivalAirports: [] }))
+                return
+              }
+              const concrete = vals.filter((v) => v !== "ANY")
+              updateFilters((prev) => ({
+                ...prev,
+                arrivalAirports: concrete,
+              }))
+            }}
+            aria-labelledby="umrah-arrival-airport-heading"
+            className="w-full flex-wrap"
+          >
+            <ToggleGroupItem
+              value="ANY"
+              className="min-h-8 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              Any
+            </ToggleGroupItem>
+            {initialBoard.facets.arrivalAirports.map((ap) => (
+              <ToggleGroupItem
+                key={ap.value}
+                value={ap.value}
+                className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+              >
+                <span>{ap.label}</span>
+                <span className="text-[11px] tabular-nums opacity-75">
+                  {ap.count}
+                </span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      ) : null}
+
+      {/* 12. Departure time */}
+      <div className="flex flex-col gap-2 py-3.5">
+        <h3
+          id="umrah-departure-time-heading"
+          className="text-xs font-semibold text-foreground"
+        >
+          Departure time
+        </h3>
+        <ToggleGroup
+          multiple
+          spacing={1}
+          value={filters.departureTimes}
+          onValueChange={(vals) =>
+            updateFilters((prev) => ({
+              ...prev,
+              departureTimes: vals as UmrahDepartureTimeWindow[],
+            }))
+          }
+          aria-labelledby="umrah-departure-time-heading"
+          className="grid w-full grid-cols-2 gap-1.5"
+        >
+          {TIME_WINDOW_TILES.map((tile) => {
+            const facetCount =
+              initialBoard.facets.departureTimes.find(
+                (t) => t.value === tile.key
+              )?.count ?? 0
+            const active = filters.departureTimes.includes(tile.key)
+            return (
+              <ToggleGroupItem
+                key={tile.key}
+                value={tile.key}
+                disabled={facetCount === 0 && !active}
+                className="flex h-auto min-h-12 flex-col items-start justify-center rounded-lg border border-border bg-background px-2.5 py-1.5 text-left text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary data-pressed:border-primary data-pressed:bg-primary/10 data-pressed:text-primary motion-reduce:transition-none"
+              >
+                <span className="text-xs font-semibold">{tile.title}</span>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {tile.hours} ({facetCount})
+                </span>
+              </ToggleGroupItem>
+            )
+          })}
+        </ToggleGroup>
+      </div>
+
+      {/* 13. Package length */}
+      {initialBoard.facets.durations.length > 0 ? (
+        <div className="flex flex-col gap-2 py-3.5">
+          <h3
+            id="umrah-package-length-heading"
+            className="text-xs font-semibold text-foreground"
+          >
+            Package length
+          </h3>
+          <ToggleGroup
+            multiple
+            spacing={1}
+            value={filters.durations.map(String)}
+            onValueChange={(vals) =>
+              updateFilters((prev) => ({
+                ...prev,
+                durations: vals
+                  .map((v) => Number.parseInt(v, 10))
+                  .filter((n) => Number.isFinite(n) && n > 0),
+              }))
+            }
+            aria-labelledby="umrah-package-length-heading"
+            className="w-full flex-wrap"
+          >
+            {initialBoard.facets.durations.map((dur) => {
+              const daysNum = Number.parseInt(dur.value, 10)
+              return (
+                <ToggleGroupItem
+                  key={dur.value}
+                  value={String(daysNum)}
+                  className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                >
+                  <span className="tabular-nums">{daysNum} days</span>
+                  <span className="text-[11px] tabular-nums opacity-75">
+                    {dur.count}
+                  </span>
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </div>
+      ) : null}
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Top Control Row */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Segmented Toggle: All flights | Without flight */}
+          <ToggleGroup
+            multiple={false}
+            spacing={1}
+            value={[filters.packageMode === "land_only" ? "land_only" : "all"]}
+            onValueChange={(vals) => {
+              const next = vals[0]
+              if (next === "all" || next === "land_only") {
+                updateFilters((prev) => ({
+                  ...prev,
+                  packageMode: next,
+                  dateWindow: next === "land_only" ? null : prev.dateWindow,
+                }))
+              }
+            }}
+            aria-label="Flight inclusion mode"
+            className="rounded-xl border border-border bg-card p-1 shadow-2xs"
+          >
+            <ToggleGroupItem
+              value="all"
+              className="min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <Plane data-icon="inline-start" aria-hidden="true" />
+              <span>All flights</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="land_only"
+              className="min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+            >
+              <Building2 data-icon="inline-start" aria-hidden="true" />
+              <span>Without flight</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+
+          {/* Live Counter */}
+          <div
+            aria-live="polite"
+            className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          >
+            <span className="text-sm font-bold text-foreground tabular-nums">
+              Showing {initialBoard.totalFlights} of{" "}
+              {initialBoard.totalAllFlights}
+            </span>
+            <span>confirmed departures</span>
+            <span className="hidden sm:inline">
+              with transparent PKR pricing
+            </span>
+            {isPending ? (
+              <Spinner
+                className="ml-1 size-3.5 text-primary motion-reduce:animate-none"
+                aria-label="Updating flight board"
+              />
+            ) : null}
+          </div>
+        </div>
+
+        {/* Right Controls: Sort by + Page Size + Mobile Filters Trigger */}
+        <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setMobileFiltersOpen(true)}
+            className="min-h-10 border-border bg-card text-xs font-semibold text-foreground lg:hidden"
+          >
+            <Filter
+              data-icon="inline-start"
+              className="text-primary"
+              aria-hidden="true"
+            />
+            <span>Filters</span>
+            {activeFilterCount > 0 ? (
+              <span className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground tabular-nums">
+                {activeFilterCount}
+              </span>
+            ) : null}
+          </Button>
+
+          <label
+            htmlFor="umrah-board-sort"
+            className="text-xs font-medium text-muted-foreground"
+          >
+            Sort by
+          </label>
+          <Select
+            items={BOARD_SORT_ITEMS}
+            value={filters.sort}
+            onValueChange={(nextVal) => {
+              if (
+                nextVal === "date_asc" ||
+                nextVal === "price_asc" ||
+                nextVal === "distance_asc" ||
+                nextVal === "duration_asc"
+              ) {
+                updateFilters((prev) => ({ ...prev, sort: nextVal }))
+              }
+            }}
+          >
+            <SelectTrigger
+              id="umrah-board-sort"
+              className="min-h-10 rounded-xl bg-card px-3 text-xs font-semibold text-foreground data-[size=default]:h-10"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                {BOARD_SORT_ITEMS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+
+          <Select
+            items={BOARD_PAGE_SIZE_ITEMS}
+            value={String(filters.pageSize || 20)}
+            onValueChange={(nextVal) => {
+              if (nextVal !== null) {
+                const parsed = Number.parseInt(nextVal, 10)
+                if (Number.isFinite(parsed) && parsed > 0) {
+                  updateFilters((prev) => ({ ...prev, pageSize: parsed }))
+                }
+              }
+            }}
+          >
+            <SelectTrigger
+              aria-label="Flights per page"
+              className="min-h-10 rounded-xl bg-card px-3 text-xs font-semibold text-foreground data-[size=default]:h-10"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                {BOARD_PAGE_SIZE_ITEMS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Horizontal Date-Range Strip */}
+      {initialBoard.dateStrip.length > 0 ? (
+        <div className="relative flex items-center overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
+          <button
+            type="button"
+            aria-label="Scroll dates left"
+            onClick={() => scrollDateStrip(-1)}
+            className="flex h-full min-h-14 w-9 shrink-0 items-center justify-center border-r border-border bg-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </button>
+
+          <div
+            ref={dateStripRef}
+            className="flex min-w-0 flex-1 divide-x divide-border overflow-x-auto"
+          >
+            <button
+              type="button"
+              aria-pressed={filters.dateWindow === null}
+              onClick={() =>
+                updateFilters((prev) => ({ ...prev, dateWindow: null }))
+              }
+              className={cn(
+                "flex min-h-14 min-w-[116px] shrink-0 flex-col items-center justify-center gap-0.5 px-4 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                filters.dateWindow === null
+                  ? "border-b-2 border-primary bg-primary/5 text-primary"
+                  : "text-foreground hover:bg-secondary/60"
+              )}
+            >
+              <span className="text-xs font-bold">All dates</span>
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                {initialBoard.totalAllFlights} departures
+              </span>
+            </button>
+
+            {initialBoard.dateStrip.map((item) => {
+              const active = filters.dateWindow === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    updateFilters((prev) => ({
+                      ...prev,
+                      dateWindow:
+                        prev.dateWindow === item.key ? null : item.key,
+                    }))
+                  }
+                  className={cn(
+                    "flex min-h-14 min-w-[144px] shrink-0 flex-col items-center justify-center gap-0.5 px-4 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                    active
+                      ? "border-b-2 border-primary bg-primary/5 text-primary"
+                      : "text-foreground hover:bg-secondary/60"
+                  )}
+                >
+                  <span className="text-xs font-semibold whitespace-nowrap">
+                    {formatCompactStripRange(
+                      item.departureDate,
+                      item.returnDate
+                    )}
+                  </span>
+                  <span className="text-[11px] font-bold text-primary tabular-nums">
+                    {item.lowestPkr !== null
+                      ? formatPkr(item.lowestPkr)
+                      : `${item.flightCount} flights`}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Scroll dates right"
+            onClick={() => scrollDateStrip(1)}
+            className="flex h-full min-h-14 w-9 shrink-0 items-center justify-center border-l border-border bg-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Main 2-Column Layout: Left Facets + Right Flight Cards */}
+      <div className="flex flex-col items-start gap-5 lg:flex-row">
+        {/* Desktop Facet Sidebar */}
+        <aside
+          aria-label="Filter Umrah flights and hotels"
+          className="hidden w-[272px] shrink-0 rounded-2xl border border-border bg-card p-4 shadow-2xs lg:block"
+        >
+          {renderFilterSidebarContent()}
+        </aside>
+
+        {/* Mobile Filter Sheet */}
+        <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+          <SheetContent
+            side="left"
+            className="w-full max-w-xs overflow-y-auto bg-card p-5"
+          >
+            <SheetHeader className="border-b border-border p-0 pb-3 text-left">
+              <SheetTitle className="text-lg font-bold tracking-[-0.02em] text-foreground">
+                Filter Packages
+              </SheetTitle>
+              <SheetDescription className="text-xs text-muted-foreground">
+                Refine flights, hotels, distances, and room tiers.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="py-4">{renderFilterSidebarContent()}</div>
+          </SheetContent>
+        </Sheet>
+
+        {/* Flight Group Cards Column */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+          {initialBoard.flights.length === 0 ? (
+            <Empty className="border bg-card p-7 shadow-2xs sm:p-9">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Compass aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle className="text-xl font-bold tracking-[-0.02em] text-foreground">
+                  No Umrah Flights Match Your Current Filters
+                </EmptyTitle>
+                <EmptyDescription>
+                  Clear one or more hotel, road, airline, or distance filters to
+                  restore matching departures, or build a custom flexible-date
+                  itinerary with our Askari 10 desk.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent className="max-w-lg">
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  {activeFilterCount > 0 ? (
+                    <Button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="min-h-10 bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+                    >
+                      <RotateCcw data-icon="inline-start" aria-hidden="true" />
+                      <span>Clear all filters</span>
+                    </Button>
+                  ) : null}
+                  <Button
+                    nativeButton={false}
+                    variant="outline"
+                    render={<Link href="/custom-umrah" />}
+                    className="min-h-10 border-border bg-background px-4 text-xs font-semibold text-primary"
+                  >
+                    <Compass data-icon="inline-start" aria-hidden="true" />
+                    <span>Build Custom Umrah</span>
+                  </Button>
+                  <Button
+                    nativeButton={false}
+                    variant="secondary"
+                    render={
+                      <a
+                        href={waFallbackHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      />
+                    }
+                    className="min-h-10 border border-border px-4 text-xs font-semibold text-primary"
+                  >
+                    <MessageCircle
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                    />
+                    <span>WhatsApp Desk</span>
+                  </Button>
+                </div>
+              </EmptyContent>
+            </Empty>
+          ) : (
+            initialBoard.flights.map((flight) => {
+              const flightKey = flight.departureId ?? flight.packageId
+              const isExpanded = expandedFlightKey === flightKey
+              const isLandOnly = flight.packageMode === "land_only"
+              const isSoldOut =
+                !isLandOnly &&
+                (flight.departureStatus === "sold_out" ||
+                  flight.seatsRemaining <= 0)
+              const carrierDisplayName = isLandOnly
+                ? "Land-Only Arrangement"
+                : formatAirlineShortName(
+                    flight.airlineName,
+                    flight.airlineIataCode
+                  )
+
+              return (
+                <article
+                  key={flightKey}
+                  className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs transition-colors hover:border-primary/40 motion-reduce:transition-none"
+                >
+                  {/* 3-Column Desktop Flight Card */}
+                  <div className="grid grid-cols-1 items-center gap-4 p-4 sm:p-5 lg:grid-cols-12">
+                    {/* Col 1: Airline & Seats */}
+                    <div className="flex items-start gap-3 lg:col-span-3">
+                      {isLandOnly ? (
+                        <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-primary">
+                          <Building2 className="size-4" aria-hidden="true" />
+                        </div>
+                      ) : (
+                        <AirlineLogo
+                          iataCode={flight.airlineIataCode}
+                          airlineName={carrierDisplayName}
+                          logoUrl={flight.airlineLogoUrl}
+                          size="md"
+                        />
+                      )}
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {carrierDisplayName}
+                        </span>
+                        <span className="truncate font-mono text-xs text-muted-foreground tabular-nums">
+                          {isLandOnly
+                            ? `${flight.durationDays} Days Ground Stay`
+                            : [
+                                flight.outboundFlightNumber,
+                                flight.returnFlightNumber,
+                              ]
+                                .filter(Boolean)
+                                .join(" / ") || flight.sectorSummary}
+                        </span>
+                        {isLandOnly ? (
+                          <span className="text-xs font-semibold text-primary">
+                            Flexible Land-Only
+                          </span>
+                        ) : isSoldOut ? (
+                          <span className="text-xs font-semibold text-status-danger">
+                            Sold out
+                          </span>
+                        ) : (
+                          <span
+                            className={cn(
+                              "text-xs font-semibold tabular-nums",
+                              flight.seatsRemaining <= 5
+                                ? "text-status-danger"
+                                : "text-status-success"
+                            )}
+                          >
+                            {flight.seatsRemaining} seats left
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Col 2: Outbound + Return Timeline OR Land-Only Stay Summary */}
+                    <div className="flex min-w-0 flex-col gap-2.5 lg:col-span-6">
+                      {!isLandOnly ? (
+                        <>
+                          {/* Outbound Row */}
+                          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
+                            <div className="flex min-w-[90px] flex-col">
+                              <span className="text-base font-bold text-foreground tabular-nums">
+                                {flight.outboundDepartureTime ?? "TBA"}
+                              </span>
+                              <span className="text-xs font-medium text-foreground">
+                                {flight.gatewayCityName} (
+                                <span className="font-mono">
+                                  {flight.gatewayCode}
+                                </span>
+                                )
+                              </span>
+                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                                {formatShortFlightDate(flight.outboundDate)}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-col items-center gap-1 px-1 text-center">
+                              <span className="text-[11px] font-medium text-muted-foreground">
+                                {flight.isDirect ? "Non-stop" : "Connecting"}
+                              </span>
+                              <div className="flex w-full items-center gap-1">
+                                <span className="h-px flex-1 bg-border" />
+                                <Plane
+                                  className="size-3 shrink-0 text-primary"
+                                  aria-hidden="true"
+                                />
+                                <span className="h-px flex-1 bg-border" />
+                              </div>
+                              {flight.baggageAllowance ? (
+                                <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                  <Luggage
+                                    className="size-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{flight.baggageAllowance}</span>
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <div className="flex min-w-[90px] flex-col items-end text-right">
+                              <span className="text-base font-bold text-foreground tabular-nums">
+                                {flight.outboundArrivalTime ?? "TBA"}
+                              </span>
+                              <span className="text-xs font-medium text-foreground">
+                                {formatAirportLabel(flight.arrivalAirportCode)}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                                {formatShortFlightDate(flight.outboundDate)}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Return Row */}
+                          {flight.returnDate ? (
+                            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-t border-dashed border-border pt-2.5">
+                              <div className="flex min-w-[90px] flex-col">
+                                <span className="text-base font-bold text-foreground tabular-nums">
+                                  {flight.returnDepartureTime ?? "TBA"}
+                                </span>
+                                <span className="text-xs font-medium text-foreground">
+                                  {formatAirportLabel(
+                                    flight.returnAirportCode ??
+                                      flight.arrivalAirportCode
+                                  )}
+                                </span>
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  {formatShortFlightDate(flight.returnDate)}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-col items-center gap-1 px-1 text-center">
+                                <span className="text-[11px] font-medium text-muted-foreground">
+                                  Return
+                                </span>
+                                <div className="flex w-full items-center gap-1">
+                                  <span className="h-px flex-1 bg-border" />
+                                  <Plane
+                                    className="size-3 shrink-0 rotate-180 text-muted-foreground"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="h-px flex-1 bg-border" />
+                                </div>
+                              </div>
+
+                              <div className="flex min-w-[90px] flex-col items-end text-right">
+                                <span className="text-base font-bold text-foreground tabular-nums">
+                                  {flight.returnArrivalTime ?? "TBA"}
+                                </span>
+                                <span className="text-xs font-medium text-foreground">
+                                  {flight.gatewayCityName} (
+                                  <span className="font-mono">
+                                    {flight.gatewayCode}
+                                  </span>
+                                  )
+                                </span>
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  {formatShortFlightDate(flight.returnDate)}
+                                </span>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {flight.previewOption ? (
+                            <p className="truncate border-t border-dashed border-border pt-2 text-xs text-muted-foreground">
+                              <span className="font-medium text-foreground">
+                                {formatHotelDisplayName(
+                                  flight.previewOption.makkahHotelName
+                                )}
+                              </span>
+                              {flight.previewOption.madinahHotelName
+                                ? ` · ${formatHotelDisplayName(
+                                    flight.previewOption.madinahHotelName
+                                  )}`
+                                : ""}
+                            </p>
+                          ) : null}
+                        </>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 rounded-xl bg-secondary/55 p-3 text-xs">
+                          <div className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+                            <span className="text-primary tabular-nums">
+                              {flight.makkahNights}N Makkah
+                            </span>
+                            {flight.madinahNights > 0 ? (
+                              <span className="text-primary tabular-nums">
+                                {flight.madinahNights}N Madinah
+                              </span>
+                            ) : null}
+                            <span className="text-muted-foreground">
+                              Saudi E-Visa &amp; Ground Transfers
+                            </span>
+                          </div>
+                          {flight.previewOption ? (
+                            <p className="truncate text-muted-foreground">
+                              From{" "}
+                              {formatHotelDisplayName(
+                                flight.previewOption.makkahHotelName
+                              )}
+                              {flight.previewOption.madinahHotelName
+                                ? ` & ${formatHotelDisplayName(
+                                    flight.previewOption.madinahHotelName
+                                  )}`
+                                : ""}
+                            </p>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Col 3: Lowest PKR Fare + View Hotel Options */}
+                    <div className="flex flex-col justify-between gap-2 border-t border-border pt-3 lg:col-span-3 lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4 lg:text-right">
+                      <div className="flex flex-col lg:items-end">
+                        {flight.lowestMatchingPkr !== null &&
+                        flight.lowestMatchingPkr > 0 ? (
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-xs text-muted-foreground">
+                              from
+                            </span>
+                            <span className="text-xl font-bold text-primary tabular-nums">
+                              {formatPkr(flight.lowestMatchingPkr)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-base font-bold text-gold-text">
+                            On Request
+                          </span>
+                        )}
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          per adult, {flight.durationDays} days
+                          {flight.lowestMatchingRoomType
+                            ? ` (${flight.lowestMatchingRoomType})`
+                            : ""}
+                        </span>
+                        <span className="text-xs font-medium text-gold-text tabular-nums">
+                          {flight.infantPricePkr > 0
+                            ? `Infant ${formatPkr(flight.infantPricePkr)}`
+                            : "Infant on request"}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          aria-expanded={isExpanded}
+                          onClick={() => handleToggleExpandFlight(flight)}
+                          className="min-h-10 rounded-xl bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                        >
+                          <span>
+                            {isExpanded
+                              ? "Hide Hotel Options"
+                              : "View Hotel Options"}
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp
+                              data-icon="inline-end"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <ChevronDown
+                              data-icon="inline-end"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </Button>
+
+                        <Link
+                          href={`/umrah-packages/${flight.slug}`}
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                        >
+                          <span>Details</span>
+                          <ArrowUpRight
+                            className="size-3.5"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Inline Expandable Hotel-Combination Matrix (`@tanstack/react-query` cached) */}
+                  {isExpanded ? (
+                    <ExpandedFlightMatrixPanel
+                      key={flightKey}
+                      flight={flight}
+                      filters={filters}
+                      agencyWhatsapp={agencyWhatsapp}
+                      onOpenBookingDrawer={openBookingDrawer}
+                    />
+                  ) : null}
+                </article>
+              )
+            })
+          )}
+
+          {/* Bottom Pagination */}
+          {totalPages > 1 ? (
+            <div className="mt-2 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs">
+              <Pagination>
+                <PaginationContent className="w-full justify-between gap-2">
+                  <PaginationItem>
+                    <PaginationPrevious
+                      href={buildPageHref({
+                        ...filters,
+                        page: Math.max(1, filters.page - 1),
+                      })}
+                      aria-disabled={filters.page <= 1 ? true : undefined}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (filters.page <= 1) return
+                        pushFilterUpdate({
+                          ...filters,
+                          page: Math.max(1, filters.page - 1),
+                        })
+                      }}
+                      className={cn(
+                        filters.page <= 1 && "pointer-events-none opacity-50"
+                      )}
+                    />
+                  </PaginationItem>
+
+                  <div className="flex flex-wrap items-center justify-center gap-1">
+                    {pageNumbers.map((pageToken, idx) =>
+                      pageToken === "ellipsis" ? (
+                        <PaginationItem key={`ellipsis-${idx}`}>
+                          <PaginationEllipsis />
+                        </PaginationItem>
+                      ) : (
+                        <PaginationItem key={pageToken}>
+                          <PaginationLink
+                            href={buildPageHref({
+                              ...filters,
+                              page: pageToken,
+                            })}
+                            isActive={filters.page === pageToken}
+                            onClick={(e) => {
+                              e.preventDefault()
+                              if (pageToken === filters.page) return
+                              pushFilterUpdate({
+                                ...filters,
+                                page: pageToken,
+                              })
+                            }}
+                            className="tabular-nums"
+                          >
+                            {pageToken}
+                          </PaginationLink>
+                        </PaginationItem>
+                      )
+                    )}
+                  </div>
+
+                  <PaginationItem>
+                    <PaginationNext
+                      href={buildPageHref({
+                        ...filters,
+                        page: Math.min(totalPages, filters.page + 1),
+                      })}
+                      aria-disabled={
+                        !initialBoard.hasMore && filters.page >= totalPages
+                          ? true
+                          : undefined
+                      }
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (
+                          !initialBoard.hasMore &&
+                          filters.page >= totalPages
+                        ) {
+                          return
+                        }
+                        pushFilterUpdate({
+                          ...filters,
+                          page: filters.page + 1,
+                        })
+                      }}
+                      className={cn(
+                        !initialBoard.hasMore &&
+                          filters.page >= totalPages &&
+                          "pointer-events-none opacity-50"
+                      )}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Booking Slide-Over Drawer */}
+      <UmrahOptionBookingDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        flight={drawerFlight}
+        option={drawerOption}
+        initialRoomType={drawerRoomType}
+        agencyWhatsapp={agencyWhatsapp}
+      />
+    </div>
+  )
+}
+
+export interface UmrahFlightOptionsMatrixProps {
+  flight: PublicFlightGroupCardDto
+  options: ReadonlyArray<PublicFlightHotelOptionDto>
+  totalMatching: number
+  highlightedOptionCode?: string | null
+  agencyWhatsapp: string
+}
+
+/**
+ * Interactive hotel combination matrix for `/umrah-packages/[slug]` detail pages (`Spec 0032`).
+ * Supports instant local filtering, room-tier column emphasis, deep-linked `?opt=` highlighting,
+ * and clicking any positive PKR cell to launch `<UmrahOptionBookingDrawer />`.
+ */
+export function UmrahFlightOptionsMatrix({
+  flight,
+  options,
+  totalMatching,
+  highlightedOptionCode,
+  agencyWhatsapp,
+}: UmrahFlightOptionsMatrixProps): React.ReactElement {
+  const [searchQuery, setSearchQuery] = useState("")
+  const [focusRoom, setFocusRoom] = useState<UmrahRoomTypeFilter>("any")
+  const [sortBy, setSortBy] = useState<MatrixSortKey>("price_asc")
+
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [selectedOption, setSelectedOption] =
+    useState<PublicFlightHotelOptionDto | null>(null)
+  const [selectedRoom, setSelectedRoom] = useState<
+    UmrahRoomOccupancyKey | undefined
+  >(undefined)
+
+  const filteredAndSorted = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const filtered = options.filter((opt) => {
+      if (focusRoom !== "any" && getRoomPrice(opt, focusRoom) <= 0) {
+        return false
+      }
+      if (!q) return true
+      const hay = [
+        opt.title,
+        opt.makkahHotelName,
+        opt.makkahRoad ?? "",
+        opt.makkahDistanceLabel,
+        opt.madinahHotelName ?? "",
+        opt.madinahRoad ?? "",
+        opt.madinahDistanceLabel ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
+      return hay.includes(q)
+    })
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (highlightedOptionCode) {
+        const aHit = a.optionCode === highlightedOptionCode
+        const bHit = b.optionCode === highlightedOptionCode
+        if (aHit !== bHit) return aHit ? -1 : 1
+      }
+      if (sortBy === "makkah_distance_asc") {
+        if (a.makkahIsShuttle !== b.makkahIsShuttle) {
+          return a.makkahIsShuttle ? 1 : -1
+        }
+        const ma = a.makkahDistanceMeters ?? 999_999
+        const mb = b.makkahDistanceMeters ?? 999_999
+        if (ma !== mb) return ma - mb
+      } else if (sortBy === "stars_desc") {
+        const sa = a.makkahStars ?? 0
+        const sb = b.makkahStars ?? 0
+        if (sb !== sa) return sb - sa
+      }
+
+      const pa =
+        focusRoom === "any"
+          ? (a.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER)
+          : getRoomPrice(a, focusRoom) || Number.MAX_SAFE_INTEGER
+      const pb =
+        focusRoom === "any"
+          ? (b.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER)
+          : getRoomPrice(b, focusRoom) || Number.MAX_SAFE_INTEGER
+      return pa - pb
+    })
+
+    return sorted
+  }, [options, searchQuery, focusRoom, sortBy, highlightedOptionCode])
+
+  const openDrawer = (
+    opt: PublicFlightHotelOptionDto,
+    room?: UmrahRoomOccupancyKey
+  ) => {
+    setSelectedOption(opt)
+    setSelectedRoom(room ?? opt.lowestPositiveRoomType ?? "quad")
+    setDrawerOpen(true)
+  }
+
+  return (
+    <section
+      aria-labelledby="all-hotel-combinations-heading"
+      className="flex flex-col gap-4"
+    >
+      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+        <div>
+          <h2
+            id="all-hotel-combinations-heading"
+            className="text-2xl font-bold tracking-[-0.02em] text-foreground"
+          >
+            Available Hotel Combinations on This Departure
+          </h2>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            Click any published PKR room price to calculate your family total
+            and reserve online.
+          </p>
+        </div>
+
+        <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+          Showing {filteredAndSorted.length} of{" "}
+          {totalMatching > 0 ? totalMatching : options.length} hotel options
+        </span>
+      </div>
+
+      {/* Controls Bar */}
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs lg:flex-row lg:items-center">
+        <InputGroup className="h-10 w-full bg-background lg:max-w-sm">
+          <InputGroupAddon align="inline-start">
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
+            aria-label="Search Makkah or Madinah hotel, road, or distance"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search Makkah or Madinah hotel, road, distance…"
+            className="text-xs sm:text-sm"
+          />
+          {searchQuery ? (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                aria-label="Clear hotel search"
+                onClick={() => setSearchQuery("")}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          ) : null}
+        </InputGroup>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            multiple={false}
+            spacing={1}
+            value={[focusRoom]}
+            onValueChange={(vals) => {
+              const next = vals[0] as UmrahRoomTypeFilter | undefined
+              if (next) setFocusRoom(next)
+            }}
+            aria-label="Highlight room occupancy tier"
+            className="flex-wrap rounded-xl border border-border bg-secondary/60 p-1"
+          >
+            {ROOM_TYPE_PILLS.map((pill) => (
+              <ToggleGroupItem
+                key={pill.key}
+                value={pill.key}
+                className="min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+              >
+                {pill.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+
+          <Select
+            items={MATRIX_SORT_ITEMS}
+            value={sortBy}
+            onValueChange={(nextVal) => {
+              if (
+                nextVal === "price_asc" ||
+                nextVal === "makkah_distance_asc" ||
+                nextVal === "stars_desc"
+              ) {
+                setSortBy(nextVal)
+              }
+            }}
+          >
+            <SelectTrigger
+              aria-label="Sort hotel combinations"
+              className="min-h-10 rounded-xl bg-background px-3 text-xs font-semibold text-foreground data-[size=default]:h-10"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                {MATRIX_SORT_ITEMS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    Sort: {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Matrix Table */}
+      <div
+        tabIndex={0}
+        className="overflow-x-auto rounded-2xl border border-border bg-card shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <Table className="min-w-[880px] text-xs sm:text-sm">
+          <caption className="sr-only">
+            Makkah and Madinah hotel combinations and PKR room prices for{" "}
+            {flight.title}
+          </caption>
+          <TableHeader className="bg-secondary text-primary">
+            <TableRow className="hover:bg-secondary">
+              <TableHead scope="col" className="px-4 py-3 font-bold">
+                Makkah Hotel
+              </TableHead>
+              <TableHead scope="col" className="px-4 py-3 font-bold">
+                Madinah Hotel
+              </TableHead>
+              {ROOM_OCCUPANCY_COLUMNS.map((col) => (
+                <TableHead
+                  key={col.key}
+                  scope="col"
+                  className={cn(
+                    "px-3 py-3 text-right font-bold",
+                    focusRoom === col.key && "bg-primary/10 text-primary"
+                  )}
+                >
+                  {col.label}
+                </TableHead>
+              ))}
+              <TableHead scope="col" className="px-4 py-3 text-right font-bold">
+                Reserve
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredAndSorted.length === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={8} className="p-0">
+                  <Empty className="border-0 py-8">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <Building2 aria-hidden="true" />
+                      </EmptyMedia>
+                      <EmptyTitle>No Matching Hotel Combinations</EmptyTitle>
+                      <EmptyDescription>
+                        No hotel combinations match your filter. Clear the
+                        search box or switch room tier to view all available
+                        stays.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    {searchQuery || focusRoom !== "any" ? (
+                      <EmptyContent>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setSearchQuery("")
+                            setFocusRoom("any")
+                          }}
+                        >
+                          <RotateCcw
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />
+                          <span>Reset filters</span>
+                        </Button>
+                      </EmptyContent>
+                    ) : null}
+                  </Empty>
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredAndSorted.map((opt) => {
+                const isPinned = Boolean(
+                  highlightedOptionCode &&
+                  opt.optionCode === highlightedOptionCode
+                )
+                const cheapestTier = opt.lowestPositiveRoomType
+                const makkahDisplay = formatHotelDisplayName(
+                  opt.makkahHotelName
+                )
+                const madinahDisplay = opt.madinahHotelName
+                  ? formatHotelDisplayName(opt.madinahHotelName)
+                  : ""
+                const displayTitle = formatPublicUmrahTitle({
+                  title: flight.title,
+                  durationDays: flight.durationDays,
+                  gatewayCityName: flight.gatewayCityName,
+                  packageMode: flight.packageMode,
+                })
+                return (
+                  <TableRow
+                    key={opt.optionCode}
+                    className={cn(
+                      "transition-colors motion-reduce:transition-none",
+                      isPinned
+                        ? "bg-accent/45 hover:bg-accent/60"
+                        : "hover:bg-secondary/40"
+                    )}
+                  >
+                    <TableCell className="px-4 py-3 align-top whitespace-normal">
+                      <div className="flex items-start gap-2">
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-foreground">
+                              {makkahDisplay}
+                            </span>
+                            {isPinned ? (
+                              <Badge className="bg-primary text-[11px] font-semibold text-primary-foreground">
+                                Selected
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span className="font-semibold text-primary tabular-nums">
+                              {opt.makkahNights}N
+                            </span>
+                            {opt.makkahStars ? (
+                              <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
+                                <Star
+                                  className="size-3 fill-current"
+                                  aria-hidden="true"
+                                />
+                                {opt.makkahStars}
+                              </span>
+                            ) : null}
+                            <span>{opt.makkahDistanceLabel}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+
+                    <TableCell className="px-4 py-3 align-top whitespace-normal">
+                      {madinahDisplay ? (
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-semibold text-foreground">
+                            {madinahDisplay}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span className="font-semibold text-primary tabular-nums">
+                              {opt.madinahNights}N
+                            </span>
+                            {opt.madinahStars ? (
+                              <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
+                                <Star
+                                  className="size-3 fill-current"
+                                  aria-hidden="true"
+                                />
+                                {opt.madinahStars}
+                              </span>
+                            ) : null}
+                            <span>{opt.madinahDistanceLabel}</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          Makkah Only
+                        </span>
+                      )}
+                    </TableCell>
+
+                    {ROOM_OCCUPANCY_COLUMNS.map((col) => {
+                      const val = getRoomPrice(opt, col.key)
+                      const isPositive = val > 0
+                      const isHighlighted =
+                        focusRoom === col.key ||
+                        (focusRoom === "any" && cheapestTier === col.key)
+                      return (
+                        <TableCell
+                          key={col.key}
+                          className={cn(
+                            "px-2.5 py-2.5 text-right align-middle",
+                            focusRoom === col.key && "bg-primary/5"
+                          )}
+                        >
+                          {isPositive ? (
+                            <button
+                              type="button"
+                              onClick={() => openDrawer(opt, col.key)}
+                              className={cn(
+                                "inline-flex min-h-9 items-center justify-end rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums transition-colors hover:border-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                                isHighlighted
+                                  ? "border-primary/40 bg-primary/5 text-primary"
+                                  : "border-transparent text-foreground"
+                              )}
+                            >
+                              {formatPkr(val)}
+                            </button>
+                          ) : (
+                            <span className="text-xs font-medium text-muted-foreground">
+                              On Request
+                            </span>
+                          )}
+                        </TableCell>
+                      )
+                    })}
+
+                    <TableCell className="px-4 py-2.5 text-right align-middle">
+                      {opt.lowestPositiveRoomType ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            openDrawer(
+                              opt,
+                              opt.lowestPositiveRoomType ?? "quad"
+                            )
+                          }
+                          className="min-h-9 bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+                        >
+                          Book
+                        </Button>
+                      ) : (
+                        <a
+                          href={toWaMeUrl(
+                            agencyWhatsapp,
+                            `Assalam-o-Alaikum, please quote ${displayTitle} (${makkahDisplay}).`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-9 items-center rounded-lg border border-border bg-secondary px-3 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                        >
+                          WhatsApp
+                        </a>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <UmrahOptionBookingDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        flight={flight}
+        option={selectedOption}
+        initialRoomType={selectedRoom}
+        agencyWhatsapp={agencyWhatsapp}
+      />
+    </section>
+  )
+}

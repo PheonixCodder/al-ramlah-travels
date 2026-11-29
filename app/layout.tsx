@@ -1,33 +1,44 @@
 import type { Metadata, Viewport } from "next"
 import {
-  Plus_Jakarta_Sans,
-  Playfair_Display,
-  JetBrains_Mono,
+  Manrope,
+  Marcellus,
+  Geist_Mono,
+  IBM_Plex_Sans_Arabic,
   Amiri,
 } from "next/font/google"
 import "./globals.css"
+import { QueryProvider } from "@/components/providers/query-provider"
+import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { CANONICAL_ORIGIN, getCanonicalSiteUrl } from "@/lib/seo/metadata"
 import { cn } from "@/lib/utils"
 
-const fontSans = Plus_Jakarta_Sans({
+const fontSans = Manrope({
   subsets: ["latin"],
   variable: "--font-sans",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 })
 
-const fontDisplay = Playfair_Display({
+const fontDisplay = Marcellus({
   subsets: ["latin"],
   variable: "--font-display",
-  weight: ["500", "600", "700"],
+  weight: ["400"],
   display: "swap",
 })
 
-const fontMono = JetBrains_Mono({
+const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
   weight: ["400", "500", "600"],
+  display: "swap",
+  preload: false,
+})
+
+const fontArabicUi = IBM_Plex_Sans_Arabic({
+  subsets: ["arabic"],
+  variable: "--font-arabic-ui",
+  weight: ["400", "500", "600", "700"],
   display: "swap",
   preload: false,
 })
@@ -82,7 +93,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#0A3622",
+  themeColor: "#0A2433",
   colorScheme: "light",
   width: "device-width",
   initialScale: 1,
@@ -100,15 +111,20 @@ export default function RootLayout({
       style={{ colorScheme: "light" }}
       suppressHydrationWarning
       className={cn(
-        "light overflow-x-clip antialiased selection:bg-primary/20 selection:text-primary",
+        "light overflow-x-clip antialiased selection:bg-primary/18 selection:text-primary",
         fontSans.variable,
         fontDisplay.variable,
         fontMono.variable,
+        fontArabicUi.variable,
         fontArabic.variable
       )}
     >
       <body className="min-h-screen overflow-x-clip bg-background font-sans text-foreground">
-        <TooltipProvider>{children}</TooltipProvider>
+        <QueryProvider>
+          <Toaster>
+            <TooltipProvider>{children}</TooltipProvider>
+          </Toaster>
+        </QueryProvider>
       </body>
     </html>
   )

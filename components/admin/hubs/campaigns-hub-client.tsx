@@ -65,6 +65,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -75,8 +76,17 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
 import { Progress } from "@/components/ui/progress"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import type { SocialPostAnalyticsData } from "@/db/schema/social-scheduler"
 import { DEFAULT_OFFICE_ADDRESS } from "@/lib/company-info"
 import {
@@ -783,22 +793,19 @@ export function CampaignsHubClient({
             caption: res.result.captions.gmb.caption,
           },
         })
-        setComposerNotice({
-          type: "success",
-          message: `AI generated 5 platform-optimized captions & hooks (${res.result.modelUsed}).`,
-        })
+        const msg = `AI generated 5 platform-optimized captions & hooks (${res.result.modelUsed}).`
+        setComposerNotice({ type: "success", message: msg })
+        toast.add({ title: "AI captions generated", description: msg, type: "success" })
       } else {
-        setComposerNotice({
-          type: "error",
-          message: res.error || "Failed to generate AI captions.",
-        })
+        const msg = res.error || "Failed to generate AI captions."
+        setComposerNotice({ type: "error", message: msg })
+        toast.add({ title: "Generation failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      setComposerNotice({
-        type: "error",
-        message:
-          err instanceof Error ? err.message : "AI caption generation failed.",
-      })
+      const msg =
+        err instanceof Error ? err.message : "AI caption generation failed."
+      setComposerNotice({ type: "error", message: msg })
+      toast.add({ title: "Generation failed", description: msg, type: "error" })
     } finally {
       setIsGeneratingAiCaptions(false)
     }
@@ -811,22 +818,18 @@ export function CampaignsHubClient({
       if (res.success && res.nextSlotUtc) {
         setPublishNow(false)
         setScheduledDateTime(formatPktDateTimeLocal(new Date(res.nextSlotUtc)))
-        setComposerNotice({
-          type: "success",
-          message: `Queued in next open PKT peak window: ${res.pktLabel}`,
-        })
+        const msg = `Queued in next open PKT peak window: ${res.pktLabel}`
+        setComposerNotice({ type: "success", message: msg })
+        toast.add({ title: "PKT slot queued", description: msg, type: "success" })
       } else {
-        setComposerNotice({
-          type: "error",
-          message: res.error || "Failed to calculate next free slot.",
-        })
+        const msg = res.error || "Failed to calculate next free slot."
+        setComposerNotice({ type: "error", message: msg })
+        toast.add({ title: "Queue failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      setComposerNotice({
-        type: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to calculate slot.",
-      })
+      const msg = err instanceof Error ? err.message : "Failed to calculate slot."
+      setComposerNotice({ type: "error", message: msg })
+      toast.add({ title: "Queue failed", description: msg, type: "error" })
     } finally {
       setIsQueueingNextSlot(false)
     }
@@ -1088,27 +1091,28 @@ export function CampaignsHubClient({
         } else {
           setActiveSocialRunId(null)
         }
-        setComposerNotice({
+        const msg = publishNow
+          ? `Post (${postFormat}) processed across ${effectiveSelectedTargetIds.length} channel target(s).`
+          : `Post (${postFormat}) scheduled for ${formatDateSafe(scheduledDate)} (PKT) across ${effectiveSelectedTargetIds.length} channel(s).`
+        setComposerNotice({ type: "success", message: msg })
+        toast.add({
+          title: publishNow ? "Post published" : "Post scheduled",
+          description: msg,
           type: "success",
-          message: publishNow
-            ? `Post (${postFormat}) processed across ${effectiveSelectedTargetIds.length} channel target(s).`
-            : `Post (${postFormat}) scheduled for ${formatDateSafe(scheduledDate)} (PKT) across ${effectiveSelectedTargetIds.length} channel(s).`,
         })
         router.refresh()
       } else {
-        setComposerNotice({
-          type: "error",
-          message: res.error || "Failed to schedule social media post.",
-        })
+        const msg = res.error || "Failed to schedule social media post."
+        setComposerNotice({ type: "error", message: msg })
+        toast.add({ title: "Schedule failed", description: msg, type: "error" })
       }
     } catch (err: unknown) {
-      setComposerNotice({
-        type: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "An unexpected error occurred while scheduling post.",
-      })
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred while scheduling post."
+      setComposerNotice({ type: "error", message: msg })
+      toast.add({ title: "Schedule failed", description: msg, type: "error" })
     } finally {
       setIsSubmitting(false)
     }
@@ -1119,12 +1123,12 @@ export function CampaignsHubClient({
     try {
       const res = await cancelScheduledPostAction({ postId })
       if (res.success) {
+        toast.add({ title: "Scheduled post cancelled", type: "info" })
         router.refresh()
       } else {
-        setComposerNotice({
-          type: "error",
-          message: res.error || "Failed to cancel post.",
-        })
+        const msg = res.error || "Failed to cancel post."
+        setComposerNotice({ type: "error", message: msg })
+        toast.add({ title: "Cancel failed", description: msg, type: "error" })
       }
     } finally {
       setBusyActionId(null)
@@ -1136,12 +1140,12 @@ export function CampaignsHubClient({
     try {
       const res = await retryFailedPostTargetAction({ targetId })
       if (res.success) {
+        toast.add({ title: "Target retry dispatched", type: "success" })
         router.refresh()
       } else {
-        setComposerNotice({
-          type: "error",
-          message: res.error || "Target retry failed.",
-        })
+        const msg = res.error || "Target retry failed."
+        setComposerNotice({ type: "error", message: msg })
+        toast.add({ title: "Retry failed", description: msg, type: "error" })
       }
     } finally {
       setBusyActionId(null)
@@ -1173,25 +1177,22 @@ export function CampaignsHubClient({
   return (
     <div className="flex flex-col gap-6">
       {degradedWarnings.length > 0 && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-xs text-status-warning"
-        >
+        <Alert className="border-status-warning-border bg-status-warning-bg px-4 py-3 text-xs text-status-warning">
           <AlertTriangle
-            className="mt-0.5 size-4 shrink-0 text-status-warning"
+            className="size-4 text-status-warning"
             aria-hidden="true"
           />
-          <div className="flex flex-col gap-0.5">
-            <p className="font-bold">
-              Some social scheduler datasets loaded in degraded mode:
-            </p>
-            <ul className="list-disc pl-4 text-[11px]">
+          <AlertTitle className="text-xs font-bold text-status-warning">
+            Some social scheduler datasets loaded in degraded mode:
+          </AlertTitle>
+          <AlertDescription className="text-[11px] text-status-warning">
+            <ul className="list-disc pl-4">
               {degradedWarnings.map((w, idx) => (
                 <li key={idx}>{w}</li>
               ))}
             </ul>
-          </div>
-        </div>
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* Hub Header */}
@@ -1501,16 +1502,20 @@ export function CampaignsHubClient({
 
         <CardContent className="flex flex-col gap-6 p-4 sm:p-6">
           {composerNotice && (
-            <div
-              role="alert"
+            <Alert
+              variant={
+                composerNotice.type === "success" ? "default" : "destructive"
+              }
               className={cn(
-                "flex items-center justify-between gap-2 rounded-xl border p-3.5 text-xs font-semibold",
+                "flex items-center justify-between gap-2 rounded-xl p-3.5 text-xs font-semibold",
                 composerNotice.type === "success"
                   ? "border-status-success-border bg-status-success-bg text-status-success"
                   : "border-status-danger-border bg-status-danger-bg text-status-danger"
               )}
             >
-              <span>{composerNotice.message}</span>
+              <AlertDescription className="text-xs font-semibold text-current">
+                {composerNotice.message}
+              </AlertDescription>
               <button
                 type="button"
                 onClick={() => setComposerNotice(null)}
@@ -1518,7 +1523,7 @@ export function CampaignsHubClient({
               >
                 Dismiss
               </button>
-            </div>
+            </Alert>
           )}
 
           <form onSubmit={handleCreatePost} className="flex flex-col gap-6">
@@ -1762,69 +1767,72 @@ export function CampaignsHubClient({
                     </Button>
                   </div>
 
-                  {/* Platform Tabs Bar */}
-                  <div className="flex items-center gap-1 overflow-x-auto border-b border-border pb-1">
-                    {[
-                      {
-                        id: "global" as const,
-                        label: "Global Default",
-                        icon: Globe,
-                      },
-                      {
-                        id: "instagram" as const,
-                        label: "Instagram",
-                        icon: Camera,
-                      },
-                      {
-                        id: "facebook" as const,
-                        label: "Facebook",
-                        icon: Share2,
-                      },
-                      { id: "tiktok" as const, label: "TikTok", icon: Film },
-                      {
-                        id: "youtube" as const,
-                        label: "YouTube",
-                        icon: Play,
-                      },
-                      {
-                        id: "gmb" as const,
-                        label: "Google Biz",
-                        icon: MapPin,
-                      },
-                    ].map((tab) => {
-                      const TabIcon = tab.icon
-                      const isActive = activeCaptionTab === tab.id
-                      const hasOverride =
-                        tab.id !== "global" &&
-                        Boolean(platformCaptions[tab.id]?.caption?.trim())
+                  {/* Official Base UI Platform Caption Tabs */}
+                  <Tabs
+                    value={activeCaptionTab}
+                    onValueChange={(v) =>
+                      setActiveCaptionTab(v as "global" | SocialProviderId)
+                    }
+                  >
+                    <TabsList
+                      variant="line"
+                      className="flex h-auto w-full justify-start gap-1 overflow-x-auto border-b border-border pb-1"
+                    >
+                      {[
+                        {
+                          id: "global" as const,
+                          label: "Global Default",
+                          icon: Globe,
+                        },
+                        {
+                          id: "instagram" as const,
+                          label: "Instagram",
+                          icon: Camera,
+                        },
+                        {
+                          id: "facebook" as const,
+                          label: "Facebook",
+                          icon: Share2,
+                        },
+                        { id: "tiktok" as const, label: "TikTok", icon: Film },
+                        {
+                          id: "youtube" as const,
+                          label: "YouTube",
+                          icon: Play,
+                        },
+                        {
+                          id: "gmb" as const,
+                          label: "Google Biz",
+                          icon: MapPin,
+                        },
+                      ].map((tab) => {
+                        const TabIcon = tab.icon
+                        const hasOverride =
+                          tab.id !== "global" &&
+                          Boolean(platformCaptions[tab.id]?.caption?.trim())
 
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setActiveCaptionTab(tab.id)}
-                          className={cn(
-                            "flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                            isActive
-                              ? "bg-primary text-primary-foreground shadow-xs"
-                              : "bg-secondary text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          <TabIcon
-                            className="size-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span>{tab.label}</span>
-                          {hasOverride && (
-                            <span
-                              className="size-1.5 rounded-full bg-gold"
+                        return (
+                          <TabsTrigger
+                            key={tab.id}
+                            value={tab.id}
+                            className="flex h-auto flex-none cursor-pointer items-center gap-1.5 rounded-md bg-secondary px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
+                          >
+                            <TabIcon
+                              className="size-3.5 shrink-0"
                               aria-hidden="true"
                             />
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
+                            <span>{tab.label}</span>
+                            {hasOverride && (
+                              <span
+                                className="size-1.5 rounded-full bg-gold"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </TabsTrigger>
+                        )
+                      })}
+                    </TabsList>
+                  </Tabs>
 
                   {activeCaptionTab === "global" ? (
                     <div className="flex flex-col gap-3">
@@ -2140,17 +2148,15 @@ export function CampaignsHubClient({
                                 </p>
                               </div>
                             </div>
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               aria-label={`Select ${integration.name}`}
                               disabled={!canSelect}
                               checked={Boolean(isSelected)}
-                              onChange={() => {
+                              onCheckedChange={() => {
                                 if (canSelect) {
                                   toggleTargetIntegration(integration.id)
                                 }
                               }}
-                              className="size-3.5 rounded border-input accent-primary"
                             />
                           </label>
                         )
@@ -2196,7 +2202,7 @@ export function CampaignsHubClient({
                         >
                           Who Can View This Post (Required)
                         </Label>
-                        <select
+                        <NativeSelect
                           id="tiktok-privacy-level"
                           value={tiktokPrivacyLevel}
                           onChange={(e) =>
@@ -2204,9 +2210,11 @@ export function CampaignsHubClient({
                               e.target.value as TikTokPrivacyLevel | ""
                             )
                           }
-                          className="flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
                         >
-                          <option value="">Select TikTok privacy…</option>
+                          <NativeSelectOption value="">
+                            Select TikTok privacy…
+                          </NativeSelectOption>
                           {(
                             tiktokCreatorInfo?.privacyLevelOptions || [
                               "SELF_ONLY",
@@ -2218,17 +2226,21 @@ export function CampaignsHubClient({
                             const locked =
                               !tiktokDirectPostApproved && opt !== "SELF_ONLY"
                             return (
-                              <option key={opt} value={opt} disabled={locked}>
+                              <NativeSelectOption
+                                key={opt}
+                                value={opt}
+                                disabled={locked}
+                              >
                                 {opt === "SELF_ONLY"
                                   ? "Only Me (Private)"
                                   : opt === "PUBLIC_TO_EVERYONE"
                                     ? "Public to Everyone"
                                     : opt.replace(/_/g, " ")}
                                 {locked ? " (Requires TikTok Audit)" : ""}
-                              </option>
+                              </NativeSelectOption>
                             )
                           })}
-                        </select>
+                        </NativeSelect>
                       </div>
 
                       <div className="flex flex-col gap-1.5">
@@ -2236,93 +2248,105 @@ export function CampaignsHubClient({
                           Allow Viewers To
                         </span>
                         <div className="flex flex-wrap items-center gap-3 pt-1">
-                          <label className="inline-flex items-center gap-1.5 text-[11px]">
-                            <input
-                              type="checkbox"
+                          <Label
+                            htmlFor="tt-allow-comment"
+                            className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-normal"
+                          >
+                            <Checkbox
+                              id="tt-allow-comment"
                               disabled={Boolean(
                                 tiktokCreatorInfo?.commentDisabled
                               )}
                               checked={tiktokAllowComment}
-                              onChange={(e) =>
-                                setTiktokAllowComment(e.target.checked)
+                              onCheckedChange={(checked) =>
+                                setTiktokAllowComment(checked === true)
                               }
-                              className="accent-primary"
                             />
                             <span>Comment</span>
-                          </label>
-                          <label className="inline-flex items-center gap-1.5 text-[11px]">
-                            <input
-                              type="checkbox"
+                          </Label>
+                          <Label
+                            htmlFor="tt-allow-duet"
+                            className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-normal"
+                          >
+                            <Checkbox
+                              id="tt-allow-duet"
                               disabled={Boolean(
                                 tiktokCreatorInfo?.duetDisabled || !isVideoMedia
                               )}
                               checked={tiktokAllowDuet}
-                              onChange={(e) =>
-                                setTiktokAllowDuet(e.target.checked)
+                              onCheckedChange={(checked) =>
+                                setTiktokAllowDuet(checked === true)
                               }
-                              className="accent-primary"
                             />
                             <span>Duet</span>
-                          </label>
-                          <label className="inline-flex items-center gap-1.5 text-[11px]">
-                            <input
-                              type="checkbox"
+                          </Label>
+                          <Label
+                            htmlFor="tt-allow-stitch"
+                            className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-normal"
+                          >
+                            <Checkbox
+                              id="tt-allow-stitch"
                               disabled={Boolean(
                                 tiktokCreatorInfo?.stitchDisabled ||
                                 !isVideoMedia
                               )}
                               checked={tiktokAllowStitch}
-                              onChange={(e) =>
-                                setTiktokAllowStitch(e.target.checked)
+                              onCheckedChange={(checked) =>
+                                setTiktokAllowStitch(checked === true)
                               }
-                              className="accent-primary"
                             />
                             <span>Stitch</span>
-                          </label>
+                          </Label>
                         </div>
                       </div>
                     </div>
 
                     <div className="flex flex-col gap-2 border-t border-border pt-2">
-                      <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] font-semibold">
-                        <input
-                          type="checkbox"
+                      <Label
+                        htmlFor="tt-commercial"
+                        className="inline-flex cursor-pointer items-center gap-2 text-[11px] font-semibold"
+                      >
+                        <Checkbox
+                          id="tt-commercial"
                           checked={tiktokCommercialToggle}
-                          onChange={(e) =>
-                            setTiktokCommercialToggle(e.target.checked)
+                          onCheckedChange={(checked) =>
+                            setTiktokCommercialToggle(checked === true)
                           }
-                          className="accent-primary"
                         />
                         <span>
                           Disclose Commercial Content (Promotional / Branded)
                         </span>
-                      </label>
+                      </Label>
 
                       {tiktokCommercialToggle && (
                         <div className="flex flex-wrap items-center gap-4 pl-5 text-[11px]">
-                          <label className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
+                          <Label
+                            htmlFor="tt-brand-organic"
+                            className="inline-flex cursor-pointer items-center gap-1.5 font-normal"
+                          >
+                            <Checkbox
+                              id="tt-brand-organic"
                               checked={tiktokBrandOrganic}
-                              onChange={(e) =>
-                                setTiktokBrandOrganic(e.target.checked)
+                              onCheckedChange={(checked) =>
+                                setTiktokBrandOrganic(checked === true)
                               }
-                              className="accent-primary"
                             />
                             <span>Your Brand (Al Ramlah Travels)</span>
-                          </label>
-                          <label className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
+                          </Label>
+                          <Label
+                            htmlFor="tt-brand-content"
+                            className="inline-flex cursor-pointer items-center gap-1.5 font-normal"
+                          >
+                            <Checkbox
+                              id="tt-brand-content"
                               disabled={tiktokPrivacyLevel === "SELF_ONLY"}
                               checked={tiktokBrandContent}
-                              onChange={(e) =>
-                                setTiktokBrandContent(e.target.checked)
+                              onCheckedChange={(checked) =>
+                                setTiktokBrandContent(checked === true)
                               }
-                              className="accent-primary"
                             />
                             <span>Branded Content (Paid Partnership)</span>
-                          </label>
+                          </Label>
                         </div>
                       )}
                     </div>
@@ -2339,7 +2363,7 @@ export function CampaignsHubClient({
                       >
                         Google Business CTA Button
                       </Label>
-                      <select
+                      <NativeSelect
                         id="gmb-cta-type"
                         value={gmbCallToActionType}
                         onChange={(e) =>
@@ -2347,11 +2371,13 @@ export function CampaignsHubClient({
                             e.target.value as "BOOK" | "LEARN_MORE"
                           )
                         }
-                        className="flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
                       >
-                        <option value="BOOK">Book</option>
-                        <option value="LEARN_MORE">Learn More</option>
-                      </select>
+                        <NativeSelectOption value="BOOK">Book</NativeSelectOption>
+                        <NativeSelectOption value="LEARN_MORE">
+                          Learn More
+                        </NativeSelectOption>
+                      </NativeSelect>
                     </div>
                     <div className="flex flex-col gap-1">
                       <Label
@@ -2394,15 +2420,19 @@ export function CampaignsHubClient({
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-primary select-none">
-                  <input
-                    type="checkbox"
+                <Label
+                  htmlFor="composer-two-step"
+                  className="flex cursor-pointer items-center gap-2 text-xs font-bold text-primary select-none"
+                >
+                  <Checkbox
+                    id="composer-two-step"
                     checked={isTwoStepEnabled}
-                    onChange={(e) => setIsTwoStepEnabled(e.target.checked)}
-                    className="size-4 rounded accent-primary"
+                    onCheckedChange={(checked) =>
+                      setIsTwoStepEnabled(checked === true)
+                    }
                   />
                   <span>Enable 2-Step Funnel</span>
-                </label>
+                </Label>
               </div>
 
               {isTwoStepEnabled && (
@@ -2503,17 +2533,19 @@ export function CampaignsHubClient({
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-primary select-none">
-                  <input
-                    type="checkbox"
+                <Label
+                  htmlFor="composer-auto-plug"
+                  className="flex cursor-pointer items-center gap-2 text-xs font-bold text-primary select-none"
+                >
+                  <Checkbox
+                    id="composer-auto-plug"
                     checked={isEngagementPlugEnabled}
-                    onChange={(e) =>
-                      setIsEngagementPlugEnabled(e.target.checked)
+                    onCheckedChange={(checked) =>
+                      setIsEngagementPlugEnabled(checked === true)
                     }
-                    className="size-4 rounded accent-primary"
                   />
                   <span>Enable Auto-Plug</span>
-                </label>
+                </Label>
               </div>
 
               {isEngagementPlugEnabled && (
@@ -2611,28 +2643,26 @@ export function CampaignsHubClient({
             {/* Publication Timing & Submit Bar (`T-089` PKT-locked) */}
             <div className="flex flex-col justify-between gap-4 border-t border-border pt-4 sm:flex-row sm:items-center">
               <div className="flex flex-wrap items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
-                    <input
-                      type="radio"
-                      name="pubTiming"
-                      checked={publishNow}
-                      onChange={() => setPublishNow(true)}
-                      className="accent-primary"
-                    />
+                <RadioGroup
+                  value={publishNow ? "now" : "schedule"}
+                  onValueChange={(v) => setPublishNow(v === "now")}
+                  className="flex w-fit items-center gap-4"
+                >
+                  <Label
+                    htmlFor="pub-timing-now"
+                    className="flex cursor-pointer items-center gap-1.5 text-xs font-medium"
+                  >
+                    <RadioGroupItem value="now" id="pub-timing-now" />
                     <span>Publish Immediately</span>
-                  </label>
-                  <label className="ml-2 flex cursor-pointer items-center gap-1.5 text-xs font-medium">
-                    <input
-                      type="radio"
-                      name="pubTiming"
-                      checked={!publishNow}
-                      onChange={() => setPublishNow(false)}
-                      className="accent-primary"
-                    />
+                  </Label>
+                  <Label
+                    htmlFor="pub-timing-schedule"
+                    className="flex cursor-pointer items-center gap-1.5 text-xs font-medium"
+                  >
+                    <RadioGroupItem value="schedule" id="pub-timing-schedule" />
                     <span>Schedule for Later (PKT)</span>
-                  </label>
-                </div>
+                  </Label>
+                </RadioGroup>
 
                 {!publishNow && (
                   <div className="flex items-center gap-2">
@@ -2726,58 +2756,52 @@ export function CampaignsHubClient({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center rounded-lg border border-border bg-secondary p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveSocialSubView("calendar")}
-                  className={cn(
-                    "cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                    activeSocialSubView === "calendar"
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Visual Calendar (PKT)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSocialSubView("queue")}
-                  className={cn(
-                    "cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                    activeSocialSubView === "queue"
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  List Queue
-                </button>
-              </div>
+              <Tabs
+                value={activeSocialSubView}
+                onValueChange={(v) =>
+                  setActiveSocialSubView(v as "calendar" | "queue")
+                }
+              >
+                <TabsList className="h-auto rounded-lg border border-border bg-secondary p-0.5">
+                  <TabsTrigger
+                    value="calendar"
+                    className="h-auto flex-none cursor-pointer rounded-md px-3 py-1 text-xs font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs"
+                  >
+                    Visual Calendar (PKT)
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="queue"
+                    className="h-auto flex-none cursor-pointer rounded-md px-3 py-1 text-xs font-semibold data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs"
+                  >
+                    List Queue
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
 
               {activeSocialSubView === "queue" && (
-                <div className="flex items-center gap-1 overflow-x-auto">
-                  {[
-                    { id: "all", label: "All" },
-                    { id: "scheduled", label: "Scheduled" },
-                    { id: "publishing", label: "Publishing" },
-                    { id: "completed", label: "Published" },
-                    { id: "failed", label: "Failed" },
-                    { id: "cancelled", label: "Cancelled" },
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setQueueFilter(f.id)}
-                      className={cn(
-                        "cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                        queueFilter === f.id
-                          ? "bg-primary font-bold text-primary-foreground"
-                          : "bg-secondary text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
+                <Tabs
+                  value={queueFilter}
+                  onValueChange={(v) => setQueueFilter(v)}
+                >
+                  <TabsList className="flex h-auto gap-1 overflow-x-auto bg-transparent p-0">
+                    {[
+                      { id: "all", label: "All" },
+                      { id: "scheduled", label: "Scheduled" },
+                      { id: "publishing", label: "Publishing" },
+                      { id: "completed", label: "Published" },
+                      { id: "failed", label: "Failed" },
+                      { id: "cancelled", label: "Cancelled" },
+                    ].map((f) => (
+                      <TabsTrigger
+                        key={f.id}
+                        value={f.id}
+                        className="h-auto flex-none cursor-pointer rounded-lg bg-secondary px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground data-active:bg-primary data-active:font-bold data-active:text-primary-foreground"
+                      >
+                        {f.label}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
               )}
             </div>
           </div>
@@ -2802,9 +2826,13 @@ export function CampaignsHubClient({
               onRefresh={() => router.refresh()}
             />
           ) : filteredPosts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
-              No posts found matching the filter &quot;{queueFilter}&quot;.
-            </div>
+            <Empty className="rounded-xl border border-dashed border-border p-8">
+              <EmptyHeader>
+                <EmptyTitle className="text-xs font-medium text-muted-foreground">
+                  No posts found matching the filter &quot;{queueFilter}&quot;.
+                </EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           ) : (
             filteredPosts.map((post) => {
               const isBusy = busyActionId === post.id
@@ -3547,17 +3575,21 @@ export function CampaignsHubClient({
                 />
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-lg bg-accent/50 p-3">
+              <Label
+                htmlFor="modal-two-step"
+                className="flex cursor-pointer items-center justify-between rounded-lg bg-accent/50 p-3"
+              >
                 <span className="text-xs font-bold text-foreground">
                   2-Step Funnel Mode (Hook then Follow-Up)
                 </span>
-                <input
-                  type="checkbox"
+                <Checkbox
+                  id="modal-two-step"
                   checked={isTwoStepEnabled}
-                  onChange={(e) => setIsTwoStepEnabled(e.target.checked)}
-                  className="size-4 accent-primary"
+                  onCheckedChange={(checked) =>
+                    setIsTwoStepEnabled(checked === true)
+                  }
                 />
-              </label>
+              </Label>
 
               {postFormat !== "STORY" && (
                 <div className="flex flex-col gap-1.5">

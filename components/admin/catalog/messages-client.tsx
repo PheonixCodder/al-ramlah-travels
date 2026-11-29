@@ -11,8 +11,33 @@ import { buildWhatsappUrl, normalizeWhatsappNumber } from "@/lib/company-info"
 import { inferAcquisitionChannel } from "@/lib/seo/utm"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import {
   Archive,
   Calendar,
@@ -23,6 +48,7 @@ import {
   Save,
   Search,
   Trash2,
+  X,
 } from "lucide-react"
 
 export interface ContactMessageData {
@@ -72,6 +98,8 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
     tone: "error" | "success"
     text: string
   } | null>(null)
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [, startTransition] = useTransition()
 
   const selectedMessage = React.useMemo(
@@ -141,20 +169,26 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
         adminNotes,
       })
       if (!res.success) {
-        setFeedback({
-          tone: "error",
-          text: res.error || "Failed to save internal notes.",
-        })
+        const msg = res.error || "Failed to save internal notes."
+        setFeedback({ tone: "error", text: msg })
+        toast.add({ title: "Save failed", description: msg, type: "error" })
         return
       }
       setFeedback({ tone: "success", text: "Internal staff notes saved." })
+      toast.add({ title: "Internal notes saved", type: "success" })
       router.refresh()
     })
   }
 
-  function handleDelete(id: string) {
-    if (!window.confirm("Permanently delete this contact message?")) return
+  function requestDelete(id: string) {
+    setDeleteTargetId(id)
+  }
+
+  async function confirmDelete() {
+    if (!deleteTargetId) return
+    const id = deleteTargetId
     const previous = messages
+    setIsDeleting(true)
     setFeedback(null)
     setMessages((prev) => prev.filter((m) => m.id !== id))
     if (selectedId === id) {
@@ -162,33 +196,32 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
       setSelectedId(fallbackNext?.id ?? null)
       setAdminNotes(fallbackNext?.adminNotes ?? "")
     }
-    startTransition(async () => {
-      try {
-        const res = await deleteContactMessage(id)
-        if (!res.success) {
-          setMessages(previous)
-          setSelectedId(id)
-          setFeedback({
-            tone: "error",
-            text:
-              res.error ||
-              "Only Super Admins can permanently delete inquiries.",
-          })
-          return
-        }
-        router.refresh()
-      } catch (err: unknown) {
+    try {
+      const res = await deleteContactMessage(id)
+      if (!res.success) {
         setMessages(previous)
         setSelectedId(id)
-        setFeedback({
-          tone: "error",
-          text:
-            err instanceof Error
-              ? err.message
-              : "Only Super Admins can permanently delete inquiries.",
-        })
+        const msg =
+          res.error || "Only Super Admins can permanently delete inquiries."
+        setFeedback({ tone: "error", text: msg })
+        toast.add({ title: "Delete failed", description: msg, type: "error" })
+        return
       }
-    })
+      setDeleteTargetId(null)
+      toast.add({ title: "Inquiry deleted", type: "success" })
+      router.refresh()
+    } catch (err: unknown) {
+      setMessages(previous)
+      setSelectedId(id)
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Only Super Admins can permanently delete inquiries."
+      setFeedback({ tone: "error", text: msg })
+      toast.add({ title: "Delete failed", description: msg, type: "error" })
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   const whatsappCandidate =
@@ -217,89 +250,81 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
       </div>
 
       {feedback && (
-        <div
-          className={`rounded-xl border p-3 text-xs font-medium ${
+        <Alert
+          variant={feedback.tone === "error" ? "destructive" : "default"}
+          className={
             feedback.tone === "error"
               ? "border-status-danger-border bg-status-danger-bg text-status-danger"
               : "border-status-success-border bg-status-success-bg text-status-success"
-          }`}
+          }
         >
-          {feedback.text}
-        </div>
+          <AlertDescription className="text-xs font-medium text-current">
+            {feedback.text}
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setStatusFilter("all")}
-            className={`cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              statusFilter === "all"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            All ({messages.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("unread")}
-            className={`cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              statusFilter === "unread"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Unread ({messages.filter((m) => m.status === "unread").length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("read")}
-            className={`cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              statusFilter === "read"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Read ({messages.filter((m) => m.status === "read").length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("replied")}
-            className={`cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              statusFilter === "replied"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Replied ({messages.filter((m) => m.status === "replied").length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("archived")}
-            className={`cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${
-              statusFilter === "archived"
-                ? "bg-primary font-semibold text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Archived ({messages.filter((m) => m.status === "archived").length})
-          </button>
-        </div>
+        <Tabs
+          value={statusFilter}
+          onValueChange={(v) => setStatusFilter(v)}
+        >
+          <TabsList className="flex h-auto flex-wrap justify-start gap-1 rounded-lg bg-muted p-1 text-xs">
+            <TabsTrigger
+              value="all"
+              className="h-auto flex-none cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              All ({messages.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="unread"
+              className="h-auto flex-none cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              Unread ({messages.filter((m) => m.status === "unread").length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="read"
+              className="h-auto flex-none cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              Read ({messages.filter((m) => m.status === "read").length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="replied"
+              className="h-auto flex-none cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              Replied ({messages.filter((m) => m.status === "replied").length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="archived"
+              className="h-auto flex-none cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium data-active:bg-primary data-active:font-semibold data-active:text-primary-foreground data-active:shadow-xs"
+            >
+              Archived ({messages.filter((m) => m.status === "archived").length})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-        <div className="relative w-full sm:w-64">
-          <Search
-            className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
+        <InputGroup className="h-8 w-full bg-background sm:w-64">
+          <InputGroupAddon align="inline-start">
+            <Search className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, subject, or phone"
-            className="h-8 pl-8 text-xs"
+            className="text-xs"
           />
-        </div>
+          {search && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                aria-label="Clear inquiry search"
+                onClick={() => setSearch("")}
+              >
+                <X className="size-3" aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
       </div>
 
       {/* Split Pane: List & Reader */}
@@ -307,9 +332,13 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
         {/* Left List */}
         <div className="space-y-2 lg:col-span-5">
           {filteredMessages.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
-              No messages found.
-            </div>
+            <Empty className="rounded-xl border border-dashed border-border p-8">
+              <EmptyHeader>
+                <EmptyTitle className="text-xs font-medium text-muted-foreground">
+                  No messages found.
+                </EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           ) : (
             filteredMessages.map((m) => (
               <button
@@ -467,7 +496,7 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => handleDelete(selectedMessage.id)}
+                    onClick={() => requestDelete(selectedMessage.id)}
                     className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     title="Delete Inquiry (Super Admin)"
                   >
@@ -551,13 +580,48 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
               </div>
             </div>
           ) : (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">
-              Select a message from the list to view details and contact
-              actions.
-            </div>
+            <Empty className="h-64 rounded-xl border border-dashed border-border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Mail className="size-5 text-muted-foreground" aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle className="text-xs font-medium text-muted-foreground">
+                  Select a message from the list to view details and contact actions.
+                </EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={Boolean(deleteTargetId)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDeleteTargetId(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Permanently delete inquiry?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This contact message will be permanently removed from your inbox.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={confirmDelete}
+            >
+              {isDeleting ? "Deleting…" : "Delete Permanently"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

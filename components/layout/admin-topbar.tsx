@@ -5,22 +5,29 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  Search,
   Bell,
-  Settings,
-  LogOut,
-  ShieldCheck,
+  CheckCircle2,
   ChevronDown,
   FileText,
   Inbox,
-  CheckCircle2,
+  LogOut,
+  Plus,
+  Search,
+  Settings,
+  ShieldCheck,
 } from "lucide-react"
 
-import { SidebarTrigger } from "@/components/ui/sidebar"
-import { Separator } from "@/components/ui/separator"
-import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,11 +37,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Kbd } from "@/components/ui/kbd"
+import { Separator } from "@/components/ui/separator"
+import { SidebarTrigger } from "@/components/ui/sidebar"
 import {
   DEFAULT_SLA_OVERDUE_HOURS,
   useAdminSlaOverdueHours,
 } from "@/components/layout/status-badge"
 import { authClient } from "@/lib/auth-client"
+import { cn } from "@/lib/utils"
 
 const LazyCommandPalette = dynamic(
   () =>
@@ -44,8 +55,14 @@ const LazyCommandPalette = dynamic(
   { ssr: false }
 )
 
-const ROUTE_TITLES: Record<string, { title: string; category: string }> = {
-  "/admin": { title: "Executive Dashboard", category: "Overview & CRM" },
+interface RouteBreadcrumbMeta {
+  title: string
+  category: string
+  categoryHref?: string
+}
+
+const ROUTE_TITLES: Record<string, RouteBreadcrumbMeta> = {
+  "/admin": { title: "Executive Dashboard", category: "Command Overview" },
   "/admin/studio": {
     title: "Package & Poster Studio",
     category: "Daily Operational Hubs",
@@ -68,26 +85,54 @@ const ROUTE_TITLES: Record<string, { title: string; category: string }> = {
   },
   "/admin/applications": {
     title: "Applications & Quotes",
-    category: "Overview & CRM",
+    category: "Bookings & Inquiries",
+    categoryHref: "/admin/desk",
   },
-  "/admin/messages": { title: "Contact Inbox", category: "Overview & CRM" },
-  "/admin/groups": { title: "Group Packages", category: "Packages & Pricing" },
-  "/admin/visa": { title: "Visa Pricing", category: "Packages & Pricing" },
-  "/admin/hotels": { title: "Hotels Catalog", category: "Dynamic Inventory" },
+  "/admin/messages": {
+    title: "Contact Inbox",
+    category: "Bookings & Inquiries",
+    categoryHref: "/admin/desk",
+  },
+  "/admin/groups": {
+    title: "Group Packages",
+    category: "Packages & Pricing",
+    categoryHref: "/admin/studio",
+  },
+  "/admin/visa": {
+    title: "Visa Pricing",
+    category: "Catalog & Suppliers",
+    categoryHref: "/admin/catalog",
+  },
+  "/admin/hotels": {
+    title: "Hotels Catalog",
+    category: "Catalog & Suppliers",
+    categoryHref: "/admin/catalog",
+  },
   "/admin/transport": {
     title: "Transport & Vehicles",
-    category: "Dynamic Inventory",
+    category: "Catalog & Suppliers",
+    categoryHref: "/admin/catalog",
   },
-  "/admin/ziyarat": { title: "Ziyarat Places", category: "Dynamic Inventory" },
+  "/admin/ziyarat": {
+    title: "Ziyarat Places",
+    category: "Catalog & Suppliers",
+    categoryHref: "/admin/catalog",
+  },
   "/admin/flights": {
     title: "Airlines & Cities",
-    category: "Dynamic Inventory",
+    category: "Catalog & Suppliers",
+    categoryHref: "/admin/catalog",
   },
   "/admin/content": {
     title: "Website Content CMS",
-    category: "Administration",
+    category: "Catalog & Suppliers",
+    categoryHref: "/admin/catalog",
   },
-  "/admin/users": { title: "Staff & Roles", category: "Administration" },
+  "/admin/users": {
+    title: "Staff & Roles",
+    category: "Settings & Access",
+    categoryHref: "/admin/settings",
+  },
 }
 
 export interface AdminTopbarUser {
@@ -126,9 +171,16 @@ export function AdminTopbar({
         ? contextSlaHours
         : DEFAULT_SLA_OVERDUE_HOURS
 
-  const activeMeta = React.useMemo(() => {
+  const activeMeta = React.useMemo<RouteBreadcrumbMeta>(() => {
     if (!pathname) return { title: "Dashboard", category: "Overview" }
     if (ROUTE_TITLES[pathname]) return ROUTE_TITLES[pathname]
+    if (/^\/admin\/applications\/[^/]+/.test(pathname)) {
+      return {
+        title: "Pilgrim Dossier",
+        category: "Bookings & Inquiries",
+        categoryHref: "/admin/desk",
+      }
+    }
     for (const [key, val] of Object.entries(ROUTE_TITLES)) {
       if (key !== "/admin" && pathname.startsWith(key)) {
         return val
@@ -207,7 +259,7 @@ export function AdminTopbar({
   }, [hasLoadedPalette])
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 w-full min-w-0 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-6 print:hidden">
+    <header className="sticky top-0 z-30 flex h-(--header-height) w-full min-w-0 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 md:rounded-t-xl lg:px-6 print:hidden">
       {/* Deferred Global Cmd+K Command Palette (lazy chunk loaded on demand) */}
       {hasLoadedPalette && (
         <LazyCommandPalette
@@ -216,50 +268,74 @@ export function AdminTopbar({
         />
       )}
 
-      {/* Left: Sidebar Trigger & Breadcrumb */}
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <SidebarTrigger />
-        <Separator orientation="vertical" className="h-4" />
+      {/* Left: Sidebar Trigger & Dynamic Breadcrumb */}
+      <div className="flex min-w-0 items-center gap-2">
+        <SidebarTrigger className="-ml-1" />
+        <Separator
+          orientation="vertical"
+          className="mx-1 data-vertical:h-4 data-vertical:self-auto"
+        />
 
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-[11px] font-medium text-muted-foreground">
-            {activeMeta.category}
-          </span>
-          <span className="truncate font-display text-sm font-bold text-foreground">
-            {activeMeta.title}
-          </span>
-        </div>
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="flex-nowrap">
+            <BreadcrumbItem className="hidden md:inline-flex">
+              <BreadcrumbLink
+                render={<Link href={activeMeta.categoryHref ?? "/admin"} />}
+                className="text-xs font-medium text-muted-foreground"
+              >
+                {activeMeta.category}
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="hidden md:inline-flex" />
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage className="truncate font-sans text-sm font-semibold text-foreground">
+                {activeMeta.title}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       </div>
 
-      {/* Right: Prominent Global Cmd+K Search, SLA Warning, Notifications, User Profile */}
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-        {/* Prominent "Search Post Ref / Price (⌘K)" Trigger Pill */}
-        <button
+      {/* Right: Global Cmd+K Search, Quick Actions, SLA Status, Notifications, User Profile */}
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={handleOpenCommandPalette}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gold-border/60 bg-background/80 px-2 py-1.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:border-gold hover:bg-accent/50 hover:shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:px-3"
           title="Search Post Ref codes, PKR prices, hotels, or jump to operational hubs (⌘K or Ctrl+K)"
+          className="cursor-pointer gap-2 border-gold-border/60 bg-background/80 hover:border-gold"
         >
           <Search
+            data-icon="inline-start"
+            className="text-gold-text"
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-gold-text"
           />
           <span>Search</span>
           <span className="hidden sm:inline">Ref / Price</span>
-          <kbd
-            aria-hidden="true"
-            className="pointer-events-none hidden h-4.5 items-center gap-0.5 rounded border border-gold-border/40 bg-accent/60 px-1.5 font-mono text-[10px] font-bold text-gold-foreground select-none sm:inline-flex"
-          >
+          <Kbd className="hidden border border-gold-border/40 bg-accent/60 font-mono text-[10px] font-bold text-gold-foreground sm:inline-flex">
             ⌘K
-          </kbd>
-        </button>
+          </Kbd>
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="hidden xl:inline-flex"
+          render={<Link href="/admin/studio" />}
+          nativeButton={false}
+        >
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          <span>New Package</span>
+        </Button>
 
         {/* Dynamic SLA Overdue Notification Pill */}
         {overdueCount > 0 ? (
-          <Link
-            href="/admin/desk?tab=pipeline&filter=overdue"
-            className="inline-flex items-center gap-1.5 rounded-full border border-status-danger-border bg-status-danger-bg px-2.5 py-1 text-xs font-semibold text-status-danger tabular-nums shadow-2xs transition-colors hover:bg-status-danger-bg/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <Badge
+            variant="outline"
+            render={<Link href="/admin/desk?tab=pipeline&filter=overdue" />}
             title={`${overdueCount} application(s) have been pending quote over ${effectiveSlaHours}h SLA`}
+            className="h-7 gap-1.5 rounded-full border-status-danger-border bg-status-danger-bg px-2.5 text-xs font-semibold text-status-danger tabular-nums transition-colors hover:bg-status-danger-bg/80 motion-reduce:transition-none"
           >
             <span aria-hidden="true" className="relative flex size-2">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-status-danger/60 opacity-75 motion-reduce:animate-none" />
@@ -271,18 +347,16 @@ export function AdminTopbar({
             <span className="font-mono text-[11px] font-bold tabular-nums">
               ({effectiveSlaHours}h+)
             </span>
-          </Link>
+          </Badge>
         ) : (
-          <div
-            className="hidden items-center gap-1.5 rounded-full border border-status-success-border bg-status-success-bg px-2.5 py-1 text-xs font-medium text-status-success shadow-2xs lg:inline-flex"
+          <Badge
+            variant="outline"
             title={`All quotes are currently within ${effectiveSlaHours}h SLA limits`}
+            className="hidden h-7 gap-1.5 rounded-full border-status-success-border bg-status-success-bg px-2.5 text-xs font-medium text-status-success lg:inline-flex"
           >
-            <CheckCircle2
-              aria-hidden="true"
-              className="size-3.5 text-status-success"
-            />
+            <CheckCircle2 aria-hidden="true" />
             <span>All Quotes Within SLA</span>
-          </div>
+          </Badge>
         )}
 
         {/* Interactive Notifications Bell */}
@@ -293,11 +367,11 @@ export function AdminTopbar({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="View notifications"
-                className="relative cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="relative cursor-pointer text-muted-foreground hover:text-foreground"
               />
             }
           >
-            <Bell className="size-4" aria-hidden="true" />
+            <Bell aria-hidden="true" />
             {(pendingQuoteCount > 0 || unreadMessagesCount > 0) && (
               <span
                 aria-hidden="true"
@@ -321,7 +395,7 @@ export function AdminTopbar({
               >
                 <div className="flex items-center gap-2">
                   <FileText
-                    className="size-4 text-status-warning"
+                    className="text-status-warning"
                     aria-hidden="true"
                   />
                   <span className="text-xs font-medium">Pending Quotes</span>
@@ -339,10 +413,7 @@ export function AdminTopbar({
                 className="flex cursor-pointer items-center justify-between"
               >
                 <div className="flex items-center gap-2">
-                  <Inbox
-                    className="size-4 text-status-success"
-                    aria-hidden="true"
-                  />
+                  <Inbox className="text-status-success" aria-hidden="true" />
                   <span className="text-xs font-medium">Unread Messages</span>
                 </div>
                 <Badge
@@ -356,7 +427,10 @@ export function AdminTopbar({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Separator orientation="vertical" className="hidden h-4 sm:block" />
+        <Separator
+          orientation="vertical"
+          className="hidden data-vertical:h-4 data-vertical:self-auto sm:block"
+        />
 
         {/* Admin User Profile Dropdown */}
         <DropdownMenu>
@@ -365,7 +439,7 @@ export function AdminTopbar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="cursor-pointer gap-2 px-1.5 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="cursor-pointer gap-2 px-1.5 hover:bg-secondary"
               />
             }
           >
@@ -385,7 +459,7 @@ export function AdminTopbar({
             <span className="sr-only">account menu</span>
             <ChevronDown
               aria-hidden="true"
-              className="hidden size-3.5 text-muted-foreground md:inline-block"
+              className="hidden text-muted-foreground md:inline-block"
             />
           </DropdownMenuTrigger>
 
@@ -398,11 +472,12 @@ export function AdminTopbar({
                   </span>
                   <Badge
                     variant="outline"
-                    className={`px-1.5 py-0 text-[11px] ${
+                    className={cn(
+                      "px-1.5 py-0 text-[11px]",
                       isSuperAdmin
                         ? "border-gold-border bg-accent text-accent-foreground"
                         : "border-status-success-border bg-status-success-bg text-status-success"
-                    }`}
+                    )}
                   >
                     {formattedRole}
                   </Badge>
@@ -419,10 +494,7 @@ export function AdminTopbar({
                 render={<Link href="/admin/settings" />}
                 className="cursor-pointer"
               >
-                <Settings
-                  className="size-4 text-muted-foreground"
-                  aria-hidden="true"
-                />
+                <Settings aria-hidden="true" />
                 <span>Agency Settings</span>
               </DropdownMenuItem>
 
@@ -431,10 +503,7 @@ export function AdminTopbar({
                   render={<Link href="/admin/settings?tab=users" />}
                   className="cursor-pointer"
                 >
-                  <ShieldCheck
-                    className="size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
+                  <ShieldCheck aria-hidden="true" />
                   <span>Staff &amp; Roles</span>
                 </DropdownMenuItem>
               )}
@@ -443,10 +512,11 @@ export function AdminTopbar({
             <DropdownMenuSeparator />
 
             <DropdownMenuItem
+              variant="destructive"
               onClick={handleSignOut}
-              className="cursor-pointer text-status-danger focus:bg-status-danger-bg focus:text-status-danger"
+              className="cursor-pointer"
             >
-              <LogOut className="size-4" aria-hidden="true" />
+              <LogOut aria-hidden="true" />
               <span>Sign Out</span>
             </DropdownMenuItem>
           </DropdownMenuContent>

@@ -22,6 +22,7 @@ import * as cmsActions from "../../app/actions/cms"
 import * as commandLookupActions from "../../app/actions/command-lookup"
 import * as groupsActions from "../../app/actions/groups"
 import * as pilgrimDocumentsActions from "../../app/actions/pilgrim-documents"
+import * as publicBookingActions from "../../app/actions/public-booking"
 import * as quotesActions from "../../app/actions/quotes"
 import * as socialSchedulerActions from "../../app/actions/social-scheduler"
 import * as triggerRealtimeActions from "../../app/actions/trigger-realtime"
@@ -58,6 +59,7 @@ const ACTION_MODULES: Record<string, Record<string, unknown>> = {
   "command-lookup.ts": commandLookupActions,
   "groups.ts": groupsActions,
   "pilgrim-documents.ts": pilgrimDocumentsActions,
+  "public-booking.ts": publicBookingActions,
   "quotes.ts": quotesActions,
   "social-scheduler.ts": socialSchedulerActions,
   "trigger-realtime.ts": triggerRealtimeActions,
@@ -84,6 +86,7 @@ const PUBLIC_PILGRIM_ACTIONS = new Set<string>([
   "pilgrim-documents.ts:verifyPilgrimDocumentSessionAction",
   "pilgrim-documents.ts:savePilgrimTravellerDetailsAction",
   "pilgrim-documents.ts:commitPilgrimDocumentUploadAction",
+  "public-booking.ts:createInstantCatalogBookingAction",
 ])
 
 const PURE_DIAGNOSTIC_EXPORTS = new Set<string>([
@@ -345,6 +348,7 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
       { id: "social-scheduler.ts:saveManualSocialIntegrationAction", fn: socialSchedulerActions.saveManualSocialIntegrationAction as GenericActionFn },
       { id: "social-scheduler.ts:deleteSocialIntegrationAction", fn: socialSchedulerActions.deleteSocialIntegrationAction as GenericActionFn },
       { id: "vendor-sync.ts:importVendorSyncPayloadAction", fn: vendorSyncActions.importVendorSyncPayloadAction as GenericActionFn },
+      { id: "vendor-sync.ts:updateSupplierMarkupAndRecalculateAction", fn: vendorSyncActions.updateSupplierMarkupAndRecalculateAction as GenericActionFn },
       { id: "vendor-sync.ts:curateAndPublishStagedFlightGroupAction", fn: vendorSyncActions.curateAndPublishStagedFlightGroupAction as GenericActionFn },
       { id: "vendor-sync.ts:publishStagedGroupTicketsAction", fn: vendorSyncActions.publishStagedGroupTicketsAction as GenericActionFn },
       { id: "vendor-sync.ts:dismissVendorSyncItemsAction", fn: vendorSyncActions.dismissVendorSyncItemsAction as GenericActionFn },

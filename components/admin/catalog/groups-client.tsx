@@ -16,13 +16,17 @@ import {
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { toast } from "@/components/ui/toast"
 import {
   ArrowRight,
   Calendar,
@@ -699,45 +703,52 @@ export function GroupsClient({
         })}
       </div>
 
-      <Dialog
+      <AlertDialog
         open={Boolean(confirmTarget)}
         onOpenChange={(open) => {
           if (!open) setConfirmTarget(null)
         }}
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+              <Trash2 className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
               {confirmTarget?.kind === "package"
                 ? "Delete Group Package"
                 : "Delete Departure Batch"}
-            </DialogTitle>
-            <DialogDescription>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
               {confirmTarget?.kind === "package"
                 ? `Delete package "${confirmTarget.title}" and its batches? Referenced packages are deactivated safely.`
                 : confirmTarget
                   ? `Delete departure batch "${confirmTarget.batchCode}"? Batches with existing bookings will be closed instead.`
                   : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmTarget(null)}
-            >
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmTarget(null)}>
               Cancel
-            </Button>
-            <Button
-              type="button"
+            </AlertDialogCancel>
+            <AlertDialogAction
               variant="destructive"
-              onClick={executeConfirmedDelete}
+              onClick={() => {
+                void executeConfirmedDelete()
+                toast.add({
+                  title:
+                    confirmTarget?.kind === "package"
+                      ? "Processing package deletion…"
+                      : "Processing batch deletion…",
+                  type: "info",
+                })
+              }}
             >
               Confirm Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

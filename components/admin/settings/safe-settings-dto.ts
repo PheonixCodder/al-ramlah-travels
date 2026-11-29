@@ -3,7 +3,12 @@ import type {
   SocialProviderId,
 } from "@/lib/social/types"
 
-export type SettingsTabKey = "connections" | "agency" | "staff" | "health"
+export type SettingsTabKey =
+  | "connections"
+  | "agency"
+  | "staff"
+  | "health"
+  | "audit-logs"
 
 const SETTINGS_TAB_ALIAS_MAP: Record<string, SettingsTabKey> = {
   connections: "connections",
@@ -12,6 +17,10 @@ const SETTINGS_TAB_ALIAS_MAP: Record<string, SettingsTabKey> = {
   staff: "staff",
   users: "staff",
   health: "health",
+  "audit-logs": "audit-logs",
+  "audit-log": "audit-logs",
+  audit: "audit-logs",
+  audit_logs: "audit-logs",
 }
 
 export function resolveSettingsTab(

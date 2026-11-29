@@ -3,23 +3,36 @@
 import * as React from "react"
 import { useMemo, useState } from "react"
 import Link from "next/link"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useMutation } from "@tanstack/react-query"
+import { Controller, useForm, useWatch } from "react-hook-form"
+import { z } from "zod"
 import {
   AlertCircle,
   ArrowRight,
   Check,
   CheckCircle2,
   Copy,
-  Loader2,
+  FileUp,
   Luggage,
   MessageCircle,
+  Minus,
   Plane,
+  Plus,
   Search,
   Utensils,
 } from "lucide-react"
-import { submitGroupTicketApplication } from "@/app/actions/applications"
-import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { createInstantCatalogBookingAction } from "@/app/actions/public-booking"
+import { useSafeQueryClient } from "@/components/providers/query-provider"
+import {
+  formatPkr,
+  normalizePublicPhone,
+  toWaMeUrl,
+} from "@/components/public/public-utils"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
 import {
   Dialog,
   DialogClose,
@@ -37,8 +50,9 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { toast } from "@/components/ui/toast"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
 import type { PublicGroupTicketDto } from "@/lib/seo/public-queries"
 import { readStoredAttribution } from "@/lib/seo/utm"
@@ -77,6 +91,53 @@ function formatFlightDate(isoDate: string | null | undefined): string {
   }).format(date)
 }
 
+const groupTicketFormSchema = z
+  .object({
+    adults: z.number().int().min(1).max(30),
+    children: z.number().int().min(0).max(20),
+    infants: z.number().int().min(0).max(10),
+    customerName: z
+      .string()
+      .trim()
+      .min(2, "Please enter the lead passenger name.")
+      .max(120, "Lead passenger name is too long."),
+    customerCity: z
+      .string()
+      .trim()
+      .min(2, "Please enter your city of residence.")
+      .max(100, "City name is too long."),
+    customerPhone: z
+      .string()
+      .trim()
+      .refine((val) => normalizePublicPhone(val) !== null, {
+        message: "Please enter a valid mobile or landline number.",
+      }),
+    customerWhatsapp: z
+      .string()
+      .trim()
+      .refine((val) => normalizePublicPhone(val) !== null, {
+        message:
+          "Please enter a valid WhatsApp number for PNR and ticket confirmation.",
+      }),
+    customerEmail: z
+      .string()
+      .trim()
+      .refine(
+        (val) => val.length === 0 || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val),
+        "Please enter a valid email address or leave blank."
+      ),
+    specialRequests: z
+      .string()
+      .max(1500, "Special requests must be 1,500 characters or fewer."),
+    honeypot: z.string(),
+  })
+  .refine((data) => data.infants <= data.adults, {
+    message: "Number of infants cannot exceed accompanying adults.",
+    path: ["infants"],
+  })
+
+type GroupTicketFormValues = z.infer<typeof groupTicketFormSchema>
+
 export function GroupTicketBookingModal({
   ticket,
   trigger,
@@ -85,6 +146,7 @@ export function GroupTicketBookingModal({
   onOpenChange: controlledOnOpenChange,
   hideTrigger = false,
 }: GroupTicketBookingModalProps): React.ReactElement {
+  const queryClient = useSafeQueryClient()
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -99,30 +161,37 @@ export function GroupTicketBookingModal({
     [controlledOnOpenChange, isControlled]
   )
 
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const form = useForm<GroupTicketFormValues>({
+    resolver: zodResolver(groupTicketFormSchema),
+    defaultValues: {
+      adults: 1,
+      children: 0,
+      infants: 0,
+      customerName: "",
+      customerPhone: "",
+      customerWhatsapp: "",
+      customerCity: "Lahore",
+      customerEmail: "",
+      specialRequests: "",
+      honeypot: "",
+    },
+  })
+
+  const [serverError, setServerError] = useState<string | null>(null)
   const [submissionKey, setSubmissionKey] = useState(() =>
     createSubmissionKey("tkt")
   )
-  const [honeypot, setHoneypot] = useState("")
   const [copiedRef, setCopiedRef] = useState(false)
   const [successResult, setSuccessResult] = useState<{
     referenceNumber: string
-    estimatedTotalPkr: number
-    whatsappLink?: string
+    agreedTotalPkr: number
+    documentPortalPath?: string
+    whatsappHref?: string
   } | null>(null)
 
-  const [adults, setAdults] = useState<number>(1)
-  const [children, setChildren] = useState<number>(0)
-  const [infants, setInfants] = useState<number>(0)
-
-  const [customerName, setCustomerName] = useState("")
-  const [customerPhone, setCustomerPhone] = useState("")
-  const [customerWhatsapp, setCustomerWhatsapp] = useState("")
-  const [customerCity, setCustomerCity] = useState("Lahore")
-  const [customerEmail, setCustomerEmail] = useState("")
-  const [specialRequests, setSpecialRequests] = useState("")
+  const adults = useWatch({ control: form.control, name: "adults" })
+  const children = useWatch({ control: form.control, name: "children" })
+  const infants = useWatch({ control: form.control, name: "infants" })
 
   const carrierName = ticket.airline?.name ?? ticket.airlineNameSnapshot
   const remainingSeats = Math.max(0, ticket.seatsRemaining)
@@ -155,94 +224,124 @@ export function GroupTicketBookingModal({
     isPriceAvailable,
   ])
 
-  function syncPhoneToWhatsapp(nextPhone: string) {
-    setCustomerPhone(nextPhone)
-    if (!customerWhatsapp || customerWhatsapp === customerPhone) {
-      setCustomerWhatsapp(nextPhone)
+  function updateAdults(delta: number) {
+    const nextAdults = Math.max(1, Math.min(30, adults + delta))
+    form.setValue("adults", nextAdults, { shouldValidate: true })
+    if (infants > nextAdults) {
+      form.setValue("infants", nextAdults, { shouldValidate: true })
     }
+    setSubmissionKey(createSubmissionKey("tkt"))
   }
 
-  function validateForm(): boolean {
-    const errors: Record<string, string> = {}
-    if (customerName.trim().length < 2) {
-      errors.customerName = "Please enter the lead passenger name."
-    }
-    if (customerCity.trim().length < 2) {
-      errors.customerCity = "Please enter your city of residence."
-    }
-    if (customerPhone.trim().replace(/\D/g, "").length < 9) {
-      errors.customerPhone = "Please enter a valid mobile or landline number."
-    }
-    if (customerWhatsapp.trim().replace(/\D/g, "").length < 9) {
-      errors.customerWhatsapp =
-        "Please enter a valid WhatsApp number for PNR & ticket confirmation."
-    }
-    if (
-      customerEmail.trim().length > 0 &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())
-    ) {
-      errors.customerEmail = "Please enter a valid email address or leave blank."
-    }
-    setFieldErrors(errors)
-    return Object.keys(errors).length === 0
+  function updateChildren(delta: number) {
+    const next = Math.max(0, Math.min(20, children + delta))
+    form.setValue("children", next, { shouldValidate: true })
+    setSubmissionKey(createSubmissionKey("tkt"))
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (loading || isSoldOut || isOverCapacity || !isPriceAvailable) {
-      return
-    }
-    setError(null)
-    if (!validateForm()) {
-      return
-    }
+  function updateInfants(delta: number) {
+    const next = Math.max(0, Math.min(10, adults, infants + delta))
+    form.setValue("infants", next, { shouldValidate: true })
+    setSubmissionKey(createSubmissionKey("tkt"))
+  }
 
-    setLoading(true)
-    try {
-      const res = await submitGroupTicketApplication({
-        groupTicketId: ticket.id,
-        passengers: { adults, children, infants },
-        contact: {
-          customerName: customerName.trim(),
-          customerPhone: customerPhone.trim(),
-          customerWhatsapp: (customerWhatsapp || customerPhone).trim(),
-          customerCity: customerCity.trim(),
-          customerEmail: customerEmail.trim() || undefined,
-          specialRequests: specialRequests.trim() || undefined,
-        },
-        clientSubmissionId: submissionKey,
-        honeypot,
-        attribution: readStoredAttribution(),
-      })
-
-      if (!res.success || !res.referenceNumber) {
-        setError(
-          res.error ||
+  const bookingMutation = useMutation(
+    {
+      mutationFn: async (values: GroupTicketFormValues) => {
+        const attribution = readStoredAttribution()
+        return createInstantCatalogBookingAction({
+          kind: "group_ticket",
+          ticketId: ticket.id,
+          adults: values.adults,
+          children: values.children,
+          infants: values.infants,
+          customerName: values.customerName.trim(),
+          customerPhone: values.customerPhone.trim(),
+          customerWhatsapp: (
+            values.customerWhatsapp || values.customerPhone
+          ).trim(),
+          customerCity: values.customerCity.trim(),
+          customerEmail: values.customerEmail.trim() || undefined,
+          specialRequests: values.specialRequests.trim() || undefined,
+          clientSubmissionId: submissionKey,
+          honeypot: values.honeypot,
+          ...attribution,
+        })
+      },
+      onSuccess: (res) => {
+        if (!res.success || !res.referenceNumber) {
+          if (res.fieldErrors) {
+            for (const [key, msg] of Object.entries(res.fieldErrors)) {
+              if (
+                key === "customerName" ||
+                key === "customerCity" ||
+                key === "customerPhone" ||
+                key === "customerWhatsapp" ||
+                key === "customerEmail" ||
+                key === "specialRequests"
+              ) {
+                form.setError(key, { message: msg })
+              }
+            }
+          }
+          const message =
+            res.error ||
             "Unable to hold flight seats right now. Please verify passenger details or contact our ticketing desk."
-        )
-        return
-      }
+          setServerError(message)
+          toast.add({
+            title: "Seat Hold Failed",
+            description: message,
+            type: "error",
+          })
+          return
+        }
 
-      setSuccessResult({
-        referenceNumber: res.referenceNumber,
-        estimatedTotalPkr: res.estimatedTotalPkr ?? estimatedTotal,
-        whatsappLink: res.whatsappLink,
-      })
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to submit group ticket reservation. Please try again."
-      )
-    } finally {
-      setLoading(false)
+        setServerError(null)
+        setSuccessResult({
+          referenceNumber: res.referenceNumber,
+          agreedTotalPkr: res.agreedTotalPkr ?? estimatedTotal,
+          documentPortalPath: res.documentPortalPath || undefined,
+          whatsappHref: res.whatsappHref || undefined,
+        })
+        toast.add({
+          title: "Flight Seat Hold Logged",
+          description: `Provisional hold reference ${res.referenceNumber} logged for ${ticket.ticketCode}.`,
+          type: "success",
+        })
+      },
+      onError: (err) => {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to submit group ticket reservation. Please try again."
+        setServerError(message)
+        toast.add({
+          title: "Submission Error",
+          description: message,
+          type: "error",
+        })
+      },
+    },
+    queryClient
+  )
+
+  const onSubmit = form.handleSubmit((values) => {
+    if (
+      bookingMutation.isPending ||
+      isSoldOut ||
+      isOverCapacity ||
+      !isPriceAvailable
+    ) {
+      return
     }
-  }
+    setServerError(null)
+    bookingMutation.mutate(values)
+  })
 
   function handleResetAndClose() {
     setSuccessResult(null)
-    setError(null)
-    setFieldErrors({})
+    setServerError(null)
+    form.clearErrors()
     setCopiedRef(false)
     setSubmissionKey(createSubmissionKey("tkt"))
     setOpen(false)
@@ -252,6 +351,11 @@ export function GroupTicketBookingModal({
     try {
       await navigator.clipboard.writeText(referenceNumber)
       setCopiedRef(true)
+      toast.add({
+        title: "Reference copied",
+        description: `${referenceNumber} copied to clipboard.`,
+        type: "success",
+      })
       setTimeout(() => setCopiedRef(false), 2200)
     } catch {
       // Clipboard API unavailable in restricted contexts
@@ -264,7 +368,7 @@ export function GroupTicketBookingModal({
       ? `Assalam-o-Alaikum Al Ramlah Travels, my Group Ticket seat hold reference is ${successResult.referenceNumber} for ${ticket.ticketCode} (${ticket.originCode} to ${ticket.destinationCode}, ${adults} Adult${adults > 1 ? "s" : ""}, ${children} Child, ${infants} Infant). Please confirm PNR issuance.`
       : `Assalam-o-Alaikum Al Ramlah Travels, please confirm availability on group ticket ${ticket.ticketCode} (${ticket.originCode} to ${ticket.destinationCode}).`
   )
-  const finalWhatsappUrl = successResult?.whatsappLink || fallbackWhatsappUrl
+  const finalWhatsappUrl = successResult?.whatsappHref || fallbackWhatsappUrl
 
   return (
     <Dialog
@@ -272,8 +376,8 @@ export function GroupTicketBookingModal({
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen)
         if (!nextOpen) {
-          setError(null)
-          setFieldErrors({})
+          setServerError(null)
+          form.clearErrors()
           setCopiedRef(false)
         }
       }}
@@ -287,7 +391,7 @@ export function GroupTicketBookingModal({
               <Button
                 type="button"
                 disabled={isSoldOut || !isPriceAvailable}
-                className="min-h-10 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
+                className="min-h-10 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {isSoldOut ? "Sold Out" : "Reserve Flight Seats"}
               </Button>
@@ -305,10 +409,10 @@ export function GroupTicketBookingModal({
               </div>
               <div className="flex flex-col gap-1">
                 <DialogTitle className="font-display text-2xl font-bold text-primary">
-                  Flight Seat Hold Confirmed
+                  Flight Seat Hold Logged
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
-                  Our Askari 10 ticketing desk has locked your soft seat hold for{" "}
+                  Our Askari 10 ticketing desk has logged your seat hold for{" "}
                   <strong className="text-foreground">
                     {ticket.ticketCode}
                   </strong>{" "}
@@ -326,28 +430,33 @@ export function GroupTicketBookingModal({
                   <span className="rounded-lg bg-background px-3 py-1 font-mono text-sm font-bold text-primary tabular-nums">
                     {successResult.referenceNumber}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() =>
                       void handleCopyReference(successResult.referenceNumber)
                     }
                     aria-label="Copy booking reference number"
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-background px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                    className="min-h-8 bg-background text-xs font-semibold text-primary"
                   >
                     {copiedRef ? (
-                      <Check className="size-3.5" aria-hidden="true" />
+                      <Check data-icon="inline-start" aria-hidden="true" />
                     ) : (
-                      <Copy className="size-3.5" aria-hidden="true" />
+                      <Copy data-icon="inline-start" aria-hidden="true" />
                     )}
                     <span>{copiedRef ? "Copied" : "Copy"}</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Carrier &amp; Sector</span>
+                <span className="text-muted-foreground">
+                  Carrier &amp; Sector
+                </span>
                 <span className="font-semibold text-foreground">
-                  {carrierName} ({ticket.originCode} to {ticket.destinationCode})
+                  {carrierName} ({ticket.originCode} to {ticket.destinationCode}
+                  )
                 </span>
               </div>
 
@@ -356,7 +465,9 @@ export function GroupTicketBookingModal({
                   Outbound Departure
                 </span>
                 <span className="font-semibold text-foreground tabular-nums">
-                  <span className="font-mono">{ticket.outboundFlightNumber}</span>{" "}
+                  <span className="font-mono">
+                    {ticket.outboundFlightNumber}
+                  </span>{" "}
                   on{" "}
                   <span className="font-mono">
                     {formatFlightDate(ticket.outboundDate)}
@@ -364,7 +475,8 @@ export function GroupTicketBookingModal({
                   {ticket.outboundTime ? (
                     <>
                       {" "}
-                      at <span className="font-mono">{ticket.outboundTime}</span>
+                      at{" "}
+                      <span className="font-mono">{ticket.outboundTime}</span>
                     </>
                   ) : null}
                 </span>
@@ -384,7 +496,8 @@ export function GroupTicketBookingModal({
                     {ticket.returnTime ? (
                       <>
                         {" "}
-                        at <span className="font-mono">{ticket.returnTime}</span>
+                        at{" "}
+                        <span className="font-mono">{ticket.returnTime}</span>
                       </>
                     ) : null}
                   </span>
@@ -401,10 +514,10 @@ export function GroupTicketBookingModal({
 
               <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
                 <span className="font-semibold text-foreground">
-                  Estimated Payable Total (PKR)
+                  Payable Total (PKR)
                 </span>
                 <span className="font-mono text-base font-bold text-primary tabular-nums">
-                  {formatPkr(successResult.estimatedTotalPkr)}
+                  {formatPkr(successResult.agreedTotalPkr)}
                 </span>
               </div>
             </div>
@@ -431,6 +544,17 @@ export function GroupTicketBookingModal({
                 <span>Track Booking Status</span>
               </Link>
             </div>
+
+            {successResult.documentPortalPath ? (
+              <Link
+                href={successResult.documentPortalPath}
+                onClick={() => setOpen(false)}
+                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-gold-border bg-accent/40 px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-accent/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+              >
+                <FileUp className="size-4 text-gold-text" aria-hidden="true" />
+                <span>Upload Passenger Passports &amp; CNIC Now</span>
+              </Link>
+            ) : null}
 
             <DialogFooter>
               <Button
@@ -466,41 +590,49 @@ export function GroupTicketBookingModal({
                 {ticket.airline?.iataCode
                   ? ` (${ticket.airline.iataCode})`
                   : ""}{" "}
-                · Outbound {ticket.outboundFlightNumber} on{" "}
-                {formatFlightDate(ticket.outboundDate)} ·{" "}
+                with outbound {ticket.outboundFlightNumber} on{" "}
+                {formatFlightDate(ticket.outboundDate)} (
                 <span className="font-mono font-semibold text-primary tabular-nums">
                   {remainingSeats}
                 </span>{" "}
-                seats available.
+                seats available).
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <form
+              onSubmit={onSubmit}
+              className="flex flex-col gap-4"
+              noValidate
+            >
               {/* Accessible Honeypot */}
-              <div className="hidden" aria-hidden="true">
-                <label htmlFor={`gt-website-${ticket.id}`}>Website</label>
-                <input
-                  id={`gt-website-${ticket.id}`}
-                  type="text"
-                  name="website"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  value={honeypot}
-                  onChange={(e) => setHoneypot(e.target.value)}
-                />
-              </div>
+              <Controller
+                name="honeypot"
+                control={form.control}
+                render={({ field }) => (
+                  <div className="sr-only" aria-hidden="true">
+                    <label htmlFor={`gt-website-${ticket.id}`}>Website</label>
+                    <input
+                      id={`gt-website-${ticket.id}`}
+                      type="text"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={field.value}
+                      onChange={(e) => field.onChange(e.target.value)}
+                    />
+                  </div>
+                )}
+              />
 
-              {error ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-status-danger-border bg-status-danger-bg p-3 text-xs font-medium text-status-danger"
+              {serverError ? (
+                <Alert
+                  variant="destructive"
+                  className="border-status-danger-border bg-status-danger-bg text-status-danger"
                 >
-                  <AlertCircle
-                    className="mt-0.5 size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>{error}</span>
-                </div>
+                  <AlertCircle aria-hidden="true" />
+                  <AlertTitle>Booking Notice</AlertTitle>
+                  <AlertDescription>{serverError}</AlertDescription>
+                </Alert>
               ) : null}
 
               {/* Flight Leg Specification Well */}
@@ -539,13 +671,19 @@ export function GroupTicketBookingModal({
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
-                    <Luggage className="size-3.5 text-gold-text" aria-hidden="true" />
+                    <Luggage
+                      className="size-3.5 text-gold-text"
+                      aria-hidden="true"
+                    />
                     <span>
                       {ticket.baggageAllowance || "Standard Airline Baggage"}
                     </span>
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <Utensils className="size-3.5 text-gold-text" aria-hidden="true" />
+                    <Utensils
+                      className="size-3.5 text-gold-text"
+                      aria-hidden="true"
+                    />
                     <span>
                       {ticket.mealIncluded
                         ? "In-Flight Meal Included"
@@ -555,224 +693,304 @@ export function GroupTicketBookingModal({
                 </div>
               </div>
 
-              {/* Passenger Seat Counts */}
-              <div className="flex flex-col gap-2.5 rounded-xl bg-secondary/55 p-3.5">
+              {/* Passenger Steppers (Adults + Children = Seats; Infants = 0 Seats) */}
+              <div className="flex flex-col gap-3 rounded-xl bg-secondary/55 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-muted-foreground tabular-nums">
                   <span>Passenger Seats</span>
                   <span>
-                    Seats Required: {partySeatCount} of {remainingSeats} open ·
-                    Travelers: {totalPassports}
+                    Seats Required: {partySeatCount} of {remainingSeats} open
+                    (Total Passports: {totalPassports})
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col gap-1">
-                    <Label
-                      htmlFor={`gt-adults-${ticket.id}`}
-                      className="text-xs font-semibold"
+                  {/* Adults Stepper */}
+                  <div className="flex flex-col justify-between gap-2 rounded-lg bg-card p-3">
+                    <div>
+                      <span className="block text-xs font-semibold text-foreground">
+                        Adults (12+ yrs)
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {adultFare > 0 ? formatPkr(adultFare) : "On Request"}
+                      </span>
+                    </div>
+                    <ButtonGroup
+                      aria-label="Adults count"
+                      className="w-full justify-between"
                     >
-                      Adults (12+ yrs)
-                    </Label>
-                    <Input
-                      id={`gt-adults-${ticket.id}`}
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={adults}
-                      onChange={(e) => {
-                        const nextAdults = Math.max(
-                          1,
-                          Math.min(30, Number(e.target.value) || 1)
-                        )
-                        setAdults(nextAdults)
-                        if (infants > nextAdults) {
-                          setInfants(nextAdults)
-                        }
-                      }}
-                      required
-                    />
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {adultFare > 0 ? formatPkr(adultFare) : "On Request"}
-                    </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label="Decrease adults"
+                        disabled={adults <= 1}
+                        onClick={() => updateAdults(-1)}
+                        className="min-h-9 min-w-9"
+                      >
+                        <Minus aria-hidden="true" />
+                      </Button>
+                      <ButtonGroupText className="flex-1 justify-center bg-card font-mono text-sm font-bold text-primary tabular-nums">
+                        {adults}
+                      </ButtonGroupText>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label="Increase adults"
+                        disabled={adults >= 30}
+                        onClick={() => updateAdults(1)}
+                        className="min-h-9 min-w-9"
+                      >
+                        <Plus aria-hidden="true" />
+                      </Button>
+                    </ButtonGroup>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <Label
-                      htmlFor={`gt-children-${ticket.id}`}
-                      className="text-xs font-semibold"
+                  {/* Children Stepper */}
+                  <div className="flex flex-col justify-between gap-2 rounded-lg bg-card p-3">
+                    <div>
+                      <span className="block text-xs font-semibold text-foreground">
+                        Children (2 to 11)
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {effectiveChildFare > 0
+                          ? formatPkr(effectiveChildFare)
+                          : "On Request"}
+                      </span>
+                    </div>
+                    <ButtonGroup
+                      aria-label="Children count"
+                      className="w-full justify-between"
                     >
-                      Children (2 to 11 yrs)
-                    </Label>
-                    <Input
-                      id={`gt-children-${ticket.id}`}
-                      type="number"
-                      min={0}
-                      max={20}
-                      value={children}
-                      onChange={(e) =>
-                        setChildren(
-                          Math.max(0, Math.min(20, Number(e.target.value) || 0))
-                        )
-                      }
-                    />
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {effectiveChildFare > 0
-                        ? formatPkr(effectiveChildFare)
-                        : "On Request"}
-                    </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label="Decrease children"
+                        disabled={children <= 0}
+                        onClick={() => updateChildren(-1)}
+                        className="min-h-9 min-w-9"
+                      >
+                        <Minus aria-hidden="true" />
+                      </Button>
+                      <ButtonGroupText className="flex-1 justify-center bg-card font-mono text-sm font-bold text-primary tabular-nums">
+                        {children}
+                      </ButtonGroupText>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label="Increase children"
+                        disabled={children >= 20}
+                        onClick={() => updateChildren(1)}
+                        className="min-h-9 min-w-9"
+                      >
+                        <Plus aria-hidden="true" />
+                      </Button>
+                    </ButtonGroup>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <Label
-                      htmlFor={`gt-infants-${ticket.id}`}
-                      className="text-xs font-semibold"
+                  {/* Infants Stepper */}
+                  <div className="flex flex-col justify-between gap-2 rounded-lg bg-card p-3">
+                    <div>
+                      <span className="block text-xs font-semibold text-foreground">
+                        Infants (0 seats)
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {effectiveInfantFare > 0
+                          ? formatPkr(effectiveInfantFare)
+                          : "Included / TBA"}
+                      </span>
+                    </div>
+                    <ButtonGroup
+                      aria-label="Infants count"
+                      className="w-full justify-between"
                     >
-                      Infants (&lt;2 yrs)
-                    </Label>
-                    <Input
-                      id={`gt-infants-${ticket.id}`}
-                      type="number"
-                      min={0}
-                      max={Math.min(10, adults)}
-                      value={infants}
-                      onChange={(e) =>
-                        setInfants(
-                          Math.max(
-                            0,
-                            Math.min(10, adults, Number(e.target.value) || 0)
-                          )
-                        )
-                      }
-                    />
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {effectiveInfantFare > 0
-                        ? formatPkr(effectiveInfantFare)
-                        : "Included / TBA"}
-                    </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label="Decrease infants"
+                        disabled={infants <= 0}
+                        onClick={() => updateInfants(-1)}
+                        className="min-h-9 min-w-9"
+                      >
+                        <Minus aria-hidden="true" />
+                      </Button>
+                      <ButtonGroupText className="flex-1 justify-center bg-card font-mono text-sm font-bold text-primary tabular-nums">
+                        {infants}
+                      </ButtonGroupText>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label="Increase infants"
+                        disabled={infants >= Math.min(10, adults)}
+                        onClick={() => updateInfants(1)}
+                        className="min-h-9 min-w-9"
+                      >
+                        <Plus aria-hidden="true" />
+                      </Button>
+                    </ButtonGroup>
                   </div>
                 </div>
 
                 {isOverCapacity ? (
-                  <div
-                    role="alert"
-                    className="flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs font-medium text-status-danger"
+                  <Alert
+                    variant="destructive"
+                    className="border-status-danger-border bg-status-danger-bg text-status-danger"
                   >
-                    <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-                    <span>
+                    <AlertCircle aria-hidden="true" />
+                    <AlertTitle>Capacity Limit Reached</AlertTitle>
+                    <AlertDescription>
                       Requested {partySeatCount} seat
                       {partySeatCount === 1 ? "" : "s"} exceeds the{" "}
                       {remainingSeats} remaining on this block (infants travel
                       on lap with 0 seats).
-                    </span>
-                  </div>
+                    </AlertDescription>
+                  </Alert>
                 ) : null}
               </div>
 
               {/* Lead Traveler Contact Fields */}
               <FieldGroup className="gap-3.5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field data-invalid={Boolean(fieldErrors.customerName)}>
-                    <FieldLabel htmlFor={`gt-name-${ticket.id}`}>
-                      Lead Traveler Name *
-                    </FieldLabel>
-                    <Input
-                      id={`gt-name-${ticket.id}`}
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="e.g. Muhammad Usman"
-                      aria-invalid={Boolean(fieldErrors.customerName)}
-                      required
-                    />
-                    {fieldErrors.customerName ? (
-                      <FieldError>{fieldErrors.customerName}</FieldError>
-                    ) : null}
-                  </Field>
+                  <Controller
+                    name="customerName"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={`gt-name-${ticket.id}`}>
+                          Lead Traveler Name *
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id={`gt-name-${ticket.id}`}
+                          placeholder="e.g. Muhammad Usman"
+                          aria-invalid={fieldState.invalid}
+                          required
+                        />
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
+                  />
 
-                  <Field data-invalid={Boolean(fieldErrors.customerCity)}>
-                    <FieldLabel htmlFor={`gt-city-${ticket.id}`}>
-                      City of Residence *
-                    </FieldLabel>
-                    <Input
-                      id={`gt-city-${ticket.id}`}
-                      value={customerCity}
-                      onChange={(e) => setCustomerCity(e.target.value)}
-                      placeholder="e.g. Lahore / Karachi"
-                      aria-invalid={Boolean(fieldErrors.customerCity)}
-                      required
-                    />
-                    {fieldErrors.customerCity ? (
-                      <FieldError>{fieldErrors.customerCity}</FieldError>
-                    ) : null}
-                  </Field>
+                  <Controller
+                    name="customerCity"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={`gt-city-${ticket.id}`}>
+                          City of Residence *
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id={`gt-city-${ticket.id}`}
+                          placeholder="e.g. Lahore / Karachi"
+                          aria-invalid={fieldState.invalid}
+                          required
+                        />
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field data-invalid={Boolean(fieldErrors.customerPhone)}>
-                    <FieldLabel htmlFor={`gt-phone-${ticket.id}`}>
-                      Phone Number *
-                    </FieldLabel>
-                    <Input
-                      id={`gt-phone-${ticket.id}`}
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(e) => syncPhoneToWhatsapp(e.target.value)}
-                      placeholder="0327 4029701"
-                      aria-invalid={Boolean(fieldErrors.customerPhone)}
-                      required
-                    />
-                    {fieldErrors.customerPhone ? (
-                      <FieldError>{fieldErrors.customerPhone}</FieldError>
-                    ) : null}
-                  </Field>
+                  <Controller
+                    name="customerPhone"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={`gt-phone-${ticket.id}`}>
+                          Phone Number *
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id={`gt-phone-${ticket.id}`}
+                          type="tel"
+                          placeholder="0327 4029701"
+                          aria-invalid={fieldState.invalid}
+                          onChange={(e) => {
+                            const nextPhone = e.target.value
+                            const prevPhone = form.getValues("customerPhone")
+                            const prevWa = form.getValues("customerWhatsapp")
+                            field.onChange(nextPhone)
+                            if (!prevWa || prevWa === prevPhone) {
+                              form.setValue("customerWhatsapp", nextPhone)
+                            }
+                          }}
+                          className="font-mono tabular-nums"
+                          required
+                        />
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
+                  />
 
-                  <Field data-invalid={Boolean(fieldErrors.customerWhatsapp)}>
-                    <FieldLabel htmlFor={`gt-wa-${ticket.id}`}>
-                      WhatsApp Number *
-                    </FieldLabel>
-                    <Input
-                      id={`gt-wa-${ticket.id}`}
-                      type="tel"
-                      value={customerWhatsapp}
-                      onChange={(e) => setCustomerWhatsapp(e.target.value)}
-                      placeholder="0327 4029701"
-                      aria-invalid={Boolean(fieldErrors.customerWhatsapp)}
-                      required
-                    />
-                    {fieldErrors.customerWhatsapp ? (
-                      <FieldError>{fieldErrors.customerWhatsapp}</FieldError>
-                    ) : null}
-                  </Field>
+                  <Controller
+                    name="customerWhatsapp"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={`gt-wa-${ticket.id}`}>
+                          WhatsApp Number *
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id={`gt-wa-${ticket.id}`}
+                          type="tel"
+                          placeholder="0327 4029701"
+                          aria-invalid={fieldState.invalid}
+                          className="font-mono tabular-nums"
+                          required
+                        />
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
+                  />
                 </div>
 
-                <Field data-invalid={Boolean(fieldErrors.customerEmail)}>
-                  <FieldLabel htmlFor={`gt-email-${ticket.id}`}>
-                    Email Address (Optional)
-                  </FieldLabel>
-                  <Input
-                    id={`gt-email-${ticket.id}`}
-                    type="email"
-                    value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
-                    placeholder="traveler@example.com"
-                    aria-invalid={Boolean(fieldErrors.customerEmail)}
-                  />
-                  {fieldErrors.customerEmail ? (
-                    <FieldError>{fieldErrors.customerEmail}</FieldError>
-                  ) : null}
-                </Field>
+                <Controller
+                  name="customerEmail"
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor={`gt-email-${ticket.id}`}>
+                        Email Address (Optional)
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id={`gt-email-${ticket.id}`}
+                        type="email"
+                        placeholder="traveler@example.com"
+                        aria-invalid={fieldState.invalid}
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
 
-                <Field>
-                  <FieldLabel htmlFor={`gt-notes-${ticket.id}`}>
-                    Special Requests (Passport Notes, Wheelchair, Family PNR)
-                  </FieldLabel>
-                  <Textarea
-                    id={`gt-notes-${ticket.id}`}
-                    rows={2}
-                    value={specialRequests}
-                    onChange={(e) => setSpecialRequests(e.target.value)}
-                    placeholder="Seat grouping, wheelchair assistance, or pairing with a Land-Only Umrah package..."
-                  />
-                </Field>
+                <Controller
+                  name="specialRequests"
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor={`gt-notes-${ticket.id}`}>
+                        Special Requests (Passport Notes, Wheelchair, Family
+                        PNR)
+                      </FieldLabel>
+                      <Textarea
+                        {...field}
+                        id={`gt-notes-${ticket.id}`}
+                        rows={2}
+                        placeholder="Seat grouping, wheelchair assistance, or pairing with a Land-Only Umrah package..."
+                        aria-invalid={fieldState.invalid}
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
               </FieldGroup>
 
               {/* Live Estimated Fare Summary */}
@@ -780,19 +998,21 @@ export function GroupTicketBookingModal({
                 <div className="flex flex-col gap-0.5">
                   <span className="text-muted-foreground tabular-nums">
                     {isPriceAvailable
-                      ? `${adults} Adult × ${formatPkr(adultFare)}${
+                      ? `${adults} Adult x ${formatPkr(adultFare)}${
                           children > 0
-                            ? ` + ${children} Child × ${formatPkr(effectiveChildFare)}`
+                            ? ` + ${children} Child x ${formatPkr(effectiveChildFare)}`
                             : ""
                         }${
                           infants > 0 && effectiveInfantFare > 0
-                            ? ` + ${infants} Infant × ${formatPkr(effectiveInfantFare)}`
+                            ? ` + ${infants} Infant x ${formatPkr(effectiveInfantFare)}`
                             : ""
                         }`
                       : "Fare quoted by Askari 10 ticketing desk upon review:"}
                   </span>
                   <span className="font-mono text-base font-bold text-primary tabular-nums">
-                    {isPriceAvailable ? formatPkr(estimatedTotal) : "On Request"}
+                    {isPriceAvailable
+                      ? formatPkr(estimatedTotal)
+                      : "On Request"}
                   </span>
                 </div>
                 <Badge
@@ -818,17 +1038,17 @@ export function GroupTicketBookingModal({
                 <Button
                   type="submit"
                   disabled={
-                    loading || isSoldOut || isOverCapacity || !isPriceAvailable
+                    bookingMutation.isPending ||
+                    isSoldOut ||
+                    isOverCapacity ||
+                    !isPriceAvailable
                   }
-                  className="gap-2 bg-primary whitespace-nowrap text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  {loading ? (
-                    <Loader2
-                      className="size-4 animate-spin motion-reduce:animate-none"
-                      aria-hidden="true"
-                    />
+                  {bookingMutation.isPending ? (
+                    <Spinner data-icon="inline-start" aria-hidden="true" />
                   ) : (
-                    <ArrowRight className="size-4" aria-hidden="true" />
+                    <ArrowRight data-icon="inline-start" aria-hidden="true" />
                   )}
                   <span>Confirm Seat Hold</span>
                 </Button>

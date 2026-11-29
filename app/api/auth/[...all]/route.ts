@@ -51,27 +51,53 @@ export async function POST(request: NextRequest): Promise<Response> {
     )
   }
 
+  const normalizedPath = pathname.replace(/\/+$/, "").toLowerCase()
+  const isChangePasswordRoute = normalizedPath === "/api/auth/change-password"
+
+  // Capture session BEFORE Better Auth runs `/change-password` because
+  // `revokeOtherSessions: true` invalidates/rotates the incoming cookie token.
+  let preChangeSession: Awaited<ReturnType<typeof auth.api.getSession>> = null
+  if (isChangePasswordRoute) {
+    try {
+      preChangeSession = await auth.api.getSession({ headers: request.headers })
+    } catch {
+      preChangeSession = null
+    }
+  }
+
   const response = await handler.POST(request)
 
   // Clear forced bootstrap password rotation flag after successful `/change-password`
-  if (
-    response.ok &&
-    pathname.replace(/\/+$/, "").toLowerCase() === "/api/auth/change-password"
-  ) {
+  if (response.ok && isChangePasswordRoute) {
     try {
-      const session = await auth.api.getSession({ headers: request.headers })
-      if (session?.user?.id) {
+      let targetUserId = preChangeSession?.user?.id ?? null
+      let targetUserRole = preChangeSession?.user?.role ?? undefined
+
+      if (!targetUserId) {
+        const cloned = (await response
+          .clone()
+          .json()
+          .catch(() => null)) as {
+          user?: { id?: string; role?: string }
+        } | null
+        if (cloned?.user?.id) {
+          targetUserId = cloned.user.id
+          targetUserRole = cloned.user.role
+        }
+      }
+
+      if (targetUserId) {
         await db
           .update(userTable)
           .set({ mustChangePassword: false, updatedAt: new Date() })
-          .where(eq(userTable.id, session.user.id))
+          .where(eq(userTable.id, targetUserId))
 
         await recordAuditLog({
-          actorId: session.user.id,
-          actorRole: session.user.role,
+          actorId: targetUserId,
+          actorRole: targetUserRole,
           action: "auth.password_changed",
           entityType: "user",
-          entityId: session.user.id,
+          entityId: targetUserId,
           ipAddress: extractClientIp(request.headers),
         })
       }

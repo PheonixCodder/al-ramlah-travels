@@ -45,11 +45,6 @@ export default async function GroupTicketsHubPage() {
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <h1 className="sr-only">Confirmed Group Air Tickets Pakistan</h1>
 
-        <GroupTicketsExplorer
-          tickets={tickets}
-          agencyWhatsapp={company.primaryWhatsapp}
-        />
-
         {/* Popular Route Corridors Quick Strip */}
         {popularCorridors.length > 0 ? (
           <section
@@ -98,6 +93,11 @@ export default async function GroupTicketsHubPage() {
             </div>
           </section>
         ) : null}
+
+        <GroupTicketsExplorer
+          tickets={tickets}
+          agencyWhatsapp={company.primaryWhatsapp}
+        />
 
         {/* Ticketing Rules, Baggage Policy & Cross-Hub Navigation */}
         <HaramainSectionReveal>

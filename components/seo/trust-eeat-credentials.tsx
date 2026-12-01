@@ -52,7 +52,7 @@ export function TrustEeatCredentials({
   return (
     <section
       aria-labelledby="eeat-verification-heading"
-      className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-10"
+      className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8"
     >
       <div className="flex flex-col gap-2">
         <h2
@@ -61,7 +61,7 @@ export function TrustEeatCredentials({
         >
           Corporate Credentials &amp; Before-You-Pay Verification Checklist
         </h2>
-        <p className="text-sm leading-relaxed text-muted-foreground">
+        <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
           High-value Haramain bookings require verifiable physical
           accountability. Every itinerary issued by{" "}
           <strong className="text-foreground">{company.legalEntityName}</strong>{" "}
@@ -73,12 +73,9 @@ export function TrustEeatCredentials({
       </div>
 
       {verifiedCredentials.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 border-t border-border pt-5 sm:grid-cols-2">
           {verifiedCredentials.map((cred) => (
-            <div
-              key={cred.label}
-              className="flex flex-col gap-1 rounded-2xl border border-border bg-secondary/55 p-4"
-            >
+            <div key={cred.label} className="flex flex-col gap-1">
               <h3 className="text-sm font-bold text-primary">{cred.label}</h3>
               <p className="text-xs font-medium text-gold-text">
                 {cred.authority}
@@ -90,7 +87,7 @@ export function TrustEeatCredentials({
           ))}
         </div>
       ) : (
-        <div className="flex items-start gap-3.5 rounded-2xl border border-border bg-secondary/55 p-5">
+        <div className="flex items-start gap-3.5 border-t border-border pt-5">
           <Building2
             className="mt-0.5 size-5 shrink-0 text-gold-text"
             aria-hidden="true"
@@ -99,7 +96,7 @@ export function TrustEeatCredentials({
             <h3 className="text-sm font-bold text-primary">
               In-Person Credential Inspection at Our Lahore Cantt Office
             </h3>
-            <p>
+            <p className="max-w-3xl">
               Original corporate registration certificates, authorized Saudi
               Umrah B2B fulfillment agreements, and official banking details are
               available for direct inspection by families visiting{" "}
@@ -114,12 +111,15 @@ export function TrustEeatCredentials({
       )}
 
       {company.ibanVerified && company.officialIban && company.accountTitle ? (
-        <div className="flex flex-col gap-1.5 rounded-2xl border border-primary/25 bg-secondary p-4 text-xs text-primary sm:text-sm">
+        <div className="flex flex-col gap-2 border-t border-border pt-5 text-xs text-primary sm:text-sm">
           <div className="flex items-center gap-2 font-bold">
-            <FileCheck2 className="size-4 text-primary" aria-hidden="true" />
+            <FileCheck2
+              className="size-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />
             <span>Verified Corporate Settlement Account</span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-foreground">
             <span>
               <strong>Account Title:</strong> {company.accountTitle}
             </span>
@@ -138,11 +138,11 @@ export function TrustEeatCredentials({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-3 border-t border-border pt-4">
-        <h3 className="font-display text-lg font-bold text-primary">
+      <div className="flex flex-col gap-3 border-t border-border pt-5">
+        <h3 className="font-display text-lg font-bold tracking-tight text-primary">
           6-Point Pilgrim Safety Checklist (Avoiding Unverified WhatsApp Scams)
         </h3>
-        <ul className="grid grid-cols-1 gap-2.5 text-xs text-muted-foreground sm:grid-cols-2 sm:text-sm">
+        <ul className="grid grid-cols-1 gap-3 text-xs leading-relaxed text-muted-foreground sm:grid-cols-2 sm:text-sm">
           <li className="flex items-start gap-2">
             <CheckCircle2
               className="mt-0.5 size-4 shrink-0 text-primary"
@@ -185,8 +185,9 @@ export function TrustEeatCredentials({
                 Require Itemized PKR Quotes:
               </strong>{" "}
               Insist on a numbered{" "}
-              <code className="font-mono text-xs">ART-...</code> quotation
-              separating visa, flight PNR, hotel nights, and vehicle legs.
+              <code className="font-mono text-xs text-primary">ART-...</code>{" "}
+              quotation separating visa, flight PNR, hotel nights, and vehicle
+              legs.
             </span>
           </li>
           <li className="flex items-start gap-2">

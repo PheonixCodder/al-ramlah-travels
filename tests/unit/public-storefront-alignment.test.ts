@@ -6,17 +6,34 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import AboutPage, { revalidate as aboutRevalidate } from "@/app/(public)/about/page"
-import ContactPage, { revalidate as contactRevalidate } from "@/app/(public)/contact/page"
+import AboutPage, {
+  revalidate as aboutRevalidate,
+} from "@/app/(public)/about/page"
+import ContactPage, {
+  revalidate as contactRevalidate,
+} from "@/app/(public)/contact/page"
 import FaqPage, { revalidate as faqRevalidate } from "@/app/(public)/faq/page"
-import PrivacyPolicyPage, { revalidate as privacyRevalidate } from "@/app/(public)/privacy/page"
-import RefundPolicyPage, { revalidate as refundRevalidate } from "@/app/(public)/refund-policy/page"
-import TermsOfServicePage, { revalidate as termsRevalidate } from "@/app/(public)/terms/page"
+import PrivacyPolicyPage, {
+  revalidate as privacyRevalidate,
+} from "@/app/(public)/privacy/page"
+import RefundPolicyPage, {
+  revalidate as refundRevalidate,
+} from "@/app/(public)/refund-policy/page"
+import TermsOfServicePage, {
+  revalidate as termsRevalidate,
+} from "@/app/(public)/terms/page"
+import TrackPage, {
+  metadata as trackMetadata,
+  revalidate as trackRevalidate,
+} from "@/app/(public)/track/page"
 import UmrahPackageDetailPage from "@/app/(public)/umrah-packages/[slug]/page"
 import UmrahPackagesFromCityPage from "@/app/(public)/umrah-packages/from-[city]/page"
 import UmrahPackagesHubPage from "@/app/(public)/umrah-packages/page"
 import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
-import { PublicFooter, type PublicFooterProps } from "@/components/layout/public-footer"
+import {
+  PublicFooter,
+  type PublicFooterProps,
+} from "@/components/layout/public-footer"
 import { PublicHeader } from "@/components/layout/public-header"
 import { WhatsAppFab } from "@/components/layout/whatsapp-fab"
 import {
@@ -64,6 +81,7 @@ const AC8_SLOPLINT_TARGETS = [
   "app/(public)/hotels",
   "app/(public)/ziyarat",
   "app/(public)/about",
+  "app/(public)/track",
   "app/(public)/faq",
   "app/(public)/contact",
   "app/(public)/terms",
@@ -104,6 +122,7 @@ const STATIC_READ_FILES = [
   "components/seo/guides-hotels-view.tsx",
   "components/seo/guides-ziyarat-view.tsx",
   "app/(public)/about/page.tsx",
+  "app/(public)/track/page.tsx",
   "app/(public)/faq/page.tsx",
   "app/(public)/contact/page.tsx",
   "app/(public)/terms/page.tsx",
@@ -154,7 +173,11 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
           { href: "/#journey-builder" },
           "Plan Custom Umrah"
         ),
-        aside: React.createElement("div", { id: "hero-aside" }, "24h Quote SLA"),
+        aside: React.createElement(
+          "div",
+          { id: "hero-aside" },
+          "24h Quote SLA"
+        ),
       })
     )
 
@@ -193,7 +216,9 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(visaHtml).toContain("+92 321 5553344")
     expect(visaHtml).not.toContain("+92 327 4029701")
     const visaTypes = Array.from(
-      visaHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)
+      visaHtml.matchAll(
+        /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g
+      )
     ).map((m) => (JSON.parse(m[1]!) as { "@type"?: string })["@type"])
     expect(visaTypes).toEqual(["Service", "FAQPage", "BreadcrumbList"])
 
@@ -214,7 +239,9 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(hajjHtml).toContain("+92 333 7774455")
     expect(hajjHtml).not.toContain("+92 327 4029701")
     const hajjTypes = Array.from(
-      hajjHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)
+      hajjHtml.matchAll(
+        /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g
+      )
     ).map((m) => (JSON.parse(m[1]!) as { "@type"?: string })["@type"])
     expect(hajjTypes).toEqual(["Service", "FAQPage", "BreadcrumbList"])
   })
@@ -228,7 +255,7 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     const headerHtml = renderToStaticMarkup(React.createElement(PublicHeader))
     expect(headerHtml).toContain('aria-label="Primary navigation"')
     expect(headerHtml).toContain('href="/custom-umrah"')
-    expect(headerHtml).toContain('href="/#track-status"')
+    expect(headerHtml).toContain('href="/track"')
     expect(headerHtml).toContain("AST")
 
     const footerHtml = renderToStaticMarkup(
@@ -240,6 +267,7 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
       })
     )
     expect(footerHtml).toContain('aria-label="Legal policies"')
+    expect(footerHtml).toContain('href="/track"')
     expect(footerHtml).not.toContain("DTS License:")
     expect(footerHtml).not.toContain('href="/admin')
 
@@ -462,7 +490,9 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
       shouldBypassNextImageOptimization("https://alramlahtravels.com/logo.jpg")
     ).toBe(true)
     expect(
-      shouldBypassNextImageOptimization("https://supplier.example.net/flyer.jpg")
+      shouldBypassNextImageOptimization(
+        "https://supplier.example.net/flyer.jpg"
+      )
     ).toBe(true)
     expect(
       shouldBypassNextImageOptimization("data:image/png;base64,iVBORw0KGgo=")
@@ -517,7 +547,9 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(hotelsHtml).toContain(LIVE_RATE_CONFIRMATION_LABEL)
     expect(hotelsHtml).not.toContain('"Offer"')
     const hotelTypes = Array.from(
-      hotelsHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)
+      hotelsHtml.matchAll(
+        /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g
+      )
     ).map((m) => (JSON.parse(m[1]!) as { "@type"?: string })["@type"])
     expect(hotelTypes).toEqual(["ItemList", "FAQPage", "BreadcrumbList"])
 
@@ -530,7 +562,9 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(ziyaratHubHtml).toContain(LIVE_RATE_CONFIRMATION_LABEL)
     expect(ziyaratHubHtml).not.toContain('"Offer"')
     const ziyaratHubTypes = Array.from(
-      ziyaratHubHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)
+      ziyaratHubHtml.matchAll(
+        /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g
+      )
     ).map((m) => (JSON.parse(m[1]!) as { "@type"?: string })["@type"])
     expect(ziyaratHubTypes).toEqual([
       "CollectionPage",
@@ -583,10 +617,23 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(contactHtml).toContain('id="c-name"')
     expect(contactHtml).toContain("<table")
     expect(aboutHtml).toContain("Askari 10")
+    expect(aboutHtml).not.toContain("PublicPageHero")
     expect(privacyHtml).toContain("60 Days Post-Return")
     expect(privacyHtml).toContain("STOP")
     expect(termsHtml).toContain(LIVE_RATE_CONFIRMATION_LABEL)
     expect(refundHtml).toContain("non-refundable")
+
+    expect(trackRevalidate).toBe(86400)
+    expect(trackMetadata.robots).toMatchObject({ index: false, follow: true })
+    expect(trackMetadata.alternates).toBeUndefined()
+    const trackHtml = renderToStaticMarkup(await TrackPage())
+    expect((trackHtml.match(/<h1\b/gi) ?? []).length).toBe(1)
+    expect(trackHtml).toContain("Track Your Booking Dossier")
+    expect(trackHtml).toContain("Lookup Reference &amp; Phone")
+    expect(trackHtml).toContain('id="tracker-ref"')
+    expect(trackHtml).toContain('id="tracker-phone"')
+    expect(trackHtml).toContain("Askari 10")
+    expect(trackHtml).toContain('"@type":"BreadcrumbList"')
 
     const credentialsHtml = renderToStaticMarkup(
       React.createElement(TrustEeatCredentials, {

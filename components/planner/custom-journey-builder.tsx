@@ -73,16 +73,19 @@ export interface CustomJourneyBuilderProps {
   airlines: PlannerAirlineItem[]
   departureCities: PlannerDepartureCityItem[]
   sarToPkrRate?: number
+  headingLevel?: "h1" | "h2"
 }
 
-function CustomJourneyWizardLayout() {
+function CustomJourneyWizardLayout({
+  headingLevel = "h2",
+}: {
+  headingLevel?: "h1" | "h2"
+}) {
   const { activeStepId } = usePlanner()
+  const HeadingTag = headingLevel
 
   return (
-    <section
-      id="custom-journey"
-      className="w-full scroll-mt-20 py-8 sm:py-12"
-    >
+    <section id="custom-journey" className="w-full scroll-mt-20 py-8 sm:py-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="mb-6 text-center sm:mb-8 sm:text-left">
@@ -92,9 +95,9 @@ function CustomJourneyWizardLayout() {
           >
             Sacred Itinerary Architect
           </Badge>
-          <h2 className="font-display text-2xl font-extrabold tracking-tight text-primary sm:text-3xl lg:text-4xl">
+          <HeadingTag className="font-display text-2xl font-extrabold tracking-tight text-primary sm:text-3xl lg:text-4xl">
             Design Your Custom Umrah Pilgrimage
-          </h2>
+          </HeadingTag>
           <p className="mt-2 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
             Configure your bespoke sacred journey step-by-step across visas,
             Pakistani &amp; international flights, Haram courtyard hotels,
@@ -152,7 +155,7 @@ export function CustomJourneyBuilder(props: CustomJourneyBuilderProps) {
 
   return (
     <PlannerProvider catalog={catalog}>
-      <CustomJourneyWizardLayout />
+      <CustomJourneyWizardLayout headingLevel={props.headingLevel} />
     </PlannerProvider>
   )
 }

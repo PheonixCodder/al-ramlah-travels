@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import Image from "next/image"
 import { useRouter } from "next/navigation"
 import {
   Dialog,
@@ -17,22 +18,196 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { toast } from "@/components/ui/toast"
 import { upsertHotel } from "@/app/actions/catalog"
+import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import {
+  Building2,
   Calendar,
+  ChevronDown,
+  ChevronUp,
   Coins,
+  ImagePlus,
   Images,
+  Link2,
   Loader2,
   MapPin,
   Plus,
   Trash2,
+  Upload,
 } from "lucide-react"
+
+const MAX_HOTEL_IMAGE_BYTES = 25 * 1024 * 1024 // 25 MB
+const MAX_HOTEL_GALLERY_PHOTOS = 20
+const HOTEL_IMAGE_MIME_ALLOWLIST = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+])
+
+interface PresignApiSuccess {
+  success: true
+  uploadUrl: string
+  publicUrl: string
+  key: string
+  contentType?: string
+  mode: "r2_presigned" | "local_put"
+}
+
+function resolveHotelImageMime(file: File): string | null {
+  const lowerType = file.type.trim().toLowerCase()
+  if (HOTEL_IMAGE_MIME_ALLOWLIST.has(lowerType)) {
+    return lowerType === "image/jpg" ? "image/jpeg" : lowerType
+  }
+  const lowerName = file.name.trim().toLowerCase()
+  if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
+    return "image/jpeg"
+  }
+  if (lowerName.endsWith(".png")) {
+    return "image/png"
+  }
+  if (lowerName.endsWith(".webp")) {
+    return "image/webp"
+  }
+  return null
+}
+
+function isRenderablePreviewUrl(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed) return false
+  if (trimmed.startsWith("/")) {
+    return !trimmed.startsWith("//") && !trimmed.startsWith("/\\")
+  }
+  try {
+    const parsed = new URL(trimmed)
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      Boolean(parsed.hostname)
+    )
+  } catch {
+    return false
+  }
+}
+
+async function uploadHotelImageViaPresign(params: {
+  file: File
+  folder: "hotels/cover" | "hotels/gallery"
+  onProgress: (pct: number) => void
+  onXhrCreate: (xhr: XMLHttpRequest) => void
+}): Promise<
+  | { ok: true; publicUrl: string }
+  | { ok: false; aborted?: boolean; error: string }
+> {
+  const { file, folder, onProgress, onXhrCreate } = params
+
+  if (file.size <= 0) {
+    return { ok: false, error: `"${file.name}" is empty.` }
+  }
+  if (file.size > MAX_HOTEL_IMAGE_BYTES) {
+    return {
+      ok: false,
+      error: `"${file.name}" exceeds the 25 MB limit.`,
+    }
+  }
+
+  const clientMime = resolveHotelImageMime(file)
+  if (!clientMime) {
+    return {
+      ok: false,
+      error: `"${file.name}" must be a JPEG, PNG, or WebP image (max 25 MB).`,
+    }
+  }
+
+  const presignResponse = await fetch("/api/uploads/presign", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: file.name,
+      contentType: clientMime,
+      folder,
+      sizeBytes: file.size,
+    }),
+  })
+
+  let presignJson:
+    PresignApiSuccess | { success: false; error?: string } | null = null
+  try {
+    presignJson = (await presignResponse.json()) as
+      PresignApiSuccess | { success: false; error?: string }
+  } catch {
+    return { ok: false, error: "Unexpected response from upload presigner." }
+  }
+
+  if (!presignResponse.ok || !presignJson || !presignJson.success) {
+    const message =
+      (presignJson && "error" in presignJson && presignJson.error) ||
+      "Failed to initialize image upload."
+    return { ok: false, error: message }
+  }
+
+  const canonicalMime = presignJson.contentType || clientMime
+  const presigned = presignJson
+
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest()
+    onXhrCreate(xhr)
+    xhr.open("PUT", presigned.uploadUrl, true)
+    xhr.withCredentials = !/^https?:\/\//i.test(presigned.uploadUrl)
+    xhr.setRequestHeader("Content-Type", canonicalMime)
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && evt.total > 0) {
+        const pct = Math.min(100, Math.round((evt.loaded / evt.total) * 100))
+        onProgress(pct)
+      }
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        let finalUrl = presigned.publicUrl
+        if (presigned.mode === "local_put" && xhr.responseText) {
+          try {
+            const parsed = JSON.parse(xhr.responseText) as {
+              publicUrl?: string
+            }
+            if (parsed.publicUrl) finalUrl = parsed.publicUrl
+          } catch {
+            // Keep presigned local fallback defaults
+          }
+        }
+        resolve({ ok: true, publicUrl: finalUrl })
+        return
+      }
+
+      let serverMsg = `Upload failed (HTTP ${xhr.status}).`
+      if (xhr.responseText) {
+        try {
+          const errJson = JSON.parse(xhr.responseText) as { error?: string }
+          if (errJson.error) serverMsg = errJson.error
+        } catch {
+          // Keep HTTP status fallback
+        }
+      }
+      resolve({ ok: false, error: serverMsg })
+    }
+
+    xhr.onerror = () => {
+      resolve({
+        ok: false,
+        error: `Network error while uploading "${file.name}".`,
+      })
+    }
+
+    xhr.onabort = () => {
+      resolve({ ok: false, aborted: true, error: "Upload cancelled." })
+    }
+
+    xhr.send(file)
+  })
+}
 
 export interface HotelData {
   id?: string
@@ -96,14 +271,25 @@ function HotelFormBody({
   const [accessType, setAccessType] = useState<"walking" | "shuttle">(
     hotel?.accessType ?? "walking"
   )
-  const [imageUrl, setImageUrl] = useState(
-    hotel?.imageUrl ??
-      "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&q=80&w=800"
-  )
+  const [imageUrl, setImageUrl] = useState(hotel?.imageUrl ?? "")
+  const [showCoverUrlInput, setShowCoverUrlInput] = useState(false)
+  const [coverUploading, setCoverUploading] = useState(false)
+  const [coverProgress, setCoverProgress] = useState(0)
+  const [coverDragActive, setCoverDragActive] = useState(false)
+
   const [galleryUrls, setGalleryUrls] = useState<string[]>(
     hotel?.galleryUrls ?? []
   )
   const [newGalleryUrl, setNewGalleryUrl] = useState("")
+  const [galleryUploading, setGalleryUploading] = useState(false)
+  const [galleryDragActive, setGalleryDragActive] = useState(false)
+  const [galleryUploadStatus, setGalleryUploadStatus] = useState<{
+    current: number
+    total: number
+    fileName: string
+    progress: number
+  } | null>(null)
+
   const [amenitiesStr, setAmenitiesStr] = useState(
     hotel?.amenities
       ? hotel.amenities.join(", ")
@@ -163,9 +349,218 @@ function HotelFormBody({
     hotel?.availableRoomTypes?.includes("quad") ?? true
   )
 
+  const coverInputRef = useRef<HTMLInputElement | null>(null)
+  const galleryInputRef = useRef<HTMLInputElement | null>(null)
+  const uploadLifecycleRef = useRef<{
+    coverXhr: XMLHttpRequest | null
+    galleryXhr: XMLHttpRequest | null
+    cancelled: boolean
+  }>({
+    coverXhr: null,
+    galleryXhr: null,
+    cancelled: false,
+  })
+
+  useEffect(() => {
+    const lifecycle = uploadLifecycleRef.current
+    lifecycle.cancelled = false
+    return () => {
+      lifecycle.cancelled = true
+      lifecycle.coverXhr?.abort()
+      lifecycle.galleryXhr?.abort()
+    }
+  }, [])
+
+  async function handleCoverUpload(file: File) {
+    setError(null)
+    const lifecycle = uploadLifecycleRef.current
+    lifecycle.coverXhr?.abort()
+    setCoverUploading(true)
+    setCoverProgress(0)
+
+    try {
+      const outcome = await uploadHotelImageViaPresign({
+        file,
+        folder: "hotels/cover",
+        onProgress: (pct) => {
+          if (!lifecycle.cancelled) setCoverProgress(pct)
+        },
+        onXhrCreate: (xhr) => {
+          lifecycle.coverXhr = xhr
+        },
+      })
+      lifecycle.coverXhr = null
+
+      if (lifecycle.cancelled) return
+      if (!outcome.ok) {
+        if (!outcome.aborted) {
+          setError(outcome.error)
+          toast.add({
+            title: "Cover upload failed",
+            description: outcome.error,
+            type: "error",
+          })
+        }
+        return
+      }
+
+      setImageUrl(outcome.publicUrl)
+      setCoverProgress(100)
+      toast.add({ title: "Cover photo uploaded", type: "success" })
+    } catch (err: unknown) {
+      if (!lifecycle.cancelled) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to upload cover photo."
+        setError(msg)
+        toast.add({
+          title: "Cover upload failed",
+          description: msg,
+          type: "error",
+        })
+      }
+    } finally {
+      lifecycle.coverXhr = null
+      if (!lifecycle.cancelled) {
+        setCoverUploading(false)
+      }
+    }
+  }
+
+  function handleRemoveCoverPhoto() {
+    uploadLifecycleRef.current.coverXhr?.abort()
+    uploadLifecycleRef.current.coverXhr = null
+    setCoverUploading(false)
+    setCoverProgress(0)
+    setImageUrl("")
+    if (coverInputRef.current) {
+      coverInputRef.current.value = ""
+    }
+  }
+
+  async function handleGalleryUpload(files: FileList | File[]) {
+    const list = Array.from(files)
+    if (list.length === 0) return
+
+    setError(null)
+    const remainingSlots = MAX_HOTEL_GALLERY_PHOTOS - galleryUrls.length
+    if (remainingSlots <= 0) {
+      const msg = `Maximum ${MAX_HOTEL_GALLERY_PHOTOS} gallery photos allowed per hotel.`
+      setError(msg)
+      toast.add({
+        title: "Gallery limit reached",
+        description: msg,
+        type: "error",
+      })
+      return
+    }
+
+    const queue = list.slice(0, remainingSlots)
+    if (list.length > remainingSlots) {
+      toast.add({
+        title: "Gallery upload capped",
+        description: `Uploading first ${remainingSlots} of ${list.length} selected photos (max ${MAX_HOTEL_GALLERY_PHOTOS}).`,
+        type: "info",
+      })
+    }
+
+    const lifecycle = uploadLifecycleRef.current
+    lifecycle.galleryXhr?.abort()
+    setGalleryUploading(true)
+
+    const failures: string[] = []
+    let uploadedCount = 0
+
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        if (lifecycle.cancelled) break
+        const file = queue[i]!
+        setGalleryUploadStatus({
+          current: i + 1,
+          total: queue.length,
+          fileName: file.name,
+          progress: 0,
+        })
+
+        const outcome = await uploadHotelImageViaPresign({
+          file,
+          folder: "hotels/gallery",
+          onProgress: (pct) => {
+            if (!lifecycle.cancelled) {
+              setGalleryUploadStatus({
+                current: i + 1,
+                total: queue.length,
+                fileName: file.name,
+                progress: pct,
+              })
+            }
+          },
+          onXhrCreate: (xhr) => {
+            lifecycle.galleryXhr = xhr
+          },
+        })
+        lifecycle.galleryXhr = null
+
+        if (lifecycle.cancelled) break
+        if (!outcome.ok) {
+          if (outcome.aborted) break
+          failures.push(outcome.error)
+          continue
+        }
+
+        uploadedCount += 1
+        setGalleryUrls((prev) =>
+          prev.includes(outcome.publicUrl) ? prev : [...prev, outcome.publicUrl]
+        )
+      }
+
+      if (!lifecycle.cancelled) {
+        if (failures.length > 0) {
+          const msg = failures.join(" ")
+          setError(msg)
+          toast.add({
+            title: "Some gallery uploads failed",
+            description: msg,
+            type: "error",
+          })
+        } else if (uploadedCount > 0) {
+          toast.add({
+            title:
+              uploadedCount === 1
+                ? "Gallery photo uploaded"
+                : `${uploadedCount} gallery photos uploaded`,
+            type: "success",
+          })
+        }
+      }
+    } catch (err: unknown) {
+      if (!lifecycle.cancelled) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to upload gallery photos."
+        setError(msg)
+        toast.add({
+          title: "Gallery upload failed",
+          description: msg,
+          type: "error",
+        })
+      }
+    } finally {
+      lifecycle.galleryXhr = null
+      if (!lifecycle.cancelled) {
+        setGalleryUploading(false)
+        setGalleryUploadStatus(null)
+      }
+    }
+  }
+
   function handleAddGalleryItem() {
     const trimmed = newGalleryUrl.trim()
     if (!trimmed) return
+    if (galleryUrls.length >= MAX_HOTEL_GALLERY_PHOTOS) {
+      setError(`Maximum ${MAX_HOTEL_GALLERY_PHOTOS} gallery photos allowed.`)
+      return
+    }
     if (!galleryUrls.includes(trimmed)) {
       setGalleryUrls((prev) => [...prev, trimmed])
     }
@@ -174,6 +569,11 @@ function HotelFormBody({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (coverUploading || galleryUploading) {
+      setError("Please wait for active image uploads to finish before saving.")
+      return
+    }
+
     setLoading(true)
     setError(null)
 
@@ -196,7 +596,7 @@ function HotelFormBody({
         distanceMeters,
         distanceLabel,
         accessType,
-        imageUrl,
+        imageUrl: imageUrl.trim(),
         galleryUrls,
         amenities: amenitiesList,
         allowsSharedRooms,
@@ -232,7 +632,8 @@ function HotelFormBody({
         onSuccess()
         router.refresh()
       } else {
-        const msg = res.error || "Failed to save hotel. Please check your inputs."
+        const msg =
+          res.error || "Failed to save hotel. Please check your inputs."
         setError(msg)
         toast.add({ title: "Save failed", description: msg, type: "error" })
       }
@@ -248,6 +649,10 @@ function HotelFormBody({
     }
   }
 
+  const trimmedImageUrl = imageUrl.trim()
+  const hasPreviewCover = isRenderablePreviewUrl(trimmedImageUrl)
+  const isBusy = loading || coverUploading || galleryUploading
+
   return (
     <>
       <DialogHeader>
@@ -255,8 +660,8 @@ function HotelFormBody({
           {hotel ? `Edit ${hotel.name}` : "Add New Hotel to Catalog"}
         </DialogTitle>
         <DialogDescription>
-          Configure hotel rating, courtyard proximity, photo gallery, room
-          options, and seasonal SAR rate matrices.
+          Configure hotel rating, courtyard proximity, Cloudflare R2 cover and
+          gallery photos, room options, and seasonal SAR rate matrices.
         </DialogDescription>
       </DialogHeader>
 
@@ -271,20 +676,20 @@ function HotelFormBody({
         </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4 py-2">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-2">
         {/* Name & City */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="hotel-name">Hotel Name</Label>
             <Input
               id="hotel-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Swissôtel Makkah Clock Tower"
+              placeholder="e.g. Swissotel Makkah Clock Tower"
               required
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="hotel-city">Haramain City</Label>
             <NativeSelect
               id="hotel-city"
@@ -304,7 +709,7 @@ function HotelFormBody({
 
         {/* Star Rating & Distance */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="hotel-stars">Star Rating</Label>
             <NativeSelect
               id="hotel-stars"
@@ -312,14 +717,20 @@ function HotelFormBody({
               onChange={(e) => setStarRating(Number(e.target.value))}
               className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
-              <NativeSelectOption value="5">5 Stars (Luxury)</NativeSelectOption>
-              <NativeSelectOption value="4">4 Stars (Premium)</NativeSelectOption>
-              <NativeSelectOption value="3">3 Stars (Standard)</NativeSelectOption>
+              <NativeSelectOption value="5">
+                5 Stars (Luxury)
+              </NativeSelectOption>
+              <NativeSelectOption value="4">
+                4 Stars (Premium)
+              </NativeSelectOption>
+              <NativeSelectOption value="3">
+                3 Stars (Standard)
+              </NativeSelectOption>
               <NativeSelectOption value="2">2 Stars</NativeSelectOption>
               <NativeSelectOption value="1">Economy</NativeSelectOption>
             </NativeSelect>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="hotel-meters">Distance (Meters)</Label>
             <Input
               id="hotel-meters"
@@ -327,10 +738,11 @@ function HotelFormBody({
               min="0"
               value={distanceMeters}
               onChange={(e) => setDistanceMeters(Number(e.target.value))}
+              className="font-mono tabular-nums"
               required
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="hotel-access">Access Type</Label>
             <NativeSelect
               id="hotel-access"
@@ -350,81 +762,362 @@ function HotelFormBody({
           </div>
         </div>
 
-        {/* Distance Label & Image URL */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="distance-label">Distance Display Text</Label>
-            <Input
-              id="distance-label"
-              value={distanceLabel}
-              onChange={(e) => setDistanceLabel(e.target.value)}
-              placeholder="e.g. 50m from King Abdulaziz Gate"
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="image-url">Cover Image URL</Label>
-            <Input
-              id="image-url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://example.com/hotel-cover.jpg"
-              required
-            />
-          </div>
+        {/* Distance Label */}
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="distance-label">Distance Display Text</Label>
+          <Input
+            id="distance-label"
+            value={distanceLabel}
+            onChange={(e) => setDistanceLabel(e.target.value)}
+            placeholder="e.g. 50m from King Abdulaziz Gate"
+            required
+          />
         </div>
 
-        {/* Multi-Photo Gallery URLs */}
-        <div className="space-y-2.5 rounded-lg bg-secondary/45 p-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <Images className="size-3.5 text-gold-text" aria-hidden="true" />
-            <span>Property Photo Gallery ({galleryUrls.length})</span>
+        {/* Primary Cover Photo (Cloudflare R2 Upload + Optional URL Fallback) */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault()
+            setCoverDragActive(true)
+          }}
+          onDragLeave={() => setCoverDragActive(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setCoverDragActive(false)
+            const dropped = e.dataTransfer.files?.[0]
+            if (dropped) {
+              void handleCoverUpload(dropped)
+            }
+          }}
+          className={`flex flex-col gap-3 rounded-xl border border-dashed p-3.5 transition-colors motion-reduce:transition-none ${
+            coverDragActive
+              ? "border-primary bg-accent/40"
+              : "border-border bg-secondary/40"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ImagePlus className="size-4 text-gold-text" aria-hidden="true" />
+              <Label
+                htmlFor="hotel-cover-file"
+                className="text-xs font-semibold text-foreground"
+              >
+                Primary Cover Photo (Optional)
+              </Label>
+            </div>
+            <button
+              type="button"
+              aria-expanded={showCoverUrlInput}
+              onClick={() => setShowCoverUrlInput((prev) => !prev)}
+              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-75 disabled:pointer-events-none disabled:opacity-50"
+            >
+              <Link2 className="size-3" aria-hidden="true" />
+              <span>{showCoverUrlInput ? "Hide URL" : "Paste URL"}</span>
+              {showCoverUrlInput ? (
+                <ChevronUp className="size-3" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-3" aria-hidden="true" />
+              )}
+            </button>
           </div>
-          <div className="flex gap-2">
-            <Input
-              value={newGalleryUrl}
-              onChange={(e) => setNewGalleryUrl(e.target.value)}
-              placeholder="Add room, lobby, or courtyard photo URL"
-              className="h-8 text-xs"
-            />
+
+          {hasPreviewCover ? (
+            <div className="relative h-36 w-full overflow-hidden rounded-lg border border-border bg-muted">
+              <Image
+                src={trimmedImageUrl}
+                alt={
+                  name.trim()
+                    ? `${name.trim()} cover preview`
+                    : "Hotel cover preview"
+                }
+                fill
+                unoptimized={shouldBypassNextImageOptimization(trimmedImageUrl)}
+                className="object-cover"
+                sizes="(max-width: 640px) 100vw, 520px"
+              />
+            </div>
+          ) : (
+            <div className="flex h-28 flex-col items-center justify-center gap-1 rounded-lg border border-border/70 bg-background px-3 text-center text-xs text-muted-foreground">
+              <Building2
+                className="size-6 text-primary/40"
+                aria-hidden="true"
+              />
+              <span className="font-medium text-foreground">
+                Drop JPEG, PNG, or WebP cover photo
+              </span>
+              <span>
+                Synced hotels can save without a photo or upload up to 25 MB
+              </span>
+            </div>
+          )}
+
+          <input
+            ref={coverInputRef}
+            id="hotel-cover-file"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Upload hotel cover photo"
+            onChange={(e) => {
+              const selected = e.target.files?.[0]
+              if (selected) {
+                void handleCoverUpload(selected)
+              }
+              e.target.value = ""
+            }}
+            className="sr-only"
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              size="xs"
               variant="outline"
-              onClick={handleAddGalleryItem}
-              className="shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              size="sm"
+              disabled={coverUploading || loading}
+              onClick={() => coverInputRef.current?.click()}
+              className="flex-1 cursor-pointer bg-background"
             >
-              Add URL
+              {coverUploading ? (
+                <Loader2
+                  data-icon="inline-start"
+                  className="animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Upload data-icon="inline-start" aria-hidden="true" />
+              )}
+              <span>
+                {coverUploading
+                  ? `Uploading ${coverProgress}%`
+                  : trimmedImageUrl
+                    ? "Replace Photo"
+                    : "Upload Cover Photo"}
+              </span>
             </Button>
+
+            {(trimmedImageUrl.length > 0 || coverUploading) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loading}
+                onClick={handleRemoveCoverPhoto}
+                className="cursor-pointer border-status-danger-border bg-background text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
+              >
+                <Trash2 data-icon="inline-start" aria-hidden="true" />
+                <span>Remove Photo</span>
+              </Button>
+            )}
           </div>
-          {galleryUrls.length > 0 && (
-            <div className="max-h-28 space-y-1 overflow-y-auto">
-              {galleryUrls.map((gUrl, idx) => (
-                <div
-                  key={`${gUrl}-${idx}`}
-                  className="flex items-center justify-between gap-2 rounded bg-background px-2.5 py-1 text-[11px]"
-                >
-                  <span className="truncate font-mono text-muted-foreground">
-                    {gUrl}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setGalleryUrls((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="shrink-0 cursor-pointer rounded text-status-danger hover:text-status-danger/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Remove photo"
-                  >
-                    <Trash2 className="size-3" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
+
+          {coverUploading && (
+            <div role="status" className="flex flex-col gap-1">
+              <progress
+                value={coverProgress}
+                max={100}
+                aria-label="Cover photo upload progress"
+                className="h-1.5 w-full overflow-hidden rounded-full accent-primary"
+              />
+              <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="font-mono">{coverProgress}%</span> uploaded to
+                Cloudflare R2
+              </span>
+            </div>
+          )}
+
+          {showCoverUrlInput && (
+            <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5">
+              <Label
+                htmlFor="image-url"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                External Cover URL (https:// or /path, leave blank to clear)
+              </Label>
+              <Input
+                id="image-url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://example.com/hotel-cover.jpg"
+                className="bg-background text-xs"
+              />
             </div>
           )}
         </div>
 
+        {/* Multi-Photo Gallery Upload & Strip */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault()
+            setGalleryDragActive(true)
+          }}
+          onDragLeave={() => setGalleryDragActive(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setGalleryDragActive(false)
+            if (e.dataTransfer.files?.length) {
+              void handleGalleryUpload(e.dataTransfer.files)
+            }
+          }}
+          className={`flex flex-col gap-3 rounded-xl border border-dashed p-3.5 transition-colors motion-reduce:transition-none ${
+            galleryDragActive
+              ? "border-primary bg-accent/40"
+              : "border-border bg-secondary/40"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+              <Images className="size-4 text-gold-text" aria-hidden="true" />
+              <span>Property Photo Gallery</span>
+              <span className="font-mono text-muted-foreground tabular-nums">
+                ({galleryUrls.length}/{MAX_HOTEL_GALLERY_PHOTOS})
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={
+                galleryUploading ||
+                loading ||
+                galleryUrls.length >= MAX_HOTEL_GALLERY_PHOTOS
+              }
+              onClick={() => galleryInputRef.current?.click()}
+              className="cursor-pointer bg-background"
+            >
+              {galleryUploading ? (
+                <Loader2
+                  data-icon="inline-start"
+                  className="animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Upload data-icon="inline-start" aria-hidden="true" />
+              )}
+              <span>{galleryUploading ? "Uploading..." : "Upload Photos"}</span>
+            </Button>
+          </div>
+
+          <input
+            ref={galleryInputRef}
+            id="hotel-gallery-files"
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Upload hotel gallery photos"
+            onChange={(e) => {
+              if (e.target.files?.length) {
+                void handleGalleryUpload(e.target.files)
+              }
+              e.target.value = ""
+            }}
+            className="sr-only"
+          />
+
+          {galleryUploading && galleryUploadStatus && (
+            <div
+              role="status"
+              className="flex flex-col gap-1 rounded-lg border border-border/70 bg-background p-2.5"
+            >
+              <progress
+                value={galleryUploadStatus.progress}
+                max={100}
+                aria-label="Gallery photo upload progress"
+                className="h-1.5 w-full overflow-hidden rounded-full accent-primary"
+              />
+              <span className="truncate text-xs text-muted-foreground tabular-nums">
+                Uploading{" "}
+                <span className="font-mono">
+                  {galleryUploadStatus.current}/{galleryUploadStatus.total}
+                </span>{" "}
+                ({galleryUploadStatus.fileName}){" "}
+                <span className="font-mono">
+                  {galleryUploadStatus.progress}%
+                </span>
+              </span>
+            </div>
+          )}
+
+          {galleryUrls.length > 0 ? (
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+              {galleryUrls.map((gUrl, idx) => {
+                const canPreview = isRenderablePreviewUrl(gUrl)
+                return (
+                  <div
+                    key={`${gUrl}-${idx}`}
+                    className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border bg-background"
+                  >
+                    {canPreview ? (
+                      <Image
+                        src={gUrl.trim()}
+                        alt={`${name.trim() || "Hotel"} gallery photo ${idx + 1}`}
+                        fill
+                        unoptimized={shouldBypassNextImageOptimization(gUrl)}
+                        className="object-cover"
+                        sizes="140px"
+                      />
+                    ) : (
+                      <div className="flex size-full items-center justify-center px-1 text-center text-xs text-muted-foreground">
+                        Invalid URL
+                      </div>
+                    )}
+                    <span className="absolute bottom-1 left-1 rounded bg-primary/90 px-1.5 py-0.5 font-mono text-xs font-medium text-primary-foreground tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGalleryUrls((prev) =>
+                          prev.filter((_, i) => i !== idx)
+                        )
+                      }
+                      aria-label={`Remove gallery photo ${idx + 1}`}
+                      title="Remove photo"
+                      className="absolute top-1 right-1 flex size-6 cursor-pointer items-center justify-center rounded-md border border-status-danger-border bg-card/95 text-status-danger shadow-xs transition-colors hover:bg-status-danger-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-75 disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Drop one or more room, lobby, or courtyard images here (JPEG, PNG,
+              WebP up to 25 MB each).
+            </p>
+          )}
+
+          <div className="flex items-center gap-2">
+            <Input
+              value={newGalleryUrl}
+              onChange={(e) => setNewGalleryUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  handleAddGalleryItem()
+                }
+              }}
+              placeholder="Or paste room, lobby, or courtyard photo URL"
+              className="h-8 bg-background text-xs"
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={
+                !newGalleryUrl.trim() ||
+                galleryUploading ||
+                galleryUrls.length >= MAX_HOTEL_GALLERY_PHOTOS
+              }
+              onClick={handleAddGalleryItem}
+              className="h-8 shrink-0 cursor-pointer bg-background"
+            >
+              Add URL
+            </Button>
+          </div>
+        </div>
+
         {/* Location Notes */}
-        <div className="space-y-1.5">
+        <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5">
             <MapPin
               className="size-3.5 text-muted-foreground"
@@ -443,7 +1136,7 @@ function HotelFormBody({
         </div>
 
         {/* Seasonal SAR Rate Matrix */}
-        <div className="space-y-3.5 rounded-xl bg-secondary/55 p-4">
+        <div className="flex flex-col gap-3.5 rounded-xl bg-secondary/55 p-4">
           <div className="flex items-center gap-2 border-b border-border/80 pb-2">
             <Coins className="size-4 text-gold-text" aria-hidden="true" />
             <span className="text-xs font-semibold text-foreground">
@@ -452,7 +1145,7 @@ function HotelFormBody({
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="sar-sharing" className="text-xs font-medium">
                 Sharing Bed (SAR)
               </Label>
@@ -462,11 +1155,12 @@ function HotelFormBody({
                 min="0"
                 value={sharingPriceSar}
                 onChange={(e) => setSharingPriceSar(Number(e.target.value))}
+                className="font-mono tabular-nums"
                 required
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="sar-quad" className="text-xs font-medium">
                 Quad Room (SAR)
               </Label>
@@ -476,11 +1170,12 @@ function HotelFormBody({
                 min="0"
                 value={quadPriceSar}
                 onChange={(e) => setQuadPriceSar(Number(e.target.value))}
+                className="font-mono tabular-nums"
                 required
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="sar-triple" className="text-xs font-medium">
                 Triple Room (SAR)
               </Label>
@@ -490,11 +1185,12 @@ function HotelFormBody({
                 min="0"
                 value={triplePriceSar}
                 onChange={(e) => setTriplePriceSar(Number(e.target.value))}
+                className="font-mono tabular-nums"
                 required
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="sar-double" className="text-xs font-medium">
                 Double Room (SAR)
               </Label>
@@ -504,11 +1200,12 @@ function HotelFormBody({
                 min="0"
                 value={doublePriceSar}
                 onChange={(e) => setDoublePriceSar(Number(e.target.value))}
+                className="font-mono tabular-nums"
                 required
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="sar-room" className="text-xs font-medium">
                 Full Room / Night (SAR)
               </Label>
@@ -518,14 +1215,15 @@ function HotelFormBody({
                 min="0"
                 value={roomPriceSar}
                 onChange={(e) => setRoomPriceSar(Number(e.target.value))}
+                className="font-mono tabular-nums"
                 required
               />
             </div>
           </div>
 
           {/* Dining & Meal Plans Rate Matrix */}
-          <div className="space-y-2.5 border-t border-border/60 pt-2">
-            <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-2.5 border-t border-border/60 pt-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-foreground">
                 Hotel Dining &amp; Meal Supplements (SAR / Pax / Night)
               </span>
@@ -536,15 +1234,17 @@ function HotelFormBody({
                 <Checkbox
                   id="hotel-offers-dining"
                   checked={offersDining}
-                  onCheckedChange={(checked) => setOffersDining(checked === true)}
+                  onCheckedChange={(checked) =>
+                    setOffersDining(checked === true)
+                  }
                 />
                 <span>Offers Dining Plans</span>
               </Label>
             </div>
             {offersDining && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="space-y-1">
-                  <Label htmlFor="sar-bf" className="text-[11px]">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="sar-bf" className="text-xs">
                     Breakfast (SAR)
                   </Label>
                   <Input
@@ -555,10 +1255,11 @@ function HotelFormBody({
                     onChange={(e) =>
                       setBreakfastPriceSarPerPax(Number(e.target.value))
                     }
+                    className="font-mono tabular-nums"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="sar-lunch" className="text-[11px]">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="sar-lunch" className="text-xs">
                     Lunch (SAR)
                   </Label>
                   <Input
@@ -569,10 +1270,11 @@ function HotelFormBody({
                     onChange={(e) =>
                       setLunchPriceSarPerPax(Number(e.target.value))
                     }
+                    className="font-mono tabular-nums"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="sar-dinner" className="text-[11px]">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="sar-dinner" className="text-xs">
                     Dinner (SAR)
                   </Label>
                   <Input
@@ -583,10 +1285,11 @@ function HotelFormBody({
                     onChange={(e) =>
                       setDinnerPriceSarPerPax(Number(e.target.value))
                     }
+                    className="font-mono tabular-nums"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="sar-fb" className="text-[11px]">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="sar-fb" className="text-xs">
                     Full Board (SAR)
                   </Label>
                   <Input
@@ -597,6 +1300,7 @@ function HotelFormBody({
                     onChange={(e) =>
                       setFullBoardPriceSarPerPax(Number(e.target.value))
                     }
+                    className="font-mono tabular-nums"
                   />
                 </div>
               </div>
@@ -604,8 +1308,8 @@ function HotelFormBody({
           </div>
 
           {/* Validity Dates */}
-          <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-1">
-            <div className="space-y-1">
+          <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-2">
+            <div className="flex flex-col gap-1">
               <Label
                 htmlFor="valid-from"
                 className="flex items-center gap-1 text-xs text-muted-foreground"
@@ -619,7 +1323,7 @@ function HotelFormBody({
                 onChange={(e) => setValidFrom(e.target.value)}
               />
             </div>
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <Label
                 htmlFor="valid-until"
                 className="flex items-center gap-1 text-xs text-muted-foreground"
@@ -637,7 +1341,7 @@ function HotelFormBody({
         </div>
 
         {/* Amenities String */}
-        <div className="space-y-1.5">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="hotel-amenities">Amenities (comma-separated)</Label>
           <Input
             id="hotel-amenities"
@@ -648,8 +1352,8 @@ function HotelFormBody({
         </div>
 
         {/* Room Configuration */}
-        <div className="space-y-3 rounded-lg bg-secondary/45 p-3">
-          <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 rounded-lg bg-secondary/45 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-muted-foreground">
               Room Sharing Options
             </span>
@@ -754,7 +1458,7 @@ function HotelFormBody({
               type="number"
               value={sortOrder}
               onChange={(e) => setSortOrder(Number(e.target.value))}
-              className="h-8 w-16 font-mono text-xs"
+              className="h-8 w-16 font-mono text-xs tabular-nums"
             />
           </div>
         </div>
@@ -765,7 +1469,7 @@ function HotelFormBody({
           </DialogClose>
           <Button
             type="submit"
-            disabled={loading}
+            disabled={isBusy}
             className="cursor-pointer gap-2 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {loading && (
@@ -774,7 +1478,13 @@ function HotelFormBody({
                 aria-hidden="true"
               />
             )}
-            <span>{hotel ? "Save Changes" : "Create Hotel"}</span>
+            <span>
+              {coverUploading || galleryUploading
+                ? "Uploading Photos..."
+                : hotel
+                  ? "Save Changes"
+                  : "Create Hotel"}
+            </span>
           </Button>
         </DialogFooter>
       </form>

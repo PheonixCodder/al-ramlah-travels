@@ -24,7 +24,10 @@ describe("F-PUB T-057: ISR Caching (Neon-safe revalidate windows), Below-Fold Dy
       "app/(public)/terms/page.tsx",
       "app/(public)/refund-policy/page.tsx",
     ]) {
-      const content = await fs.readFile(path.join(process.cwd(), relPath), "utf8")
+      const content = await fs.readFile(
+        path.join(process.cwd(), relPath),
+        "utf8"
+      )
       assert.ok(
         !/export\s+const\s+dynamic\s*=\s*["']force-dynamic["']/.test(content),
         `${relPath} must not export dynamic = "force-dynamic"`
@@ -46,7 +49,7 @@ describe("F-PUB T-057: ISR Caching (Neon-safe revalidate windows), Below-Fold Dy
     const footerHtml = renderToStaticMarkup(React.createElement(PublicFooter))
 
     assert.ok(headerHtml.includes('href="/custom-umrah"'))
-    assert.ok(headerHtml.includes('href="/#track-status"'))
+    assert.ok(headerHtml.includes('href="/track"'))
     assert.ok(headerHtml.includes('href="/umrah-packages"'))
     assert.ok(headerHtml.includes('href="/hajj-2027"'))
     assert.ok(headerHtml.includes('href="/contact"'))
@@ -56,7 +59,7 @@ describe("F-PUB T-057: ISR Caching (Neon-safe revalidate windows), Below-Fold Dy
     )
 
     assert.ok(footerHtml.includes('href="/custom-umrah"'))
-    assert.ok(footerHtml.includes('href="/#track-status"'))
+    assert.ok(footerHtml.includes('href="/track"'))
     assert.ok(footerHtml.includes('href="/umrah-packages"'))
     assert.ok(footerHtml.includes('href="/hajj-2027"'))
     assert.ok(footerHtml.includes('href="/contact"'))

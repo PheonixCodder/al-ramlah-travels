@@ -254,10 +254,19 @@ const hardenedHotelSchema = hotelSchema.safeExtend({
   imageUrl: z
     .string()
     .trim()
-    .min(1, "Primary hotel image URL is required.")
-    .refine((val) => isSafeUrlOrPath(val, true), {
-      message: "Primary hotel image must be a valid http(s) or relative URL.",
-    }),
+    .max(2048, "Primary hotel image URL cannot exceed 2048 characters.")
+    .refine(
+      (val) =>
+        val === "" ||
+        (isSafeUrlOrPath(val, true) &&
+          !val.startsWith("#") &&
+          !val.startsWith("//") &&
+          !val.startsWith("/\\")),
+      {
+        message: "Primary hotel image must be a valid http(s) or relative URL.",
+      }
+    )
+    .default(""),
   galleryUrls: z
     .array(
       z

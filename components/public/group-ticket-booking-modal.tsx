@@ -536,7 +536,7 @@ export function GroupTicketBookingModal({
               ) : null}
 
               <Link
-                href={`/?trackRef=${encodeURIComponent(successResult.referenceNumber)}#track-status`}
+                href={`/track?trackRef=${encodeURIComponent(successResult.referenceNumber)}`}
                 onClick={() => setOpen(false)}
                 className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
               >

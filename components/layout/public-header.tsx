@@ -226,10 +226,10 @@ export function PublicHeader({
             className="h-12 w-auto shrink-0 object-contain sm:h-13"
           />
           <div className="brand-wordmark flex min-w-0 flex-col items-start gap-1">
-            <span className="wordmark font-display text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none sm:text-[22px]">
+            <span className="wordmark font-display text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none">
               AL RAMLAH
             </span>
-            <span className="wordmark text-[10.5px] leading-none font-semibold tracking-[0.3em] whitespace-nowrap text-gold uppercase">
+            <span className="wordmark text-xs leading-none font-semibold tracking-[0.22em] whitespace-nowrap text-gold uppercase">
               TRAVELS
             </span>
           </div>
@@ -329,7 +329,7 @@ export function PublicHeader({
         {/* Quiet Right-Side Actions + Champagne Gold CTA + Mobile Drawer */}
         <div className="flex shrink-0 items-center gap-2">
           <Link
-            href="/#track-status"
+            href="/track"
             className="hidden min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-white/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none md:inline-flex"
           >
             <Search
@@ -445,7 +445,7 @@ export function PublicHeader({
                         </ArabicText>
                       </div>
                       <p
-                        className="mt-1 text-[11px] text-muted-foreground tabular-nums"
+                        className="mt-1 text-xs text-muted-foreground tabular-nums"
                         suppressHydrationWarning
                       >
                         Makkah {prayerSchedule.makkahTime24} and Madinah{" "}
@@ -488,7 +488,7 @@ export function PublicHeader({
                         )
                       })}
                       <Link
-                        href="/#track-status"
+                        href="/track"
                         onClick={() => setMobileOpen(false)}
                         className="flex min-h-10 items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
                       >
@@ -555,7 +555,7 @@ export function PublicHeader({
                     </a>
                   ) : null}
 
-                  <div className="flex items-start justify-center gap-1.5 pt-1 text-center text-[11px] text-muted-foreground">
+                  <div className="flex items-start justify-center gap-1.5 pt-1 text-center text-xs text-muted-foreground">
                     <MapPin
                       className="mt-0.5 size-3.5 shrink-0 text-gold-text"
                       aria-hidden="true"

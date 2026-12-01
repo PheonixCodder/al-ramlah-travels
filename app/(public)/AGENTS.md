@@ -14,6 +14,8 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 | [umrah-packages/from-city](./umrah-packages/from-%5Bcity%5D/page.tsx) | Locked Tier-1 gateway spokes (`lahore`, `karachi`, `islamabad`) |
 | [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
 | [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`) |
+| [track/page.tsx](./track/page.tsx) | Dedicated `Operate` dossier lookup & quotation approval workbench (`noindex`) |
+| [legal-document-shell.tsx](../../components/seo/legal-document-shell.tsx) | Shared 2-column Swiss-editorial `Read` shell for `/privacy`, `/terms`, `/refund-policy` |
 | [voucher/token](./voucher/%5Btoken%5D/page.tsx) | Private QR voucher (`force-dynamic`, `noindex`, [forbidden.tsx](./voucher/%5Btoken%5D/forbidden.tsx)) |
 | [documents/token](./documents/%5Btoken%5D/page.tsx) | Private pilgrim document checklist (`force-dynamic`, `noindex`, `no-referrer`, [forbidden.tsx](./documents/%5Btoken%5D/forbidden.tsx)) |
 | [metadata.ts](../../lib/seo/metadata.ts) | `buildPublicMetadata()`, apex `CANONICAL_ORIGIN`, `clampSeoTitle`/`Description` |

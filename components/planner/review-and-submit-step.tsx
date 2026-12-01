@@ -131,9 +131,7 @@ export function ReviewAndSubmitStep() {
     ziyaratPlaces,
   } = catalog
 
-  const depCity = departureCities.find(
-    (c) => c.id === flights.departureCityId
-  )
+  const depCity = departureCities.find((c) => c.id === flights.departureCityId)
   const airline = airlines.find((a) => a.id === flights.preferredAirlineId)
 
   const [honeypot, setHoneypot] = useState("")
@@ -190,7 +188,9 @@ export function ReviewAndSubmitStep() {
         ksaArrivalDate: dates.arrivalDate,
         ksaDepartureDate: dates.departureDate,
         citySequence: hasCityLegs ? itinerary.citySequence : undefined,
-        entryAirport: includeAirportRouting ? itinerary.entryAirport : undefined,
+        entryAirport: includeAirportRouting
+          ? itinerary.entryAirport
+          : undefined,
         exitAirport: includeAirportRouting ? itinerary.exitAirport : undefined,
         departureCityId: pillars.flights
           ? flights.departureCityId || undefined
@@ -231,8 +231,8 @@ export function ReviewAndSubmitStep() {
         ziyaratScope: pillars.ziyarat ? ziyarat.scope : undefined,
         ziyaratVehicleId: pillars.ziyarat
           ? (pillars.transport &&
-              leadVehicle &&
-              leadVehicle.category !== "train"
+            leadVehicle &&
+            leadVehicle.category !== "train"
               ? leadVehicle.id
               : ziyarat.fallbackVehicleId) || undefined
           : undefined,
@@ -299,8 +299,8 @@ export function ReviewAndSubmitStep() {
       return
     }
     const targetUrl = refCode
-      ? `/?trackRef=${encodeURIComponent(refCode)}#track-status`
-      : "/#track-status"
+      ? `/track?trackRef=${encodeURIComponent(refCode)}`
+      : "/track"
     if (typeof window !== "undefined") {
       window.location.assign(targetUrl)
     }
@@ -903,6 +903,7 @@ export function ReviewAndSubmitStep() {
         <CardContent className="p-5 pt-1 sm:p-6 sm:pt-1">
           {error && (
             <Alert
+              role="alert"
               variant="destructive"
               className="mb-4 rounded-xl border-status-danger-border bg-status-danger-bg p-3 text-status-danger"
             >
@@ -1192,7 +1193,10 @@ export function ReviewAndSubmitStep() {
                 ) : (
                   <div>
                     <Badge className="bg-primary px-3 py-1 text-xs font-bold text-gold shadow-xs">
-                      <Sparkles className="size-3 text-gold" aria-hidden="true" />
+                      <Sparkles
+                        className="size-3 text-gold"
+                        aria-hidden="true"
+                      />
                       <span>{LIVE_RATE_CONFIRMATION_LABEL}</span>
                     </Badge>
                     <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-muted-foreground">

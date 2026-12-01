@@ -20,7 +20,6 @@ import {
   safeNullableAssetUrlSchema,
   safeOptionalAssetUrlSchema,
   safeOptionalCtaUrlSchema,
-  safeRequiredAssetUrlSchema,
 } from "./url-guards"
 
 const isoCalendarDateSchema = z
@@ -107,7 +106,15 @@ export const hotelSchema = z
     distanceMeters: z.number().int().min(0).max(50_000),
     distanceLabel: z.string().trim().min(1).max(160),
     accessType: z.enum(["walking", "shuttle"]),
-    imageUrl: safeRequiredAssetUrlSchema("Hotel image URL"),
+    imageUrl: z
+      .string()
+      .trim()
+      .max(2048, "Hotel image URL cannot exceed 2048 characters")
+      .refine(
+        (val) => val === "" || isSafeMediaOrAssetUrl(val),
+        "Hotel image URL must be an https:// URL or relative /path (javascript:, data:, and vbscript: URIs are blocked)"
+      )
+      .default(""),
     galleryUrls: z
       .array(
         z

@@ -63,6 +63,7 @@ import { cn } from "@/lib/utils"
 export interface StatusTrackerProps {
   agencyWhatsapp?: string
   surfaceClassName?: string
+  variant?: "section" | "standalone"
 }
 
 export function sanitizeTrackRefParam(raw: string | null | undefined): string {
@@ -77,8 +78,10 @@ export function sanitizeTrackRefParam(raw: string | null | undefined): string {
 
 function StatusTrackerUrlHydrator({
   onPrefillRef,
+  scrollOnPrefill = true,
 }: {
   onPrefillRef: (refCode: string) => void
+  scrollOnPrefill?: boolean
 }): null {
   const searchParams = useSearchParams()
   const trackRefRaw = searchParams.get("trackRef")
@@ -87,12 +90,12 @@ function StatusTrackerUrlHydrator({
     const cleanRef = sanitizeTrackRefParam(trackRefRaw)
     if (!cleanRef) return
     onPrefillRef(cleanRef)
-    if (typeof document !== "undefined") {
+    if (scrollOnPrefill && typeof document !== "undefined") {
       document
         .getElementById("track-status")
         ?.scrollIntoView({ behavior: "smooth", block: "start" })
     }
-  }, [onPrefillRef, trackRefRaw])
+  }, [onPrefillRef, scrollOnPrefill, trackRefRaw])
 
   return null
 }
@@ -152,6 +155,7 @@ type RevisionFormValues = z.infer<typeof revisionFormSchema>
 export function StatusTracker({
   agencyWhatsapp: propWhatsapp,
   surfaceClassName = "bg-surface",
+  variant = "section",
 }: StatusTrackerProps = {}) {
   const queryClient = useSafeQueryClient()
   const [lookupError, setLookupError] = useState<string | null>(null)
@@ -394,6 +398,1231 @@ export function StatusTracker({
     ? "Verifying inquiry…"
     : "Track Application Status"
 
+  const isStandalone = variant === "standalone"
+
+  const trackerCard = (
+    <div
+      className={cn(
+        "rounded-2xl border border-border bg-card p-6 shadow-xs",
+        isStandalone ? "sm:p-8" : "sm:p-7"
+      )}
+    >
+      {/* Authoritative 2-Column Horizontal Dossier Lookup Bar */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
+        <div className="flex flex-col gap-2.5 lg:col-span-5">
+          {isStandalone ? (
+            <h2 className="text-lg font-bold tracking-tight text-primary sm:text-xl">
+              Lookup Reference &amp; Phone
+            </h2>
+          ) : (
+            <h2 className="text-2xl leading-tight font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
+              Track Your Inquiry &amp; Approve Quotation
+            </h2>
+          )}
+          <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+            Enter your official Reference Code (
+            <span className="font-mono font-medium text-foreground">
+              ART-20261114-…
+            </span>
+            ) and registered phone number to verify live status, approve
+            quotations online, or open your signed voucher.
+          </p>
+          <div className="pt-0.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-primary">
+              <ShieldCheck
+                className="size-3.5 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>Verified E.164 Phone Match</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="lg:col-span-7">
+          <form
+            onSubmit={onLookupSubmit}
+            className="flex flex-col gap-3.5"
+            noValidate
+          >
+            <FieldGroup className="gap-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Controller
+                  name="referenceNumber"
+                  control={lookupForm.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel
+                        htmlFor="tracker-ref"
+                        className="text-xs font-semibold text-primary"
+                      >
+                        Reference Code *
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id="tracker-ref"
+                        type="text"
+                        required
+                        placeholder="e.g. ART-20261114-K9P4M2X7Q8"
+                        onChange={(e) =>
+                          field.onChange(e.target.value.toUpperCase())
+                        }
+                        aria-invalid={
+                          fieldState.invalid || Boolean(lookupError)
+                        }
+                        aria-describedby={
+                          lookupError ? "tracker-lookup-error" : undefined
+                        }
+                        className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-card focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+
+                <Controller
+                  name="customerPhone"
+                  control={lookupForm.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel
+                        htmlFor="tracker-phone"
+                        className="text-xs font-semibold text-primary"
+                      >
+                        Matching Phone / WhatsApp *
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id="tracker-phone"
+                        type="tel"
+                        required
+                        placeholder="e.g. 0327 4029701 or +44 7911 123456"
+                        aria-invalid={
+                          fieldState.invalid || Boolean(lookupError)
+                        }
+                        aria-describedby={
+                          lookupError ? "tracker-lookup-error" : undefined
+                        }
+                        className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-card focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+              </div>
+
+              <AnimatePresence initial={false}>
+                {lookupError && (
+                  <motion.div
+                    key="tracker-error"
+                    id="tracker-lookup-error"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
+                  >
+                    <Alert
+                      role="alert"
+                      variant="destructive"
+                      className="border-destructive/30 bg-destructive/10 text-destructive"
+                    >
+                      <AlertCircle aria-hidden="true" />
+                      <AlertTitle>Unable to Verify Inquiry</AlertTitle>
+                      <AlertDescription className="text-destructive/90">
+                        {lookupError}
+                      </AlertDescription>
+                    </Alert>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <Button
+                type="submit"
+                disabled={lookupMutation.isPending}
+                className="min-h-11 w-full rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <StatusActionIcon
+                  loading={lookupMutation.isPending}
+                  mode="search"
+                />
+                <span>{trackSubmitLabel}</span>
+              </Button>
+            </FieldGroup>
+          </form>
+        </div>
+      </div>
+
+      {/* ================= ANIMATED DOSSIER REVEAL ================= */}
+      <AnimatePresence initial={false}>
+        {app && (
+          <motion.div
+            key={app.referenceNumber}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.28, ease: HARAMAIN_EASE }}
+            className="mt-7 border-t border-border pt-6"
+          >
+            {/* Header details */}
+            <div className="mb-6 flex flex-col justify-between gap-3 rounded-xl border border-border bg-background p-4 sm:flex-row sm:items-center">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                    {app.referenceNumber}
+                  </span>
+                  <span className="rounded-md border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text capitalize">
+                    {app.presetMode.replace(/_/g, " ")}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Registered to{" "}
+                  <strong className="text-foreground">
+                    {app.customerName}
+                  </strong>{" "}
+                  ({app.customerCity}), submitted on{" "}
+                  {new Date(app.createdAt).toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </p>
+              </div>
+
+              {/* Status Badge */}
+              <div className="self-start sm:self-auto">
+                {(app.status === "pending_quote" || app.status === "new") && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-border bg-accent px-3 py-1 text-xs font-bold text-gold-text">
+                    <Clock
+                      className="size-3.5 animate-pulse text-gold-text motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                    Pending Quoting Desk Review
+                  </span>
+                )}
+                {app.status === "quoted" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-secondary px-3 py-1 text-xs font-bold text-primary">
+                    <Sparkles
+                      className="size-3.5 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    Official Quotation Ready
+                  </span>
+                )}
+                {app.status === "revision_requested" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-border bg-accent px-3 py-1 text-xs font-bold text-gold-text">
+                    <RotateCcw
+                      className="size-3.5 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    Revision Requested
+                  </span>
+                )}
+                {app.status === "approved" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-status-success-border bg-status-success-bg px-3 py-1 text-xs font-bold text-status-success">
+                    <CheckCircle2
+                      className="size-3.5 text-status-success"
+                      aria-hidden="true"
+                    />
+                    Application Approved
+                  </span>
+                )}
+                {app.status === "rejected" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1 text-xs font-bold text-destructive">
+                    <XCircle
+                      className="size-3.5 text-destructive"
+                      aria-hidden="true"
+                    />
+                    Inquiry Closed
+                  </span>
+                )}
+                {app.status === "cancelled" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-bold text-muted-foreground">
+                    Withdrawn by Pilgrim
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Lifecycle Stepper */}
+            <div className="mb-6">
+              <span className="mb-2.5 block text-xs font-semibold text-gold-text">
+                Inquiry Lifecycle Progress
+              </span>
+
+              {app.status === "rejected" ? (
+                <Alert
+                  role="alert"
+                  variant="destructive"
+                  className="border-destructive/30 bg-destructive/10 text-destructive"
+                >
+                  <XCircle aria-hidden="true" />
+                  <AlertTitle>
+                    Inquiry Closed: Reservation Unable to Proceed
+                  </AlertTitle>
+                  <AlertDescription className="text-destructive/90">
+                    This inquiry could not be confirmed due to seat or allotment
+                    expiry or consular constraints. Please contact our support
+                    team via WhatsApp for alternative departure dates.
+                  </AlertDescription>
+                </Alert>
+              ) : app.status === "cancelled" ? (
+                <Alert className="border-border bg-muted">
+                  <AlertCircle aria-hidden="true" />
+                  <AlertTitle>Application Withdrawn by Pilgrim</AlertTitle>
+                  <AlertDescription>
+                    This inquiry was cancelled at the applicant&apos;s request.
+                    You can build a new customized journey or request a group
+                    package seat anytime.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div
+                    className={cn(
+                      "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
+                      app.status === "pending_quote" || app.status === "new"
+                        ? "border-gold bg-accent/60 ring-1 ring-gold"
+                        : "border-status-success-border bg-status-success-bg/70"
+                    )}
+                  >
+                    <span className="mb-1 flex size-7 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
+                      1
+                    </span>
+                    <span className="text-xs font-bold text-primary">
+                      Received
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      In Quoting Desk
+                    </span>
+                  </div>
+
+                  <div
+                    className={cn(
+                      "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
+                      app.status === "quoted" ||
+                        app.status === "revision_requested"
+                        ? "border-primary bg-secondary ring-1 ring-primary"
+                        : app.status === "approved"
+                          ? "border-status-success-border bg-status-success-bg/70"
+                          : "border-border bg-background opacity-60"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mb-1 flex size-7 items-center justify-center rounded-full font-mono text-xs font-bold tabular-nums",
+                        app.status === "quoted" ||
+                          app.status === "revision_requested" ||
+                          app.status === "approved"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-border text-muted-foreground"
+                      )}
+                    >
+                      2
+                    </span>
+                    <span className="text-xs font-bold text-primary">
+                      {app.status === "revision_requested"
+                        ? "Revising Quote"
+                        : "Quoted"}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Rates Finalized
+                    </span>
+                  </div>
+
+                  <div
+                    className={cn(
+                      "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
+                      app.status === "approved"
+                        ? "border-status-success-border bg-status-success-bg/80 ring-1 ring-primary"
+                        : "border-border bg-background opacity-60"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mb-1 flex size-7 items-center justify-center rounded-full font-mono text-xs font-bold tabular-nums",
+                        app.status === "approved"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-border text-muted-foreground"
+                      )}
+                    >
+                      3
+                    </span>
+                    <span className="text-xs font-bold text-primary">
+                      Approved
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Confirmed &amp; Booked
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Voucher Gate Banner (`T-017` / `OD-04`) */}
+            {app.status === "approved" && (
+              <div className="mb-6">
+                {app.voucherGateState === "unlocked" && app.voucherUrl ? (
+                  <div className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-status-success-border bg-status-success-bg/70 p-4 sm:flex-row sm:items-center sm:p-5">
+                    <div className="flex items-start gap-3">
+                      <FileCheck2
+                        className="mt-0.5 size-6 shrink-0 text-status-success"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <span className="block text-xs font-semibold text-status-success">
+                          Verified Travel Document Ready
+                        </span>
+                        <h3 className="text-base font-bold text-primary">
+                          Official QR-Signed Confirmation Voucher Ready
+                        </h3>
+                        <p className="mt-0.5 text-xs text-status-success">
+                          Your booking and payment status have been verified.
+                          Open or print your official Haramain Travel Voucher
+                          anytime.
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href={app.voucherUrl}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold whitespace-nowrap text-gold shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                    >
+                      <ShieldCheck className="size-4" aria-hidden="true" />
+                      <span>View Signed Voucher</span>
+                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                ) : (
+                  <Alert className="rounded-2xl border-gold bg-background p-4 sm:p-5">
+                    <Clock className="text-gold-text" aria-hidden="true" />
+                    <AlertTitle className="text-sm font-bold text-primary sm:text-base">
+                      Quotation Approved: Travel Voucher Opens Upon Payment
+                      Verification
+                    </AlertTitle>
+                    <AlertDescription className="text-xs leading-relaxed">
+                      Your acceptance is recorded on dossier{" "}
+                      <strong className="font-mono text-primary tabular-nums">
+                        {app.referenceNumber}
+                      </strong>
+                      . Share your bank transfer receipt with our Lahore
+                      accounts desk on WhatsApp to activate your QR-signed
+                      Travel Confirmation Voucher.
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
+            )}
+
+            {/* Pilgrim Document Portal Launch CTA (`Spec 0029` `AC-8`) */}
+            {app.documentPortal?.unlocked === true &&
+              app.documentPortal.portalPath && (
+                <div
+                  data-testid="tracker-document-portal-cta"
+                  className="mb-6 flex flex-col justify-between gap-4 rounded-2xl border border-gold-border bg-secondary/55 p-4 sm:flex-row sm:items-center sm:p-5"
+                >
+                  <div className="flex items-start gap-3">
+                    <FolderCheck
+                      className="mt-0.5 size-6 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-bold text-primary">
+                          Pilgrim Travel Document Checklist
+                        </h3>
+                        <span
+                          role="status"
+                          className={cn(
+                            "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums",
+                            app.documentPortal.reuploadRequestedCount > 0
+                              ? "border-status-danger-border bg-status-danger-bg text-status-danger"
+                              : app.documentPortal.totalRequiredCount > 0 &&
+                                  app.documentPortal.approvedCount ===
+                                    app.documentPortal.totalRequiredCount
+                                ? "border-status-success-border bg-status-success-bg text-status-success"
+                                : app.documentPortal.uploadedCount > 0
+                                  ? "border-status-info-border bg-status-info-bg text-status-info"
+                                  : "border-border bg-background text-primary"
+                          )}
+                        >
+                          {app.documentPortal.reuploadRequestedCount > 0
+                            ? `${app.documentPortal.reuploadRequestedCount} reupload needed`
+                            : app.documentPortal.totalRequiredCount > 0 &&
+                                app.documentPortal.approvedCount ===
+                                  app.documentPortal.totalRequiredCount
+                              ? `${app.documentPortal.approvedCount}/${app.documentPortal.totalRequiredCount} verified`
+                              : app.documentPortal.uploadedCount > 0
+                                ? `${app.documentPortal.uploadedCount + app.documentPortal.approvedCount}/${app.documentPortal.totalRequiredCount} uploaded`
+                                : `${app.documentPortal.approvedCount}/${app.documentPortal.totalRequiredCount} verified`}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        Submit passport details, passport bio scans, CNIC or
+                        NADRA B-Forms, and visa photos for{" "}
+                        <span className="font-mono font-semibold text-foreground tabular-nums">
+                          {app.totalPassportCount}
+                        </span>{" "}
+                        {app.totalPassportCount === 1 ? "pilgrim" : "pilgrims"}.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    render={<Link href={app.documentPortal.portalPath} />}
+                    nativeButton={false}
+                    className="min-h-10 shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <FileUp
+                      className="text-gold"
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                    />
+                    <span>Upload Travel Documents</span>
+                  </Button>
+                </div>
+              )}
+
+            {/* Pre-Built Group Package & Flight Block Card */}
+            {app.groupPackage && (
+              <div className="mb-6 rounded-2xl border border-gold-border bg-background p-5 sm:p-6">
+                <div className="mb-4 flex flex-col justify-between gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-gold">
+                        Pre-Built Group Departure
+                      </span>
+                      {app.groupDeparture?.batchCode && (
+                        <span className="rounded border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text">
+                          Batch:{" "}
+                          <span className="font-mono tabular-nums">
+                            {app.groupDeparture.batchCode}
+                          </span>
+                        </span>
+                      )}
+                      <span className="rounded-full border border-gold-border bg-accent px-2.5 py-0.5 text-xs font-semibold text-gold-text capitalize">
+                        {app.groupPackage.tier.replace(/_/g, " ")} Tier
+                      </span>
+                    </div>
+                    <h3 className="mt-2 text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
+                      {app.groupPackage.title}
+                    </h3>
+                    {app.selectedRoomType && (
+                      <p className="mt-1 text-xs font-medium text-muted-foreground tabular-nums">
+                        Room Allocation:{" "}
+                        <strong className="text-primary capitalize">
+                          {app.selectedRoomType === "sharing"
+                            ? "Sharing Bed"
+                            : app.selectedRoomType === "quint"
+                              ? "Quint Bed (5-Bed)"
+                              : `${app.selectedRoomType} Room`}
+                        </strong>
+                        {app.selectedHotelOptionCode
+                          ? `, Option ${app.selectedHotelOptionCode}`
+                          : ""}{" "}
+                        ({app.groupPackage.durationDays} Days Total:{" "}
+                        {app.groupPackage.makkahNights} Nights Makkah,{" "}
+                        {app.groupPackage.madinahNights} Nights Madinah)
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Flight & Airline Block */}
+                <div className="mb-4 grid grid-cols-1 gap-3 border-b border-border pb-4 sm:grid-cols-2 md:grid-cols-3">
+                  {app.departureCity && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-semibold text-gold-text">
+                        Departure Gateway
+                      </span>
+                      <span className="text-xs font-bold text-primary">
+                        {app.departureCity.cityName} (
+                        {app.departureCity.airportCode})
+                      </span>
+                    </div>
+                  )}
+                  {app.preferredAirline && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-semibold text-gold-text">
+                        Group Airline
+                      </span>
+                      <span className="text-xs font-bold text-primary">
+                        {app.preferredAirline.name}
+                      </span>
+                    </div>
+                  )}
+                  {app.groupDeparture?.baggageAllowance && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-semibold text-gold-text">
+                        Baggage Allowance
+                      </span>
+                      <span className="text-xs font-bold text-primary">
+                        {app.groupDeparture.baggageAllowance}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Flight Numbers & Schedule */}
+                {app.groupDeparture &&
+                  (app.groupDeparture.outboundFlightNumber ||
+                    app.groupDeparture.returnFlightNumber ||
+                    app.groupDeparture.flightScheduleSummary) && (
+                    <div className="mb-4 border-b border-border pb-4 text-xs">
+                      <div className="mb-1 flex items-center gap-2 font-bold text-primary">
+                        <Plane
+                          className="size-4 text-gold-text"
+                          aria-hidden="true"
+                        />
+                        <span>Confirmed Group Flight Block</span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {app.groupDeparture.outboundFlightNumber && (
+                          <div>
+                            <span className="text-xs text-muted-foreground">
+                              Outbound Flight:{" "}
+                            </span>
+                            <strong className="font-mono text-primary tabular-nums">
+                              {app.groupDeparture.outboundFlightNumber}
+                            </strong>
+                          </div>
+                        )}
+                        {app.groupDeparture.returnFlightNumber && (
+                          <div>
+                            <span className="text-xs text-muted-foreground">
+                              Return Flight:{" "}
+                            </span>
+                            <strong className="font-mono text-primary tabular-nums">
+                              {app.groupDeparture.returnFlightNumber}
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+                      {app.groupDeparture.flightScheduleSummary && (
+                        <p className="mt-2 border-t border-border pt-2 text-xs text-muted-foreground">
+                          {app.groupDeparture.flightScheduleSummary}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                {/* Gifted Inclusions */}
+                {app.groupPackage.giftedInclusions.length > 0 && (
+                  <div>
+                    <span className="mb-2 block text-xs font-semibold text-gold-text">
+                      Complimentary Gifted Inclusions
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {app.groupPackage.giftedInclusions.map((gift, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-primary"
+                        >
+                          <Gift
+                            className="size-3 text-gold-text"
+                            aria-hidden="true"
+                          />
+                          <span>{gift}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Group Flight Ticket Reservation Card (`Spec 0032`) */}
+            {app.groupTicket && (
+              <div className="mb-6 rounded-2xl border border-gold-border bg-background p-5 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-gold">
+                      Confirmed Group Ticket
+                    </span>
+                    <span className="rounded border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text">
+                      Code:{" "}
+                      <span className="font-mono tabular-nums">
+                        {app.groupTicket.ticketCode}
+                      </span>
+                    </span>
+                  </div>
+                  <span className="text-xs font-bold text-primary">
+                    {app.groupTicket.airlineName} ({app.groupTicket.sector})
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs font-semibold text-gold-text">
+                      Outbound Flight
+                    </span>
+                    <span className="font-mono font-bold text-primary tabular-nums">
+                      {app.groupTicket.outboundFlightNumber}
+                    </span>
+                    <span className="font-mono text-muted-foreground tabular-nums">
+                      {app.groupTicket.outboundDate}
+                      {app.groupTicket.outboundTime
+                        ? ` at ${app.groupTicket.outboundTime}`
+                        : ""}
+                    </span>
+                  </div>
+                  {app.groupTicket.returnDate && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-semibold text-gold-text">
+                        Return Flight
+                      </span>
+                      <span className="font-mono font-bold text-primary tabular-nums">
+                        {app.groupTicket.returnFlightNumber ?? "Confirmed"}
+                      </span>
+                      <span className="font-mono text-muted-foreground tabular-nums">
+                        {app.groupTicket.returnDate}
+                        {app.groupTicket.returnTime
+                          ? ` at ${app.groupTicket.returnTime}`
+                          : ""}
+                      </span>
+                    </div>
+                  )}
+                  {app.groupTicket.baggageAllowance && (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-semibold text-gold-text">
+                        Baggage Allowance
+                      </span>
+                      <span className="font-bold text-primary">
+                        {app.groupTicket.baggageAllowance}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Itinerary Specs Details */}
+            <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* Stay Breakdown */}
+              <div className="rounded-xl border border-border bg-background p-4">
+                <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-primary">
+                  <Building
+                    className="size-3.5 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Courtyard Accommodations ({app.hotelStays.length} Stays)
+                  </span>
+                </h4>
+                {app.hotelStays.length > 0 ? (
+                  <div className="divide-y divide-border">
+                    {app.hotelStays.map((stay) => (
+                      <div
+                        key={stay.stayOrder}
+                        className="py-2.5 text-xs first:pt-0 last:pb-0"
+                      >
+                        <div className="flex items-center justify-between font-bold text-primary">
+                          <span>
+                            Stay {stay.stayOrder}:{" "}
+                            {stay.hotel?.name ?? `${stay.city} Property`}
+                            {stay.hotel?.starRating
+                              ? ` (${stay.hotel.starRating}★)`
+                              : ""}
+                          </span>
+                          <span className="ml-2 shrink-0 text-xs font-semibold text-gold-text tabular-nums">
+                            {stay.nights} Nights
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          <span className="font-mono tabular-nums">
+                            {stay.checkInDate}
+                          </span>{" "}
+                          to{" "}
+                          <span className="font-mono tabular-nums">
+                            {stay.checkOutDate}
+                          </span>
+                          {stay.hotel?.distanceLabel
+                            ? ` (${stay.hotel.distanceLabel})`
+                            : ""}
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-primary">
+                          <span className="capitalize">
+                            {stay.sharedRoomType
+                              ? stay.sharedRoomType === "sharing"
+                                ? "Sharing Bed"
+                                : `${stay.sharedRoomType} Room Sharing`
+                              : `${stay.roomCategory} Room`}
+                          </span>
+                          {stay.mealPlan && (
+                            <span className="rounded border border-border bg-secondary px-1.5 py-0.5 text-xs font-semibold text-gold-text capitalize">
+                              {stay.mealPlan.replace(/_/g, " ")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No hotel accommodations requested on this custom leg.
+                  </p>
+                )}
+              </div>
+
+              {/* Transport & Excursion Breakdown */}
+              <div className="rounded-xl border border-border bg-background p-4">
+                <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-primary">
+                  <Car className="size-3.5 text-gold-text" aria-hidden="true" />
+                  <span>Transit &amp; Demographics</span>
+                </h4>
+
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-xs">
+                    <span className="text-muted-foreground">
+                      Pilgrim Count:
+                    </span>
+                    <span className="text-right font-semibold text-foreground tabular-nums">
+                      {app.adults} Adults, {app.children} Children,{" "}
+                      {app.infants} Infants ({app.bedAndSeatCount} Beds/Seats)
+                    </span>
+                  </div>
+
+                  {app.ksaArrivalDate && (
+                    <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-xs">
+                      <span className="text-muted-foreground">
+                        Saudi Arabia Dates:
+                      </span>
+                      <span className="text-right font-semibold text-foreground tabular-nums">
+                        {app.totalKsaDays ? `${app.totalKsaDays} Days ` : ""}(
+                        {app.ksaArrivalDate} to {app.ksaDepartureDate})
+                      </span>
+                    </div>
+                  )}
+
+                  {(app.entryAirport ||
+                    app.exitAirport ||
+                    app.citySequence) && (
+                    <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-xs">
+                      <span className="text-muted-foreground">
+                        Airports &amp; Routing:
+                      </span>
+                      <span className="text-right font-semibold text-foreground">
+                        {[
+                          app.entryAirport ? `In: ${app.entryAirport}` : "",
+                          app.citySequence
+                            ? formatCitySequence(app.citySequence)
+                            : "",
+                          app.exitAirport ? `Out: ${app.exitAirport}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")}
+                      </span>
+                    </div>
+                  )}
+
+                  {app.transportSegments.map((seg) => (
+                    <div
+                      key={seg.segmentOrder}
+                      className="flex items-center justify-between gap-2 border-b border-border py-2 text-xs last:border-b-0"
+                    >
+                      <div>
+                        <span className="font-semibold text-primary">
+                          Leg {seg.segmentOrder}:{" "}
+                          {seg.sector?.label ?? "Ground Sector"}
+                        </span>
+                        <p className="text-xs text-muted-foreground">
+                          {seg.vehicle?.name ?? "Fleet Vehicle"} (
+                          {seg.serviceType})
+                        </p>
+                      </div>
+                      {seg.pickupTime && (
+                        <span className="shrink-0 font-mono text-xs font-bold text-gold-text tabular-nums">
+                          {seg.pickupTime}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* ================= ITEMIZED QUOTATION TABLE ================= */}
+            {quote ? (
+              <div className="rounded-2xl border-2 border-gold bg-background p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div>
+                    <span className="block text-xs font-semibold text-gold-text">
+                      Official Financial Quotation (v{quote.version})
+                    </span>
+                    <h4 className="text-base font-bold text-primary">
+                      Itemized PKR Price Breakdown
+                    </h4>
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-full border px-3 py-0.5 text-xs font-semibold capitalize",
+                      quote.paymentStatus === "paid_in_full"
+                        ? "border-status-success-border bg-status-success-bg text-status-success"
+                        : quote.paymentStatus === "deposit_paid" ||
+                            quote.paymentStatus === "partially_paid"
+                          ? "border-gold-border bg-accent text-gold-text"
+                          : "border-border bg-background text-foreground"
+                    )}
+                  >
+                    {quote.paymentStatus.replace(/_/g, " ")}
+                  </span>
+                </div>
+
+                <div
+                  tabIndex={0}
+                  className="mb-4 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Table className="text-xs">
+                    <caption className="sr-only">
+                      Itemized PKR quotation breakdown for {app.referenceNumber}
+                    </caption>
+                    <TableHeader>
+                      <TableRow className="text-left text-xs font-semibold text-gold-text hover:bg-transparent">
+                        <TableHead className="px-2 py-2 text-gold-text">
+                          Service Component
+                        </TableHead>
+                        <TableHead className="px-2 py-2 text-right text-gold-text">
+                          Amount (PKR)
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {quote.visaTotalPkr > 0 && (
+                        <TableRow>
+                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
+                            KSA Umrah Visas &amp; Medical Insurance (
+                            {app.totalPassportCount} Passports)
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
+                            {formatPkr(quote.visaTotalPkr)}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {quote.flightsTotalPkr > 0 && (
+                        <TableRow>
+                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
+                            Return Airfare Tickets
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
+                            {formatPkr(quote.flightsTotalPkr)}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {quote.makkahHotelTotalPkr > 0 && (
+                        <TableRow>
+                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
+                            {app.source === "group_booking"
+                              ? "Group Package Accommodations & Bundled Services"
+                              : "Makkah Courtyard Accommodations"}
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
+                            {formatPkr(quote.makkahHotelTotalPkr)}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {quote.madinahHotelTotalPkr > 0 && (
+                        <TableRow>
+                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
+                            Madinah Accommodations
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
+                            {formatPkr(quote.madinahHotelTotalPkr)}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {quote.transportTotalPkr > 0 && (
+                        <TableRow>
+                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
+                            Ground Transport &amp; Private Transfers
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
+                            {formatPkr(quote.transportTotalPkr)}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {quote.ziyaratTotalPkr > 0 && (
+                        <TableRow>
+                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
+                            Guided Sacred Ziyarat Excursions
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
+                            {formatPkr(quote.ziyaratTotalPkr)}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {quote.discountPkr > 0 && (
+                        <TableRow className="text-status-success">
+                          <TableCell className="px-2 py-2 font-medium whitespace-normal">
+                            Promotional / Loyalty Discount
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right font-mono font-semibold tabular-nums">
+                            {`- ${formatPkr(quote.discountPkr)}`}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      <TableRow className="border-t-2 border-primary bg-background hover:bg-background">
+                        <TableCell className="px-2 py-3 text-sm font-bold text-primary">
+                          Grand Total (PKR)
+                        </TableCell>
+                        <TableCell className="px-2 py-3 text-right font-mono text-base font-bold text-primary tabular-nums sm:text-lg">
+                          {formatPkr(quote.grandTotalPkr)}
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {quote.quoteNotesCustomer && (
+                  <div className="mb-4 rounded-xl border border-border bg-background p-3 text-xs text-muted-foreground">
+                    <strong className="text-primary">Quoting Desk Note:</strong>{" "}
+                    {quote.quoteNotesCustomer}
+                  </div>
+                )}
+
+                {decisionMessage && (
+                  <Alert
+                    role="status"
+                    aria-live="polite"
+                    className="mb-4 border-status-success-border bg-status-success-bg text-status-success"
+                  >
+                    <CheckCircle2
+                      className="text-status-success"
+                      aria-hidden="true"
+                    />
+                    <AlertTitle>Decision Recorded</AlertTitle>
+                    <AlertDescription className="text-status-success">
+                      {decisionMessage}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {decisionError && (
+                  <Alert
+                    role="alert"
+                    variant="destructive"
+                    className="mb-4 border-destructive/30 bg-destructive/10 text-destructive"
+                  >
+                    <AlertCircle aria-hidden="true" />
+                    <AlertTitle>Quotation Action Failed</AlertTitle>
+                    <AlertDescription className="text-destructive/90">
+                      {decisionError}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {/* Online Pilgrim Quote Decision Bar (`T-017` / `OD-04`) */}
+                {(app.status === "quoted" ||
+                  app.status === "revision_requested") && (
+                  <div className="mb-4 flex flex-col gap-3 rounded-xl border border-gold-border bg-background p-4">
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div>
+                        <span className="block text-xs font-semibold text-gold-text">
+                          Online Pilgrim Confirmation
+                        </span>
+                        <p className="text-xs font-semibold text-primary">
+                          Approve this official quotation online or request
+                          itinerary adjustments.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          disabled={decisionMutation.isPending}
+                          aria-label="Accept Official Quotation"
+                          onClick={() =>
+                            decisionMutation.mutate({ decision: "accept" })
+                          }
+                          className="min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <StatusActionIcon
+                            loading={decisionMutation.isPending}
+                            mode="check"
+                          />
+                          <span>Accept Quotation</span>
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={decisionMutation.isPending}
+                          onClick={() => setShowRevisionForm((prev) => !prev)}
+                          className="min-h-9 rounded-xl border-gold-border bg-card px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-secondary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <RotateCcw
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />
+                          <span>Request Revision</span>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <AnimatePresence initial={false}>
+                      {showRevisionForm && (
+                        <motion.form
+                          key="revision-form"
+                          onSubmit={onRevisionSubmit}
+                          noValidate
+                          initial={{ opacity: 0, y: -4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{
+                            duration: 0.2,
+                            ease: HARAMAIN_EASE,
+                          }}
+                          className="flex flex-col gap-2.5 border-t border-border pt-3"
+                        >
+                          <Controller
+                            name="revisionNotes"
+                            control={revisionForm.control}
+                            render={({ field, fieldState }) => (
+                              <Field data-invalid={fieldState.invalid}>
+                                <FieldLabel
+                                  htmlFor="tracker-revision-notes"
+                                  className="text-xs font-semibold text-primary"
+                                >
+                                  What adjustments would you like on your hotel,
+                                  dates, or flights? *
+                                </FieldLabel>
+                                <Textarea
+                                  {...field}
+                                  id="tracker-revision-notes"
+                                  rows={3}
+                                  placeholder="e.g. Please upgrade Makkah hotel to Kaaba-view suite or shift arrival by 2 days…"
+                                  aria-invalid={fieldState.invalid}
+                                  className="rounded-xl bg-card p-3 text-xs text-foreground focus-visible:border-ring focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                />
+                                <FieldError errors={[fieldState.error]} />
+                              </Field>
+                            )}
+                          />
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setShowRevisionForm(false)}
+                              className="text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="submit"
+                              size="sm"
+                              disabled={decisionMutation.isPending}
+                              className="min-h-8 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {decisionMutation.isPending && (
+                                <Spinner
+                                  data-icon="inline-start"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>Submit Revision Request</span>
+                            </Button>
+                          </div>
+                        </motion.form>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
+
+                {/* PDF & WhatsApp Direct Action */}
+                <div className="flex flex-col items-center justify-between gap-3 pt-2 sm:flex-row">
+                  <span className="text-xs text-muted-foreground">
+                    Questions on payment or passport submission? Connect with
+                    our Lahore concierge:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={toWaMeUrl(
+                        agencyWhatsapp,
+                        `Assalam-o-Alaikum Al Ramlah Travels, I am reviewing Reference Code: ${app.referenceNumber} (Total: ${formatPkr(quote.grandTotalPkr)}). Please guide me on payment verification and passport collection.`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-9 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                    >
+                      <MessageCircle
+                        className="size-4 text-gold"
+                        aria-hidden="true"
+                      />
+                      <span>Concierge on WhatsApp</span>
+                      <ExternalLink
+                        className="size-3 text-gold"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {app.calculatedVisaTotalPkr ? (
+                  <div className="rounded-2xl border-2 border-gold bg-background p-5">
+                    <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
+                      <div>
+                        <span className="block text-xs font-semibold text-gold-text">
+                          Direct Consular Rate
+                        </span>
+                        <h4 className="text-base font-bold text-primary">
+                          KSA Visa &amp; Medical Insurance Rate
+                        </h4>
+                      </div>
+                      <span className="rounded-full border border-status-success-border bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success">
+                        Official Rate
+                      </span>
+                    </div>
+                    <div className="mb-2 flex items-baseline justify-between">
+                      <span className="text-xs text-muted-foreground">
+                        {app.totalPassportCount} Pilgrim Visa(s) &amp; Medical
+                        Insurance
+                      </span>
+                      <span className="font-mono text-xl font-bold text-primary tabular-nums">
+                        {formatPkr(app.calculatedVisaTotalPkr)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gold-text">
+                      Includes electronic Umrah visa processing with official
+                      Nusuk / Masar platform clearance and comprehensive health
+                      insurance.
+                    </p>
+                  </div>
+                ) : null}
+
+                <div className="rounded-xl border border-gold-border bg-accent/60 p-4 text-center">
+                  <Clock
+                    className="mx-auto mb-2 size-6 animate-pulse text-gold-text motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                  <h4 className="text-sm font-bold text-primary">
+                    Your Official Quote is Being Computed
+                  </h4>
+                  <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
+                    Our wholesale ticketing desk in Lahore is securing live
+                    flight allocations and Haram courtyard room allotments. You
+                    will receive an alert on WhatsApp within 24 hours.
+                  </p>
+                </div>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+
+  if (isStandalone) {
+    return (
+      <div id="track-status" className="w-full scroll-mt-20">
+        <Suspense fallback={null}>
+          <StatusTrackerUrlHydrator
+            onPrefillRef={handlePrefillRef}
+            scrollOnPrefill={false}
+          />
+        </Suspense>
+        {trackerCard}
+      </div>
+    )
+  }
+
   return (
     <section
       id="track-status"
@@ -403,1223 +1632,14 @@ export function StatusTracker({
       )}
     >
       <Suspense fallback={null}>
-        <StatusTrackerUrlHydrator onPrefillRef={handlePrefillRef} />
+        <StatusTrackerUrlHydrator
+          onPrefillRef={handlePrefillRef}
+          scrollOnPrefill
+        />
       </Suspense>
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-7">
-          {/* Authoritative 2-Column Horizontal Dossier Lookup Bar */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
-            <div className="flex flex-col gap-2.5 lg:col-span-5">
-              <h2 className="text-2xl leading-tight font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
-                Track Your Inquiry &amp; Approve Quotation
-              </h2>
-              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                Enter your official Reference Code (
-                <span className="font-mono font-medium text-foreground">
-                  ART-20261114-…
-                </span>
-                ) and registered phone number to verify live status, approve
-                quotations online, or open your signed voucher.
-              </p>
-              <div className="pt-0.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-primary">
-                  <ShieldCheck
-                    className="size-3.5 shrink-0 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>Verified E.164 Phone Match</span>
-                </span>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7">
-              <form
-                onSubmit={onLookupSubmit}
-                className="flex flex-col gap-3.5"
-                noValidate
-              >
-                <FieldGroup className="gap-3.5">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Controller
-                      name="referenceNumber"
-                      control={lookupForm.control}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel
-                            htmlFor="tracker-ref"
-                            className="text-xs font-semibold text-primary"
-                          >
-                            Reference Code *
-                          </FieldLabel>
-                          <Input
-                            {...field}
-                            id="tracker-ref"
-                            type="text"
-                            required
-                            placeholder="e.g. ART-20261114-K9P4M2X7Q8"
-                            onChange={(e) =>
-                              field.onChange(e.target.value.toUpperCase())
-                            }
-                            aria-invalid={
-                              fieldState.invalid || Boolean(lookupError)
-                            }
-                            aria-describedby={
-                              lookupError ? "tracker-lookup-error" : undefined
-                            }
-                            className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-white focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                          />
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-
-                    <Controller
-                      name="customerPhone"
-                      control={lookupForm.control}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel
-                            htmlFor="tracker-phone"
-                            className="text-xs font-semibold text-primary"
-                          >
-                            Matching Phone / WhatsApp *
-                          </FieldLabel>
-                          <Input
-                            {...field}
-                            id="tracker-phone"
-                            type="tel"
-                            required
-                            placeholder="e.g. 0327 4029701 or +44 7911 123456"
-                            aria-invalid={
-                              fieldState.invalid || Boolean(lookupError)
-                            }
-                            aria-describedby={
-                              lookupError ? "tracker-lookup-error" : undefined
-                            }
-                            className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-white focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                          />
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-                  </div>
-
-                  <AnimatePresence initial={false}>
-                    {lookupError && (
-                      <motion.div
-                        key="tracker-error"
-                        id="tracker-lookup-error"
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
-                      >
-                        <Alert
-                          variant="destructive"
-                          className="border-destructive/30 bg-destructive/10 text-destructive"
-                        >
-                          <AlertCircle aria-hidden="true" />
-                          <AlertTitle>Unable to Verify Inquiry</AlertTitle>
-                          <AlertDescription className="text-destructive/90">
-                            {lookupError}
-                          </AlertDescription>
-                        </Alert>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  <Button
-                    type="submit"
-                    disabled={lookupMutation.isPending}
-                    className="min-h-11 w-full rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <StatusActionIcon
-                      loading={lookupMutation.isPending}
-                      mode="search"
-                    />
-                    <span>{trackSubmitLabel}</span>
-                  </Button>
-                </FieldGroup>
-              </form>
-            </div>
-          </div>
-
-          {/* ================= ANIMATED DOSSIER REVEAL ================= */}
-          <AnimatePresence initial={false}>
-            {app && (
-              <motion.div
-                key={app.referenceNumber}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.28, ease: HARAMAIN_EASE }}
-                className="mt-7 border-t border-border pt-6"
-              >
-                {/* Header details */}
-                <div className="mb-6 flex flex-col justify-between gap-3 rounded-xl border border-border bg-background p-4 sm:flex-row sm:items-center">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-lg font-bold text-primary tabular-nums">
-                        {app.referenceNumber}
-                      </span>
-                      <span className="rounded-md border border-border bg-white px-2 py-0.5 text-xs font-semibold text-gold-text capitalize">
-                        {app.presetMode.replace(/_/g, " ")}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Registered to{" "}
-                      <strong className="text-foreground">
-                        {app.customerName}
-                      </strong>{" "}
-                      ({app.customerCity}), submitted on{" "}
-                      {new Date(app.createdAt).toLocaleDateString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </p>
-                  </div>
-
-                  {/* Status Badge */}
-                  <div className="self-start sm:self-auto">
-                    {(app.status === "pending_quote" ||
-                      app.status === "new") && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-border bg-accent px-3 py-1 text-xs font-bold text-gold-text">
-                        <Clock
-                          className="size-3.5 animate-pulse text-gold-text motion-reduce:animate-none"
-                          aria-hidden="true"
-                        />
-                        Pending Quoting Desk Review
-                      </span>
-                    )}
-                    {app.status === "quoted" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-secondary px-3 py-1 text-xs font-bold text-primary">
-                        <Sparkles
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        Official Quotation Ready
-                      </span>
-                    )}
-                    {app.status === "revision_requested" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-border bg-accent px-3 py-1 text-xs font-bold text-gold-text">
-                        <RotateCcw
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        Revision Requested
-                      </span>
-                    )}
-                    {app.status === "approved" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-status-success-border bg-status-success-bg px-3 py-1 text-xs font-bold text-status-success">
-                        <CheckCircle2
-                          className="size-3.5 text-status-success"
-                          aria-hidden="true"
-                        />
-                        Application Approved
-                      </span>
-                    )}
-                    {app.status === "rejected" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1 text-xs font-bold text-destructive">
-                        <XCircle
-                          className="size-3.5 text-destructive"
-                          aria-hidden="true"
-                        />
-                        Inquiry Closed
-                      </span>
-                    )}
-                    {app.status === "cancelled" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-bold text-muted-foreground">
-                        Withdrawn by Pilgrim
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Lifecycle Stepper */}
-                <div className="mb-6">
-                  <span className="mb-2.5 block text-xs font-semibold text-gold-text">
-                    Inquiry Lifecycle Progress
-                  </span>
-
-                  {app.status === "rejected" ? (
-                    <Alert
-                      variant="destructive"
-                      className="border-destructive/30 bg-destructive/10 text-destructive"
-                    >
-                      <XCircle aria-hidden="true" />
-                      <AlertTitle>
-                        Inquiry Closed: Reservation Unable to Proceed
-                      </AlertTitle>
-                      <AlertDescription className="text-destructive/90">
-                        This inquiry could not be confirmed due to seat or
-                        allotment expiry or consular constraints. Please contact
-                        our support team via WhatsApp for alternative departure
-                        dates.
-                      </AlertDescription>
-                    </Alert>
-                  ) : app.status === "cancelled" ? (
-                    <Alert className="border-border bg-muted">
-                      <AlertCircle aria-hidden="true" />
-                      <AlertTitle>Application Withdrawn by Pilgrim</AlertTitle>
-                      <AlertDescription>
-                        This inquiry was cancelled at the applicant&apos;s
-                        request. You can build a new customized journey or
-                        request a group package seat anytime.
-                      </AlertDescription>
-                    </Alert>
-                  ) : (
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div
-                        className={cn(
-                          "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
-                          app.status === "pending_quote" || app.status === "new"
-                            ? "border-gold bg-accent/60 ring-1 ring-gold"
-                            : "border-status-success-border bg-status-success-bg/70"
-                        )}
-                      >
-                        <span className="mb-1 flex size-7 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
-                          1
-                        </span>
-                        <span className="text-xs font-bold text-primary">
-                          Received
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          In Quoting Desk
-                        </span>
-                      </div>
-
-                      <div
-                        className={cn(
-                          "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
-                          app.status === "quoted" ||
-                            app.status === "revision_requested"
-                            ? "border-primary bg-secondary ring-1 ring-primary"
-                            : app.status === "approved"
-                              ? "border-status-success-border bg-status-success-bg/70"
-                              : "border-border bg-background opacity-60"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "mb-1 flex size-7 items-center justify-center rounded-full font-mono text-xs font-bold tabular-nums",
-                            app.status === "quoted" ||
-                              app.status === "revision_requested" ||
-                              app.status === "approved"
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-border text-muted-foreground"
-                          )}
-                        >
-                          2
-                        </span>
-                        <span className="text-xs font-bold text-primary">
-                          {app.status === "revision_requested"
-                            ? "Revising Quote"
-                            : "Quoted"}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          Rates Finalized
-                        </span>
-                      </div>
-
-                      <div
-                        className={cn(
-                          "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
-                          app.status === "approved"
-                            ? "border-status-success-border bg-status-success-bg/80 ring-1 ring-primary"
-                            : "border-border bg-background opacity-60"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "mb-1 flex size-7 items-center justify-center rounded-full font-mono text-xs font-bold tabular-nums",
-                            app.status === "approved"
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-border text-muted-foreground"
-                          )}
-                        >
-                          3
-                        </span>
-                        <span className="text-xs font-bold text-primary">
-                          Approved
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          Confirmed &amp; Booked
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Voucher Gate Banner (`T-017` / `OD-04`) */}
-                {app.status === "approved" && (
-                  <div className="mb-6">
-                    {app.voucherGateState === "unlocked" && app.voucherUrl ? (
-                      <div className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-status-success-border bg-status-success-bg/70 p-4 sm:flex-row sm:items-center sm:p-5">
-                        <div className="flex items-start gap-3">
-                          <FileCheck2
-                            className="mt-0.5 size-6 shrink-0 text-status-success"
-                            aria-hidden="true"
-                          />
-                          <div>
-                            <span className="block text-xs font-semibold text-status-success">
-                              Verified Travel Document Ready
-                            </span>
-                            <h3 className="text-base font-bold text-primary">
-                              Official QR-Signed Confirmation Voucher Ready
-                            </h3>
-                            <p className="mt-0.5 text-xs text-status-success">
-                              Your booking and payment status have been
-                              verified. Open or print your official Haramain
-                              Travel Voucher anytime.
-                            </p>
-                          </div>
-                        </div>
-                        <Link
-                          href={app.voucherUrl}
-                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold whitespace-nowrap text-gold shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                        >
-                          <ShieldCheck className="size-4" aria-hidden="true" />
-                          <span>View Signed Voucher</span>
-                          <ExternalLink
-                            className="size-3.5"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      </div>
-                    ) : (
-                      <Alert className="rounded-2xl border-gold bg-background p-4 sm:p-5">
-                        <Clock className="text-gold-text" aria-hidden="true" />
-                        <AlertTitle className="text-sm font-bold text-primary sm:text-base">
-                          Quotation Approved: Travel Voucher Opens Upon Payment
-                          Verification
-                        </AlertTitle>
-                        <AlertDescription className="text-xs leading-relaxed">
-                          Your acceptance is recorded on dossier{" "}
-                          <strong className="font-mono text-primary tabular-nums">
-                            {app.referenceNumber}
-                          </strong>
-                          . Share your bank transfer receipt with our Lahore
-                          accounts desk on WhatsApp to activate your QR-signed
-                          Travel Confirmation Voucher.
-                        </AlertDescription>
-                      </Alert>
-                    )}
-                  </div>
-                )}
-
-                {/* Pilgrim Document Portal Launch CTA (`Spec 0029` `AC-8`) */}
-                {app.documentPortal?.unlocked === true &&
-                  app.documentPortal.portalPath && (
-                    <div
-                      data-testid="tracker-document-portal-cta"
-                      className="mb-6 flex flex-col justify-between gap-4 rounded-2xl border border-gold-border bg-secondary/55 p-4 sm:flex-row sm:items-center sm:p-5"
-                    >
-                      <div className="flex items-start gap-3">
-                        <FolderCheck
-                          className="mt-0.5 size-6 shrink-0 text-primary"
-                          aria-hidden="true"
-                        />
-                        <div className="flex flex-col gap-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-bold text-primary">
-                              Pilgrim Travel Document Checklist
-                            </h3>
-                            <span
-                              role="status"
-                              className={cn(
-                                "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums",
-                                app.documentPortal.reuploadRequestedCount > 0
-                                  ? "border-status-danger-border bg-status-danger-bg text-status-danger"
-                                  : app.documentPortal.totalRequiredCount > 0 &&
-                                      app.documentPortal.approvedCount ===
-                                        app.documentPortal.totalRequiredCount
-                                    ? "border-status-success-border bg-status-success-bg text-status-success"
-                                    : app.documentPortal.uploadedCount > 0
-                                      ? "border-status-info-border bg-status-info-bg text-status-info"
-                                      : "border-border bg-background text-primary"
-                              )}
-                            >
-                              {app.documentPortal.reuploadRequestedCount > 0
-                                ? `${app.documentPortal.reuploadRequestedCount} reupload needed`
-                                : app.documentPortal.totalRequiredCount > 0 &&
-                                    app.documentPortal.approvedCount ===
-                                      app.documentPortal.totalRequiredCount
-                                  ? `${app.documentPortal.approvedCount}/${app.documentPortal.totalRequiredCount} verified`
-                                  : app.documentPortal.uploadedCount > 0
-                                    ? `${app.documentPortal.uploadedCount + app.documentPortal.approvedCount}/${app.documentPortal.totalRequiredCount} uploaded`
-                                    : `${app.documentPortal.approvedCount}/${app.documentPortal.totalRequiredCount} verified`}
-                            </span>
-                          </div>
-                          <p className="text-xs leading-relaxed text-muted-foreground">
-                            Submit passport details, passport bio scans, CNIC or
-                            NADRA B-Forms, and visa photos for{" "}
-                            <span className="font-mono font-semibold text-foreground tabular-nums">
-                              {app.totalPassportCount}
-                            </span>{" "}
-                            {app.totalPassportCount === 1
-                              ? "pilgrim"
-                              : "pilgrims"}
-                            .
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        render={<Link href={app.documentPortal.portalPath} />}
-                        nativeButton={false}
-                        className="min-h-10 shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        <FileUp
-                          className="text-gold"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />
-                        <span>Upload Travel Documents</span>
-                      </Button>
-                    </div>
-                  )}
-
-                {/* Pre-Built Group Package & Flight Block Card */}
-                {app.groupPackage && (
-                  <div className="mb-6 rounded-2xl border border-gold-border bg-background p-5 sm:p-6">
-                    <div className="mb-4 flex flex-col justify-between gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-gold">
-                            Pre-Built Group Departure
-                          </span>
-                          {app.groupDeparture?.batchCode && (
-                            <span className="rounded border border-border bg-white px-2 py-0.5 text-xs font-semibold text-gold-text">
-                              Batch:{" "}
-                              <span className="font-mono tabular-nums">
-                                {app.groupDeparture.batchCode}
-                              </span>
-                            </span>
-                          )}
-                          <span className="rounded-full border border-gold-border bg-accent px-2.5 py-0.5 text-xs font-semibold text-gold-text capitalize">
-                            {app.groupPackage.tier.replace(/_/g, " ")} Tier
-                          </span>
-                        </div>
-                        <h3 className="mt-2 text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
-                          {app.groupPackage.title}
-                        </h3>
-                        {app.selectedRoomType && (
-                          <p className="mt-1 text-xs font-medium text-muted-foreground">
-                            Room Allocation:{" "}
-                            <strong className="text-primary capitalize">
-                              {app.selectedRoomType === "sharing"
-                                ? "Sharing Bed"
-                                : app.selectedRoomType === "quint"
-                                  ? "Quint Bed (5-Bed)"
-                                  : `${app.selectedRoomType} Room`}
-                            </strong>
-                            {app.selectedHotelOptionCode
-                              ? ` · Option ${app.selectedHotelOptionCode}`
-                              : ""}{" "}
-                            ({app.groupPackage.durationDays} Days Total:{" "}
-                            {app.groupPackage.makkahNights} Nights Makkah,{" "}
-                            {app.groupPackage.madinahNights} Nights Madinah)
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Flight & Airline Block */}
-                    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-                      {app.departureCity && (
-                        <div className="rounded-xl border border-border bg-white p-3">
-                          <span className="mb-1 block text-xs font-semibold text-gold-text">
-                            Departure Gateway
-                          </span>
-                          <span className="text-xs font-bold text-primary">
-                            {app.departureCity.cityName} (
-                            {app.departureCity.airportCode})
-                          </span>
-                        </div>
-                      )}
-                      {app.preferredAirline && (
-                        <div className="rounded-xl border border-border bg-white p-3">
-                          <span className="mb-1 block text-xs font-semibold text-gold-text">
-                            Group Airline
-                          </span>
-                          <span className="text-xs font-bold text-primary">
-                            {app.preferredAirline.name}
-                          </span>
-                        </div>
-                      )}
-                      {app.groupDeparture?.baggageAllowance && (
-                        <div className="rounded-xl border border-border bg-white p-3">
-                          <span className="mb-1 block text-xs font-semibold text-gold-text">
-                            Baggage Allowance
-                          </span>
-                          <span className="text-xs font-bold text-primary">
-                            {app.groupDeparture.baggageAllowance}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Flight Numbers & Schedule */}
-                    {app.groupDeparture &&
-                      (app.groupDeparture.outboundFlightNumber ||
-                        app.groupDeparture.returnFlightNumber ||
-                        app.groupDeparture.flightScheduleSummary) && (
-                        <div className="mb-4 rounded-xl border border-border bg-white p-3.5 text-xs">
-                          <div className="mb-1 flex items-center gap-2 font-bold text-primary">
-                            <Plane
-                              className="size-4 text-gold-text"
-                              aria-hidden="true"
-                            />
-                            <span>Confirmed Group Flight Block</span>
-                          </div>
-                          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            {app.groupDeparture.outboundFlightNumber && (
-                              <div>
-                                <span className="text-xs text-muted-foreground">
-                                  Outbound Flight:{" "}
-                                </span>
-                                <strong className="font-mono text-primary tabular-nums">
-                                  {app.groupDeparture.outboundFlightNumber}
-                                </strong>
-                              </div>
-                            )}
-                            {app.groupDeparture.returnFlightNumber && (
-                              <div>
-                                <span className="text-xs text-muted-foreground">
-                                  Return Flight:{" "}
-                                </span>
-                                <strong className="font-mono text-primary tabular-nums">
-                                  {app.groupDeparture.returnFlightNumber}
-                                </strong>
-                              </div>
-                            )}
-                          </div>
-                          {app.groupDeparture.flightScheduleSummary && (
-                            <p className="mt-2 border-t border-border pt-2 text-xs text-muted-foreground">
-                              {app.groupDeparture.flightScheduleSummary}
-                            </p>
-                          )}
-                        </div>
-                      )}
-
-                    {/* Gifted Inclusions */}
-                    {app.groupPackage.giftedInclusions.length > 0 && (
-                      <div>
-                        <span className="mb-2 block text-xs font-semibold text-gold-text">
-                          Complimentary Gifted Inclusions
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {app.groupPackage.giftedInclusions.map(
-                            (gift, idx) => (
-                              <span
-                                key={idx}
-                                className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-2.5 py-0.5 text-xs font-medium text-primary"
-                              >
-                                <Gift
-                                  className="size-3 text-gold-text"
-                                  aria-hidden="true"
-                                />
-                                <span>{gift}</span>
-                              </span>
-                            )
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Group Flight Ticket Reservation Card (`Spec 0032`) */}
-                {app.groupTicket && (
-                  <div className="mb-6 rounded-2xl border border-gold-border bg-background p-5 sm:p-6">
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-gold">
-                          Confirmed Group Ticket
-                        </span>
-                        <span className="rounded border border-border bg-white px-2 py-0.5 text-xs font-semibold text-gold-text">
-                          Code:{" "}
-                          <span className="font-mono tabular-nums">
-                            {app.groupTicket.ticketCode}
-                          </span>
-                        </span>
-                      </div>
-                      <span className="text-xs font-bold text-primary">
-                        {app.groupTicket.airlineName} · {app.groupTicket.sector}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-                      <div className="rounded-xl border border-border bg-white p-3">
-                        <span className="mb-1 block text-xs font-semibold text-gold-text">
-                          Outbound Flight
-                        </span>
-                        <span className="block font-mono font-bold text-primary tabular-nums">
-                          {app.groupTicket.outboundFlightNumber}
-                        </span>
-                        <span className="font-mono text-muted-foreground tabular-nums">
-                          {app.groupTicket.outboundDate}
-                          {app.groupTicket.outboundTime
-                            ? ` · ${app.groupTicket.outboundTime}`
-                            : ""}
-                        </span>
-                      </div>
-                      {app.groupTicket.returnDate && (
-                        <div className="rounded-xl border border-border bg-white p-3">
-                          <span className="mb-1 block text-xs font-semibold text-gold-text">
-                            Return Flight
-                          </span>
-                          <span className="block font-mono font-bold text-primary tabular-nums">
-                            {app.groupTicket.returnFlightNumber ?? "Confirmed"}
-                          </span>
-                          <span className="font-mono text-muted-foreground tabular-nums">
-                            {app.groupTicket.returnDate}
-                            {app.groupTicket.returnTime
-                              ? ` · ${app.groupTicket.returnTime}`
-                              : ""}
-                          </span>
-                        </div>
-                      )}
-                      {app.groupTicket.baggageAllowance && (
-                        <div className="rounded-xl border border-border bg-white p-3">
-                          <span className="mb-1 block text-xs font-semibold text-gold-text">
-                            Baggage Allowance
-                          </span>
-                          <span className="font-bold text-primary">
-                            {app.groupTicket.baggageAllowance}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Itinerary Specs Details */}
-                <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {/* Stay Breakdown */}
-                  <div className="rounded-xl border border-border bg-background p-4">
-                    <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-primary">
-                      <Building
-                        className="size-3.5 text-gold-text"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        Courtyard Accommodations ({app.hotelStays.length} Stays)
-                      </span>
-                    </h4>
-                    {app.hotelStays.length > 0 ? (
-                      <div className="flex flex-col gap-2.5">
-                        {app.hotelStays.map((stay) => (
-                          <div
-                            key={stay.stayOrder}
-                            className="rounded-lg border border-border bg-white p-3 text-xs"
-                          >
-                            <div className="flex items-center justify-between font-bold text-primary">
-                              <span>
-                                Stay {stay.stayOrder}:{" "}
-                                {stay.hotel?.name ?? `${stay.city} Property`}
-                                {stay.hotel?.starRating
-                                  ? ` (${stay.hotel.starRating}★)`
-                                  : ""}
-                              </span>
-                              <span className="ml-2 shrink-0 text-xs font-semibold text-gold-text tabular-nums">
-                                {stay.nights} Nights
-                              </span>
-                            </div>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              <span className="font-mono tabular-nums">
-                                {stay.checkInDate}
-                              </span>{" "}
-                              to{" "}
-                              <span className="font-mono tabular-nums">
-                                {stay.checkOutDate}
-                              </span>
-                              {stay.hotel?.distanceLabel
-                                ? ` (${stay.hotel.distanceLabel})`
-                                : ""}
-                            </p>
-                            <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-primary">
-                              <span className="capitalize">
-                                {stay.sharedRoomType
-                                  ? stay.sharedRoomType === "sharing"
-                                    ? "Sharing Bed"
-                                    : `${stay.sharedRoomType} Room Sharing`
-                                  : `${stay.roomCategory} Room`}
-                              </span>
-                              {stay.mealPlan && (
-                                <span className="rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-semibold text-gold-text capitalize">
-                                  {stay.mealPlan.replace(/_/g, " ")}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        No hotel accommodations requested on this custom leg.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Transport & Excursion Breakdown */}
-                  <div className="rounded-xl border border-border bg-background p-4">
-                    <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-primary">
-                      <Car
-                        className="size-3.5 text-gold-text"
-                        aria-hidden="true"
-                      />
-                      <span>Transit &amp; Demographics</span>
-                    </h4>
-
-                    <div className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-xs">
-                        <span className="text-muted-foreground">
-                          Pilgrim Count:
-                        </span>
-                        <span className="text-right font-semibold text-foreground tabular-nums">
-                          {app.adults} Adults, {app.children} Children,{" "}
-                          {app.infants} Infants ({app.bedAndSeatCount}{" "}
-                          Beds/Seats)
-                        </span>
-                      </div>
-
-                      {app.ksaArrivalDate && (
-                        <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-xs">
-                          <span className="text-muted-foreground">
-                            Saudi Arabia Dates:
-                          </span>
-                          <span className="text-right font-semibold text-foreground tabular-nums">
-                            {app.totalKsaDays
-                              ? `${app.totalKsaDays} Days `
-                              : ""}
-                            ({app.ksaArrivalDate} to {app.ksaDepartureDate})
-                          </span>
-                        </div>
-                      )}
-
-                      {(app.entryAirport ||
-                        app.exitAirport ||
-                        app.citySequence) && (
-                        <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-xs">
-                          <span className="text-muted-foreground">
-                            Airports &amp; Routing:
-                          </span>
-                          <span className="text-right font-semibold text-foreground">
-                            {[
-                              app.entryAirport ? `In: ${app.entryAirport}` : "",
-                              app.citySequence
-                                ? formatCitySequence(app.citySequence)
-                                : "",
-                              app.exitAirport ? `Out: ${app.exitAirport}` : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" / ")}
-                          </span>
-                        </div>
-                      )}
-
-                      {app.transportSegments.map((seg) => (
-                        <div
-                          key={seg.segmentOrder}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-border bg-white p-2.5 text-xs"
-                        >
-                          <div>
-                            <span className="font-semibold text-primary">
-                              Leg {seg.segmentOrder}:{" "}
-                              {seg.sector?.label ?? "Ground Sector"}
-                            </span>
-                            <p className="text-[11px] text-muted-foreground">
-                              {seg.vehicle?.name ?? "Fleet Vehicle"} (
-                              {seg.serviceType})
-                            </p>
-                          </div>
-                          {seg.pickupTime && (
-                            <span className="shrink-0 font-mono text-xs font-bold text-gold-text tabular-nums">
-                              {seg.pickupTime}
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* ================= ITEMIZED QUOTATION TABLE ================= */}
-                {quote ? (
-                  <div className="rounded-2xl border-2 border-gold bg-white p-5">
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                      <div>
-                        <span className="block text-xs font-semibold text-gold-text">
-                          Official Financial Quotation (v{quote.version})
-                        </span>
-                        <h4 className="text-base font-bold text-primary">
-                          Itemized PKR Price Breakdown
-                        </h4>
-                      </div>
-                      <span
-                        className={cn(
-                          "rounded-full border px-3 py-0.5 text-xs font-semibold capitalize",
-                          quote.paymentStatus === "paid_in_full"
-                            ? "border-status-success-border bg-status-success-bg text-status-success"
-                            : quote.paymentStatus === "deposit_paid" ||
-                                quote.paymentStatus === "partially_paid"
-                              ? "border-gold-border bg-accent text-gold-text"
-                              : "border-border bg-background text-foreground"
-                        )}
-                      >
-                        {quote.paymentStatus.replace(/_/g, " ")}
-                      </span>
-                    </div>
-
-                    <div
-                      tabIndex={0}
-                      className="mb-4 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    >
-                      <Table className="text-xs">
-                        <caption className="sr-only">
-                          Itemized PKR quotation breakdown for{" "}
-                          {app.referenceNumber}
-                        </caption>
-                        <TableHeader>
-                          <TableRow className="text-left text-xs font-semibold text-gold-text hover:bg-transparent">
-                            <TableHead className="px-2 py-2 text-gold-text">
-                              Service Component
-                            </TableHead>
-                            <TableHead className="px-2 py-2 text-right text-gold-text">
-                              Amount (PKR)
-                            </TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {quote.visaTotalPkr > 0 && (
-                            <TableRow>
-                              <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                                KSA Umrah Visas &amp; Medical Insurance (
-                                {app.totalPassportCount} Passports)
-                              </TableCell>
-                              <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                                {formatPkr(quote.visaTotalPkr)}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                          {quote.flightsTotalPkr > 0 && (
-                            <TableRow>
-                              <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                                Return Airfare Tickets
-                              </TableCell>
-                              <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                                {formatPkr(quote.flightsTotalPkr)}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                          {quote.makkahHotelTotalPkr > 0 && (
-                            <TableRow>
-                              <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                                {app.source === "group_booking"
-                                  ? "Group Package Accommodations & Bundled Services"
-                                  : "Makkah Courtyard Accommodations"}
-                              </TableCell>
-                              <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                                {formatPkr(quote.makkahHotelTotalPkr)}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                          {quote.madinahHotelTotalPkr > 0 && (
-                            <TableRow>
-                              <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                                Madinah Accommodations
-                              </TableCell>
-                              <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                                {formatPkr(quote.madinahHotelTotalPkr)}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                          {quote.transportTotalPkr > 0 && (
-                            <TableRow>
-                              <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                                Ground Transport &amp; Private Transfers
-                              </TableCell>
-                              <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                                {formatPkr(quote.transportTotalPkr)}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                          {quote.ziyaratTotalPkr > 0 && (
-                            <TableRow>
-                              <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                                Guided Sacred Ziyarat Excursions
-                              </TableCell>
-                              <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                                {formatPkr(quote.ziyaratTotalPkr)}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                          {quote.discountPkr > 0 && (
-                            <TableRow className="text-status-success">
-                              <TableCell className="px-2 py-2 font-medium whitespace-normal">
-                                Promotional / Loyalty Discount
-                              </TableCell>
-                              <TableCell className="px-2 py-2 text-right font-mono font-semibold tabular-nums">
-                                {`- ${formatPkr(quote.discountPkr)}`}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                          <TableRow className="border-t-2 border-primary bg-background hover:bg-background">
-                            <TableCell className="px-2 py-3 text-sm font-bold text-primary">
-                              Grand Total (PKR)
-                            </TableCell>
-                            <TableCell className="px-2 py-3 text-right font-mono text-base font-bold text-primary tabular-nums sm:text-lg">
-                              {formatPkr(quote.grandTotalPkr)}
-                            </TableCell>
-                          </TableRow>
-                        </TableBody>
-                      </Table>
-                    </div>
-
-                    {quote.quoteNotesCustomer && (
-                      <div className="mb-4 rounded-xl border border-border bg-background p-3 text-xs text-muted-foreground">
-                        <strong className="text-primary">
-                          Quoting Desk Note:
-                        </strong>{" "}
-                        {quote.quoteNotesCustomer}
-                      </div>
-                    )}
-
-                    {decisionMessage && (
-                      <Alert
-                        role="status"
-                        aria-live="polite"
-                        className="mb-4 border-status-success-border bg-status-success-bg text-status-success"
-                      >
-                        <CheckCircle2
-                          className="text-status-success"
-                          aria-hidden="true"
-                        />
-                        <AlertTitle>Decision Recorded</AlertTitle>
-                        <AlertDescription className="text-status-success">
-                          {decisionMessage}
-                        </AlertDescription>
-                      </Alert>
-                    )}
-
-                    {decisionError && (
-                      <Alert
-                        variant="destructive"
-                        className="mb-4 border-destructive/30 bg-destructive/10 text-destructive"
-                      >
-                        <AlertCircle aria-hidden="true" />
-                        <AlertTitle>Quotation Action Failed</AlertTitle>
-                        <AlertDescription className="text-destructive/90">
-                          {decisionError}
-                        </AlertDescription>
-                      </Alert>
-                    )}
-
-                    {/* Online Pilgrim Quote Decision Bar (`T-017` / `OD-04`) */}
-                    {(app.status === "quoted" ||
-                      app.status === "revision_requested") && (
-                      <div className="mb-4 flex flex-col gap-3 rounded-xl border border-gold-border bg-background p-4">
-                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                          <div>
-                            <span className="block text-xs font-semibold text-gold-text">
-                              Online Pilgrim Confirmation
-                            </span>
-                            <p className="text-xs font-semibold text-primary">
-                              Approve this official quotation online or request
-                              itinerary adjustments.
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              type="button"
-                              disabled={decisionMutation.isPending}
-                              aria-label="Accept Official Quotation"
-                              onClick={() =>
-                                decisionMutation.mutate({ decision: "accept" })
-                              }
-                              className="min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <StatusActionIcon
-                                loading={decisionMutation.isPending}
-                                mode="check"
-                              />
-                              <span>Accept Quotation</span>
-                            </Button>
-
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={decisionMutation.isPending}
-                              onClick={() =>
-                                setShowRevisionForm((prev) => !prev)
-                              }
-                              className="min-h-9 rounded-xl border-gold-border bg-white px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-secondary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <RotateCcw
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                              />
-                              <span>Request Revision</span>
-                            </Button>
-                          </div>
-                        </div>
-
-                        <AnimatePresence initial={false}>
-                          {showRevisionForm && (
-                            <motion.form
-                              key="revision-form"
-                              onSubmit={onRevisionSubmit}
-                              noValidate
-                              initial={{ opacity: 0, y: -4 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -4 }}
-                              transition={{
-                                duration: 0.2,
-                                ease: HARAMAIN_EASE,
-                              }}
-                              className="flex flex-col gap-2.5 border-t border-border pt-3"
-                            >
-                              <Controller
-                                name="revisionNotes"
-                                control={revisionForm.control}
-                                render={({ field, fieldState }) => (
-                                  <Field data-invalid={fieldState.invalid}>
-                                    <FieldLabel
-                                      htmlFor="tracker-revision-notes"
-                                      className="text-xs font-semibold text-primary"
-                                    >
-                                      What adjustments would you like on your
-                                      hotel, dates, or flights? *
-                                    </FieldLabel>
-                                    <Textarea
-                                      {...field}
-                                      id="tracker-revision-notes"
-                                      rows={3}
-                                      placeholder="e.g. Please upgrade Makkah hotel to Kaaba-view suite or shift arrival by 2 days…"
-                                      aria-invalid={fieldState.invalid}
-                                      className="rounded-xl bg-white p-3 text-xs text-foreground focus-visible:border-ring focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                    />
-                                    <FieldError errors={[fieldState.error]} />
-                                  </Field>
-                                )}
-                              />
-                              <div className="flex justify-end gap-2">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setShowRevisionForm(false)}
-                                  className="text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                >
-                                  Cancel
-                                </Button>
-                                <Button
-                                  type="submit"
-                                  size="sm"
-                                  disabled={decisionMutation.isPending}
-                                  className="min-h-8 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  {decisionMutation.isPending && (
-                                    <Spinner
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  <span>Submit Revision Request</span>
-                                </Button>
-                              </div>
-                            </motion.form>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    )}
-
-                    {/* PDF & WhatsApp Direct Action */}
-                    <div className="flex flex-col items-center justify-between gap-3 pt-2 sm:flex-row">
-                      <span className="text-xs text-muted-foreground">
-                        Questions on payment or passport submission? Connect
-                        with our Lahore concierge:
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <a
-                          href={toWaMeUrl(
-                            agencyWhatsapp,
-                            `Assalam-o-Alaikum Al Ramlah Travels, I am reviewing Reference Code: ${app.referenceNumber} (Total: ${formatPkr(quote.grandTotalPkr)}). Please guide me on payment verification and passport collection.`
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex min-h-9 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                        >
-                          <MessageCircle
-                            className="size-4 text-gold"
-                            aria-hidden="true"
-                          />
-                          <span>Concierge on WhatsApp</span>
-                          <ExternalLink
-                            className="size-3 text-gold"
-                            aria-hidden="true"
-                          />
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-4">
-                    {app.calculatedVisaTotalPkr ? (
-                      <div className="rounded-2xl border-2 border-gold bg-background p-5">
-                        <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
-                          <div>
-                            <span className="block text-xs font-semibold text-gold-text">
-                              Direct Consular Rate
-                            </span>
-                            <h4 className="text-base font-bold text-primary">
-                              KSA Visa &amp; Medical Insurance Rate
-                            </h4>
-                          </div>
-                          <span className="rounded-full border border-status-success-border bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success">
-                            Official Rate
-                          </span>
-                        </div>
-                        <div className="mb-2 flex items-baseline justify-between">
-                          <span className="text-xs text-muted-foreground">
-                            {app.totalPassportCount} Pilgrim Visa(s) &amp;
-                            Medical Insurance
-                          </span>
-                          <span className="font-mono text-xl font-bold text-primary tabular-nums">
-                            {formatPkr(app.calculatedVisaTotalPkr)}
-                          </span>
-                        </div>
-                        <p className="text-xs text-gold-text">
-                          Includes electronic Umrah visa processing with
-                          official Nusuk / Masar platform clearance and
-                          comprehensive health insurance.
-                        </p>
-                      </div>
-                    ) : null}
-
-                    <div className="rounded-xl border border-gold-border bg-accent/60 p-4 text-center">
-                      <Clock
-                        className="mx-auto mb-2 size-6 animate-pulse text-gold-text motion-reduce:animate-none"
-                        aria-hidden="true"
-                      />
-                      <h4 className="text-sm font-bold text-primary">
-                        Your Official Quote is Being Computed
-                      </h4>
-                      <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
-                        Our wholesale ticketing desk in Lahore is securing live
-                        flight allocations and Haram courtyard room allotments.
-                        You will receive an alert on WhatsApp within 24 hours.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        {trackerCard}
       </div>
     </section>
   )

@@ -555,8 +555,8 @@ export function GroupBookingModal({
       return
     }
     const targetUrl = refCode
-      ? `/?trackRef=${encodeURIComponent(refCode)}#track-status`
-      : "/#track-status"
+      ? `/track?trackRef=${encodeURIComponent(refCode)}`
+      : "/track"
     if (typeof window !== "undefined") {
       window.location.assign(targetUrl)
     }
@@ -721,6 +721,7 @@ export function GroupBookingModal({
 
             {serverError && (
               <Alert
+                role="alert"
                 variant="destructive"
                 className="border-destructive/35 bg-destructive/10 text-destructive"
               >
@@ -895,8 +896,8 @@ export function GroupBookingModal({
                               <span className="block font-bold text-foreground">
                                 {opt.label}
                               </span>
-                              <span className="block text-[11px] text-muted-foreground">
-                                {opt.makkahHotelName} ({opt.makkahDistance}) ·{" "}
+                              <span className="block text-xs text-muted-foreground">
+                                {opt.makkahHotelName} ({opt.makkahDistance}) and{" "}
                                 {opt.madinahHotelName} ({opt.madinahDistance})
                               </span>
                             </div>

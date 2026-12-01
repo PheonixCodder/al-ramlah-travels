@@ -1,22 +1,19 @@
 import * as React from "react"
 import Link from "next/link"
 import {
-  AlertTriangle,
-  ArrowRight,
   Building2,
-  CheckCircle2,
   Compass,
-  FileCheck2,
   Globe2,
+  MessageCircle,
   Phone,
+  Plane,
   ShieldCheck,
-  Tent,
 } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { ArabicText } from "@/components/public/arabic-text"
-import { PublicPageHero } from "@/components/public/public-page-hero"
+import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
+import { HajjInquirySection } from "@/components/public/hajj-inquiry-section"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
-import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import {
   Table,
@@ -28,16 +25,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
+  coerceMaktabCode,
   FALLBACK_INDICATIVE_HAJJ_PACKAGES,
-  formatIndicativePriceRange,
   HAJJ_2027_FAQS,
-  HAJJ_2027_METADATA_SPEC,
-  HAJJ_2027_REGULATORY_DISCLAIMER,
   HAJJ_FAQ_SECTION_HEADING,
   HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL,
   HAJJ_PATHWAY_MATRIX_ROWS,
-  HAJJ_READINESS_DOCUMENTS,
-  HAJJ_REGULATORY_DISCLOSURE_HEADING,
   MAKTAB_ZONE_COMPARISON_ROWS,
 } from "@/components/seo/guides-hajj-data"
 import {
@@ -46,14 +39,13 @@ import {
   toTelHref,
   type CompanyInfo,
 } from "@/lib/company-info"
-import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import {
+  buildBreadcrumbJsonLd,
   buildFaqPageJsonLd,
   buildHajjServiceJsonLd,
   JsonLd,
 } from "@/lib/seo/json-ld"
 import type { PublicHajjPackageDto } from "@/lib/seo/public-queries"
-import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 
 export interface GuidesHajjSpokeViewProps {
   packages: ReadonlyArray<PublicHajjPackageDto>
@@ -87,213 +79,75 @@ export function GuidesHajjSpokeView({
     }))
   )
   const faqJsonLd = buildFaqPageJsonLd(HAJJ_2027_FAQS)
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { label: "Home", href: "/" },
+    { label: "Hajj 2027 Pre-Registration", href: "/hajj-2027" },
+  ])
+
+  const renderedInquirySection =
+    inquirySection !== undefined ? (
+      inquirySection
+    ) : (
+      <HajjInquirySection
+        hajjPackages={[...displayPackages]}
+        agencyWhatsapp={primaryWhatsapp}
+        secondaryPhone={secondaryPhone}
+      />
+    )
 
   return (
     <div className="bg-background text-foreground">
       <JsonLd data={serviceJsonLd} />
       <JsonLd data={faqJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
 
-      <PublicPageHero
-        variant="persuade-emerald"
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Hajj 2027 Pre-Registration", href: "/hajj-2027" },
-        ]}
-        arabicInvocation="لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ"
-        title={HAJJ_2027_METADATA_SPEC.h1}
-        description={
-          <>
-            Al Ramlah Travels (<ArabicText>{BRAND_ARABIC_NAME}</ArabicText>)
-            records non-binding Hajj 2027 (1448 AH) pre-registration from
-            Pakistan and the global diaspora across Maktab A+, A, B, and C Mina
-            zones. Compare Non-Shifting Haramain courtyard hotels versus Aziziya
-            shifting stays below; final seats and PKR tariffs remain subject to
-            Saudi Nusuk and Pakistan MoRA quota announcements.
-          </>
-        }
-        actions={
-          <>
-            <a
-              href="#hajj-inquiry"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-gold-foreground shadow-sm transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-            >
-              Open Pre-Registration Form
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </a>
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-            >
-              WhatsApp Hajj Advisory Desk
-            </a>
-            <a
-              href={toTelHref(primaryWhatsapp)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-            >
-              <Phone className="size-4 text-gold" aria-hidden="true" />
-              <span className="font-mono tabular-nums">
-                {formatPkPhoneDisplay(primaryWhatsapp)}
-              </span>
-            </a>
-          </>
-        }
-      />
-
-      {/* Prominent Regulatory Pre-Registration Disclaimer Banner (OD-09e) */}
-      <section
-        aria-label="Hajj 2027 Regulatory Pre-Registration Disclaimer"
-        className="border-b border-gold-border bg-secondary"
-      >
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-          <Card className="gap-3 rounded-2xl border border-gold-border px-4 py-4 ring-0 shadow-xs sm:flex-row sm:items-start sm:px-5 sm:py-5">
-            <AlertTriangle
-              className="mt-0.5 size-5 shrink-0 text-gold-text"
-              aria-hidden="true"
-            />
-            <div className="space-y-1 text-xs leading-relaxed text-foreground sm:text-sm">
-              <p className="font-bold text-gold-text">
-                {HAJJ_REGULATORY_DISCLOSURE_HEADING}
-              </p>
-              <p className="text-muted-foreground">
-                {HAJJ_2027_REGULATORY_DISCLAIMER}
-              </p>
-            </div>
-          </Card>
-        </div>
-      </section>
-
-      {/* Live Indicative Hajj 2027 Maktab Tier Cards (Balanced 4-Col Showcase) */}
-      <HaramainSectionReveal
-        as="section"
-        className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16"
-      >
-        <div className="mb-8 max-w-3xl space-y-2.5">
-          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
-            Compare Hajj 2027 Indicative Tiers (Maktab A+, A, B &amp; C)
-          </h2>
-          <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Every tier reflects our 1448 AH planning structure across
-            non-shifting 5-star Haramain courtyard residences and shifting
-            Aziziyah executive buildings. All PKR amounts are{" "}
-            <strong className="text-primary">Indicative 2027 Estimates</strong>{" "}
-            for pre-registration budgeting only.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {displayPackages.map((pkg) => {
-            const quadPkr = pkg.indicativeQuadPkr ?? pkg.indicativeSharingPkr
-            const doublePkr = pkg.indicativeDoublePkr
-            return (
-              <article key={pkg.id} className="min-w-0">
-                <Card className="h-full justify-between gap-4 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs transition-colors hover:border-gold-border motion-reduce:transition-none">
-                  <div className="space-y-3">
-                    <h3 className="text-lg leading-snug font-bold tracking-[-0.02em] text-primary">
-                      {pkg.title}
-                    </h3>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge className="h-auto gap-1.5 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">
-                        <Tent
-                          className="size-3.5 text-gold"
-                          aria-hidden="true"
-                        />
-                        <span>Maktab {pkg.maktabTier}</span>
-                      </Badge>
-                      <Badge
-                        variant="secondary"
-                        className="h-auto gap-1 rounded-md px-2 py-0.5 text-xs font-semibold text-primary"
-                      >
-                        <span className="font-mono tabular-nums">
-                          {pkg.durationDays}
-                        </span>{" "}
-                        Days
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className="h-auto rounded-md border-gold-border bg-background px-2 py-0.5 text-xs font-semibold text-gold-text"
-                      >
-                        Indicative 2027 Estimate
-                      </Badge>
-                    </div>
-
-                    <div className="space-y-2 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-                      <p>
-                        <strong className="text-primary">Makkah:</strong>{" "}
-                        {formatHotelDisplayName(pkg.makkahHotelName)}{" "}
-                        <span className="font-semibold text-gold-text tabular-nums">
-                          ({pkg.makkahDistanceLabel})
-                        </span>
-                      </p>
-                      <p>
-                        <strong className="text-primary">Madinah:</strong>{" "}
-                        {formatHotelDisplayName(pkg.madinahHotelName)}{" "}
-                        <span className="font-semibold text-gold-text tabular-nums">
-                          ({pkg.madinahDistanceLabel})
-                        </span>
-                      </p>
-                      <p>
-                        {pkg.aziziyahStayNotes ??
-                          "Structured Aziziyah and Haramain Manasik transit per official Maktab schedule."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 border-t border-border pt-4">
-                    <div>
-                      <div className="font-mono text-sm font-bold text-primary tabular-nums">
-                        {formatIndicativePriceRange(
-                          pkg.indicativeSharingPkr,
-                          doublePkr
-                        )}
-                      </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        Quad est.{" "}
-                        <span className="font-mono font-semibold text-foreground tabular-nums">
-                          {formatPkr(quadPkr)}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-xs font-semibold text-gold-text">
-                        Pre-Registration Only
-                      </div>
-                    </div>
-
-                    <a
-                      href="#hajj-inquiry"
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                    >
-                      Pre-Register Maktab {pkg.maktabTier}
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
-                    </a>
-                  </div>
-                </Card>
-              </article>
-            )
-          })}
-        </div>
-      </HaramainSectionReveal>
-
-      {/* Maktab Camp Zone Architecture Table (A+ vs A vs B vs C) */}
-      <HaramainSectionReveal
-        as="section"
-        className="border-y border-border bg-secondary/60 py-12 lg:py-16"
-      >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-8 max-w-3xl space-y-2.5">
-            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
-              Maktab A+, A, B &amp; C Zone Comparison &amp; Shifting Stays
-            </h2>
+      {/* Compact Light Sanctuary Page Header */}
+      <header className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+        <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex max-w-3xl flex-col gap-2">
+            <h1 className="text-3xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-4xl">
+              Hajj 2027 Maktab Packages
+            </h1>
             <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Understanding Mina camp zones (<ArabicText>مشعر منى</ArabicText>)
-              and Jamarat (<ArabicText>الجمرات</ArabicText>) walking distances
-              helps families select the right balance of physical ease and
-              budget before official quotas open.
+              Pakistan MoRA/HGO &amp; Overseas Diaspora Nusuk pre-registration
+              across Maktab A+, A, B, C.
             </p>
           </div>
 
-          <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
+          <div className="inline-flex shrink-0 items-center self-start rounded-xl border border-gold-border bg-accent/35 px-4 py-2 sm:self-auto">
+            <ArabicText className="text-base font-bold text-primary sm:text-lg">
+              لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
+            </ArabicText>
+          </div>
+        </div>
+      </header>
+
+      {/* Unified Light Maktab Explorer & Pre-Registration Workbench */}
+      {renderedInquirySection}
+
+      {/* Clean Light Reference Matrices */}
+      <HaramainSectionReveal
+        as="section"
+        className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-10 sm:px-6 lg:px-8"
+      >
+        {/* Matrix 1: Maktab A+, A, B & C Camp Zone Comparison */}
+        <div
+          id="maktab-zone-comparison"
+          className="flex scroll-mt-20 flex-col gap-5"
+        >
+          <div className="flex max-w-3xl flex-col gap-2">
+            <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
+              Maktab A+, A, B &amp; C Camp Zone Comparison
+            </h2>
+            <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+              Review Mina camp zones (<ArabicText>مشعر منى</ArabicText>) and
+              Jamarat (<ArabicText>الجمرات</ArabicText>) walking distances
+              alongside Non-Shifting courtyard stays and Aziziya shifting
+              itineraries before official quotas open.
+            </p>
+          </div>
+
+          <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
             <div
               tabIndex={0}
               className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -301,65 +155,167 @@ export function GuidesHajjSpokeView({
               <Table className="min-w-[840px] text-left text-sm">
                 <TableCaption className="sr-only">
                   Comparison of Maktab A+, A, B, and C Mina camp standards,
-                  Jamarat distances, shifting architecture, and Mashair transport
+                  Jamarat distances, shifting architecture, and Mashair
+                  transport
                 </TableCaption>
-                <TableHeader className="bg-secondary">
-                  <TableRow className="border-border hover:bg-secondary">
+                <TableHeader className="bg-secondary/70">
+                  <TableRow className="border-border hover:bg-secondary/70">
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 text-xs font-semibold text-primary"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
                     >
                       Maktab Category
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 text-xs font-semibold text-primary"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
                     >
                       Mina Camp Standard
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 text-xs font-semibold text-primary"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
                     >
                       Jamarat Proximity
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 text-xs font-semibold text-primary"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
                     >
                       Aziziya vs Non-Shifting Hotel Plan
                     </TableHead>
                     <TableHead
                       scope="col"
-                      className="h-auto whitespace-normal px-4 py-3.5 text-xs font-semibold text-primary"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
                     >
                       Mashair Transit &amp; Best Fit
                     </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {MAKTAB_ZONE_COMPARISON_ROWS.map((row) => (
-                    <TableRow
-                      key={row.zone}
-                      className="border-border align-top hover:bg-secondary/40"
+                  {MAKTAB_ZONE_COMPARISON_ROWS.map((row) => {
+                    const zoneCode = coerceMaktabCode(row.zone)
+                    const matchedPkg = displayPackages.find(
+                      (pkg) => coerceMaktabCode(pkg.maktabTier) === zoneCode
+                    )
+                    return (
+                      <TableRow
+                        key={row.zone}
+                        className="border-border align-top hover:bg-secondary/35"
+                      >
+                        <TableCell className="px-4 py-4 align-top whitespace-normal">
+                          <span className="block text-sm font-bold text-primary">
+                            {row.zone}
+                          </span>
+                          {matchedPkg && matchedPkg.indicativeSharingPkr > 0 ? (
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                              From{" "}
+                              <span className="font-mono font-semibold text-gold-text tabular-nums">
+                                {formatPkr(matchedPkg.indicativeSharingPkr)}
+                              </span>
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                          {row.minaCampStandard}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground tabular-nums">
+                          {row.jamaratProximity}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                          {row.stayArchitecture}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
+                          <p className="font-semibold text-primary">
+                            {row.mashairTransit}
+                          </p>
+                          <p className="mt-1">{row.idealPilgrimProfile}</p>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
+        </div>
+
+        {/* Matrix 2: Pakistan Govt / Private HGO vs Overseas Diaspora (Nusuk Hajj) */}
+        <div className="flex flex-col gap-5">
+          <div className="flex max-w-3xl flex-col gap-2">
+            <div className="flex items-center gap-2 text-primary">
+              <Globe2
+                className="size-5 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
+                Pakistan MoRA / HGO vs Overseas Diaspora (Nusuk Hajj)
+              </h2>
+            </div>
+            <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+              Verify whether your household applies under Pakistan&apos;s
+              Ministry of Religious Affairs (MoRA) quota or Saudi Arabia&apos;s{" "}
+              <strong className="text-primary">Nusuk Hajj</strong> platform for
+              UK, USA, Canada, EU, Australia, and GCC diaspora families.
+            </p>
+          </div>
+
+          <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
+            <div
+              tabIndex={0}
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Table className="min-w-[820px] text-left text-sm">
+                <TableCaption className="sr-only">
+                  Comparison of Hajj 2027 regulatory channels across Pakistan
+                  Government Scheme, Private HGO quota, and Overseas Diaspora
+                  Nusuk Hajj
+                </TableCaption>
+                <TableHeader className="bg-secondary/70">
+                  <TableRow className="border-border hover:bg-secondary/70">
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
                     >
-                      <TableCell className="whitespace-normal px-4 py-4 align-top text-sm font-bold text-primary">
-                        {row.zone}
+                      Regulatory Dimension
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+                    >
+                      Pakistan Government Scheme (MoRA)
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+                    >
+                      Pakistan Private HGO Quota
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+                    >
+                      {HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {HAJJ_PATHWAY_MATRIX_ROWS.map((row) => (
+                    <TableRow
+                      key={row.criterion}
+                      className="border-border align-top hover:bg-secondary/35"
+                    >
+                      <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
+                        {row.criterion}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
-                        {row.minaCampStandard}
+                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                        {row.pakistanGovernmentScheme}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground tabular-nums">
-                        {row.jamaratProximity}
+                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                        {row.pakistanPrivateHgo}
                       </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
-                        {row.stayArchitecture}
-                      </TableCell>
-                      <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-muted-foreground">
-                        <p className="font-medium text-primary">
-                          {row.mashairTransit}
-                        </p>
-                        <p className="mt-1">{row.idealPilgrimProfile}</p>
+                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                        {row.overseasDiasporaNusuk}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -370,248 +326,143 @@ export function GuidesHajjSpokeView({
         </div>
       </HaramainSectionReveal>
 
-      {/* Pakistani Govt / Private HGO vs Overseas Diaspora (Nusuk Hajj) Matrix */}
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-        <div className="mb-8 max-w-3xl space-y-2.5">
-          <div className="flex items-center gap-2 text-primary">
-            <Globe2
-              className="size-5 shrink-0 text-gold-text"
-              aria-hidden="true"
-            />
+      {/* Collapsible FAQs & Single Cross-Hub Directory Card */}
+      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 pt-2 pb-14 sm:px-6 lg:px-8">
+        <section id="hajj-faq" className="flex scroll-mt-20 flex-col gap-5">
+          <div className="flex max-w-3xl flex-col gap-1.5">
             <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
-              Pakistani Government / Private HGO vs Overseas Diaspora (Nusuk
-              Hajj)
+              {HAJJ_FAQ_SECTION_HEADING}
             </h2>
-          </div>
-          <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Hajj regulatory pathways depend on your passport nationality and
-            country of legal residence. Use this matrix to verify whether your
-            household applies under Pakistan&apos;s Ministry of Religious
-            Affairs (MoRA) quota or Saudi Arabia&apos;s{" "}
-            <strong className="text-primary">Nusuk Hajj</strong> platform for
-            UK, USA, Canada, EU, and GCC diaspora families.
-          </p>
-        </div>
-
-        <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-sm">
-          <div
-            tabIndex={0}
-            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <Table className="min-w-[820px] text-left text-sm">
-              <TableCaption className="sr-only">
-                Comparison of Hajj 2027 regulatory channels across Pakistan
-                Government Scheme, Private HGO quota, and Overseas Diaspora
-                Nusuk Hajj
-              </TableCaption>
-              <TableHeader className="bg-primary">
-                <TableRow className="border-border bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary">
-                  <TableHead
-                    scope="col"
-                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
-                  >
-                    Regulatory Dimension
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
-                  >
-                    Pakistan Government Scheme (MoRA)
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
-                  >
-                    Pakistan Private HGO Quota
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto whitespace-normal px-4 py-3.5 text-primary-foreground"
-                  >
-                    {HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {HAJJ_PATHWAY_MATRIX_ROWS.map((row) => (
-                  <TableRow
-                    key={row.criterion}
-                    className="border-border align-top hover:bg-secondary/40"
-                  >
-                    <TableCell className="whitespace-normal px-4 py-4 align-top font-semibold text-primary">
-                      {row.criterion}
-                    </TableCell>
-                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
-                      {row.pakistanGovernmentScheme}
-                    </TableCell>
-                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
-                      {row.pakistanPrivateHgo}
-                    </TableCell>
-                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs leading-relaxed text-foreground">
-                      {row.overseasDiasporaNusuk}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </Card>
-
-        {/* 6-Document Hajj 2027 Readiness Checklist */}
-        <Card className="mt-12 gap-0 rounded-3xl border border-border px-6 py-6 ring-0 shadow-xs sm:px-8 sm:py-8">
-          <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <h3 className="text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
-              6-Point Hajj 2027 Document &amp; Biometric Checklist
-            </h3>
-            <Badge
-              variant="secondary"
-              className="h-auto gap-1.5 self-start px-3.5 py-1.5 text-xs font-semibold text-primary sm:self-auto"
-            >
-              <FileCheck2
-                className="size-4 text-gold-text"
-                aria-hidden="true"
-              />
-              Askari 10 Lahore Cantt Pre-Check Available
-            </Badge>
+            <p className="text-sm text-muted-foreground">
+              Verified Hajj 1448 AH answers covering Maktab zones, Aziziya
+              shifting stays, and overseas Nusuk coordination.
+            </p>
           </div>
 
-          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {HAJJ_READINESS_DOCUMENTS.map((doc) => (
-              <li
-                key={doc.title}
-                className="flex flex-col gap-2 rounded-2xl border border-border bg-background/70 p-4"
-              >
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2
-                    className="mt-0.5 size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span className="text-sm font-bold text-primary">
-                    {doc.title}
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {doc.detail}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </section>
+          <FaqAccordionClient
+            faqs={HAJJ_2027_FAQS.map((f, i) => ({
+              id: `hajj-faq-${i}`,
+              question: f.question,
+              answer: f.answer,
+            }))}
+          />
+        </section>
 
-      {/* Embedded Interactive Hajj Pre-Registration Section (Read-Only Import) */}
-      {inquirySection}
-
-      {/* 1:1 DOM-Matched Hajj 2027 FAQs */}
-      <section
-        id="hajj-faq"
-        className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8"
-      >
-        <div className="mb-8 space-y-2 text-center">
-          <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
-            {HAJJ_FAQ_SECTION_HEADING}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Verified Hajj 1448 AH answers covering Maktab zones, Aziziya
-            shifting stays, and overseas Nusuk coordination.
-          </p>
-        </div>
-
-        <div className="space-y-4">
-          {HAJJ_2027_FAQS.map((faq) => (
-            <article key={faq.question}>
-              <Card className="gap-2 rounded-2xl border border-border px-5 py-5 ring-0 shadow-xs sm:px-6 sm:py-6">
-                <h3 className="text-base font-bold tracking-[-0.02em] text-primary sm:text-lg">
-                  {faq.question}
-                </h3>
-                <p className="text-sm leading-relaxed text-foreground">
-                  {faq.answer}
-                </p>
-              </Card>
-            </article>
-          ))}
-        </div>
-
-        {/* Related Pilgrimage Spokes Cross-Links */}
-        <Card className="mt-12 gap-0 rounded-3xl border border-border bg-secondary px-6 py-6 ring-0 sm:px-8 sm:py-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1.5">
-              <h3 className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
-                Explore Verified Umrah Packages, Haramain Hotels &amp; Ziyarat
-                Guides
+        {/* Single Light Cross-Hub & Lahore Advisory Desk Card */}
+        <Card className="gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs ring-0 sm:p-8">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex max-w-2xl flex-col gap-2">
+              <h3 className="text-xl font-bold tracking-[-0.02em] text-primary">
+                Askari 10 Lahore Advisory Desk &amp; Pilgrimage Guides
               </h3>
-              <p className="text-xs text-muted-foreground sm:text-sm">
-                Planning immediate Umrah before Hajj 2027? Speak with our Askari
-                10, Lahore Cantt desk at{" "}
+              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                Planning immediate Umrah before Hajj 2027 or coordinating
+                dual-origin family travel? Call our Askari 10, Lahore Cantt desk
+                on{" "}
                 <a
                   href={toTelHref(primaryWhatsapp)}
-                  className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                  className="inline-flex min-h-6 items-center gap-1 font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
                 >
-                  {formatPkPhoneDisplay(primaryWhatsapp)}
+                  <Phone
+                    className="size-3.5 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>{formatPkPhoneDisplay(primaryWhatsapp)}</span>
                 </a>{" "}
                 or{" "}
                 <a
                   href={toTelHref(secondaryPhone)}
-                  className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                  className="inline-flex min-h-6 items-center gap-1 font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
                 >
-                  {formatPkPhoneDisplay(secondaryPhone)}
+                  <Phone
+                    className="size-3.5 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>{formatPkPhoneDisplay(secondaryPhone)}</span>
                 </a>
                 .
               </p>
             </div>
-            <div className="flex flex-wrap gap-2.5">
-              <Link
-                href="/umrah-packages"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <ShieldCheck
-                  className="size-3.5 text-gold"
-                  aria-hidden="true"
-                />
-                Group Umrah Packages
-              </Link>
-              <Link
-                href="/umrah-visa"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-card px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                Saudi Umrah Visa Rates
-              </Link>
-              <Link
-                href="/hotels/makkah"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-card px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <Building2
-                  className="size-3.5 text-gold-text"
-                  aria-hidden="true"
-                />
-                Makkah Hotels
-              </Link>
-              <Link
-                href="/hotels/madinah"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-card px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                Madinah Hotels
-              </Link>
-              <Link
-                href="/ziyarat"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-card px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <Compass
-                  className="size-3.5 text-gold-text"
-                  aria-hidden="true"
-                />
-                Sacred Ziyarat Guide
-              </Link>
-              <Link
-                href="/contact"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-card px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                Visit Lahore Cantt Office
-              </Link>
-            </div>
+
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none lg:self-auto"
+            >
+              <MessageCircle className="size-4" aria-hidden="true" />
+              <span>WhatsApp Hajj Advisory Desk</span>
+            </a>
           </div>
+
+          <nav
+            aria-label="Related pilgrimage hubs and guides"
+            className="flex flex-wrap gap-2.5 border-t border-border pt-4"
+          >
+            <Link
+              href="/umrah-packages"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
+            >
+              <ShieldCheck className="size-3.5 text-gold" aria-hidden="true" />
+              <span>Group Umrah Packages</span>
+            </Link>
+            <Link
+              href="/umrah-packages/from-lahore"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <span>Umrah from Lahore</span>
+            </Link>
+            <Link
+              href="/umrah-visa"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <span>Saudi Umrah Visa Rates</span>
+            </Link>
+            <Link
+              href="/group-tickets"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <Plane className="size-3.5 text-gold-text" aria-hidden="true" />
+              <span>Group Air Tickets</span>
+            </Link>
+            <Link
+              href="/hotels/makkah"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <Building2
+                className="size-3.5 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>Makkah Hotels</span>
+            </Link>
+            <Link
+              href="/hotels/madinah"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <span>Madinah Hotels</span>
+            </Link>
+            <Link
+              href="/ziyarat"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <Compass className="size-3.5 text-gold-text" aria-hidden="true" />
+              <span>Sacred Ziyarat Guide</span>
+            </Link>
+            <Link
+              href="/faq"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <span>All Pilgrimage FAQs</span>
+            </Link>
+            <Link
+              href="/contact"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <span>Lahore Cantt Office</span>
+            </Link>
+          </nav>
         </Card>
-      </section>
+      </div>
     </div>
   )
 }

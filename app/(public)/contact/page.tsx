@@ -10,14 +10,13 @@ import {
   Navigation,
   Phone,
 } from "lucide-react"
+import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
 import {
   ContactSection,
   type AgencyContactInfo,
 } from "@/components/public/contact-section"
-import { PublicPageHero } from "@/components/public/public-page-hero"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
-import { Card } from "@/components/ui/card"
 import {
   Table,
   TableBody,
@@ -27,7 +26,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
+import {
+  DEFAULT_COMPANY_INFO,
+  formatPkPhoneDisplay,
+  toTelHref,
+} from "@/lib/company-info"
 import {
   buildTravelAgencyJsonLd,
   JsonLd,
@@ -81,6 +84,10 @@ export default async function ContactPage() {
     company.primaryWhatsapp,
     "Assalam-o-Alaikum Al Ramlah Travels! I would like to connect with your Askari 10 Lahore Cantt concierge desk."
   )
+  const safeMapsUrl =
+    company.mapsEmbedUrl && company.mapsEmbedUrl.startsWith("https://")
+      ? company.mapsEmbedUrl
+      : DEFAULT_COMPANY_INFO.mapsEmbedUrl
 
   const contactSettings: AgencyContactInfo = {
     agencyName: company.agencyName,
@@ -90,7 +97,11 @@ export default async function ContactPage() {
     supportEmail: company.supportEmail,
     officeAddress: company.officeAddress,
     workingHours: company.workingHours,
-    mapsEmbedUrl: company.mapsEmbedUrl,
+    mapsEmbedUrl: safeMapsUrl,
+    dtsLicense: company.dtsLicense,
+    moraLicense: company.moraLicense,
+    iataCode: company.iataCode,
+    ntnNumber: company.ntnNumber,
   }
 
   const contactPageJsonLd = {
@@ -98,7 +109,7 @@ export default async function ContactPage() {
     "@type": "ContactPage",
     "@id": `${CANONICAL_ORIGIN}/contact#webpage`,
     url: `${CANONICAL_ORIGIN}/contact`,
-    name: "Contact Our Askari 10, Lahore Cantt Pilgrimage Concierge Desk",
+    name: "Contact Lahore Cantt Desk",
     description:
       "Official Askari 10, Airport Road, Lahore Cantt headquarters address, E.164 phone and WhatsApp lines, PKT office hours, directions from LHE Airport, and inquiry desk for Al Ramlah Travels.",
     inLanguage: "en-PK",
@@ -108,225 +119,281 @@ export default async function ContactPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background text-foreground">
       <JsonLd data={[contactPageJsonLd, buildTravelAgencyJsonLd(company)]} />
 
-      <PublicPageHero
-        variant="read"
-        breadcrumbs={[{ label: "Contact Lahore Desk", href: "/contact" }]}
-        title="Contact Our Askari 10, Lahore Cantt Pilgrimage Concierge Desk"
-        description={
-          <>
-            Visit{" "}
-            <strong className="text-foreground">
-              {company.legalEntityName}
-            </strong>{" "}
-            in person at{" "}
-            <strong className="text-foreground">{company.officeAddress}</strong>{" "}
-            or reach our senior Umrah, Saudi e-visa, and Hajj 2027 travel
-            directors directly by phone or WhatsApp from anywhere in Pakistan,
-            the UK, North America, or the Gulf.
-          </>
-        }
-      />
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="flex flex-col gap-4 border-b border-border pb-6">
+          <PublicBreadcrumbs
+            items={[{ label: "Contact Lahore Desk", href: "/contact" }]}
+          />
 
-      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
-        {/* Verbatim NAP & E.164 Direct Action Cards */}
-        <section
-          aria-label="Direct contact channels"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-              <MessageCircle className="size-4" aria-hidden="true" />
-              <span>Primary WhatsApp &amp; Call</span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <a
-                href={primaryTelHref}
-                className="inline-flex min-h-6 items-center font-mono text-base font-bold text-primary tabular-nums transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-              >
-                {primaryDisplay}
-              </a>
-              <a
-                href={primaryWaHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-6 items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-              >
-                <span>Chat on WhatsApp Now</span>
-                <ExternalLink className="size-3" aria-hidden="true" />
-              </a>
-            </div>
-          </Card>
-
-          {secondaryDisplay && secondaryTelHref ? (
-            <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
-              <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-                <Phone className="size-4" aria-hidden="true" />
-                <span>Reservations Line</span>
-              </div>
-              <a
-                href={secondaryTelHref}
-                className="inline-flex min-h-6 items-center font-mono text-base font-bold text-primary tabular-nums transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-              >
-                {secondaryDisplay}
-              </a>
-              <p className="text-xs text-muted-foreground">
-                Direct international E.164 calling supported
-              </p>
-            </Card>
-          ) : null}
-
-          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-              <Mail className="size-4" aria-hidden="true" />
-              <span>Official Email Desk</span>
-            </div>
-            <a
-              href={`mailto:${company.supportEmail}`}
-              className="inline-flex min-h-6 items-center text-sm font-bold break-all text-primary transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-            >
-              {company.supportEmail}
-            </a>
-            <p className="text-xs text-muted-foreground">
-              24-hour written response SLA
+          <header className="flex flex-col gap-2">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-primary sm:text-4xl">
+              Contact Lahore Cantt Desk
+            </h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+              Askari 10 walk-in consultations and global WhatsApp support for
+              pilgrimage planning.
             </p>
-          </Card>
+          </header>
+        </div>
 
-          <Card className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-              <MapPin className="size-4" aria-hidden="true" />
-              <span>Physical HQ (Lahore)</span>
+        {/* Above-the-Fold 2-Column Direct Concierge Workbench */}
+        <section
+          aria-label="Direct concierge channels and inquiry workbench"
+          className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start"
+        >
+          {/* Left Column: Direct Channels Ledger + PKT Office Hours */}
+          <div className="flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-7 lg:col-span-5">
+            <div className="flex flex-col gap-1.5 border-b border-border pb-4">
+              <h2 className="text-lg font-bold tracking-tight text-primary">
+                Direct Concierge Channels
+              </h2>
+              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                Visit{" "}
+                <strong className="text-foreground">
+                  {company.legalEntityName}
+                </strong>{" "}
+                at{" "}
+                <strong className="text-foreground">
+                  {company.officeAddress}
+                </strong>{" "}
+                for walk-in consultations, or reach our travel directors from
+                Pakistan, the UK, North America, and the Gulf.
+              </p>
             </div>
-            <address className="text-xs leading-relaxed font-medium text-foreground not-italic">
-              {company.officeAddress}
-            </address>
-            <a
-              href={company.mapsEmbedUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-6 items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-            >
-              <span>Open in Google Maps</span>
-              <ExternalLink className="size-3" aria-hidden="true" />
-            </a>
-          </Card>
+
+            <div className="divide-y divide-border">
+              {/* 1. Primary WhatsApp & Hotline */}
+              <div className="flex flex-col gap-3 pb-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
+                  <MessageCircle
+                    className="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>Primary WhatsApp &amp; Hotline</span>
+                </div>
+
+                <a
+                  href={primaryWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                >
+                  <MessageCircle
+                    className="size-4 shrink-0 text-gold"
+                    aria-hidden="true"
+                  />
+                  <span>Chat on WhatsApp Now</span>
+                  <ExternalLink
+                    className="size-3.5 shrink-0 text-gold"
+                    aria-hidden="true"
+                  />
+                </a>
+
+                <a
+                  href={primaryTelHref}
+                  className="inline-flex min-h-7 items-center gap-2 self-start font-mono text-sm font-bold text-primary tabular-nums transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  <Phone
+                    className="size-3.5 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>{primaryDisplay}</span>
+                </a>
+              </div>
+
+              {/* 2. Reservations Line */}
+              {secondaryDisplay && secondaryTelHref ? (
+                <div className="flex flex-col gap-1.5 py-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
+                    <Phone className="size-4 shrink-0" aria-hidden="true" />
+                    <span>Reservations Line</span>
+                  </div>
+                  <a
+                    href={secondaryTelHref}
+                    className="inline-flex min-h-7 items-center self-start font-mono text-sm font-bold text-primary tabular-nums transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                  >
+                    {secondaryDisplay}
+                  </a>
+                  <p className="text-xs text-muted-foreground">
+                    Direct international E.164 calling supported
+                  </p>
+                </div>
+              ) : null}
+
+              {/* 3. Official Email Desk */}
+              <div className="flex flex-col gap-1.5 py-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
+                  <Mail className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Official Email Desk</span>
+                </div>
+                <a
+                  href={`mailto:${company.supportEmail}`}
+                  className="inline-flex min-h-7 items-center self-start text-sm font-bold break-all text-primary transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  {company.supportEmail}
+                </a>
+                <p className="text-xs text-muted-foreground">
+                  24-hour written response SLA
+                </p>
+              </div>
+
+              {/* 4. Physical HQ */}
+              <div className="flex flex-col gap-2 pt-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
+                  <MapPin className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Physical HQ (Askari 10, Lahore Cantt)</span>
+                </div>
+                <address className="text-xs leading-relaxed font-medium text-foreground not-italic sm:text-sm">
+                  {company.officeAddress}
+                </address>
+                <a
+                  href={safeMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-7 items-center gap-1.5 self-start text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  <span>Open in Google Maps</span>
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            {/* Lahore Office Hours (PKT) */}
+            <div className="flex flex-col gap-3 border-t border-border pt-5">
+              <div className="flex items-center gap-2">
+                <Clock
+                  className="size-4 shrink-0 text-gold-text"
+                  aria-hidden="true"
+                />
+                <h2 className="text-lg font-bold tracking-tight text-primary">
+                  Lahore Office Hours (PKT)
+                </h2>
+              </div>
+
+              <div
+                tabIndex={0}
+                className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Table className="text-left text-xs">
+                  <TableCaption className="sr-only">
+                    Al Ramlah Travels Askari 10 Lahore Cantt operating hours in
+                    Pakistan Standard Time
+                  </TableCaption>
+                  <TableHeader className="bg-secondary/75">
+                    <TableRow className="border-border hover:bg-secondary/75">
+                      <TableHead
+                        scope="col"
+                        className="h-auto px-3 py-2.5 font-semibold whitespace-normal text-primary"
+                      >
+                        Days
+                      </TableHead>
+                      <TableHead
+                        scope="col"
+                        className="h-auto px-3 py-2.5 font-semibold whitespace-normal text-primary"
+                      >
+                        PKT Hours
+                      </TableHead>
+                      <TableHead
+                        scope="col"
+                        className="h-auto px-3 py-2.5 font-semibold whitespace-normal text-primary"
+                      >
+                        Available Concierge Services
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="text-muted-foreground tabular-nums">
+                    {OFFICE_SCHEDULE_ROWS.map((row) => (
+                      <TableRow
+                        key={row.days}
+                        className="border-border align-top hover:bg-secondary/35"
+                      >
+                        <TableCell className="px-3 py-2.5 font-semibold whitespace-normal text-foreground">
+                          {row.days}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 font-semibold whitespace-normal text-primary tabular-nums">
+                          {row.hoursPkt}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 leading-relaxed whitespace-normal">
+                          {row.services}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Direct Message Form Above the Fold */}
+          <div className="min-w-0 lg:sticky lg:top-24 lg:col-span-7">
+            <ContactSection settings={contactSettings} variant="form-only" />
+          </div>
         </section>
 
-        {/* PKT Office Hours Table & LHE / Ring Road Directions */}
-        <section className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <Card className="gap-5 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8 lg:col-span-7">
-            <div className="flex items-center gap-2">
-              <Clock className="size-5 text-gold-text" aria-hidden="true" />
-              <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
-                Lahore Office Hours (Pakistan Standard Time, PKT)
-              </h2>
-            </div>
-
-            <div
-              tabIndex={0}
-              className="overflow-x-auto rounded-2xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Table className="text-left text-xs sm:text-sm">
-                <TableCaption className="sr-only">
-                  Al Ramlah Travels Askari 10 Lahore Cantt operating hours in
-                  Pakistan Standard Time
-                </TableCaption>
-                <TableHeader className="bg-secondary">
-                  <TableRow className="border-border hover:bg-secondary">
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      Days
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      PKT Hours (UTC+5)
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      Available Concierge Services
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="text-muted-foreground tabular-nums">
-                  {OFFICE_SCHEDULE_ROWS.map((row) => (
-                    <TableRow
-                      key={row.days}
-                      className="border-border hover:bg-secondary/40"
-                    >
-                      <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                        {row.days}
-                      </TableCell>
-                      <TableCell className="px-4 py-3 font-mono font-semibold whitespace-normal text-primary">
-                        {row.hoursPkt}
-                      </TableCell>
-                      <TableCell className="px-4 py-3 leading-relaxed whitespace-normal">
-                        {row.services}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </Card>
-
-          <Card className="gap-4 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8 lg:col-span-5">
-            <div className="flex items-center gap-2">
+        {/* Below Workbench: Visiting Directions, Credentials & Cross-Hub Links */}
+        <section
+          aria-label="Visiting directions, agency credentials, and related links"
+          className="flex flex-col gap-8 border-t border-border pt-10"
+        >
+          <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8">
+            <div className="flex items-center gap-2.5">
               <Navigation
-                className="size-5 text-gold-text"
+                className="size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
-              <h2 className="text-2xl font-bold tracking-[-0.02em] text-primary">
+              <h2 className="font-display text-xl font-bold tracking-tight text-primary sm:text-2xl">
                 Directions from LHE Airport &amp; Ring Road
               </h2>
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+
+            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
               Our Sector C, Askari 10 office sits adjacent to Allama Iqbal
               International Airport, keeping pre-departure passport drop-off and
-              document collection convenient for Lahore and out-of-town
+              document collection straightforward for Lahore and out-of-town
               families:
             </p>
-            <ul className="flex list-disc flex-col gap-2 pl-5 text-xs text-muted-foreground sm:text-sm">
-              <li>
-                <strong className="text-foreground">
-                  From Allama Iqbal Int&apos;l Airport (LHE, ~5 mins):
-                </strong>{" "}
-                Exit the terminal onto Airport Road towards Askari 10, enter
-                Sector C, and proceed to Street 1, Office No. 38.
+
+            <ul className="grid grid-cols-1 gap-4 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground sm:text-sm md:grid-cols-3">
+              <li className="flex flex-col gap-1">
+                <strong className="font-semibold text-foreground">
+                  Allama Iqbal International Airport (LHE, ~5 mins)
+                </strong>
+                <span>
+                  Exit the terminal onto Airport Road towards Askari 10, enter
+                  Sector C, and proceed to Street 1, Office No. 38.
+                </span>
               </li>
-              <li>
-                <strong className="text-foreground">
-                  From DHA, Gulberg, Bahria Town &amp; Lahore Ring Road (L-20):
-                </strong>{" "}
-                Take the Ring Road Airport / Askari 10 interchange exit directly
-                onto Airport Road.
+              <li className="flex flex-col gap-1">
+                <strong className="font-semibold text-foreground">
+                  DHA, Gulberg, Bahria Town &amp; Lahore Ring Road (L-20)
+                </strong>
+                <span>
+                  Take the Ring Road Airport and Askari 10 interchange exit
+                  directly onto Airport Road.
+                </span>
               </li>
-              <li>
-                <strong className="text-foreground">
-                  Cantt Security Gate Entry Tip:
-                </strong>{" "}
-                Carry your original CNIC (or driving license) for routine Askari
-                10 gate verification; message our WhatsApp desk ahead so we can
-                pre-notify reception.
+              <li className="flex flex-col gap-1">
+                <strong className="font-semibold text-foreground">
+                  Cantt Security Gate Entry Tip
+                </strong>
+                <span>
+                  Carry your original CNIC or driving license for routine Askari
+                  10 gate verification; message our WhatsApp desk ahead so we
+                  can pre-notify reception.
+                </span>
               </li>
             </ul>
-            <div className="flex flex-wrap items-center gap-3 pt-2 text-xs font-semibold">
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4 text-xs font-semibold sm:text-sm">
               <Link
                 href="/umrah-packages/from-lahore"
                 className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
               >
                 Explore Lahore (LHE) Umrah Packages
               </Link>
-              <span className="text-gold-text" aria-hidden="true">
-                &bull;
-              </span>
               <Link
                 href="/about"
                 className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
@@ -334,42 +401,40 @@ export default async function ContactPage() {
                 About Our Lahore Team
               </Link>
             </div>
-          </Card>
+          </div>
+
+          <TrustEeatCredentials company={company} />
+
+          <nav
+            aria-label="Pilgrimage services and support directory"
+            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-border pt-6 text-xs font-semibold sm:text-sm"
+          >
+            <Link
+              href="/umrah-packages"
+              className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Group Umrah Packages
+            </Link>
+            <Link
+              href="/umrah-visa"
+              className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Saudi Umrah Visa PKR Rates
+            </Link>
+            <Link
+              href="/hajj-2027"
+              className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Hajj 2027 Pre-Registration
+            </Link>
+            <Link
+              href="/faq"
+              className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Pilgrimage FAQs
+            </Link>
+          </nav>
         </section>
-      </div>
-
-      {/* Interactive Inquiry Form (Read-Only Import Preserving Exact `settings` Signature) */}
-      <ContactSection settings={contactSettings} />
-
-      <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-12 sm:px-6 lg:px-8">
-        <TrustEeatCredentials company={company} />
-
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold sm:text-sm">
-          <Link
-            href="/umrah-packages"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Group Umrah Packages
-          </Link>
-          <Link
-            href="/umrah-visa"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Saudi Umrah Visa PKR Rates
-          </Link>
-          <Link
-            href="/hajj-2027"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Hajj 2027 Pre-Registration
-          </Link>
-          <Link
-            href="/faq"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Pilgrimage FAQs
-          </Link>
-        </div>
       </div>
     </div>
   )

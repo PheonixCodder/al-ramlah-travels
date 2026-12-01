@@ -29,10 +29,7 @@ import {
   type CustomApplicationResult,
 } from "@/app/actions/applications"
 import { readStoredAttribution } from "@/lib/seo/utm"
-import {
-  usePlanner,
-  type PlannerSubmissionPayload,
-} from "./planner-context"
+import { usePlanner, type PlannerSubmissionPayload } from "./planner-context"
 
 interface LeadCaptureDialogProps {
   isOpen: boolean
@@ -131,8 +128,8 @@ export function LeadCaptureDialog({
       return
     }
     const targetUrl = refCode
-      ? `/?trackRef=${encodeURIComponent(refCode)}#track-status`
-      : "/#track-status"
+      ? `/track?trackRef=${encodeURIComponent(refCode)}`
+      : "/track"
     if (typeof window !== "undefined") {
       window.location.assign(targetUrl)
     }
@@ -187,7 +184,9 @@ export function LeadCaptureDialog({
             {/* Pricing note if visa only */}
             {result.isVisaOnly && result.calculatedVisaTotalPkr && (
               <div className="mt-3 w-full rounded-lg border border-border bg-secondary p-2.5 text-xs tabular-nums">
-                <span className="text-muted-foreground">Fixed Visa Total: </span>
+                <span className="text-muted-foreground">
+                  Fixed Visa Total:{" "}
+                </span>
                 <strong className="text-sm font-bold text-primary tabular-nums">
                   PKR {result.calculatedVisaTotalPkr.toLocaleString()}
                 </strong>
@@ -282,6 +281,7 @@ export function LeadCaptureDialog({
 
             {error && (
               <Alert
+                role="alert"
                 variant="destructive"
                 className="mb-3 border-status-danger-border bg-status-danger-bg text-status-danger"
               >

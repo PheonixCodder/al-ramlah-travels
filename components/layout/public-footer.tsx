@@ -113,7 +113,7 @@ const HARAMAIN_HOTELS_AND_AGENCY_LINKS = [
   { label: "About Al Ramlah Travels", href: "/about" },
   { label: "Contact Lahore Office", href: "/contact" },
   { label: "Pilgrim FAQs", href: "/faq" },
-  { label: "Track Booking Status", href: "/#track-status" },
+  { label: "Track Booking Status", href: "/track" },
 ] as const
 
 export function PublicFooter({
@@ -197,7 +197,7 @@ export function PublicFooter({
                   <span className="wordmark font-display text-lg leading-none tracking-[0.06em] whitespace-nowrap text-white sm:text-xl">
                     AL RAMLAH
                   </span>
-                  <span className="wordmark text-[10px] leading-none font-semibold tracking-[0.3em] whitespace-nowrap text-gold uppercase">
+                  <span className="wordmark text-xs leading-none font-semibold tracking-[0.22em] whitespace-nowrap text-gold uppercase">
                     TRAVELS
                   </span>
                 </div>
@@ -389,7 +389,7 @@ export function PublicFooter({
               licenseBadges.map((badge) => (
                 <div
                   key={badge.label}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-white/10 px-3 py-1 text-[11px] text-white"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-white/10 px-3 py-1 text-xs text-white"
                 >
                   <Award className="size-3.5 text-gold" aria-hidden="true" />
                   <span className="font-semibold text-gold">

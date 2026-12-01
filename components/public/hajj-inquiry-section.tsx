@@ -65,9 +65,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { DEFAULT_COMPANY_INFO, toTelHref } from "@/lib/company-info"
+import {
+  DEFAULT_COMPANY_INFO,
+  formatPkPhoneDisplay,
+  toTelHref,
+} from "@/lib/company-info"
 import { readStoredAttribution } from "@/lib/seo/utm"
 import { cn } from "@/lib/utils"
+import { coerceMaktabCode } from "@/components/seo/guides-hajj-data"
+
+export { coerceMaktabCode }
 
 export interface PublicHajjPackageItem {
   id: string
@@ -118,6 +125,7 @@ export interface HajjPackageDefinition {
   daysCount: number
   camps: string
   hotels: HajjHotelStay[]
+  sharing?: number
   pricing: {
     quad: number
     triple: number
@@ -133,11 +141,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-a-executive-10d",
     maktab: "A",
     code: "01",
-    title: "Executive · Short Days (10 Days)",
+    title: "Executive Short Days (10 Days)",
     tierName: "Executive",
     duration: "10 Days",
     daysCount: 10,
-    camps: "Mina & Arafat camps · Maktab A category",
+    camps: "Mina & Arafat camps (Maktab A category)",
     hotels: [
       {
         city: "Madinah",
@@ -161,11 +169,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-a-executive-14d",
     maktab: "A",
     code: "02",
-    title: "Executive · Short Days (14 Days)",
+    title: "Executive Short Days (14 Days)",
     tierName: "Executive",
     duration: "14 Days",
     daysCount: 14,
-    camps: "Mina & Arafat camps · Maktab A category",
+    camps: "Mina & Arafat camps (Maktab A category)",
     hotels: [
       {
         city: "Madinah",
@@ -189,11 +197,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-a-executive-19d",
     maktab: "A",
     code: "03",
-    title: "Executive · Semi-Short Days (18/19 Days)",
+    title: "Executive Semi-Short Days (18/19 Days)",
     tierName: "Executive",
     duration: "18/19 Days",
     daysCount: 19,
-    camps: "Mina & Arafat camps · Maktab A category",
+    camps: "Mina & Arafat camps (Maktab A category)",
     popular: true,
     hotels: [
       {
@@ -223,16 +231,16 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-b-premium-15d",
     maktab: "B",
     code: "01",
-    title: "Premium · 14/15 Days",
+    title: "Premium (14/15 Days)",
     tierName: "Premium",
     duration: "14/15 Days",
     daysCount: 15,
-    camps: "Mina & Arafat camps · Maktab B category",
+    camps: "Mina & Arafat camps (Maktab B category)",
     hotels: [
       {
         city: "Madinah",
         name: "Elaf Taiba (Markazia Courtyard)",
-        meal: "Half Board: Breakfast + Dinner · Gender-based sharing",
+        meal: "Half Board: Breakfast + Dinner (Gender-based sharing)",
       },
       {
         city: "Azizia",
@@ -251,11 +259,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-b-executive-15d",
     maktab: "B",
     code: "02",
-    title: "Executive · 14/15 Days",
+    title: "Executive (14/15 Days)",
     tierName: "Executive",
     duration: "14/15 Days",
     daysCount: 15,
-    camps: "Mina & Arafat camps · Maktab B category",
+    camps: "Mina & Arafat camps (Maktab B category)",
     hotels: [
       {
         city: "Madinah",
@@ -279,22 +287,22 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-b-premium-22d",
     maktab: "B",
     code: "03",
-    title: "Premium · 20/22 Days",
+    title: "Premium (20/22 Days)",
     tierName: "Premium",
     duration: "20/22 Days",
     daysCount: 22,
-    camps: "Mina & Arafat camps · Maktab B category",
+    camps: "Mina & Arafat camps (Maktab B category)",
     popular: true,
     hotels: [
       {
         city: "Madinah",
         name: "Elaf Taiba (Front Row Courtyard)",
-        meal: "Half Board: Breakfast + Dinner · Gender-based sharing",
+        meal: "Half Board: Breakfast + Dinner (Gender-based sharing)",
       },
       {
         city: "Makkah",
         name: "Makkah Clock Royal Tower (0m Haram Courtyard)",
-        meal: "Half Board: Breakfast + Dinner · Gender-based sharing",
+        meal: "Half Board: Breakfast + Dinner (Gender-based sharing)",
       },
       {
         city: "Azizia",
@@ -313,11 +321,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-b-executive-22d",
     maktab: "B",
     code: "04",
-    title: "Executive · 20/22 Days",
+    title: "Executive (20/22 Days)",
     tierName: "Executive",
     duration: "20/22 Days",
     daysCount: 22,
-    camps: "Mina & Arafat camps · Maktab B category",
+    camps: "Mina & Arafat camps (Maktab B category)",
     hotels: [
       {
         city: "Madinah",
@@ -346,11 +354,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-c-silver-15d",
     maktab: "C",
     code: "01",
-    title: "Silver · 14/15 Days",
+    title: "Silver (14/15 Days)",
     tierName: "Silver",
     duration: "14/15 Days",
     daysCount: 15,
-    camps: "Mina & Arafat camps · Maktab C category",
+    camps: "Mina & Arafat camps (Maktab C category)",
     hotels: [
       {
         city: "Madinah",
@@ -374,11 +382,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-c-silver-22d",
     maktab: "C",
     code: "02",
-    title: "Silver · 20/22 Days",
+    title: "Silver (20/22 Days)",
     tierName: "Silver",
     duration: "20/22 Days",
     daysCount: 22,
-    camps: "Mina & Arafat camps · Maktab C category",
+    camps: "Mina & Arafat camps (Maktab C category)",
     hotels: [
       {
         city: "Madinah",
@@ -407,11 +415,11 @@ export const HAJJ_2027_PACKAGES: HajjPackageDefinition[] = [
     slug: "hajj-2027-maktab-c-executive-22d",
     maktab: "C",
     code: "03",
-    title: "Executive · 20/22 Days",
+    title: "Executive (20/22 Days)",
     tierName: "Executive",
     duration: "20/22 Days",
     daysCount: 22,
-    camps: "Mina & Arafat camps · Maktab C category",
+    camps: "Mina & Arafat camps (Maktab C category)",
     hotels: [
       {
         city: "Madinah",
@@ -520,17 +528,11 @@ const READINESS_TABS: ReadonlyArray<{
   { key: "process", label: "3-Step Process" },
 ]
 
-export function coerceMaktabCode(raw: string): HajjMaktabCode {
-  const cleaned = (raw || "")
-    .trim()
-    .toUpperCase()
-    .replace(/\bMAKTAB\b/g, " ")
+function sanitizeMaktabDisplayText(text: string): string {
+  return text
+    .replace(/\s*[·•]\s*/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-  if (/(?:^|[\s(])A\+/.test(cleaned)) return "A+"
-  if (/\bB\b/.test(cleaned)) return "B"
-  if (/\bC\b/.test(cleaned)) return "C"
-  return "A"
 }
 
 function mapDbHajjPackagesToDefinitions(
@@ -568,7 +570,7 @@ function mapDbHajjPackagesToDefinitions(
       slug: row.slug,
       maktab,
       code: String(idx + 1).padStart(2, "0"),
-      title: row.title,
+      title: sanitizeMaktabDisplayText(row.title),
       tierName:
         maktab === "A+"
           ? "Royal VIP"
@@ -579,8 +581,9 @@ function mapDbHajjPackagesToDefinitions(
               : "Silver",
       duration: `${row.durationDays} Days`,
       daysCount: row.durationDays,
-      camps: `Mina & Arafat camps · Maktab ${maktab} category`,
+      camps: `Mina & Arafat camps (Maktab ${maktab} category)`,
       hotels,
+      sharing: row.indicativeSharingPkr,
       pricing: { quad, triple, double },
       popular: row.isFeatured,
       regulatoryDisclaimer: row.regulatoryDisclaimer,
@@ -782,6 +785,7 @@ export function HajjInquirySection({
     const target = document.getElementById("hajj-reservation-card")
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "start" })
+      target.focus({ preventScroll: true })
     }
   }
 
@@ -945,64 +949,46 @@ export function HajjInquirySection({
   return (
     <section
       id="hajj-inquiry"
-      className="relative scroll-mt-16 overflow-hidden bg-sidebar py-14 text-white sm:py-16"
+      className="scroll-mt-16 bg-background py-6 text-foreground sm:py-8"
     >
-      <div
-        aria-hidden="true"
-        className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-60"
-      />
-
-      <div className="relative z-10 mx-auto flex max-w-7xl flex-col gap-7 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
         {/* ======================================================== */}
-        {/* HEADER, ARABIC INVOCATION & REGULATORY NOTICE (`OD-09e`) */}
+        {/* COMPACT REGULATORY STRIP & MAKTAB FILTER BAR             */}
         {/* ======================================================== */}
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex max-w-2xl flex-col gap-2">
-              <h2 className="text-3xl font-bold tracking-[-0.025em] text-white sm:text-4xl">
-                Indicative Hajj 2027 Package Guide
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-bold tracking-[-0.015em] text-primary sm:text-xl">
+                Indicative Hajj 2027 Maktab Explorer
               </h2>
-              <p className="text-sm leading-relaxed text-sidebar-foreground/85">
-                <strong className="font-semibold text-gold">
-                  Where Purpose Meets Excellence
-                </strong>
-                : Open to Pakistani residents and overseas diaspora families
-                worldwide. Indicative per-person PKR estimates with hotels
-                listed in order across Madinah, Makkah, and Azizia.
+              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                Compare non-binding per-person PKR tiers across Madinah, Makkah,
+                and Azizia stays for Pakistani and diaspora households.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex items-center rounded-full border border-gold/40 bg-sidebar-accent px-4 py-1.5">
-                <ArabicText className="text-base font-bold text-gold sm:text-lg">
-                  حَجٌّ مَبْرُورٌ وَسَعْيٌ مَشْكُورٌ
-                </ArabicText>
-              </div>
-              <Link
-                href="/hajj-2027"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-gold/50 bg-primary px-4 py-1.5 text-xs font-semibold text-gold transition-colors hover:bg-gold hover:text-gold-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none"
-              >
-                <span>View Full Hajj 2027 Maktab Guide</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
+            <div className="inline-flex items-center self-start rounded-xl border border-gold-border bg-accent/35 px-3.5 py-1.5 sm:self-auto">
+              <ArabicText className="text-base font-bold text-primary sm:text-lg">
+                حَجٌّ مَبْرُورٌ وَسَعْيٌ مَشْكُورٌ
+              </ArabicText>
             </div>
           </div>
 
-          {/* Mandatory Regulatory Disclaimer (`OD-09e`) */}
-          <div className="flex items-start gap-2.5 rounded-xl border border-gold/35 bg-sidebar-accent px-4 py-2.5 text-xs text-sidebar-foreground/90">
+          {/* Dignified Light Regulatory Disclaimer (`OD-09e`) */}
+          <div className="flex items-start gap-3 rounded-2xl border border-gold-border bg-accent/35 px-4 py-3.5 text-xs text-foreground">
             <Info
-              className="mt-0.5 size-4 shrink-0 text-gold"
+              className="mt-0.5 size-4 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <p className="leading-relaxed">{HAJJ_2027_REGULATORY_DISCLAIMER}</p>
           </div>
 
-          {/* Maktab Filter Pills with MotionPillIndicator */}
+          {/* Clean Light Maktab Filter Pills */}
           {catalogPackages.length > 0 && (
             <div
               role="group"
               aria-label="Filter Hajj 2027 packages by Maktab tier"
-              className="flex flex-wrap items-center gap-2"
+              className="inline-flex flex-wrap items-center gap-1.5 self-start rounded-xl border border-border bg-secondary p-1"
             >
               {maktabTabs.map((tab) => {
                 const isActive = selectedMaktab === tab.key
@@ -1012,20 +998,25 @@ export function HajjInquirySection({
                     type="button"
                     onClick={() => setSelectedMaktab(tab.key)}
                     aria-pressed={isActive}
-                    className="relative inline-flex min-h-8 items-center justify-center rounded-full border border-white/15 bg-sidebar-accent px-3.5 py-1.5 text-xs font-semibold transition-colors hover:border-gold/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none"
+                    className={cn(
+                      "relative inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+                      isActive
+                        ? "text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                        : "text-muted-foreground hover:bg-background hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    )}
                   >
                     {isActive && (
                       <MotionPillIndicator
                         layoutId="home-hajj-maktab-pill"
-                        className="absolute inset-0 rounded-full bg-gold"
+                        className="absolute inset-0 rounded-lg bg-primary"
                       />
                     )}
                     <span
                       className={cn(
                         "relative z-10",
                         isActive
-                          ? "font-bold text-gold-foreground"
-                          : "text-white/90"
+                          ? "font-bold text-primary-foreground"
+                          : "text-foreground"
                       )}
                     >
                       {tab.label}
@@ -1038,14 +1029,14 @@ export function HajjInquirySection({
         </div>
 
         {/* ======================================================== */}
-        {/* BALANCED 4-COLUMN MAKTAB SHOWCASE (`AC-7`)               */}
+        {/* UNIFIED 4-COLUMN LIGHT MAKTAB PACKAGE CARDS (`AC-7`)     */}
         {/* ======================================================== */}
         {catalogPackages.length === 0 ? (
-          <div className="mx-auto w-full max-w-3xl rounded-2xl border border-gold/40 bg-sidebar-accent p-6 text-center">
-            <h3 className="text-xl font-bold tracking-[-0.02em] text-white">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-gold-border bg-card p-6 text-center shadow-xs">
+            <h3 className="text-xl font-bold tracking-[-0.02em] text-primary">
               Hajj 2027 Tier Allotments Currently Updating
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-sidebar-foreground/85 sm:text-sm">
+            <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
               Individual Hajj 2027 Maktab tier cards are currently paused
               pending official Government of Pakistan Ministry of Religious
               Affairs (MoRA) and Saudi Nusuk tariff notifications. You may
@@ -1062,27 +1053,34 @@ export function HajjInquirySection({
                 <div
                   key={pkg.id}
                   className={cn(
-                    "flex flex-col justify-between rounded-2xl border p-4 transition-colors motion-reduce:transition-none",
+                    "flex flex-col justify-between rounded-2xl border bg-card p-4 shadow-xs transition-colors motion-reduce:transition-none",
                     isSelected
-                      ? "border-gold bg-primary ring-1 ring-gold"
-                      : "border-white/15 bg-sidebar-accent hover:border-gold/50"
+                      ? "border-primary ring-2 ring-primary/15"
+                      : "border-border hover:border-gold-border"
                   )}
                 >
                   <div className="flex flex-col gap-3">
-                    {/* Tier + Duration Header */}
-                    <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-semibold text-white">
-                          Maktab {pkg.maktab}
+                    {/* Tier & Duration Header */}
+                    <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">
+                          <Tent
+                            className="size-3.5 text-gold"
+                            aria-hidden="true"
+                          />
+                          <span>Maktab {pkg.maktab}</span>
                         </span>
                         {pkg.popular && (
-                          <span className="rounded-md bg-gold px-2 py-0.5 text-[11px] font-bold text-gold-foreground">
+                          <span className="rounded-md border border-gold-border bg-accent/50 px-2 py-0.5 text-xs font-semibold text-gold-text">
                             Featured
                           </span>
                         )}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-gold">
-                        <Clock className="size-3 shrink-0" aria-hidden="true" />
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-secondary px-2 py-1 text-xs font-semibold text-primary">
+                        <Clock
+                          className="size-3 shrink-0 text-gold-text"
+                          aria-hidden="true"
+                        />
                         <span>
                           <span className="font-mono tabular-nums">
                             {pkg.daysCount}
@@ -1093,31 +1091,27 @@ export function HajjInquirySection({
                     </div>
 
                     {/* Title & Camp Category */}
-                    <div>
-                      <h3 className="line-clamp-2 text-base leading-snug font-bold text-white">
+                    <div className="flex flex-col gap-1">
+                      <h3 className="line-clamp-2 text-base leading-snug font-bold tracking-[-0.01em] text-primary">
                         {pkg.title}
                       </h3>
-                      <p className="mt-1 flex items-center gap-1.5 text-xs text-gold/90">
-                        <Tent
-                          className="size-3.5 shrink-0 text-gold"
-                          aria-hidden="true"
-                        />
-                        <span>Mina &amp; Arafat Maktab {pkg.maktab}</span>
+                      <p className="text-xs text-muted-foreground">
+                        Mina and Arafat Maktab {pkg.maktab} category
                       </p>
                     </div>
 
-                    {/* Compact Hotel Summary Lines */}
-                    <div className="flex flex-col gap-1.5 border-t border-white/10 pt-2.5 text-xs">
+                    {/* Hotel Stay Summary */}
+                    <div className="flex flex-col gap-1.5 border-t border-border pt-2.5 text-xs">
                       {pkg.hotels.map((hotel, hIdx) => (
                         <div
                           key={hIdx}
                           className="flex min-w-0 items-baseline gap-1.5"
                         >
-                          <span className="shrink-0 font-semibold text-gold">
+                          <span className="shrink-0 font-semibold text-primary">
                             {hotel.city}:
                           </span>
                           <span
-                            className="truncate text-white/85"
+                            className="line-clamp-2 text-muted-foreground"
                             title={hotel.name}
                           >
                             {hotel.name}
@@ -1126,21 +1120,34 @@ export function HajjInquirySection({
                       ))}
                     </div>
 
-                    {/* 3-Column Indicative PKR Strip */}
-                    <div className="flex flex-col gap-1.5 border-t border-white/10 pt-2.5">
-                      <span className="text-[11px] font-medium text-white/75">
-                        Indicative per person (PKR)
-                      </span>
-                      <div className="grid grid-cols-3 gap-1.5 text-center">
+                    {/* Indicative Per-Person PKR Grid */}
+                    <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-secondary/65 p-2.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-1 text-xs">
+                        <span className="font-semibold text-foreground">
+                          Indicative per person
+                        </span>
+                        {pkg.sharing &&
+                        pkg.sharing > 0 &&
+                        pkg.sharing < pkg.pricing.quad ? (
+                          <span className="text-muted-foreground">
+                            Sharing{" "}
+                            <span className="font-mono font-semibold text-primary tabular-nums">
+                              {formatPkr(pkg.sharing)}
+                            </span>
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-col gap-1">
                         {(["quad", "triple", "double"] as const).map(
                           (tierKey) => {
                             const rateVal = pkg.pricing[tierKey]
                             const shortLabel =
                               tierKey === "quad"
-                                ? "Quad"
+                                ? "Quad (4-Bed)"
                                 : tierKey === "triple"
-                                  ? "Triple"
-                                  : "Double"
+                                  ? "Triple (3-Bed)"
+                                  : "Double (2-Bed)"
                             const activeCell =
                               isSelected && selectedRoomType === tierKey
                             return (
@@ -1150,19 +1157,17 @@ export function HajjInquirySection({
                                 onClick={() =>
                                   handleSelectPackage(pkg, tierKey)
                                 }
-                                title={formatPkr(rateVal)}
+                                aria-pressed={activeCell}
                                 className={cn(
-                                  "cursor-pointer rounded-xl border px-1.5 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none",
+                                  "flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
                                   activeCell
-                                    ? "border-gold bg-gold/15 text-gold"
-                                    : "border-white/15 bg-sidebar/80 text-white hover:border-gold/40"
+                                    ? "border-primary bg-background font-semibold text-primary shadow-2xs"
+                                    : "border-transparent bg-background/70 text-foreground hover:border-gold-border hover:bg-background"
                                 )}
                               >
-                                <span className="block text-[11px] font-medium text-white/80">
-                                  {shortLabel}
-                                </span>
-                                <span className="mt-0.5 block font-mono text-xs font-bold text-white tabular-nums">
-                                  {`${(rateVal / 1000000).toFixed(2)}M`}
+                                <span>{shortLabel}</span>
+                                <span className="font-mono font-bold text-primary tabular-nums">
+                                  {formatPkr(rateVal)}
                                 </span>
                               </button>
                             )
@@ -1172,26 +1177,26 @@ export function HajjInquirySection({
                     </div>
                   </div>
 
-                  {/* Select Tier Button */}
-                  <div className="mt-3 border-t border-white/10 pt-3">
+                  {/* Select for Pre-Registration CTA */}
+                  <div className="mt-3 border-t border-border pt-3">
                     <Button
                       type="button"
                       onClick={() => handleSelectPackage(pkg, selectedRoomType)}
                       className={cn(
-                        "min-h-9 w-full justify-center text-xs font-bold focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold",
+                        "min-h-10 w-full justify-center text-xs font-bold active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
                         isSelected
-                          ? "bg-gold text-gold-foreground hover:bg-gold/90"
-                          : "border border-gold/50 bg-sidebar text-gold hover:bg-gold hover:text-gold-foreground"
+                          ? "bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                          : "border border-border bg-secondary text-primary hover:border-primary hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       )}
                     >
                       {isSelected ? (
                         <>
                           <Check data-icon="inline-start" aria-hidden="true" />
-                          <span>Selected</span>
+                          <span>Selected for Pre-Registration</span>
                         </>
                       ) : (
                         <>
-                          <span>Select Tier</span>
+                          <span>Select for Pre-Registration</span>
                           <ArrowRight
                             data-icon="inline-end"
                             aria-hidden="true"
@@ -1207,11 +1212,35 @@ export function HajjInquirySection({
         )}
 
         {/* ======================================================== */}
-        {/* 2-COLUMN SPLIT: MOTION READINESS GUIDE + COMPACT FORM    */}
+        {/* LOWER 2-COLUMN WORKBENCH: READINESS + CONSULTATION FORM  */}
         {/* ======================================================== */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Left Column (5 cols): Motion-Tabbed Readiness Guide */}
-          <div className="flex flex-col gap-5 rounded-2xl border border-white/15 bg-sidebar-accent p-5 sm:p-6 lg:col-span-5">
+          {/* Left Column (5 cols): Selected Package Summary + Readiness Tabs */}
+          <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6 lg:col-span-5">
+            {activePackage ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-border bg-secondary/60 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">
+                    Maktab {activePackage.maktab}
+                  </span>
+                  <span className="text-xs font-semibold text-gold-text">
+                    Non-binding estimate
+                  </span>
+                </div>
+                <p className="text-sm leading-snug font-bold text-primary">
+                  {activePackage.title}
+                </p>
+                <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    Selected room ({selectedRoomType}, {activePackage.duration})
+                  </span>
+                  <span className="font-mono text-sm font-bold text-primary tabular-nums">
+                    {formatPkr(activePackage.pricing[selectedRoomType])}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
             <Tabs
               value={activeGuideTab}
               onValueChange={(nextTab) => {
@@ -1223,7 +1252,7 @@ export function HajjInquirySection({
                   setActiveGuideTab(nextTab)
                 }
               }}
-              className="gap-5"
+              className="gap-4"
             >
               <TabsList
                 aria-label="Hajj 2027 readiness information tabs"
@@ -1236,7 +1265,7 @@ export function HajjInquirySection({
                     {...restProps}
                   />
                 )}
-                className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-white/10 bg-sidebar p-1"
+                className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-border bg-secondary p-1"
               >
                 {READINESS_TABS.map((tab) => {
                   const isActive = activeGuideTab === tab.key
@@ -1245,12 +1274,17 @@ export function HajjInquirySection({
                       key={tab.key}
                       value={tab.key}
                       id={`hajj-guide-tab-${tab.key}`}
-                      className="relative min-h-9 rounded-lg border-0 bg-transparent px-2 py-1.5 text-xs font-semibold text-white/85 transition-colors hover:text-white focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none data-active:bg-transparent data-active:font-bold data-active:text-gold-foreground data-active:shadow-none"
+                      className={cn(
+                        "relative min-h-9 rounded-lg border-0 bg-transparent px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none data-active:bg-transparent data-active:shadow-none",
+                        isActive
+                          ? "text-primary-foreground focus-visible:outline-gold data-active:font-bold data-active:text-primary-foreground"
+                          : "text-muted-foreground hover:text-primary focus-visible:outline-primary"
+                      )}
                     >
                       {isActive && (
                         <MotionPillIndicator
                           layoutId="home-hajj-readiness-tab"
-                          className="absolute inset-0 rounded-lg bg-gold"
+                          className="absolute inset-0 rounded-lg bg-primary"
                         />
                       )}
                       <span className="relative z-10 block truncate">
@@ -1274,19 +1308,19 @@ export function HajjInquirySection({
                     >
                       <div className="flex items-center gap-2">
                         <Sparkles
-                          className="size-4 shrink-0 text-gold"
+                          className="size-4 shrink-0 text-gold-text"
                           aria-hidden="true"
                         />
-                        <h3 className="text-lg font-bold tracking-[-0.02em] text-white">
+                        <h3 className="text-base font-bold tracking-[-0.015em] text-primary sm:text-lg">
                           Target Inclusions &amp; Optional Add-Ons
                         </h3>
                       </div>
 
-                      <ul className="flex flex-col gap-2 text-xs text-white/90">
+                      <ul className="flex flex-col gap-2 text-xs text-foreground">
                         {CORE_INCLUSIONS.map((item) => (
                           <li key={item} className="flex items-start gap-2">
                             <Check
-                              className="mt-0.5 size-3.5 shrink-0 text-gold"
+                              className="mt-0.5 size-3.5 shrink-0 text-primary"
                               aria-hidden="true"
                             />
                             <span>{item}</span>
@@ -1294,28 +1328,28 @@ export function HajjInquirySection({
                         ))}
                       </ul>
 
-                      <div className="flex flex-col gap-2 border-t border-white/10 pt-3.5">
-                        <span className="text-xs font-semibold text-gold">
+                      <div className="flex flex-col gap-2 border-t border-border pt-3.5">
+                        <span className="text-xs font-semibold text-gold-text">
                           Optional Add-Ons (Estimated)
                         </span>
-                        <div className="flex items-center justify-between border-b border-white/10 pb-2 text-xs">
-                          <span className="text-white/85">
+                        <div className="flex items-center justify-between border-b border-border pb-2 text-xs">
+                          <span className="text-muted-foreground">
                             Qurbani / Adahi Sacrifice
                           </span>
-                          <span className="font-mono font-bold text-gold tabular-nums">
+                          <span className="font-mono font-bold text-primary tabular-nums">
                             {`~${formatPkr(55000)}`}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-white/85">
+                          <span className="text-muted-foreground">
                             Haramain High-Speed Train Ticket
                           </span>
-                          <span className="font-mono font-bold text-gold tabular-nums">
+                          <span className="font-mono font-bold text-primary tabular-nums">
                             {`~${formatPkr(61000)}`}
                           </span>
                         </div>
-                        <p className="text-[11px] text-white/65">
-                          * Subject to official Saudi Ministry of Hajj &amp; SAR
+                        <p className="text-xs text-muted-foreground">
+                          Subject to official Saudi Ministry of Hajj &amp; SAR
                           railway 2027 tariff confirmations.
                         </p>
                       </div>
@@ -1335,10 +1369,10 @@ export function HajjInquirySection({
                     >
                       <div className="flex items-center gap-2">
                         <FileText
-                          className="size-4 shrink-0 text-gold"
+                          className="size-4 shrink-0 text-gold-text"
                           aria-hidden="true"
                         />
-                        <h3 className="text-lg font-bold tracking-[-0.02em] text-white">
+                        <h3 className="text-base font-bold tracking-[-0.015em] text-primary sm:text-lg">
                           6 Documents for Hajj 2027 Readiness
                         </h3>
                       </div>
@@ -1347,16 +1381,16 @@ export function HajjInquirySection({
                         {HAJJ_READINESS_DOCUMENTS.map((doc, idx) => (
                           <li
                             key={doc.title}
-                            className="flex items-start gap-2.5 border-b border-white/10 pb-2.5 last:border-b-0 last:pb-0"
+                            className="flex items-start gap-2.5 border-b border-border pb-2.5 last:border-b-0 last:pb-0"
                           >
-                            <span className="shrink-0 font-mono text-xs font-bold text-gold tabular-nums">
+                            <span className="shrink-0 font-mono text-xs font-bold text-gold-text tabular-nums">
                               {String(idx + 1).padStart(2, "0")}
                             </span>
                             <div>
-                              <span className="block font-semibold text-white">
+                              <span className="block font-semibold text-primary">
                                 {doc.title}
                               </span>
-                              <p className="mt-0.5 text-[11px] leading-relaxed text-white/75">
+                              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                                 {doc.detail}
                               </p>
                             </div>
@@ -1379,52 +1413,52 @@ export function HajjInquirySection({
                     >
                       <div className="flex items-center gap-2">
                         <UserCheck
-                          className="size-4 shrink-0 text-gold"
+                          className="size-4 shrink-0 text-gold-text"
                           aria-hidden="true"
                         />
-                        <h3 className="text-lg font-bold tracking-[-0.02em] text-white">
+                        <h3 className="text-base font-bold tracking-[-0.015em] text-primary sm:text-lg">
                           3-Step Priority Quota Process
                         </h3>
                       </div>
 
                       <ol className="flex flex-col gap-3.5 text-xs">
                         <li className="flex items-start gap-3">
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-gold font-mono text-xs font-bold text-gold-foreground tabular-nums">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
                             1
                           </span>
                           <div>
-                            <span className="block font-semibold text-white">
+                            <span className="block font-semibold text-primary">
                               Select Preferred Maktab Tier
                             </span>
-                            <p className="mt-0.5 leading-relaxed text-white/75">
+                            <p className="mt-0.5 leading-relaxed text-muted-foreground">
                               Choose your target Maktab (A+, A, B, or C),
                               duration, and room occupancy.
                             </p>
                           </div>
                         </li>
                         <li className="flex items-start gap-3">
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-gold font-mono text-xs font-bold text-gold-foreground tabular-nums">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
                             2
                           </span>
                           <div>
-                            <span className="block font-semibold text-white">
+                            <span className="block font-semibold text-primary">
                               Priority Readiness Review
                             </span>
-                            <p className="mt-0.5 leading-relaxed text-white/75">
+                            <p className="mt-0.5 leading-relaxed text-muted-foreground">
                               Our Askari 10 Lahore desk verifies passport
                               validity and Pakistan or Diaspora routing.
                             </p>
                           </div>
                         </li>
                         <li className="flex items-start gap-3">
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-gold font-mono text-xs font-bold text-gold-foreground tabular-nums">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
                             3
                           </span>
                           <div>
-                            <span className="block font-semibold text-white">
+                            <span className="block font-semibold text-primary">
                               Official Quota Confirmation
                             </span>
-                            <p className="mt-0.5 leading-relaxed text-white/75">
+                            <p className="mt-0.5 leading-relaxed text-muted-foreground">
                               Upon official MoRA and Saudi Nusuk quota release,
                               pre-registered families receive priority allotment
                               notice.
@@ -1438,48 +1472,63 @@ export function HajjInquirySection({
               </AnimatePresence>
             </Tabs>
 
-            {/* Always-mounted Askari 10 Desk Hotlines + /hajj-2027 Hub Link */}
-            <div className="flex flex-col gap-2.5 border-t border-white/10 pt-4 text-xs">
+            {/* Askari 10 Desk Hotlines */}
+            <div className="flex flex-col gap-2.5 border-t border-border pt-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-white/90">
+                <span className="font-semibold text-primary">
                   Askari 10 Lahore Hajj Desk
                 </span>
-                <span className="text-[11px] text-white/70">
+                <span className="text-xs text-muted-foreground">
                   Mon to Sat, 9:00 AM to 8:00 PM PKT
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 font-mono font-semibold text-gold tabular-nums">
+              <div className="flex flex-wrap items-center gap-3 font-mono font-semibold text-primary tabular-nums">
                 <a
                   href={toTelHref(agencyWhatsapp)}
-                  className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                  className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
                 >
-                  <Phone className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{agencyWhatsapp}</span>
+                  <Phone
+                    className="size-3.5 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>{formatPkPhoneDisplay(agencyWhatsapp)}</span>
                 </a>
                 {secondaryPhone && (
                   <a
                     href={toTelHref(secondaryPhone)}
-                    className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                    className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
                   >
-                    <Phone className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{secondaryPhone}</span>
+                    <Phone
+                      className="size-3.5 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>{formatPkPhoneDisplay(secondaryPhone)}</span>
                   </a>
                 )}
               </div>
-              <Link
-                href="/hajj-2027"
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-sm pt-1 text-xs font-semibold text-gold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-              >
-                <span>Explore Full Hajj 2027 Maktab Guide</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <a
+                  href="#maktab-zone-comparison"
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                >
+                  <span>Compare Mina Camp Zones</span>
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </a>
+                <Link
+                  href="/contact"
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-semibold text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                >
+                  <span>Visit Lahore Office</span>
+                </Link>
+              </div>
             </div>
           </div>
 
-          {/* Right Column (7 cols): Compact Pre-Registration Concierge Card */}
+          {/* Right Column (7 cols): Light Pre-Registration Consultation Card */}
           <div
             id="hajj-reservation-card"
-            className="flex scroll-mt-20 flex-col gap-5 rounded-2xl border border-gold/40 bg-primary p-5 shadow-lg sm:p-6 lg:col-span-7"
+            tabIndex={-1}
+            className="flex scroll-mt-20 flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-xs outline-none sm:p-6 lg:col-span-7"
           >
             <AnimatePresence mode="wait" initial={false}>
               {confirmedResult ? (
@@ -1491,33 +1540,33 @@ export function HajjInquirySection({
                   transition={{ duration: 0.25, ease: HARAMAIN_EASE }}
                   className="flex flex-col gap-5 py-4 text-center"
                 >
-                  <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-gold/50 bg-gold/20 text-gold">
+                  <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-gold-border bg-accent/40 text-primary">
                     <CheckCircle2 className="size-8" aria-hidden="true" />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <h3 className="text-2xl font-bold tracking-[-0.02em] text-white">
+                    <h3 className="text-2xl font-bold tracking-[-0.02em] text-primary">
                       Hajj 2027 Pre-Registration Dispatched
                     </h3>
-                    <p className="mx-auto max-w-md text-xs text-white/85 sm:text-sm">
+                    <p className="mx-auto max-w-md text-xs text-muted-foreground sm:text-sm">
                       Your priority pre-registration for{" "}
-                      <strong className="text-gold">
+                      <strong className="text-primary">
                         {confirmedResult.selectedPkgTitle}
                       </strong>{" "}
                       has been assigned to our Senior Hajj Director in Lahore.
                     </p>
                   </div>
 
-                  <div className="mx-auto flex w-full max-w-sm flex-col gap-1 rounded-xl border border-gold/40 bg-sidebar px-5 py-4">
-                    <span className="text-xs font-semibold text-gold">
+                  <div className="mx-auto flex w-full max-w-sm flex-col gap-1 rounded-xl border border-gold-border bg-secondary/70 px-5 py-4">
+                    <span className="text-xs font-semibold text-gold-text">
                       Application Reference Code
                     </span>
-                    <div className="font-mono text-xl font-bold text-white tabular-nums sm:text-2xl">
+                    <div className="font-mono text-xl font-bold text-primary tabular-nums sm:text-2xl">
                       {confirmedResult.referenceNumber}
                     </div>
                   </div>
 
-                  <p className="mx-auto max-w-md text-xs leading-relaxed text-white/75">
+                  <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground">
                     Our Hajj operations team will connect with you via WhatsApp
                     and phone to review passport validity and notify you first
                     when official MoRA and Nusuk 2027 quotas open.
@@ -1534,7 +1583,7 @@ export function HajjInquirySection({
                       }
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold text-gold-foreground transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:w-auto sm:text-sm"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:w-auto sm:text-sm"
                     >
                       <MessageCircle className="size-4" aria-hidden="true" />
                       <span>Connect on WhatsApp</span>
@@ -1544,7 +1593,7 @@ export function HajjInquirySection({
                     <button
                       type="button"
                       onClick={handleTrackStatus}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-gold/40 bg-sidebar px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-gold transition-colors hover:bg-gold/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:w-auto"
+                      className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-gold-border bg-secondary px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
                     >
                       <Search className="size-3.5" aria-hidden="true" />
                       <span>Track Status Live</span>
@@ -1556,7 +1605,7 @@ export function HajjInquirySection({
                         setConfirmedResult(null)
                         setSubmissionKey(createHajjSubmissionKey())
                       }}
-                      className="inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-white/20 bg-sidebar-accent px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:w-auto"
+                      className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
                     >
                       New Pre-Registration
                     </button>
@@ -1594,14 +1643,14 @@ export function HajjInquirySection({
                   />
 
                   {/* Selected Package Header */}
-                  <div className="flex flex-col justify-between gap-3 border-b border-white/15 pb-3.5 sm:flex-row sm:items-center">
+                  <div className="flex flex-col justify-between gap-3 border-b border-border pb-3.5 sm:flex-row sm:items-center">
                     <div>
-                      <h3 className="text-xl font-bold tracking-[-0.02em] text-white">
+                      <h3 className="text-xl font-bold tracking-[-0.02em] text-primary">
                         {activePackage
                           ? `Maktab ${activePackage.maktab}: ${activePackage.title}`
                           : "Hajj 2027 Priority Consultation"}
                       </h3>
-                      <p className="mt-0.5 text-xs text-white/75">
+                      <p className="mt-0.5 text-xs text-muted-foreground">
                         {activePackage
                           ? `Mina & Arafat Maktab ${activePackage.maktab}, ${activePackage.duration}`
                           : "Priority notification upon official MoRA and Saudi Nusuk 2027 quota release"}
@@ -1609,14 +1658,14 @@ export function HajjInquirySection({
                     </div>
 
                     {activePackage && (
-                      <div className="shrink-0 rounded-xl border border-gold/40 bg-sidebar px-3.5 py-2 text-right">
-                        <span className="block text-[11px] font-semibold text-gold capitalize">
+                      <div className="shrink-0 rounded-xl border border-gold-border bg-accent/35 px-3.5 py-2 text-right">
+                        <span className="block text-xs font-semibold text-gold-text capitalize">
                           Indicative {selectedRoomType} rate
                         </span>
-                        <span className="font-mono text-base font-bold text-white tabular-nums">
+                        <span className="font-mono text-base font-bold text-primary tabular-nums">
                           {formatPkr(activePackage.pricing[selectedRoomType])}
                         </span>
-                        <span className="block text-[10px] text-white/70">
+                        <span className="block text-xs text-muted-foreground">
                           per person (non-binding)
                         </span>
                       </div>
@@ -1626,16 +1675,17 @@ export function HajjInquirySection({
                   {serverError && (
                     <Alert
                       variant="destructive"
-                      className="border-red-400/50 bg-red-950 text-red-100"
+                      role="alert"
+                      className="border-destructive/40 bg-destructive/5 text-destructive"
                     >
                       <AlertCircle
-                        className="text-red-300"
+                        className="text-destructive"
                         aria-hidden="true"
                       />
-                      <AlertTitle className="text-red-100">
+                      <AlertTitle className="text-destructive">
                         Pre-Registration Notice
                       </AlertTitle>
-                      <AlertDescription className="text-red-100/90">
+                      <AlertDescription className="text-destructive/90">
                         {serverError}
                       </AlertDescription>
                     </Alert>
@@ -1645,7 +1695,7 @@ export function HajjInquirySection({
                   <div className="flex flex-col gap-1.5">
                     <span
                       id="h-room-category-label"
-                      className="text-xs font-medium text-white/90"
+                      className="text-xs font-semibold text-foreground"
                     >
                       Room Accommodation Category *
                     </span>
@@ -1675,7 +1725,7 @@ export function HajjInquirySection({
                               <ToggleGroupItem
                                 key={tierKey}
                                 value={tierKey}
-                                className="flex h-auto flex-col items-center justify-center rounded-xl border border-white/15 bg-sidebar-accent px-2.5 py-2 text-center text-white/85 transition-colors hover:border-gold/40 hover:bg-sidebar-accent/80 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold aria-pressed:border-gold aria-pressed:bg-gold/20 aria-pressed:text-gold data-pressed:border-gold data-pressed:bg-gold/20 data-pressed:text-gold data-pressed:ring-1 data-pressed:ring-gold motion-reduce:transition-none"
+                                className="flex h-auto cursor-pointer flex-col items-center justify-center rounded-xl border border-border bg-secondary/50 px-2.5 py-2 text-center text-foreground transition-colors hover:border-gold-border hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-accent/40 aria-pressed:text-primary data-pressed:border-primary data-pressed:bg-accent/40 data-pressed:text-primary data-pressed:ring-1 data-pressed:ring-primary motion-reduce:transition-none"
                               >
                                 <span className="block text-xs font-semibold">
                                   {tierKey === "quad"
@@ -1685,7 +1735,7 @@ export function HajjInquirySection({
                                       : "Double (2-Bed)"}
                                 </span>
                                 {activePackage && (
-                                  <span className="mt-0.5 block font-mono text-xs font-bold text-white tabular-nums">
+                                  <span className="mt-0.5 block font-mono text-xs font-bold text-primary tabular-nums">
                                     {formatPkr(activePackage.pricing[tierKey])}
                                   </span>
                                 )}
@@ -1707,7 +1757,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-name"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               Lead Pilgrim Name *
                             </FieldLabel>
@@ -1716,12 +1766,12 @@ export function HajjInquirySection({
                               id="h-name"
                               placeholder="e.g. Tariq Mansoor"
                               aria-invalid={fieldState.invalid}
-                              className="h-9 border-white/25 bg-sidebar text-white placeholder:text-white/45 focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                              className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                               required
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -1734,10 +1784,10 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-country"
-                              className="flex items-center gap-1 text-xs text-white/90"
+                              className="flex items-center gap-1 text-xs font-medium text-foreground"
                             >
                               <Globe
-                                className="size-3 text-gold"
+                                className="size-3 text-gold-text"
                                 aria-hidden="true"
                               />
                               <span>Country *</span>
@@ -1763,7 +1813,7 @@ export function HajjInquirySection({
                             >
                               <SelectTrigger
                                 id="h-country"
-                                className="h-9 w-full border-white/25 bg-sidebar px-2.5 text-sm text-white focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[size=default]:h-9"
+                                className="h-10 w-full border-input bg-background px-2.5 text-sm text-foreground focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-10"
                               >
                                 <SelectValue />
                               </SelectTrigger>
@@ -1779,7 +1829,7 @@ export function HajjInquirySection({
                             </Select>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -1792,7 +1842,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-city"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               City of Residence *
                             </FieldLabel>
@@ -1806,7 +1856,7 @@ export function HajjInquirySection({
                                   : "London / Toronto"
                               }
                               aria-invalid={fieldState.invalid}
-                              className="h-9 border-white/25 bg-sidebar text-white placeholder:text-white/45 focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                              className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                               required
                             />
                             <datalist id="hajj-city-suggestions">
@@ -1816,7 +1866,7 @@ export function HajjInquirySection({
                             </datalist>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -1832,7 +1882,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-phone"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               Phone Number (PK or International) *
                             </FieldLabel>
@@ -1853,12 +1903,12 @@ export function HajjInquirySection({
                                   form.setValue("customerWhatsapp", val)
                                 }
                               }}
-                              className="h-9 border-white/25 bg-sidebar font-mono text-white tabular-nums placeholder:text-white/45 focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                              className="h-10 border-input bg-background font-mono text-foreground tabular-nums placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                               required
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -1871,7 +1921,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-wa"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               WhatsApp Number *
                             </FieldLabel>
@@ -1881,12 +1931,12 @@ export function HajjInquirySection({
                               type="tel"
                               placeholder="0327 4029701 or +44 7911 123456"
                               aria-invalid={fieldState.invalid}
-                              className="h-9 border-white/25 bg-sidebar font-mono text-white tabular-nums placeholder:text-white/45 focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                              className="h-10 border-input bg-background font-mono text-foreground tabular-nums placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                               required
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -1902,7 +1952,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-email"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               Email Address (Optional)
                             </FieldLabel>
@@ -1912,11 +1962,11 @@ export function HajjInquirySection({
                               type="email"
                               placeholder="tariq@example.com"
                               aria-invalid={fieldState.invalid}
-                              className="h-9 border-white/25 bg-sidebar text-white placeholder:text-white/45 focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                              className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                             />
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -1929,7 +1979,7 @@ export function HajjInquirySection({
                           <Field>
                             <FieldLabel
                               htmlFor="h-blood"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               Blood Group (Optional)
                             </FieldLabel>
@@ -1942,7 +1992,7 @@ export function HajjInquirySection({
                             >
                               <SelectTrigger
                                 id="h-blood"
-                                className="h-9 w-full border-white/25 bg-sidebar px-2.5 text-sm text-white focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[size=default]:h-9"
+                                className="h-10 w-full border-input bg-background px-2.5 text-sm text-foreground focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-10"
                               >
                                 <SelectValue />
                               </SelectTrigger>
@@ -1970,7 +2020,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-adults"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               Adults (12+ yrs) *
                             </FieldLabel>
@@ -1985,7 +2035,7 @@ export function HajjInquirySection({
                                 aria-label="Decrease Adults"
                                 disabled={adults <= 1}
                                 onClick={() => updateAdults(-1)}
-                                className="min-h-9 min-w-9 border-white/25 bg-sidebar text-white hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Minus aria-hidden="true" />
                               </Button>
@@ -2012,7 +2062,7 @@ export function HajjInquirySection({
                                   }
                                 }}
                                 aria-invalid={fieldState.invalid}
-                                className="h-9 min-w-0 flex-1 [appearance:textfield] border-white/25 bg-sidebar text-center font-mono text-sm font-bold text-white tabular-nums focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                className="h-10 min-w-0 flex-1 [appearance:textfield] border-input bg-background text-center font-mono text-sm font-bold text-primary tabular-nums focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                 required
                               />
                               <Button
@@ -2022,14 +2072,14 @@ export function HajjInquirySection({
                                 aria-label="Increase Adults"
                                 disabled={adults >= 30}
                                 onClick={() => updateAdults(1)}
-                                className="min-h-9 min-w-9 border-white/25 bg-sidebar text-white hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Plus aria-hidden="true" />
                               </Button>
                             </ButtonGroup>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -2042,7 +2092,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-children"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               Children (2 to 11 yrs)
                             </FieldLabel>
@@ -2057,7 +2107,7 @@ export function HajjInquirySection({
                                 aria-label="Decrease Children"
                                 disabled={children <= 0}
                                 onClick={() => updateChildren(-1)}
-                                className="min-h-9 min-w-9 border-white/25 bg-sidebar text-white hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Minus aria-hidden="true" />
                               </Button>
@@ -2079,7 +2129,7 @@ export function HajjInquirySection({
                                   field.onChange(next)
                                 }}
                                 aria-invalid={fieldState.invalid}
-                                className="h-9 min-w-0 flex-1 [appearance:textfield] border-white/25 bg-sidebar text-center font-mono text-sm font-bold text-white tabular-nums focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                className="h-10 min-w-0 flex-1 [appearance:textfield] border-input bg-background text-center font-mono text-sm font-bold text-primary tabular-nums focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
                               <Button
                                 type="button"
@@ -2088,14 +2138,14 @@ export function HajjInquirySection({
                                 aria-label="Increase Children"
                                 disabled={children >= 20}
                                 onClick={() => updateChildren(1)}
-                                className="min-h-9 min-w-9 border-white/25 bg-sidebar text-white hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Plus aria-hidden="true" />
                               </Button>
                             </ButtonGroup>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -2108,7 +2158,7 @@ export function HajjInquirySection({
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel
                               htmlFor="h-infants"
-                              className="text-xs text-white/90"
+                              className="text-xs font-medium text-foreground"
                             >
                               Infants (&lt;2 yrs)
                             </FieldLabel>
@@ -2123,7 +2173,7 @@ export function HajjInquirySection({
                                 aria-label="Decrease Infants"
                                 disabled={infants <= 0}
                                 onClick={() => updateInfants(-1)}
-                                className="min-h-9 min-w-9 border-white/25 bg-sidebar text-white hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Minus aria-hidden="true" />
                               </Button>
@@ -2145,7 +2195,7 @@ export function HajjInquirySection({
                                   field.onChange(next)
                                 }}
                                 aria-invalid={fieldState.invalid}
-                                className="h-9 min-w-0 flex-1 [appearance:textfield] border-white/25 bg-sidebar text-center font-mono text-sm font-bold text-white tabular-nums focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                className="h-10 min-w-0 flex-1 [appearance:textfield] border-input bg-background text-center font-mono text-sm font-bold text-primary tabular-nums focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
                               <Button
                                 type="button"
@@ -2154,14 +2204,14 @@ export function HajjInquirySection({
                                 aria-label="Increase Infants"
                                 disabled={infants >= Math.min(10, adults)}
                                 onClick={() => updateInfants(1)}
-                                className="min-h-9 min-w-9 border-white/25 bg-sidebar text-white hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Plus aria-hidden="true" />
                               </Button>
                             </ButtonGroup>
                             <FieldError
                               errors={[fieldState.error]}
-                              className="text-xs font-medium text-gold"
+                              className="text-xs font-medium text-destructive"
                             />
                           </Field>
                         )}
@@ -2176,20 +2226,20 @@ export function HajjInquirySection({
                         render={({ field }) => (
                           <label
                             htmlFor="opt-qurbani"
-                            className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/15 bg-sidebar-accent px-3 py-2 text-xs transition-colors hover:border-gold/40 motion-reduce:transition-none"
+                            className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-secondary/45 px-3 py-2 text-xs transition-colors hover:border-gold-border motion-reduce:transition-none"
                           >
-                            <span className="flex items-center gap-2 text-white">
+                            <span className="flex items-center gap-2 text-foreground">
                               <Checkbox
                                 id="opt-qurbani"
                                 checked={field.value}
                                 onCheckedChange={(checked) =>
                                   field.onChange(checked === true)
                                 }
-                                className="border-white/40 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-checked:border-gold data-checked:bg-gold data-checked:text-gold-foreground"
+                                className="border-input focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
                               />
                               <span>Qurbani / Adahi</span>
                             </span>
-                            <span className="font-mono font-semibold text-gold tabular-nums">
+                            <span className="font-mono font-semibold text-gold-text tabular-nums">
                               {`~${formatPkr(55000)}`}
                             </span>
                           </label>
@@ -2202,20 +2252,20 @@ export function HajjInquirySection({
                         render={({ field }) => (
                           <label
                             htmlFor="opt-train"
-                            className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/15 bg-sidebar-accent px-3 py-2 text-xs transition-colors hover:border-gold/40 motion-reduce:transition-none"
+                            className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-secondary/45 px-3 py-2 text-xs transition-colors hover:border-gold-border motion-reduce:transition-none"
                           >
-                            <span className="flex items-center gap-2 text-white">
+                            <span className="flex items-center gap-2 text-foreground">
                               <Checkbox
                                 id="opt-train"
                                 checked={field.value}
                                 onCheckedChange={(checked) =>
                                   field.onChange(checked === true)
                                 }
-                                className="border-white/40 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-checked:border-gold data-checked:bg-gold data-checked:text-gold-foreground"
+                                className="border-input focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
                               />
                               <span>Haramain Train</span>
                             </span>
-                            <span className="font-mono font-semibold text-gold tabular-nums">
+                            <span className="font-mono font-semibold text-gold-text tabular-nums">
                               {`~${formatPkr(61000)}`}
                             </span>
                           </label>
@@ -2231,7 +2281,7 @@ export function HajjInquirySection({
                         <Field data-invalid={fieldState.invalid}>
                           <FieldLabel
                             htmlFor="h-notes"
-                            className="text-xs text-white/90"
+                            className="text-xs font-medium text-foreground"
                           >
                             Special Accommodation, Wheelchair or Diaspora Notes
                           </FieldLabel>
@@ -2242,11 +2292,11 @@ export function HajjInquirySection({
                             maxLength={1000}
                             placeholder="Elderly mobility assistance, overseas gateway, or suite requests…"
                             aria-invalid={fieldState.invalid}
-                            className="min-h-14 border-white/25 bg-sidebar text-white placeholder:text-white/45 focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                            className="min-h-14 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                           />
                           <FieldError
                             errors={[fieldState.error]}
-                            className="text-xs font-medium text-gold"
+                            className="text-xs font-medium text-destructive"
                           />
                         </Field>
                       )}
@@ -2256,7 +2306,7 @@ export function HajjInquirySection({
                   <Button
                     type="submit"
                     disabled={hajjMutation.isPending}
-                    className="min-h-11 w-full bg-gold py-2.5 text-sm font-bold text-gold-foreground hover:bg-gold/90 focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                    className="min-h-11 w-full bg-primary py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary-hover focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {hajjMutation.isPending && (
                       <Spinner data-icon="inline-start" aria-hidden="true" />
@@ -2264,9 +2314,9 @@ export function HajjInquirySection({
                     <span>Submit Indicative Hajj 2027 Pre-Registration</span>
                   </Button>
 
-                  <div className="flex items-center gap-2 border-t border-white/10 pt-3 text-xs text-white/75">
+                  <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
                     <ShieldCheck
-                      className="size-4 shrink-0 text-gold"
+                      className="size-4 shrink-0 text-gold-text"
                       aria-hidden="true"
                     />
                     <span>

@@ -53,6 +53,7 @@ import {
   toTelHref,
 } from "@/lib/company-info"
 import { readStoredAttribution } from "@/lib/seo/utm"
+import { cn } from "@/lib/utils"
 
 export interface AgencyContactInfo {
   agencyName: string
@@ -69,8 +70,9 @@ export interface AgencyContactInfo {
   ntnNumber?: string | null
 }
 
-interface ContactSectionProps {
+export interface ContactSectionProps {
   settings?: AgencyContactInfo | null
+  variant?: "full" | "form-only"
 }
 
 const CONTACT_SUBJECT_ITEMS = [
@@ -133,8 +135,13 @@ function cleanLicenseValue(val?: string | null): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
-export function ContactSection({ settings }: ContactSectionProps) {
+export function ContactSection({
+  settings,
+  variant = "full",
+}: ContactSectionProps) {
   const info = settings || DEFAULT_COMPANY_INFO
+  const isFormOnly = variant === "form-only"
+  const FormHeadingTag = isFormOnly ? "h2" : "h3"
   const queryClient = useSafeQueryClient()
   const [success, setSuccess] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
@@ -263,6 +270,265 @@ export function ContactSection({ settings }: ContactSectionProps) {
   if (mora) verifiedLicenses.push({ label: "MoRA / HGO", value: mora })
   if (iata) verifiedLicenses.push({ label: "IATA", value: iata })
   if (ntn) verifiedLicenses.push({ label: "NTN", value: ntn })
+
+  const formSurface = (
+    <div
+      className={cn(
+        "flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8",
+        !isFormOnly && "h-full"
+      )}
+    >
+      <div className="flex flex-col gap-1">
+        <FormHeadingTag
+          id={isFormOnly ? "contact-form-heading" : undefined}
+          className={cn(
+            "font-display text-xl font-bold tracking-tight sm:text-2xl",
+            isFormOnly ? "text-primary" : "text-foreground"
+          )}
+        >
+          Send a Direct Message
+        </FormHeadingTag>
+        <p className="text-xs text-muted-foreground sm:text-sm">
+          Have a specific itinerary request or flight inquiry? Our team responds
+          within 24 hours.
+        </p>
+      </div>
+
+      {success && !serverError && (
+        <Alert
+          role="status"
+          aria-live="polite"
+          className="border-primary/30 bg-primary/10 text-primary"
+        >
+          <CheckCircle2 aria-hidden="true" />
+          <AlertTitle>Inquiry Received</AlertTitle>
+          <AlertDescription className="text-primary/90">
+            Thank you! Your message has been routed to our Lahore concierge
+            team. We will call or WhatsApp you promptly.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {serverError && (
+        <Alert
+          role="alert"
+          variant="destructive"
+          className="border-destructive/30 bg-destructive/10 text-destructive"
+        >
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>Please Check Your Inquiry</AlertTitle>
+          <AlertDescription>{serverError}</AlertDescription>
+        </Alert>
+      )}
+
+      <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+        {/* Hidden Honeypot Anti-Spam Trap (`T-055`) */}
+        <Controller
+          name="honeypot"
+          control={form.control}
+          render={({ field }) => (
+            <div className="sr-only" aria-hidden="true">
+              <label htmlFor="c-website">Company Website</label>
+              <input
+                id="c-website"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={field.value}
+                onChange={(e) => field.onChange(e.target.value)}
+              />
+            </div>
+          )}
+        />
+
+        <FieldGroup className="gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Controller
+              name="name"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel
+                    htmlFor="c-name"
+                    className="text-xs font-semibold"
+                  >
+                    Your Full Name *
+                  </FieldLabel>
+                  <Input
+                    {...field}
+                    id="c-name"
+                    placeholder="e.g. Asad Qureshi"
+                    aria-invalid={fieldState.invalid}
+                    className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
+                    required
+                  />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+
+            <Controller
+              name="email"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel
+                    htmlFor="c-email"
+                    className="text-xs font-semibold"
+                  >
+                    Email Address (Optional)
+                  </FieldLabel>
+                  <Input
+                    {...field}
+                    id="c-email"
+                    type="email"
+                    placeholder="asad@example.com"
+                    aria-invalid={fieldState.invalid}
+                    className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
+                  />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Controller
+              name="phone"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel
+                    htmlFor="c-phone"
+                    className="text-xs font-semibold"
+                  >
+                    Phone Number *
+                  </FieldLabel>
+                  <Input
+                    {...field}
+                    id="c-phone"
+                    type="tel"
+                    placeholder="0327 4029701 or +44 7911 123456"
+                    aria-invalid={fieldState.invalid}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      const prevPhone = form.getValues("phone")
+                      const prevWa = form.getValues("whatsapp")
+                      field.onChange(val)
+                      if (!prevWa || prevWa === prevPhone) {
+                        form.setValue("whatsapp", val)
+                      }
+                    }}
+                    className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
+                    required
+                  />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+
+            <Controller
+              name="whatsapp"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor="c-wa" className="text-xs font-semibold">
+                    WhatsApp Number
+                  </FieldLabel>
+                  <Input
+                    {...field}
+                    id="c-wa"
+                    type="tel"
+                    placeholder="0327 4029701"
+                    aria-invalid={fieldState.invalid}
+                    className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
+                  />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+          </div>
+
+          <Controller
+            name="subject"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="c-sub" className="text-xs font-semibold">
+                  Inquiry Subject
+                </FieldLabel>
+                <Select
+                  items={CONTACT_SUBJECT_ITEMS}
+                  value={field.value}
+                  disabled={inquiryMutation.isPending}
+                  onValueChange={(nextVal) => {
+                    if (nextVal !== null) field.onChange(nextVal)
+                  }}
+                >
+                  <SelectTrigger
+                    id="c-sub"
+                    className="min-h-11 w-full bg-background px-3 text-sm text-foreground data-[size=default]:h-11"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {CONTACT_SUBJECT_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+
+          <Controller
+            name="message"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="c-msg" className="text-xs font-semibold">
+                  How can we assist your journey? *
+                </FieldLabel>
+                <Textarea
+                  {...field}
+                  id="c-msg"
+                  rows={4}
+                  placeholder="Tell us about your estimated travel month, party size, preferred hotel distance from Haram, or specific airline..."
+                  aria-invalid={fieldState.invalid}
+                  className="bg-background focus-visible:outline-2 focus-visible:outline-primary"
+                  required
+                />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+
+          <Button
+            type="submit"
+            disabled={inquiryMutation.isPending}
+            className="min-h-11 w-full bg-primary py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {inquiryMutation.isPending ? (
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <Send data-icon="inline-start" aria-hidden="true" />
+            )}
+            <span>Send Inquiry to Concierge</span>
+          </Button>
+        </FieldGroup>
+      </form>
+    </div>
+  )
+
+  if (isFormOnly) {
+    return formSurface
+  }
 
   return (
     <section
@@ -463,259 +729,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
 
           {/* Right Panel: Alabaster Direct Concierge Inquiry Form (7 cols) */}
           <div className="flex min-w-0 flex-col lg:col-span-7">
-            <div className="flex h-full flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8">
-              <div>
-                <h3 className="font-display text-xl font-bold text-foreground sm:text-2xl">
-                  Send a Direct Message
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-                  Have a specific itinerary request or flight inquiry? Our team
-                  responds within 24 hours.
-                </p>
-              </div>
-
-              {success && !serverError && (
-                <Alert
-                  role="status"
-                  aria-live="polite"
-                  className="border-primary/30 bg-primary/10 text-primary"
-                >
-                  <CheckCircle2 aria-hidden="true" />
-                  <AlertTitle>Inquiry Received</AlertTitle>
-                  <AlertDescription className="text-primary/90">
-                    Thank you! Your message has been routed to our Lahore
-                    concierge team. We will call or WhatsApp you promptly.
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {serverError && (
-                <Alert
-                  variant="destructive"
-                  className="border-destructive/30 bg-destructive/10 text-destructive"
-                >
-                  <AlertCircle aria-hidden="true" />
-                  <AlertTitle>Please Check Your Inquiry</AlertTitle>
-                  <AlertDescription>{serverError}</AlertDescription>
-                </Alert>
-              )}
-
-              <form
-                onSubmit={onSubmit}
-                className="flex flex-col gap-4"
-                noValidate
-              >
-                {/* Hidden Honeypot Anti-Spam Trap (`T-055`) */}
-                <Controller
-                  name="honeypot"
-                  control={form.control}
-                  render={({ field }) => (
-                    <div className="sr-only" aria-hidden="true">
-                      <label htmlFor="c-website">Company Website</label>
-                      <input
-                        id="c-website"
-                        name="website"
-                        type="text"
-                        tabIndex={-1}
-                        autoComplete="off"
-                        value={field.value}
-                        onChange={(e) => field.onChange(e.target.value)}
-                      />
-                    </div>
-                  )}
-                />
-
-                <FieldGroup className="gap-4">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Controller
-                      name="name"
-                      control={form.control}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel
-                            htmlFor="c-name"
-                            className="text-xs font-semibold"
-                          >
-                            Your Full Name *
-                          </FieldLabel>
-                          <Input
-                            {...field}
-                            id="c-name"
-                            placeholder="e.g. Asad Qureshi"
-                            aria-invalid={fieldState.invalid}
-                            className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
-                            required
-                          />
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-
-                    <Controller
-                      name="email"
-                      control={form.control}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel
-                            htmlFor="c-email"
-                            className="text-xs font-semibold"
-                          >
-                            Email Address (Optional)
-                          </FieldLabel>
-                          <Input
-                            {...field}
-                            id="c-email"
-                            type="email"
-                            placeholder="asad@example.com"
-                            aria-invalid={fieldState.invalid}
-                            className="min-h-11 bg-background focus-visible:outline-2 focus-visible:outline-primary"
-                          />
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Controller
-                      name="phone"
-                      control={form.control}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel
-                            htmlFor="c-phone"
-                            className="text-xs font-semibold"
-                          >
-                            Phone Number *
-                          </FieldLabel>
-                          <Input
-                            {...field}
-                            id="c-phone"
-                            type="tel"
-                            placeholder="0327 4029701 or +44 7911 123456"
-                            aria-invalid={fieldState.invalid}
-                            onChange={(e) => {
-                              const val = e.target.value
-                              const prevPhone = form.getValues("phone")
-                              const prevWa = form.getValues("whatsapp")
-                              field.onChange(val)
-                              if (!prevWa || prevWa === prevPhone) {
-                                form.setValue("whatsapp", val)
-                              }
-                            }}
-                            className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
-                            required
-                          />
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-
-                    <Controller
-                      name="whatsapp"
-                      control={form.control}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel
-                            htmlFor="c-wa"
-                            className="text-xs font-semibold"
-                          >
-                            WhatsApp Number
-                          </FieldLabel>
-                          <Input
-                            {...field}
-                            id="c-wa"
-                            type="tel"
-                            placeholder="0327 4029701"
-                            aria-invalid={fieldState.invalid}
-                            className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
-                          />
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-                  </div>
-
-                  <Controller
-                    name="subject"
-                    control={form.control}
-                    render={({ field, fieldState }) => (
-                      <Field data-invalid={fieldState.invalid}>
-                        <FieldLabel
-                          htmlFor="c-sub"
-                          className="text-xs font-semibold"
-                        >
-                          Inquiry Subject
-                        </FieldLabel>
-                        <Select
-                          items={CONTACT_SUBJECT_ITEMS}
-                          value={field.value}
-                          disabled={inquiryMutation.isPending}
-                          onValueChange={(nextVal) => {
-                            if (nextVal !== null) field.onChange(nextVal)
-                          }}
-                        >
-                          <SelectTrigger
-                            id="c-sub"
-                            className="min-h-11 w-full bg-background px-3 text-sm text-foreground data-[size=default]:h-11"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent alignItemWithTrigger={false}>
-                            <SelectGroup>
-                              {CONTACT_SUBJECT_ITEMS.map((item) => (
-                                <SelectItem key={item.value} value={item.value}>
-                                  {item.label}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
-                        <FieldError errors={[fieldState.error]} />
-                      </Field>
-                    )}
-                  />
-
-                  <Controller
-                    name="message"
-                    control={form.control}
-                    render={({ field, fieldState }) => (
-                      <Field data-invalid={fieldState.invalid}>
-                        <FieldLabel
-                          htmlFor="c-msg"
-                          className="text-xs font-semibold"
-                        >
-                          How can we assist your journey? *
-                        </FieldLabel>
-                        <Textarea
-                          {...field}
-                          id="c-msg"
-                          rows={4}
-                          placeholder="Tell us about your estimated travel month, party size, preferred hotel distance from Haram, or specific airline..."
-                          aria-invalid={fieldState.invalid}
-                          className="bg-background focus-visible:outline-2 focus-visible:outline-primary"
-                          required
-                        />
-                        <FieldError errors={[fieldState.error]} />
-                      </Field>
-                    )}
-                  />
-
-                  <Button
-                    type="submit"
-                    disabled={inquiryMutation.isPending}
-                    className="min-h-11 w-full bg-primary py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    {inquiryMutation.isPending ? (
-                      <Spinner data-icon="inline-start" aria-hidden="true" />
-                    ) : (
-                      <Send data-icon="inline-start" aria-hidden="true" />
-                    )}
-                    <span>Send Inquiry to Concierge</span>
-                  </Button>
-                </FieldGroup>
-              </form>
-            </div>
+            {formSurface}
           </div>
         </div>
       </div>

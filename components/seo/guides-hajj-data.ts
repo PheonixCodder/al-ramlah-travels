@@ -11,6 +11,21 @@ export const HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL =
 export const HAJJ_FAQ_SECTION_HEADING =
   "Frequently Asked Questions — Hajj 2027 Pre-Registration" as const
 
+export type HajjMaktabCode = "A+" | "A" | "B" | "C"
+
+export function coerceMaktabCode(raw: string): HajjMaktabCode {
+  const cleaned = (raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\bMAKTAB\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  if (/(?:^|[\s(])A\+/.test(cleaned)) return "A+"
+  if (/\bB\b/.test(cleaned)) return "B"
+  if (/\bC\b/.test(cleaned)) return "C"
+  return "A"
+}
+
 export function formatIndicativePriceRange(
   sharingPkr: number,
   doublePkr?: number | null

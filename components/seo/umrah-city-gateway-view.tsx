@@ -2,19 +2,14 @@ import * as React from "react"
 import Link from "next/link"
 import {
   ArrowRight,
-  Compass,
   HelpCircle,
   MapPin,
-  MessageCircle,
   Phone,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
-import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
 import { AirlineLogo } from "@/components/public/airline-logo"
-import { ArabicText } from "@/components/public/arabic-text"
-import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { formatPkr } from "@/components/public/public-utils"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
 import { UMRAH_CITY_GATEWAY_PROFILES } from "@/components/seo/umrah-city-gateway-data"
 import { Badge } from "@/components/ui/badge"
@@ -33,9 +28,9 @@ import {
   toTelHref,
   type ResolvedCompanyInfo,
 } from "@/lib/company-info"
-import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import type { UmrahGatewayCorridorPageData } from "@/lib/seo/corridor-queries"
 import {
+  buildBreadcrumbJsonLd,
   buildFaqPageJsonLd,
   JsonLd,
   ORGANIZATION_JSONLD_ID,
@@ -290,14 +285,19 @@ export function UmrahCityGatewayView({
     },
   }
 
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { label: "Home", href: "/" },
+    { label: "Umrah Packages", href: "/umrah-packages" },
+    {
+      label: `From ${gateway.cityName} (${gateway.airportCode})`,
+      href: `/umrah-packages/${gateway.routeSegment}`,
+    },
+  ])
   const faqJsonLd = buildFaqPageJsonLd(faqs)
-  const schemas = faqJsonLd ? [collectionJsonLd, faqJsonLd] : [collectionJsonLd]
+  const schemas = faqJsonLd
+    ? [collectionJsonLd, faqJsonLd, breadcrumbJsonLd]
+    : [collectionJsonLd, breadcrumbJsonLd]
 
-  const whatsappHref = toWaMeUrl(
-    company.primaryWhatsapp,
-    tierOneProfile?.whatsappPrefillMessage ??
-      `Assalam-o-Alaikum Al Ramlah Travels, please share upcoming Umrah packages departing from ${gateway.cityName} (${gateway.airportCode}) in PKR.`
-  )
   const primaryTelHref = toTelHref(company.primaryWhatsapp)
   const primaryPhoneDisplay = formatPkPhoneDisplay(company.primaryWhatsapp)
 
@@ -305,174 +305,95 @@ export function UmrahCityGatewayView({
     <div className="min-h-screen bg-background">
       <JsonLd data={schemas} />
 
-      {/* 1. Breadcrumbs + Emerald Corridor Header */}
-      <header className="relative overflow-hidden border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div
-          aria-hidden="true"
-          className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <h1 className="sr-only">
+          Umrah Packages from {gateway.cityName} ({gateway.airportCode})
+        </h1>
+
+        {/* 1. Live Interactive UmrahFlightBoard Locked to Gateway (Results-First Above the Fold) */}
+        <UmrahFlightBoard
+          initialBoard={effectiveBoard}
+          initialFilters={effectiveFilters}
+          agencyWhatsapp={company.primaryWhatsapp}
+          lockedGatewayCode={gateway.airportCode}
+          lockedGatewayName={gateway.cityName}
+          basePath={`/umrah-packages/${gateway.routeSegment}`}
         />
 
-        <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <PublicBreadcrumbs
-            items={[
-              { label: "Home", href: "/" },
-              { label: "Umrah Packages", href: "/umrah-packages" },
-              {
-                label: `From ${gateway.cityName} (${gateway.airportCode})`,
-                href: `/umrah-packages/${gateway.routeSegment}`,
-              },
-            ]}
-            tone="dark"
-          />
-
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-            <div className="flex max-w-3xl min-w-0 flex-col gap-2">
-              <h1 className="text-3xl font-bold tracking-[-0.02em] text-white sm:text-4xl">
-                Umrah Packages from {gateway.cityName} ({gateway.airportCode})
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <ArabicText className="text-sm font-semibold text-gold">
-                  {BRAND_ARABIC_NAME}
-                </ArabicText>
-                {stats.lowestPackagePkr !== null &&
-                stats.lowestPackagePkr > 0 ? (
-                  <span className="rounded-full bg-gold px-3 py-0.5 text-xs font-bold text-gold-foreground tabular-nums">
-                    Starting from {formatPkr(stats.lowestPackagePkr)}
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-sidebar-accent px-3 py-0.5 text-xs font-semibold text-gold">
-                    {gateway.province}
-                  </span>
-                )}
-              </div>
-
-              <p className="text-xs leading-relaxed text-sidebar-foreground/85 sm:text-sm">
-                {tierOneProfile?.answerFirstLead ?? gateway.terminalBriefing}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                href={`/custom-umrah?departureCity=${gateway.airportCode}`}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-gold-foreground shadow-2xs transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none"
-              >
-                <Compass className="size-3.5" aria-hidden="true" />
-                <span>Custom {gateway.airportCode} Plan</span>
-              </Link>
-
-              <Link
-                href="/custom-umrah"
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-              >
-                <Sparkles className="size-3.5 text-gold" aria-hidden="true" />
-                <span>5-Pillar Builder</span>
-              </Link>
-
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-              >
-                <MessageCircle
-                  className="size-3.5 text-gold"
-                  aria-hidden="true"
-                />
-                <span>{gateway.cityName} Desk</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {/* 2. 4 KPI Stat Cards */}
-        <section
-          aria-label={`${gateway.cityName} Umrah corridor key figures`}
-          className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
-        >
-          <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Lowest Package Fare
-            </span>
-            <span className="text-xl font-bold text-primary tabular-nums">
-              {stats.lowestPackagePkr !== null && stats.lowestPackagePkr > 0
-                ? formatPkr(stats.lowestPackagePkr)
-                : "On Request"}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Per adult bed, live PKR
-            </span>
-          </Card>
-
-          <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Upcoming Flights
-            </span>
-            <span className="text-xl font-bold text-foreground tabular-nums">
-              {stats.upcomingFlightsCount}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Active {gateway.airportCode} departures
-            </span>
-          </Card>
-
-          <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Hotel Combinations
-            </span>
-            <span className="text-xl font-bold text-foreground tabular-nums">
-              {stats.totalCombinationsCount.toLocaleString()}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Makkah &amp; Madinah pairs
-            </span>
-          </Card>
-
-          <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Closest Haram Stay
-            </span>
-            <span className="text-xl font-bold text-foreground tabular-nums">
-              {stats.closestHaramMeters !== null
-                ? `${stats.closestHaramMeters} m`
-                : "Courtyard"}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Masjid al-Haram proximity
-            </span>
-          </Card>
-        </section>
-
-        {/* 3. Live Interactive UmrahFlightBoard Locked to Gateway */}
+        {/* 2. Gateway Briefing & 4 KPI Stat Cards */}
         <section
           aria-labelledby="city-board-heading"
           className="flex flex-col gap-4"
         >
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             <h2
               id="city-board-heading"
               className="text-2xl font-bold tracking-[-0.02em] text-foreground"
             >
-              {gateway.cityName} ({gateway.airportCode}) Live Flight &amp; Hotel
-              Explorer
+              {gateway.cityName} ({gateway.airportCode}) Departure Corridor
+              Overview
             </h2>
-            <p className="text-xs text-muted-foreground sm:text-sm">
-              Expand any {gateway.airportCode} departure to compare Makkah and
-              Madinah hotels across Sharing, Quint, Quad, Triple, and Double
-              rooms.
+            <p className="max-w-4xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
+              {tierOneProfile?.answerFirstLead ?? gateway.terminalBriefing}
             </p>
           </div>
 
-          <UmrahFlightBoard
-            initialBoard={effectiveBoard}
-            initialFilters={effectiveFilters}
-            agencyWhatsapp={company.primaryWhatsapp}
-            lockedGatewayCode={gateway.airportCode}
-            lockedGatewayName={gateway.cityName}
-            basePath={`/umrah-packages/${gateway.routeSegment}`}
-          />
+          <div
+            aria-label={`${gateway.cityName} Umrah corridor key figures`}
+            className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
+          >
+            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+              <span className="text-xs font-semibold text-muted-foreground">
+                Lowest Package Fare
+              </span>
+              <span className="text-xl font-bold text-primary tabular-nums">
+                {stats.lowestPackagePkr !== null && stats.lowestPackagePkr > 0
+                  ? formatPkr(stats.lowestPackagePkr)
+                  : "On Request"}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Per adult bed, live PKR
+              </span>
+            </Card>
+
+            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+              <span className="text-xs font-semibold text-muted-foreground">
+                Upcoming Flights
+              </span>
+              <span className="text-xl font-bold text-foreground tabular-nums">
+                {stats.upcomingFlightsCount}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Active {gateway.airportCode} departures
+              </span>
+            </Card>
+
+            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+              <span className="text-xs font-semibold text-muted-foreground">
+                Hotel Combinations
+              </span>
+              <span className="text-xl font-bold text-foreground tabular-nums">
+                {stats.totalCombinationsCount.toLocaleString()}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Makkah &amp; Madinah pairs
+              </span>
+            </Card>
+
+            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+              <span className="text-xs font-semibold text-muted-foreground">
+                Closest Haram Stay
+              </span>
+              <span className="text-xl font-bold text-foreground tabular-nums">
+                {stats.closestHaramMeters !== null
+                  ? `${stats.closestHaramMeters} m`
+                  : "Courtyard"}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Masjid al-Haram proximity
+              </span>
+            </Card>
+          </div>
         </section>
 
         {/* 4. 2-Column Data Comparison Section */}

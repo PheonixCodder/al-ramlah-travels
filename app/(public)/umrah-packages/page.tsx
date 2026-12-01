@@ -1,25 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import {
-  ArrowRight,
-  Compass,
-  MessageCircle,
-  Phone,
-  Sparkles,
-  Ticket,
-} from "lucide-react"
+import { ArrowRight, Compass } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
-import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
-import { ArabicText } from "@/components/public/arabic-text"
-import { toWaMeUrl } from "@/components/public/public-utils"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
 import {
   buildUmrahHubJsonLd,
   buildUmrahHubMetadata,
 } from "@/components/seo/umrah-pricing-helpers"
-import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
-import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
-import { JsonLd } from "@/lib/seo/json-ld"
+import { buildBreadcrumbJsonLd, JsonLd } from "@/lib/seo/json-ld"
 import {
   getCachedCompanyInfo,
   getPublicGroupPackagesSummary,
@@ -53,98 +41,20 @@ export default async function UmrahPackagesHubPage(
     getPublicGroupPackagesSummary(),
   ])
 
-  const whatsappHref = toWaMeUrl(
-    company.primaryWhatsapp,
-    "Assalam-o-Alaikum Al Ramlah Travels, please share your active 2026-2027 group Umrah packages and PKR hotel combinations."
-  )
-  const telHref = toTelHref(company.primaryWhatsapp)
-  const phoneDisplay = formatPkPhoneDisplay(company.primaryWhatsapp)
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { label: "Home", href: "/" },
+    { label: "Umrah Packages", href: "/umrah-packages" },
+  ])
 
   return (
     <div className="min-h-screen bg-background">
       <JsonLd data={buildUmrahHubJsonLd(packages)} />
+      <JsonLd data={breadcrumbJsonLd} />
 
-      {/* Compact Deep Haramain Emerald Top Header Band */}
-      <header className="relative overflow-hidden border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div
-          aria-hidden="true"
-          className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
-        />
-
-        <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 sm:py-7 lg:px-8">
-          <PublicBreadcrumbs
-            items={[
-              { label: "Home", href: "/" },
-              { label: "Umrah Packages", href: "/umrah-packages" },
-            ]}
-            tone="dark"
-          />
-
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="flex min-w-0 flex-col gap-2">
-              <h1 className="text-3xl font-bold tracking-[-0.025em] text-white sm:text-4xl">
-                Umrah Packages
-              </h1>
-              <p className="max-w-2xl text-xs leading-relaxed text-sidebar-foreground/85 sm:text-sm">
-                Confirmed Pakistan Umrah departures and Haramain hotels in PKR.
-              </p>
-              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-                <ArabicText className="text-sm font-semibold text-gold">
-                  {BRAND_ARABIC_NAME}
-                </ArabicText>
-                <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 text-xs font-semibold text-gold">
-                  Confirmed Group Departures
-                </span>
-                <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 text-xs font-semibold text-sidebar-foreground">
-                  Transparent PKR Pricing
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                href="/custom-umrah"
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-gold-foreground shadow-2xs transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none"
-              >
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                <span>Custom Umrah Builder</span>
-              </Link>
-
-              <Link
-                href="/group-tickets"
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-              >
-                <Ticket className="size-3.5 text-gold" aria-hidden="true" />
-                <span>Group Air Tickets</span>
-              </Link>
-
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-              >
-                <MessageCircle
-                  className="size-3.5 text-gold"
-                  aria-hidden="true"
-                />
-                <span>WhatsApp</span>
-              </a>
-
-              <a
-                href={telHref}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white tabular-nums transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none"
-              >
-                <Phone className="size-3.5 text-gold" aria-hidden="true" />
-                <span>{phoneDisplay}</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Interactive Flight-Matrix Board */}
+      {/* Main Interactive Flight-Matrix Board (Results-First Above the Fold) */}
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <h1 className="sr-only">Umrah Packages</h1>
+
         <UmrahFlightBoard
           initialBoard={board}
           initialFilters={filters}

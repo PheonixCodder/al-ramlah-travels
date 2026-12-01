@@ -1,19 +1,11 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import {
-  ArrowRight,
-  Compass,
-  HelpCircle,
-  MessageCircle,
-  Phone,
-  Plane,
-} from "lucide-react"
+import { ArrowRight, HelpCircle } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { GroupTicketsExplorer } from "@/components/public/group-tickets-explorer"
-import { PublicPageHero } from "@/components/public/public-page-hero"
-import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { formatPkr } from "@/components/public/public-utils"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardHeader } from "@/components/ui/card"
 import {
@@ -25,8 +17,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
-import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import {
   getPopularPublicTicketCorridors,
   getTicketCorridorPageData,
@@ -215,94 +205,26 @@ export default async function GroupTicketCorridorPage({
     ...(faqJsonLd ? [faqJsonLd] : []),
   ]
 
-  const whatsappHref = toWaMeUrl(
-    company.primaryWhatsapp,
-    `Assalam-o-Alaikum Al Ramlah Travels, please confirm available group seats for ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}) in PKR.`
-  )
-  const telHref = toTelHref(company.primaryWhatsapp)
-  const phoneDisplay = formatPkPhoneDisplay(company.primaryWhatsapp)
-
   return (
     <div className="min-h-screen bg-background">
       <JsonLd data={jsonLdGraphs} />
 
-      <PublicPageHero
-        variant="persuade-emerald"
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Group Air Tickets", href: "/group-tickets" },
-          {
-            label: `${corridor.originCityName} to ${corridor.destCityName}`,
-            href: `/group-tickets/${corridor.routeSlug}`,
-          },
-        ]}
-        arabicInvocation={BRAND_ARABIC_NAME}
-        title={`${corridor.originCityName} to ${corridor.destCityName} Flights (${corridor.originCode} to ${corridor.destCode})`}
-        description={`Confirmed group airline seat blocks departing ${corridor.originAirportName} (${corridor.originCode}) for ${corridor.destAirportName} (${corridor.destCode}). Starting from ${lowestRateLabel} per adult with transparent baggage allowances and instant PNR verification.`}
-        actions={
-          <>
-            <a
-              href="#route-flights-explorer"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold text-gold-foreground shadow-sm transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
-            >
-              <Plane className="size-4" aria-hidden="true" />
-              <span>View {stats.flightBlocksCount} Flight Blocks</span>
-            </a>
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <h1 className="sr-only">
+          {corridor.originCityName} to {corridor.destCityName} Flights (
+          {corridor.originCode} to {corridor.destCode})
+        </h1>
 
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
-            >
-              <MessageCircle className="size-4 text-gold" aria-hidden="true" />
-              <span>WhatsApp Route Desk</span>
-            </a>
+        {/* Filtered Route Flight Explorer (Results-First Above the Fold) */}
+        <div id="route-flights-explorer">
+          <GroupTicketsExplorer
+            tickets={tickets}
+            agencyWhatsapp={company.primaryWhatsapp}
+            lockedOrigin={corridor.originCode}
+            lockedDestination={corridor.destCode}
+          />
+        </div>
 
-            <Link
-              href={originUmrahHref}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
-            >
-              <Compass className="size-4 text-gold" aria-hidden="true" />
-              <span>Umrah from {corridor.originCityName}</span>
-            </Link>
-
-            <a
-              href={telHref}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 font-mono text-xs font-semibold text-white tabular-nums transition-colors hover:border-gold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85 motion-reduce:transition-none sm:text-sm"
-            >
-              <Phone className="size-3.5 text-gold" aria-hidden="true" />
-              <span>{phoneDisplay}</span>
-            </a>
-          </>
-        }
-        aside={
-          <div className="flex flex-col gap-3 rounded-2xl border border-gold/30 bg-sidebar-accent/70 p-5 text-sidebar-foreground">
-            <div className="flex items-center justify-between gap-2 border-b border-sidebar-border pb-2.5">
-              <span className="text-xs font-semibold text-gold">
-                Starting from
-              </span>
-              <span className="font-mono text-base font-bold text-white tabular-nums">
-                {lowestRateLabel}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-sidebar-foreground/90">
-              {stats.totalOpenSeats} live seats across {stats.flightBlocksCount}{" "}
-              active airline blocks on {corridor.originCode} to{" "}
-              {corridor.destCode}. Next departure:{" "}
-              <span className="font-mono font-semibold text-white tabular-nums">
-                {formatIsoDateLabel(stats.earliestDate)}
-              </span>
-              .
-            </p>
-            <p className="text-xs font-medium text-gold">
-              {company.officeAddress}
-            </p>
-          </div>
-        }
-      />
-
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-12 px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
         {/* 4 Corridor KPI Stat Cards */}
         <section
           aria-label="Route corridor summary figures"
@@ -341,16 +263,6 @@ export default async function GroupTicketCorridorPage({
             </span>
           </Card>
         </section>
-
-        {/* Filtered Route Flight Explorer */}
-        <div id="route-flights-explorer">
-          <GroupTicketsExplorer
-            tickets={tickets}
-            agencyWhatsapp={company.primaryWhatsapp}
-            lockedOrigin={corridor.originCode}
-            lockedDestination={corridor.destCode}
-          />
-        </div>
 
         {/* 2-Column Fare Intelligence Tables */}
         {priceByDate.length > 0 || priceByAirline.length > 0 ? (
@@ -771,7 +683,7 @@ export default async function GroupTicketCorridorPage({
             </nav>
           </Card>
         </section>
-      </div>
+      </main>
     </div>
   )
 }

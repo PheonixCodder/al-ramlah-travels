@@ -34,12 +34,14 @@ export const BRAND_WEBSITE_URL = "https://alramlahtravels.com"
 export const BRAND_WEBSITE_DOMAIN = "alramlahtravels.com"
 
 export const BRAND_MAPS_EMBED_URL =
-  "https://maps.google.com/?q=Sector+C+Askari+10+Airport+Road+Lahore+Cantt"
+  "https://maps.google.com/maps?cid=3550691218750626388"
+export const BRAND_GOOGLE_REVIEW_URL =
+  "https://search.google.com/local/writereview?placeid=ChIJMSIefoEPGTkRVNq64NmWRjE"
 export const BRAND_WORKING_HOURS = "Monday to Saturday: 9:00 AM to 8:00 PM PKT"
 
 export const BRAND_SOCIAL_URLS = {
-  facebook: "https://facebook.com/alramlahtravels",
-  instagram: "https://instagram.com/alramlahtravels",
+  facebook: "https://www.facebook.com/1292243527316178",
+  instagram: "https://instagram.com/al_ramlah_travels",
   youtube: "https://youtube.com/@alramlahtravels",
   tiktok: "https://tiktok.com/@alramlahtravels",
 } as const

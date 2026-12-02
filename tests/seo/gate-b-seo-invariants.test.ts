@@ -50,6 +50,9 @@ import CancellationChargesPage, {
 import ChargebackPolicyPage, {
   metadata as chargebackMetadata,
 } from "@/app/(public)/chargeback-policy/page"
+import RamadanUmrah2027Page, {
+  metadata as ramadan2027Metadata,
+} from "@/app/(public)/ramadan-umrah-2027/page"
 import { metadata as voucherMetadata } from "@/app/(public)/voucher/[token]/page"
 import { metadata as adminLayoutMetadata } from "@/app/admin/layout"
 import { metadata as adminLoginMetadata } from "@/app/admin/(auth)/login/page"
@@ -421,9 +424,15 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
         expectedCanonical: "https://alramlahtravels.com/chargeback-policy",
         meta: chargebackMetadata,
       },
+      {
+        index: 22,
+        pattern: "/ramadan-umrah-2027",
+        expectedCanonical: "https://alramlahtravels.com/ramadan-umrah-2027",
+        meta: ramadan2027Metadata,
+      },
     ]
 
-    expect(all19RoutePatterns).toHaveLength(21)
+    expect(all19RoutePatterns).toHaveLength(22)
 
     const seenTitles = new Set<string>()
     const seenDescriptions = new Set<string>()
@@ -559,6 +568,7 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       refundEl,
       cancellationEl,
       chargebackEl,
+      ramadan2027El,
     ] = await Promise.all([
       HomePage(),
       UmrahPackagesHubPage(),
@@ -586,6 +596,7 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       RefundPolicyPage(),
       CancellationChargesPage(),
       ChargebackPolicyPage(),
+      RamadanUmrah2027Page(),
     ])
 
     const renderedPages: Array<{
@@ -683,6 +694,11 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       {
         route: "/chargeback-policy",
         html: renderToStaticMarkup(chargebackEl),
+        isVolatile: false,
+      },
+      {
+        route: "/ramadan-umrah-2027",
+        html: renderToStaticMarkup(ramadan2027El),
         isVolatile: false,
       },
     ]

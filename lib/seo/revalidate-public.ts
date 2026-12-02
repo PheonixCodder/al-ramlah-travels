@@ -1,5 +1,7 @@
 import { revalidatePath, revalidateTag } from "next/cache"
+import { after } from "next/server"
 import { PUBLIC_CACHE_TAGS } from "./cache-tags"
+import { normalizeIndexNowUrls, notifyIndexNow } from "./indexnow"
 
 export { PUBLIC_CACHE_TAGS }
 
@@ -9,6 +11,7 @@ export const PUBLIC_SEO_PATHS = [
   "/umrah-packages/from-lahore",
   "/umrah-packages/from-karachi",
   "/umrah-packages/from-islamabad",
+  "/ramadan-umrah-2027",
   "/group-tickets",
   "/hajj-2027",
   "/umrah-visa",
@@ -104,6 +107,15 @@ export function revalidatePublicSeoPaths(
       revalidateTag(tag, "max")
     } catch {
       // Safe no-op outside Next.js incremental cache runtime (e.g. unit/integration tests)
+    }
+  }
+
+  const candidatePaths = normalizeIndexNowUrls(Array.from(uniquePaths))
+  if (candidatePaths.length > 0) {
+    try {
+      after(() => notifyIndexNow(candidatePaths))
+    } catch {
+      // Safe no-op outside Next.js request scope (e.g. Vitest or CLI scripts)
     }
   }
 }

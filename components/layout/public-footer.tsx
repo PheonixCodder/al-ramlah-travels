@@ -66,6 +66,7 @@ function cleanHttpUrl(val: string | null | undefined): string | null {
 
 const UMRAH_AND_DEPARTURES_LINKS = [
   { label: "All Umrah Packages", href: "/umrah-packages" },
+  { label: "Ramadan 2027 Umrah", href: "/ramadan-umrah-2027" },
   { label: "Custom Umrah Builder", href: "/custom-umrah" },
   { label: "Umrah from Lahore (LHE)", href: "/umrah-packages/from-lahore" },
   {

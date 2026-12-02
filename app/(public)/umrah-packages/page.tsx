@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ArrowRight, Compass } from "lucide-react"
+import { ArrowRight, Compass, MoonStar } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
 import {
@@ -119,10 +119,43 @@ export default async function UmrahPackagesHubPage(
               })}
             </div>
 
+            <div className="flex flex-col justify-between gap-4 rounded-xl border border-gold-border bg-secondary/70 p-4 sm:flex-row sm:items-center sm:p-5">
+              <div className="flex min-w-0 flex-col gap-1">
+                <h3 className="inline-flex items-center gap-2 text-base font-bold text-primary">
+                  <MoonStar
+                    className="size-4 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Ramadan 2027 Umrah Packages (1st Ashra &amp; Last 10 Days
+                    I&rsquo;tikaf)
+                  </span>
+                </h3>
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  Compare 1st Ashra, 2nd Ashra, and Last 10 Days I&rsquo;tikaf
+                  planning windows with our Confirmed Hotel &amp; Direct Flight
+                  Pledge.
+                </p>
+              </div>
+              <Link
+                href="/ramadan-umrah-2027"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:self-auto"
+              >
+                <span>Explore Ramadan 2027</span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
             <nav
               aria-label="Related Haramain Hubs and Guides"
               className="flex flex-wrap gap-2 border-t border-border pt-5"
             >
+              <Link
+                href="/ramadan-umrah-2027"
+                className="inline-flex min-h-8 items-center rounded-xl border border-gold-border bg-accent/50 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+              >
+                Ramadan 2027 Umrah Packages
+              </Link>
               <Link
                 href="/group-tickets"
                 className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"

@@ -244,6 +244,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.95,
     },
     {
+      url: `${CANONICAL_ORIGIN}/ramadan-umrah-2027`,
+      lastModified: snap.umrahUpdatedAt,
+      changeFrequency: "daily",
+      priority: 0.92,
+    },
+    {
       url: `${CANONICAL_ORIGIN}/custom-umrah`,
       lastModified: snap.umrahUpdatedAt,
       changeFrequency: "weekly",

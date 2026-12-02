@@ -2,14 +2,26 @@ import * as React from "react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 
+export type TrustLegalPolicyPath =
+  | "/terms"
+  | "/privacy"
+  | "/refund-policy"
+  | "/cancellation-charges"
+  | "/chargeback-policy"
+
 export interface TrustLegalCrosslinksProps {
-  currentPath: "/privacy" | "/terms" | "/refund-policy"
+  currentPath: TrustLegalPolicyPath
 }
 
-const LEGAL_LINKS = [
-  { label: "Privacy Policy", href: "/privacy" as const },
-  { label: "Terms of Service", href: "/terms" as const },
-  { label: "Cancellation & Refund Policy", href: "/refund-policy" as const },
+const LEGAL_LINKS: ReadonlyArray<{
+  label: string
+  href: TrustLegalPolicyPath
+}> = [
+  { label: "Terms and Conditions", href: "/terms" },
+  { label: "Privacy Policy", href: "/privacy" },
+  { label: "Refund Policy", href: "/refund-policy" },
+  { label: "Cancellation Charges", href: "/cancellation-charges" },
+  { label: "Chargeback Policy", href: "/chargeback-policy" },
 ]
 
 const HUB_LINKS = [

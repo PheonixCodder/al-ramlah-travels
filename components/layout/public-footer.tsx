@@ -116,6 +116,14 @@ const HARAMAIN_HOTELS_AND_AGENCY_LINKS = [
   { label: "Track Booking Status", href: "/track" },
 ] as const
 
+const POLICY_LINKS = [
+  { label: "Terms and Conditions", href: "/terms" },
+  { label: "Privacy Policy", href: "/privacy" },
+  { label: "Refund Policy", href: "/refund-policy" },
+  { label: "Cancellation Charges", href: "/cancellation-charges" },
+  { label: "Chargeback Policy", href: "/chargeback-policy" },
+] as const
+
 export function PublicFooter({
   agencyPhone = DEFAULT_COMPANY_INFO.primaryWhatsapp,
   secondaryPhone = DEFAULT_COMPANY_INFO.secondaryPhone,
@@ -344,17 +352,38 @@ export function PublicFooter({
             </ul>
           </div>
 
-          {/* Column 4: Haramain Hotels & Agency */}
-          <div className="flex flex-col gap-3">
-            <h3 className="text-base font-semibold text-gold">
-              Haramain Hotels &amp; Agency
-            </h3>
-            <ul className="flex flex-col gap-2 text-sm text-white/80">
-              {HARAMAIN_HOTELS_AND_AGENCY_LINKS.map((item) => (
-                <li key={item.href}>
+          {/* Column 4: Haramain Hotels, Agency & Policies */}
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-3">
+              <h3 className="text-base font-semibold text-gold">
+                Haramain Hotels &amp; Agency
+              </h3>
+              <ul className="flex flex-col gap-2 text-sm text-white/80">
+                {HARAMAIN_HOTELS_AND_AGENCY_LINKS.map((item) => (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      className="group inline-flex min-h-6 items-center gap-1 rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+                    >
+                      <span>{item.label}</span>
+                      <ArrowUpRight
+                        className="size-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-white/15 pt-4">
+              <h3 className="text-base font-semibold text-gold">Policies</h3>
+              <div className="flex flex-col gap-2 text-sm text-white/80">
+                {POLICY_LINKS.map((item) => (
                   <Link
+                    key={item.href}
                     href={item.href}
-                    className="group inline-flex min-h-6 items-center gap-1 rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+                    className="group inline-flex min-h-6 items-center gap-1 self-start rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                   >
                     <span>{item.label}</span>
                     <ArrowUpRight
@@ -362,11 +391,11 @@ export function PublicFooter({
                       aria-hidden="true"
                     />
                   </Link>
-                </li>
-              ))}
-            </ul>
+                ))}
+              </div>
+            </div>
 
-            <div className="pt-3">
+            <div className="pt-1">
               <ArabicText className="mb-1 block text-sm text-gold">
                 لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لا شَرِيكَ لَكَ
                 لَبَّيْكَ
@@ -421,28 +450,17 @@ export function PublicFooter({
           </div>
           <nav
             aria-label="Legal policies"
-            className="flex flex-wrap items-center gap-4"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2"
           >
-            <Link
-              href="/privacy"
-              className="inline-flex min-h-6 items-center rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Privacy Policy
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link
-              href="/terms"
-              className="inline-flex min-h-6 items-center rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Terms of Service
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link
-              href="/refund-policy"
-              className="inline-flex min-h-6 items-center rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
-            >
-              Refund &amp; Cancellation Policy
-            </Link>
+            {POLICY_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="inline-flex min-h-6 items-center rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
+              >
+                {item.label}
+              </Link>
+            ))}
           </nav>
         </div>
       </div>

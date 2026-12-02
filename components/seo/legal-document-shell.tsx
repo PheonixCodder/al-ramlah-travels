@@ -15,8 +15,15 @@ export interface LegalKeyFact {
   detail: string
 }
 
+export type LegalPolicyPath =
+  | "/terms"
+  | "/privacy"
+  | "/refund-policy"
+  | "/cancellation-charges"
+  | "/chargeback-policy"
+
 export interface LegalDocumentShellProps {
-  currentPath: "/privacy" | "/terms" | "/refund-policy"
+  currentPath: LegalPolicyPath
   breadcrumbLabel: string
   title: string
   subtitle: string
@@ -31,10 +38,15 @@ export interface LegalDocumentShellProps {
   children: React.ReactNode
 }
 
-const POLICY_SWITCHER_ITEMS = [
-  { href: "/privacy" as const, label: "Privacy Policy" },
-  { href: "/terms" as const, label: "Terms of Service" },
-  { href: "/refund-policy" as const, label: "Cancellation & Refund Policy" },
+const POLICY_SWITCHER_ITEMS: ReadonlyArray<{
+  href: LegalPolicyPath
+  label: string
+}> = [
+  { href: "/terms", label: "Terms and Conditions" },
+  { href: "/privacy", label: "Privacy Policy" },
+  { href: "/refund-policy", label: "Refund Policy" },
+  { href: "/cancellation-charges", label: "Cancellation Charges" },
+  { href: "/chargeback-policy", label: "Chargeback Policy" },
 ]
 
 /**

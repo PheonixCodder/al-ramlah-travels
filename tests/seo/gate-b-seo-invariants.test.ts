@@ -44,6 +44,12 @@ import TermsPage, { metadata as termsMetadata } from "@/app/(public)/terms/page"
 import RefundPolicyPage, {
   metadata as refundMetadata,
 } from "@/app/(public)/refund-policy/page"
+import CancellationChargesPage, {
+  metadata as cancellationMetadata,
+} from "@/app/(public)/cancellation-charges/page"
+import ChargebackPolicyPage, {
+  metadata as chargebackMetadata,
+} from "@/app/(public)/chargeback-policy/page"
 import { metadata as voucherMetadata } from "@/app/(public)/voucher/[token]/page"
 import { metadata as adminLayoutMetadata } from "@/app/admin/layout"
 import { metadata as adminLoginMetadata } from "@/app/admin/(auth)/login/page"
@@ -133,12 +139,13 @@ function extractVisibleWords(html: string): string[] {
       .replace(/<[^>]+>/g, " ")
   ).toLowerCase()
 
-  return stripped
-    .split(/[^a-z0-9]+/)
-    .filter((token) => token.length > 0)
+  return stripped.split(/[^a-z0-9]+/).filter((token) => token.length > 0)
 }
 
-function computeFourGramJaccardUniqueness(htmlA: string, htmlB: string): number {
+function computeFourGramJaccardUniqueness(
+  htmlA: string,
+  htmlB: string
+): number {
   const wordsA = extractVisibleWords(htmlA)
   const wordsB = extractVisibleWords(htmlB)
 
@@ -174,7 +181,8 @@ function extractInternalLinksFromHtml(
   let match = regex.exec(html)
   while (match !== null) {
     const rawHref = match[1] ?? "/"
-    const pathOnly = (rawHref.split(/[?#]/)[0] ?? "/").replace(/\/+$/, "") || "/"
+    const pathOnly =
+      (rawHref.split(/[?#]/)[0] ?? "/").replace(/\/+$/, "") || "/"
     const anchorText = decodeHtmlEntities(
       (match[2] ?? "").replace(/<[^>]+>/g, " ")
     )
@@ -208,46 +216,45 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
     const activePackages = await getPublicGroupPackages()
     const seededSlug = activePackages[0]?.slug ?? "executive-5-star-gold-umrah"
 
-    const sampleSlugPackage: PublicGroupPackageDto =
-      activePackages[0] ?? {
-        id: "00000000-0000-4000-8000-000000000901",
-        slug: seededSlug,
-        title: "Executive 5-Star Gold Umrah",
-        tier: "gold",
-        packageMode: "with_flight",
-        durationDays: 14,
-        makkahNights: 7,
-        madinahNights: 7,
-        includesVisa: true,
-        includesTransport: true,
-        includesZiyarat: true,
-        sharingPricePkr: 0,
-        quintPricePkr: 0,
-        quadPricePkr: 315000,
-        triplePricePkr: 340000,
-        doublePricePkr: 385000,
-        childWithoutBedPricePkr: 0,
-        infantPricePkr: 68000,
-        makkahHotelNameSnapshot: null,
-        makkahDistanceMeters: null,
-        makkahStars: null,
-        makkahIsShuttle: false,
-        madinahHotelNameSnapshot: null,
-        madinahDistanceMeters: null,
-        madinahStars: null,
-        madinahIsShuttle: false,
-        giftedInclusions: [],
-        multiHotelOptions: [],
-        highlights: [],
-        isFeatured: true,
-        isActive: true,
-        sortOrder: 0,
-        updatedAt: new Date("2026-11-15T00:00:00.000Z"),
-        airline: null,
-        makkahHotel: null,
-        madinahHotel: null,
-        departures: [],
-      }
+    const sampleSlugPackage: PublicGroupPackageDto = activePackages[0] ?? {
+      id: "00000000-0000-4000-8000-000000000901",
+      slug: seededSlug,
+      title: "Executive 5-Star Gold Umrah",
+      tier: "gold",
+      packageMode: "with_flight",
+      durationDays: 14,
+      makkahNights: 7,
+      madinahNights: 7,
+      includesVisa: true,
+      includesTransport: true,
+      includesZiyarat: true,
+      sharingPricePkr: 0,
+      quintPricePkr: 0,
+      quadPricePkr: 315000,
+      triplePricePkr: 340000,
+      doublePricePkr: 385000,
+      childWithoutBedPricePkr: 0,
+      infantPricePkr: 68000,
+      makkahHotelNameSnapshot: null,
+      makkahDistanceMeters: null,
+      makkahStars: null,
+      makkahIsShuttle: false,
+      madinahHotelNameSnapshot: null,
+      madinahDistanceMeters: null,
+      madinahStars: null,
+      madinahIsShuttle: false,
+      giftedInclusions: [],
+      multiHotelOptions: [],
+      highlights: [],
+      isFeatured: true,
+      isActive: true,
+      sortOrder: 0,
+      updatedAt: new Date("2026-11-15T00:00:00.000Z"),
+      airline: null,
+      makkahHotel: null,
+      madinahHotel: null,
+      departures: [],
+    }
 
     const dynamicSlugMeta = activePackages[0]
       ? await generateUmrahSlugMetadata({
@@ -264,8 +271,12 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       makkahZiyaratMeta,
       madinahZiyaratMeta,
     ] = await Promise.all([
-      generateUmrahCityMetadata({ params: Promise.resolve({ city: "lahore" }) }),
-      generateUmrahCityMetadata({ params: Promise.resolve({ city: "karachi" }) }),
+      generateUmrahCityMetadata({
+        params: Promise.resolve({ city: "lahore" }),
+      }),
+      generateUmrahCityMetadata({
+        params: Promise.resolve({ city: "karachi" }),
+      }),
       generateUmrahCityMetadata({
         params: Promise.resolve({ city: "islamabad" }),
       }),
@@ -398,9 +409,21 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
         expectedCanonical: "https://alramlahtravels.com/refund-policy",
         meta: refundMetadata,
       },
+      {
+        index: 20,
+        pattern: "/cancellation-charges",
+        expectedCanonical: "https://alramlahtravels.com/cancellation-charges",
+        meta: cancellationMetadata,
+      },
+      {
+        index: 21,
+        pattern: "/chargeback-policy",
+        expectedCanonical: "https://alramlahtravels.com/chargeback-policy",
+        meta: chargebackMetadata,
+      },
     ]
 
-    expect(all19RoutePatterns).toHaveLength(19)
+    expect(all19RoutePatterns).toHaveLength(21)
 
     const seenTitles = new Set<string>()
     const seenDescriptions = new Set<string>()
@@ -534,6 +557,8 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       privacyEl,
       termsEl,
       refundEl,
+      cancellationEl,
+      chargebackEl,
     ] = await Promise.all([
       HomePage(),
       UmrahPackagesHubPage(),
@@ -559,6 +584,8 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       PrivacyPolicyPage(),
       TermsPage(),
       RefundPolicyPage(),
+      CancellationChargesPage(),
+      ChargebackPolicyPage(),
     ])
 
     const renderedPages: Array<{
@@ -646,6 +673,16 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       {
         route: "/refund-policy",
         html: renderToStaticMarkup(refundEl),
+        isVolatile: false,
+      },
+      {
+        route: "/cancellation-charges",
+        html: renderToStaticMarkup(cancellationEl),
+        isVolatile: false,
+      },
+      {
+        route: "/chargeback-policy",
+        html: renderToStaticMarkup(chargebackEl),
         isVolatile: false,
       },
     ]
@@ -964,6 +1001,14 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
         sourceId: "/refund-policy",
         html: renderToStaticMarkup(await RefundPolicyPage()),
       },
+      {
+        sourceId: "/cancellation-charges",
+        html: renderToStaticMarkup(await CancellationChargesPage()),
+      },
+      {
+        sourceId: "/chargeback-policy",
+        html: renderToStaticMarkup(await ChargebackPolicyPage()),
+      },
     ]
 
     const inboundByRoute = new Map<string, Set<string>>()
@@ -1012,6 +1057,8 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       "/privacy",
       "/terms",
       "/refund-policy",
+      "/cancellation-charges",
+      "/chargeback-policy",
     ] as const
 
     for (const route of allPublicStaticAndSpokeRoutes) {

@@ -33,8 +33,10 @@ export const metadata: Metadata = buildPublicMetadata({
 
 const PRIVACY_SECTIONS: ReadonlyArray<LegalSectionAnchor> = [
   { id: "data-collected", label: "Categories of Pilgrim Data" },
+  { id: "how-we-use-data", label: "How We Use Your Data" },
   { id: "sub-processors", label: "Authorized Sub-Processors" },
   { id: "cookies-storage", label: "Cookies & Browser Storage" },
+  { id: "minors-family-privacy", label: "Minors & Family Privacy" },
   { id: "retention-schedule", label: "Data Retention & Purging" },
   { id: "messaging-opt-out", label: "Concierge Messaging & Opt-Out" },
   { id: "dsar-rights", label: "Your DSAR Data Rights" },
@@ -94,10 +96,10 @@ export default async function PrivacyPolicyPage() {
         primaryTelHref={primaryTelHref}
         hotlineDisplay={company.hotlineDisplay}
       >
-        {/* 1. Data We Collect */}
+        {/* 1. Categories of Pilgrim Data Collected */}
         <section
           id="data-collected"
-          className="flex scroll-mt-24 flex-col gap-3"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             1. Categories of Pilgrim Data Collected
@@ -161,13 +163,65 @@ export default async function PrivacyPolicyPage() {
               vaccination or blood-group records required by the Saudi Ministry
               of Hajj &amp; Umrah (Nusuk / Masar) and airlines.
             </li>
+            <li>
+              <strong className="text-foreground">
+                Payment &amp; Remittance Verification Records:
+              </strong>{" "}
+              We record verified bank transfer reference IDs, deposit amounts,
+              dates, and payment receipt slips solely for ledger accounting and
+              refund reconciliation. {legalEntityName}{" "}
+              <strong className="text-foreground">
+                never collects or stores raw credit or debit card numbers
+                (PANs), CVV security codes, or online banking PINs
+              </strong>
+              .
+            </li>
           </ul>
         </section>
 
-        {/* 2. Sub-Processors & Cloud Infrastructure */}
+        {/* 2. How We Use Your Information */}
+        <section
+          id="how-we-use-data"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
+        >
+          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            2. How We Use Your Information
+          </h2>
+          <p className="max-w-[68ch] text-muted-foreground">
+            {legalEntityName} uses pilgrim records exclusively to execute your
+            requested pilgrimage arrangements and statutory obligations, never
+            selling or licensing personal information to advertisers:
+          </p>
+          <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
+            <li>
+              Filing Saudi MOFA, Nusuk, and Masar Umrah or Hajj e-visa
+              applications and verifying KSA medical insurance coverage.
+            </li>
+            <li>
+              Issuing IATA airline PNRs, APIS advance passenger flight
+              manifests, and group block seat name lists.
+            </li>
+            <li>
+              Registering Makkah and Madinah hotel rooming lists alongside
+              private or group KSA ground transport and Haramain rail manifests.
+            </li>
+            <li>
+              Dispatching{" "}
+              <code className="font-mono text-xs text-primary">ART-...</code>{" "}
+              quotations, cryptographically signed confirmation vouchers, and
+              urgent flight or visa status advisories.
+            </li>
+            <li>
+              Fulfilling statutory Pakistani tax reporting, booking audits, and
+              bank remittance verification requirements.
+            </li>
+          </ul>
+        </section>
+
+        {/* 3. Authorized Sub-Processors & Cloud Storage Architecture */}
         <section
           id="sub-processors"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <div className="flex items-center gap-2.5">
             <Database
@@ -175,7 +229,7 @@ export default async function PrivacyPolicyPage() {
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-              2. Authorized Sub-Processors &amp; Cloud Storage Architecture
+              3. Authorized Sub-Processors &amp; Cloud Storage Architecture
             </h2>
           </div>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -305,10 +359,10 @@ export default async function PrivacyPolicyPage() {
           </p>
         </section>
 
-        {/* 3. Cookies & Local Session Storage (`SEO-028` — `alramlah_attribution_v1` Disclosed) */}
+        {/* 4. Cookies & Local Session Storage (`SEO-028` — `alramlah_attribution_v1` Disclosed) */}
         <section
           id="cookies-storage"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <div className="flex items-center gap-2.5">
             <Lock
@@ -316,7 +370,7 @@ export default async function PrivacyPolicyPage() {
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-              3. Cookies &amp; Browser Storage Disclosure
+              4. Cookies &amp; Browser Storage Disclosure
             </h2>
           </div>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -441,10 +495,33 @@ export default async function PrivacyPolicyPage() {
           </div>
         </section>
 
-        {/* 4. Retention Schedule (`OD-06` — Gate A Verified) */}
+        {/* 5. Minors & Family Pilgrim Privacy */}
+        <section
+          id="minors-family-privacy"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
+        >
+          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            5. Minors &amp; Family Pilgrim Privacy (Children &lt;12 &amp;
+            Infants &lt;2 Years)
+          </h2>
+          <p className="max-w-[68ch] text-muted-foreground">
+            Our website does not permit standalone account registration or
+            unsupervised bookings by minors. Passport bio-pages, NADRA B-Forms,
+            and vaccination certificates for accompanying{" "}
+            <strong className="text-foreground">Children (&lt;12 yrs)</strong>{" "}
+            and <strong className="text-foreground">Infants (&lt;2 yrs)</strong>{" "}
+            are collected strictly from the parent, mahram, or authorized family
+            lead applicant solely for Saudi Umrah or Hajj visa issuance and
+            airline manifest filing, and follow the same automated{" "}
+            <strong className="text-foreground">60 Days Post-Return</strong>{" "}
+            purge window.
+          </p>
+        </section>
+
+        {/* 6. Retention Schedule (`OD-06` — Gate A Verified) */}
         <section
           id="retention-schedule"
-          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <div className="flex items-center gap-2.5">
             <FileCheck2
@@ -452,7 +529,7 @@ export default async function PrivacyPolicyPage() {
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-              4. Data Retention Schedule &amp; Automated Purging
+              6. Data Retention Schedule &amp; Automated Purging
             </h2>
           </div>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -506,13 +583,13 @@ export default async function PrivacyPolicyPage() {
           </dl>
         </section>
 
-        {/* 5. Direct Concierge Messaging & Communication Opt-Out */}
+        {/* 7. Direct Concierge Messaging, Opt-Out & External Portals */}
         <section
           id="messaging-opt-out"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            5. Direct Concierge Messaging &amp; Communication Opt-Out
+            7. Direct Concierge Messaging (STOP Opt-Out) &amp; External Portals
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
             When you initiate a WhatsApp conversation via a direct{" "}
@@ -524,15 +601,21 @@ export default async function PrivacyPolicyPage() {
             or request opt-out via email at any time to cease all follow-up
             communications to your number.
           </p>
+          <p className="max-w-[68ch] text-muted-foreground">
+            External third-party portals linked from our pages, including
+            WhatsApp, Google Maps, Saudi Nusuk, and Saudi MOFA visa verification
+            portals, operate independently under their own privacy policies and
+            terms of service.
+          </p>
         </section>
 
-        {/* 6. DSAR Rights & Verified Contact */}
+        {/* 8. DSAR Rights & Verified Contact */}
         <section
           id="dsar-rights"
-          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            6. Your Data Rights &amp; DSAR Deletion / Access Workflow
+            8. Your Data Rights &amp; DSAR Deletion / Access Workflow
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
             You have the right to request access to, correction of, or early

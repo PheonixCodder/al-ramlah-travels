@@ -20,6 +20,12 @@ import TermsPage, { metadata as termsMetadata } from "@/app/(public)/terms/page"
 import RefundPolicyPage, {
   metadata as refundMetadata,
 } from "@/app/(public)/refund-policy/page"
+import CancellationChargesPage, {
+  metadata as cancellationMetadata,
+} from "@/app/(public)/cancellation-charges/page"
+import ChargebackPolicyPage, {
+  metadata as chargebackMetadata,
+} from "@/app/(public)/chargeback-policy/page"
 import {
   HeroSlider,
   HOME_HERO_PRIMARY_H1,
@@ -139,6 +145,16 @@ describe("W6B F-SEO-TRUST: /, /about, /contact, /faq & Legal Spokes (/privacy, /
         expectedCanonical: "https://alramlahtravels.com/refund-policy",
         meta: refundMetadata,
       },
+      {
+        route: "/cancellation-charges",
+        expectedCanonical: "https://alramlahtravels.com/cancellation-charges",
+        meta: cancellationMetadata,
+      },
+      {
+        route: "/chargeback-policy",
+        expectedCanonical: "https://alramlahtravels.com/chargeback-policy",
+        meta: chargebackMetadata,
+      },
     ]
 
     const seenTitles = new Set<string>()
@@ -210,7 +226,8 @@ describe("W6B F-SEO-TRUST: /, /about, /contact, /faq & Legal Spokes (/privacy, /
             badge: "بِسْمِ اللَّهِ",
             title: "First Slide Display Title",
             subtitle: "First slide subtitle",
-            imageUrl: "https://images.unsplash.com/photo-1542838132-92c53300491e",
+            imageUrl:
+              "https://images.unsplash.com/photo-1542838132-92c53300491e",
             primaryCtaLabel: "Plan Now",
             primaryCtaUrl: "#custom-builder",
           },
@@ -218,7 +235,8 @@ describe("W6B F-SEO-TRUST: /, /about, /contact, /faq & Legal Spokes (/privacy, /
             id: "s2",
             title: "Second Slide Display Title",
             subtitle: "Second slide subtitle",
-            imageUrl: "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa",
+            imageUrl:
+              "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa",
             primaryCtaLabel: "Explore",
             primaryCtaUrl: "/umrah-packages",
           },
@@ -239,7 +257,10 @@ describe("W6B F-SEO-TRUST: /, /about, /contact, /faq & Legal Spokes (/privacy, /
       "HeroSlider initial SSR HTML must mount strictly 1 <img> (Slide 0) to protect LCP"
     )
 
-    assert.ok(!ssrHtml.includes("15,000+"), "Must remove unverified 15,000+ claim")
+    assert.ok(
+      !ssrHtml.includes("15,000+"),
+      "Must remove unverified 15,000+ claim"
+    )
     assert.ok(ssrHtml.includes('href="/#journey-builder"'))
     assert.ok(ssrHtml.includes("min-h-6 min-w-6"))
   })
@@ -581,6 +602,10 @@ describe("W6B F-SEO-TRUST: /, /about, /contact, /faq & Legal Spokes (/privacy, /
     const privacyHtml = renderToStaticMarkup(await PrivacyPolicyPage())
     const termsHtml = renderToStaticMarkup(await TermsPage())
     const refundHtml = renderToStaticMarkup(await RefundPolicyPage())
+    const cancellationHtml = renderToStaticMarkup(
+      await CancellationChargesPage()
+    )
+    const chargebackHtml = renderToStaticMarkup(await ChargebackPolicyPage())
 
     // /privacy §3 storage disclosures + Gate A retention & ZDR invariants
     assert.ok(privacyHtml.includes("alramlah_attribution_v1"))
@@ -611,6 +636,8 @@ describe("W6B F-SEO-TRUST: /, /about, /contact, /faq & Legal Spokes (/privacy, /
       ["/privacy", privacyHtml],
       ["/terms", termsHtml],
       ["/refund-policy", refundHtml],
+      ["/cancellation-charges", cancellationHtml],
+      ["/chargeback-policy", chargebackHtml],
     ] as const) {
       assert.equal(
         (html.match(/<h1\b/gi) ?? []).length,

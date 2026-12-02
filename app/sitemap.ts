@@ -318,6 +318,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "yearly",
       priority: 0.4,
     },
+    {
+      url: `${CANONICAL_ORIGIN}/cancellation-charges`,
+      lastModified: snap.agencyUpdatedAt,
+      changeFrequency: "yearly",
+      priority: 0.4,
+    },
+    {
+      url: `${CANONICAL_ORIGIN}/chargeback-policy`,
+      lastModified: snap.agencyUpdatedAt,
+      changeFrequency: "yearly",
+      priority: 0.4,
+    },
   ]
 
   const packageEntries: MetadataRoute.Sitemap = snap.activePackages.map(

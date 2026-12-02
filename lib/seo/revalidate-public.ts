@@ -23,6 +23,8 @@ export const PUBLIC_SEO_PATHS = [
   "/privacy",
   "/terms",
   "/refund-policy",
+  "/cancellation-charges",
+  "/chargeback-policy",
   "/sitemap.xml",
 ] as const
 

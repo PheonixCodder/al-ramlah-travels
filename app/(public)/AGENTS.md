@@ -15,7 +15,7 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 | [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
 | [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`) |
 | [track/page.tsx](./track/page.tsx) | Dedicated `Operate` dossier lookup & quotation approval workbench (`noindex`) |
-| [legal-document-shell.tsx](../../components/seo/legal-document-shell.tsx) | Shared 2-column Swiss-editorial `Read` shell for `/privacy`, `/terms`, `/refund-policy` |
+| [legal-document-shell.tsx](../../components/seo/legal-document-shell.tsx) | Shared 2-column Swiss-editorial `Read` shell for `/terms`, `/privacy`, `/refund-policy`, `/cancellation-charges`, `/chargeback-policy` |
 | [voucher/token](./voucher/%5Btoken%5D/page.tsx) | Private QR voucher (`force-dynamic`, `noindex`, [forbidden.tsx](./voucher/%5Btoken%5D/forbidden.tsx)) |
 | [documents/token](./documents/%5Btoken%5D/page.tsx) | Private pilgrim document checklist (`force-dynamic`, `noindex`, `no-referrer`, [forbidden.tsx](./documents/%5Btoken%5D/forbidden.tsx)) |
 | [metadata.ts](../../lib/seo/metadata.ts) | `buildPublicMetadata()`, apex `CANONICAL_ORIGIN`, `clampSeoTitle`/`Description` |

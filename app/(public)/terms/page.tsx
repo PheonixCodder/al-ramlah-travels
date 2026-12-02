@@ -32,12 +32,20 @@ export const metadata: Metadata = buildPublicMetadata({
 })
 
 const TERMS_SECTIONS: ReadonlyArray<LegalSectionAnchor> = [
-  { id: "scope-of-services", label: "Scope of Agency Services" },
-  { id: "visa-and-quotations", label: "Visa Tiers & Live Quotations" },
+  { id: "acceptance-and-scope", label: "Acceptance & Agency Scope" },
+  { id: "live-inventory-and-quotes", label: "Live Inventory & Quotations" },
+  { id: "payments-and-settlement", label: "Verified PKR Payments" },
   { id: "routing-and-capacity", label: "Routing, Beds & Vehicle Rules" },
-  { id: "passport-compliance", label: "Passport & KSA Compliance" },
-  { id: "cancellation-rules", label: "Visas, Airlines & Refunds" },
-  { id: "hajj-pre-registration", label: "Indicative Hajj 2027 Notice" },
+  {
+    id: "travel-documents-and-border",
+    label: "Passports & Sovereign Discretion",
+  },
+  { id: "dossier-security", label: "Dossier Reference & Link Security" },
+  {
+    id: "cancellations-and-hajj",
+    label: "Cancellations, Disputes & Hajj 2027",
+  },
+  { id: "limitation-of-liability", label: "Limitation of Liability" },
   { id: "governing-law", label: "Governing Law & Jurisdiction" },
 ]
 
@@ -62,7 +70,7 @@ export default async function TermsPage() {
     },
     {
       term: "Passport Validity",
-      detail: "Minimum 6 months beyond KSA arrival",
+      detail: "Minimum 6 months beyond KSA arrival (Dec 2027 for Hajj)",
     },
     {
       term: "Settlement & Jurisdiction",
@@ -101,28 +109,33 @@ export default async function TermsPage() {
         hotlineDisplay={company.hotlineDisplay}
       >
         <section
-          id="scope-of-services"
-          className="flex scroll-mt-24 flex-col gap-3"
+          id="acceptance-and-scope"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            1. Scope of Agency Services
+            1. Acceptance of Terms &amp; Scope of Agency Services
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
-            {legalEntityName} coordinates Umrah visa processing, international
-            return airfare, Makkah and Madinah hotel accommodations, Kingdom
-            ground transport, guided historical Ziyarat excursions, and
-            Indicative Hajj 2027 pre-registration advisory services subject to
-            the regulations of the Government of Pakistan and the Kingdom of
-            Saudi Arabia Ministry of Hajj &amp; Umrah.
+            Submitting a web inquiry, approving a numbered{" "}
+            <code className="font-mono text-xs text-primary">ART-...</code>{" "}
+            quotation, or remitting a Pakistani Rupee (PKR) deposit constitutes
+            binding acceptance of these Terms with {legalEntityName}. We
+            coordinate Saudi Umrah e-visa processing, international return
+            flights, Makkah and Madinah hotel stays, Kingdom ground transfers,
+            guided historical Ziyarat excursions, and Indicative Hajj 2027
+            pre-registration services subject to the regulations of the
+            Government of Pakistan and the Kingdom of Saudi Arabia Ministry of
+            Hajj &amp; Umrah.
           </p>
         </section>
 
         <section
-          id="visa-and-quotations"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          id="live-inventory-and-quotes"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            2. Visa Tier Calculation, Live Quotations &amp; Payment Locking
+            2. Live Inventory, Visa Tier Calculation, Quotations &amp;
+            Error-Fare Right
           </h2>
           <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
             <li>
@@ -137,7 +150,7 @@ export default async function TermsPage() {
               <code className="font-mono text-xs text-primary">
                 Long-Term &gt;30 days
               </code>
-              ) are automatically calculated from your KSA arrival and departure
+              ) are automatically derived from your KSA arrival and departure
               dates.
             </li>
             <li>
@@ -149,34 +162,72 @@ export default async function TermsPage() {
               Haramain Hotels, Ground Transport, or Ziyarat) are included, rates
               remain &ldquo;{LIVE_RATE_CONFIRMATION_LABEL}&rdquo; until an
               official numbered quotation is issued by our quoting desk and
-              accepted with verified deposit payment within its stated{" "}
+              locks only upon verified payment within its stated{" "}
               <code className="font-mono text-xs text-primary">validUntil</code>{" "}
-              window.
+              window and formal e-ticket or hotel voucher issuance.
             </li>
             <li>
               <strong className="text-foreground">
-                Seat &amp; Voucher Release:
+                Manifest Pricing Glitches &amp; Fraud Protection:
               </strong>{" "}
-              Submitting a web inquiry soft-registers your request without
-              deducting confirmed aircraft inventory; official confirmation
-              vouchers are issued strictly after quotation approval and verified
-              deposit or full payment receipt.
+              {legalEntityName} reserves the right to cancel or void any
+              unissued or erroneous reservation resulting from manifest supplier
+              API or tariff glitches, expired{" "}
+              <code className="font-mono text-xs text-primary">validUntil</code>{" "}
+              windows, or suspected fraudulent activity, with a 100% refund of
+              any unremitted PKR funds received.
+            </li>
+          </ul>
+        </section>
+
+        <section
+          id="payments-and-settlement"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
+        >
+          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            3. Verified PKR Payments, Billing &amp; Voucher Release
+          </h2>
+          <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
+            <li>
+              <strong className="text-foreground">
+                100% PKR Verified Settlement:
+              </strong>{" "}
+              All quotations and invoices settle{" "}
+              <strong className="text-foreground">
+                100% in Pakistani Rupees (PKR)
+              </strong>{" "}
+              through verified corporate bank transfers, Raast interbank
+              transfers, international remittances, or in-person settlement at
+              our Askari 10, Lahore Cantt headquarters.
+            </li>
+            <li>
+              <strong className="text-foreground">
+                Inventory Holds &amp; Confirmation Vouchers:
+              </strong>{" "}
+              Submitting a soft web inquiry does not deduct confirmed aircraft
+              seats. Official confirmation vouchers at{" "}
+              <code className="font-mono text-xs text-primary">
+                /voucher/[token]
+              </code>{" "}
+              become available strictly after{" "}
+              <code className="font-mono text-xs text-primary">approved</code>{" "}
+              booking status and verified deposit or full payment receipt.
             </li>
           </ul>
         </section>
 
         <section
           id="routing-and-capacity"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            3. Airport Routing, Bed &amp; Vehicle Capacity Rules
+            4. Airport Routing, Bed &amp; Vehicle Capacity Rules
           </h2>
           <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
             <li>
               <strong className="text-foreground">Makkah Entry Routing:</strong>{" "}
               Makkah has no civilian airport; all itineraries commencing in
-              Makkah route inbound flights into King Abdulaziz International
+              Makkah lock inbound flights into King Abdulaziz International
               Airport, Jeddah (
               <code className="font-mono text-xs text-primary">JED</code>) with
               onward ground transit to Makkah.
@@ -188,7 +239,7 @@ export default async function TermsPage() {
               Hotel bed allocations and vehicle seat capacities count{" "}
               <strong>Adults + Children (2 to 11 yrs)</strong>.{" "}
               <strong>Infants (&lt;2 yrs)</strong> require a valid passport,
-              Umrah visa, and airline lap-infant ticket, and occupy{" "}
+              Umrah visa, and airline lap-infant air ticket, while occupying{" "}
               <strong className="tabular-nums">0</strong> hotel beds and{" "}
               <strong className="tabular-nums">0</strong> vehicle seats.
             </li>
@@ -196,56 +247,91 @@ export default async function TermsPage() {
         </section>
 
         <section
-          id="passport-compliance"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          id="travel-documents-and-border"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            4. Passport Validity &amp; Saudi Immigration Compliance
+            5. Travel Documentation, MRP Name Accuracy &amp; Sovereign Border
+            Discretion
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
-            Pilgrims must hold a machine-readable passport valid for at least{" "}
-            <strong className="tabular-nums">6 months</strong> beyond KSA entry
-            (or through December 2027 for Hajj 2027 pre-registration), valid
-            NADRA CNIC or B-Form, and required vaccination certificates. Visa
-            issuance, border entry, and Rawdah or Nusuk permit slots remain at
-            the sovereign discretion of Saudi authorities.
+            Passenger names must match machine-readable passports (valid for at
+            least <strong className="tabular-nums">6 months</strong> beyond KSA
+            entry, or through December 2027 for Hajj 2027 pre-registration) and
+            NADRA CNIC or B-Form records character-for-character, alongside
+            mandatory Meningitis ACWY-135 and Polio vaccination certificates and
+            Saudi Visa Bio biometric enrollment. Visa issuance, FIA departure
+            clearance, KSA immigration entry, and Nusuk or Rawdah permit slots
+            remain at the sovereign discretion of Pakistani and Saudi
+            authorities.
           </p>
         </section>
 
         <section
-          id="cancellation-rules"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          id="dossier-security"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            5. Non-Refundable Visas, Airlines &amp; Cancellation Schedule
+            6. Dossier Reference &amp; Signed Link Security
+          </h2>
+          <p className="max-w-[68ch] text-muted-foreground">
+            Lead applicants are responsible for safeguarding their{" "}
+            <code className="font-mono text-xs text-primary">ART-...</code>{" "}
+            reference code, registered E.164 phone verification credentials, and
+            private signed{" "}
+            <code className="font-mono text-xs text-primary">
+              /documents/[token]
+            </code>{" "}
+            and{" "}
+            <code className="font-mono text-xs text-primary">
+              /voucher/[token]
+            </code>{" "}
+            access links against unauthorized sharing.
+          </p>
+        </section>
+
+        <section
+          id="cancellations-and-hajj"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
+        >
+          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            7. Cancellations, Refunds, Chargebacks &amp; Indicative Hajj 2027
+            Notice
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
             Transmitted Saudi MOFA, Nusuk, or Masar visa fees and group block
             airline seats are <strong>100% non-refundable</strong>. Hotel and
-            ground service cancellations, including strict non-refundable
-            blackout rules during Ramadan, Last Ashra, and Hajj, are governed by
-            our{" "}
+            ground service cancellations, airline fee waivers, exact PKR
+            deduction math, and bank dispute procedures are governed by our{" "}
             <Link
               href="/refund-policy"
               className="inline-flex min-h-6 items-center font-bold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
             >
-              Cancellation &amp; Refund Policy
+              Refund Policy
             </Link>
-            , which forms an integral part of these Terms.
+            ,{" "}
+            <Link
+              href="/cancellation-charges"
+              className="inline-flex min-h-6 items-center font-bold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Cancellation Charges
+            </Link>
+            , and{" "}
+            <Link
+              href="/chargeback-policy"
+              className="inline-flex min-h-6 items-center font-bold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Payment Dispute &amp; Chargeback Policy
+            </Link>
+            , which form an integral part of these Terms.
           </p>
-        </section>
-
-        <section
-          id="hajj-pre-registration"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
-        >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            6. Indicative Hajj 2027 Pre-Registration Notice
-          </h2>
           <p className="max-w-[68ch] text-muted-foreground">
+            <strong className="text-foreground">
+              Indicative Hajj 2027 Pre-Registration Notice:
+            </strong>{" "}
             Published Hajj 2027 package tiers (Maktab A+, A, B, and C) represent
-            non-binding indicative pre-registration estimates based on prior
-            season benchmarks. Final Maktab allotments, flight schedules, SAR
+            non-binding indicative pre-registration benchmarks based on prior
+            season allotments. Final Maktab quotas, flight schedules, SAR
             exchange adjustments, Qurbani and train tariffs, and binding package
             contracts take effect only upon official announcement by
             Pakistan&rsquo;s Ministry of Religious Affairs (MoRA) and Saudi
@@ -254,8 +340,29 @@ export default async function TermsPage() {
         </section>
 
         <section
+          id="limitation-of-liability"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
+        >
+          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            8. Limitation of Liability (Intermediary &amp; Principal Suppliers)
+          </h2>
+          <p className="max-w-[68ch] text-muted-foreground">
+            {legalEntityName} acts as an authorized booking coordinator
+            arranging travel services provided by independent principal
+            suppliers, including IATA airlines, Makkah and Madinah hotels,
+            licensed Saudi transport companies, Haramain High-Speed Rail, and
+            official ministry portals. While our Lahore and KSA support desks
+            actively assist pilgrims during operational disruptions,{" "}
+            {legalEntityName} is not liable for airline schedule changes, flight
+            delays, baggage mishandling, hotel overbooking, sovereign border
+            closures, or indirect or consequential losses caused by third-party
+            suppliers or force majeure events.
+          </p>
+        </section>
+
+        <section
           id="governing-law"
-          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <div className="flex items-center gap-2.5">
             <Scale
@@ -263,7 +370,7 @@ export default async function TermsPage() {
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-              7. Governing Law, Lahore Jurisdiction &amp; Official Contact
+              9. Governing Law, Lahore Jurisdiction &amp; Official Contact
             </h2>
           </div>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -277,15 +384,29 @@ export default async function TermsPage() {
               className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
             >
               Privacy Policy &amp; Data Protection Notice
-            </Link>{" "}
-            and{" "}
+            </Link>
+            ,{" "}
             <Link
               href="/refund-policy"
               className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
             >
-              Booking Cancellation &amp; Refund Policy
+              Cancellation &amp; Refund Policy
             </Link>
-            , and operational answers in our{" "}
+            ,{" "}
+            <Link
+              href="/cancellation-charges"
+              className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Cancellation Charges Schedule
+            </Link>
+            , and{" "}
+            <Link
+              href="/chargeback-policy"
+              className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Payment Dispute &amp; Chargeback Policy
+            </Link>
+            , plus operational answers in our{" "}
             <Link
               href="/faq"
               className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
@@ -306,7 +427,7 @@ export default async function TermsPage() {
           >
             <Table className="text-left text-xs sm:text-sm">
               <TableCaption className="sr-only">
-                Governing law, currency, and voucher release summary
+                Governing law, currency, and jurisdiction summary
               </TableCaption>
               <TableHeader className="bg-secondary/75">
                 <TableRow className="border-border hover:bg-secondary/75">

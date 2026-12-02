@@ -9,6 +9,12 @@ import { describe, expect, it } from "vitest"
 import AboutPage, {
   revalidate as aboutRevalidate,
 } from "@/app/(public)/about/page"
+import CancellationChargesPage, {
+  revalidate as cancellationRevalidate,
+} from "@/app/(public)/cancellation-charges/page"
+import ChargebackPolicyPage, {
+  revalidate as chargebackRevalidate,
+} from "@/app/(public)/chargeback-policy/page"
 import ContactPage, {
   revalidate as contactRevalidate,
 } from "@/app/(public)/contact/page"
@@ -87,6 +93,8 @@ const AC8_SLOPLINT_TARGETS = [
   "app/(public)/terms",
   "app/(public)/privacy",
   "app/(public)/refund-policy",
+  "app/(public)/cancellation-charges",
+  "app/(public)/chargeback-policy",
   "components/public/arabic-text.tsx",
   "components/public/booking",
   "components/public/contact-section.tsx",
@@ -128,6 +136,8 @@ const STATIC_READ_FILES = [
   "app/(public)/terms/page.tsx",
   "app/(public)/privacy/page.tsx",
   "app/(public)/refund-policy/page.tsx",
+  "app/(public)/cancellation-charges/page.tsx",
+  "app/(public)/chargeback-policy/page.tsx",
 ] as const
 
 describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment", () => {
@@ -591,16 +601,28 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(privacyRevalidate).toBe(86400)
     expect(termsRevalidate).toBe(86400)
     expect(refundRevalidate).toBe(86400)
+    expect(cancellationRevalidate).toBe(86400)
+    expect(chargebackRevalidate).toBe(86400)
 
-    const [aboutEl, faqEl, contactEl, privacyEl, termsEl, refundEl] =
-      await Promise.all([
-        AboutPage(),
-        FaqPage(),
-        ContactPage(),
-        PrivacyPolicyPage(),
-        TermsOfServicePage(),
-        RefundPolicyPage(),
-      ])
+    const [
+      aboutEl,
+      faqEl,
+      contactEl,
+      privacyEl,
+      termsEl,
+      refundEl,
+      cancellationEl,
+      chargebackEl,
+    ] = await Promise.all([
+      AboutPage(),
+      FaqPage(),
+      ContactPage(),
+      PrivacyPolicyPage(),
+      TermsOfServicePage(),
+      RefundPolicyPage(),
+      CancellationChargesPage(),
+      ChargebackPolicyPage(),
+    ])
 
     const aboutHtml = renderToStaticMarkup(aboutEl)
     const faqHtml = renderToStaticMarkup(faqEl)
@@ -608,6 +630,8 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     const privacyHtml = renderToStaticMarkup(privacyEl)
     const termsHtml = renderToStaticMarkup(termsEl)
     const refundHtml = renderToStaticMarkup(refundEl)
+    const cancellationHtml = renderToStaticMarkup(cancellationEl)
+    const chargebackHtml = renderToStaticMarkup(chargebackEl)
 
     expect(faqHtml).toContain(LIVE_RATE_CONFIRMATION_LABEL)
     const detailsCount = (faqHtml.match(/<details\b/gi) ?? []).length
@@ -622,6 +646,8 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     expect(privacyHtml).toContain("STOP")
     expect(termsHtml).toContain(LIVE_RATE_CONFIRMATION_LABEL)
     expect(refundHtml).toContain("non-refundable")
+    expect(cancellationHtml).toContain("PKR 5,000")
+    expect(chargebackHtml).toContain("2 working days")
 
     expect(trackRevalidate).toBe(86400)
     expect(trackMetadata.robots).toMatchObject({ index: false, follow: true })
@@ -657,6 +683,8 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     )
     expect(crosslinksHtml).toContain('href="/terms"')
     expect(crosslinksHtml).toContain('href="/refund-policy"')
+    expect(crosslinksHtml).toContain('href="/cancellation-charges"')
+    expect(crosslinksHtml).toContain('href="/chargeback-policy"')
   })
 
   // covers: AC-10

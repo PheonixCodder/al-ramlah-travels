@@ -32,8 +32,9 @@ export const metadata: Metadata = buildPublicMetadata({
 })
 
 const REFUND_SECTIONS: ReadonlyArray<LegalSectionAnchor> = [
+  { id: "request-refund", label: "How to Request a Refund" },
   { id: "visa-fees", label: "Saudi Visa Fees" },
-  { id: "airline-tickets", label: "Airline Tickets & Fares" },
+  { id: "airline-tickets", label: "Airlines, Waivers & Duplicates" },
   { id: "cancellation-schedule", label: "Hotel & Ground Schedule" },
   { id: "hajj-force-majeure", label: "Hajj 2027 & Force Majeure" },
   { id: "settlement-timeline", label: "PKR Settlement Timeline" },
@@ -51,28 +52,24 @@ export default async function RefundPolicyPage() {
 
   const keyFacts: ReadonlyArray<LegalKeyFact> = [
     {
-      term: "MOFA / Nusuk / Masar Visas",
-      detail: "100% non-refundable once transmitted",
+      term: "PKR Disbursement",
+      detail: "7 Working Days Post-Credit",
     },
     {
-      term: "Group Block Air Seats",
-      detail: "100% non-refundable and date-locked",
+      term: "Airline Flight Cancel",
+      detail: "Agency Fee Waived",
     },
     {
-      term: "Commercial GDS Tickets",
-      detail: "Carrier fare rules plus PKR 5,000 fee",
+      term: "Duplicate Payment",
+      detail: "100% Full Refund",
     },
     {
-      term: "Peak Blackout Seasons",
-      detail: "Ramadan, Zil-Hajj, Hajj, Dec/Jan",
+      term: "Submitted KSA Visas",
+      detail: "100% Non-Refundable",
     },
     {
-      term: "PKR Refund Settlement",
-      detail: "14 to 21 business days via bank transfer",
-    },
-    {
-      term: "Exclusive Jurisdiction",
-      detail: "Competent courts at Lahore, Punjab",
+      term: "Settlement Method",
+      detail: "Crossed PKR Bank Transfer",
     },
   ]
 
@@ -96,7 +93,7 @@ export default async function RefundPolicyPage() {
         currentPath="/refund-policy"
         breadcrumbLabel="Refund Policy"
         title="Cancellation & Refund Policy"
-        subtitle="Official PKR refund timelines, airline fare rules, and seasonal blackout terms."
+        subtitle="Refund eligibility, airline fee waivers, duplicate-payment protection, and PKR settlement timelines."
         sections={REFUND_SECTIONS}
         keyFactsTitle="At-a-Glance Refund Terms"
         keyFacts={keyFacts}
@@ -106,23 +103,56 @@ export default async function RefundPolicyPage() {
         primaryTelHref={primaryTelHref}
         hotlineDisplay={company.hotlineDisplay}
       >
-        {/* 1. KSA Visa Non-Refundability */}
-        <section id="visa-fees" className="flex scroll-mt-24 flex-col gap-3">
+        {/* 1. How to Request a Refund & Authorized Requester Rule */}
+        <section
+          id="request-refund"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
+        >
+          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            1. How to Request a Refund &amp; Authorized Requester Rule
+          </h2>
+          <p className="max-w-[68ch] text-muted-foreground">
+            Written cancellation and refund requests must be submitted strictly
+            by the <strong className="text-foreground">lead applicant</strong>{" "}
+            or <strong className="text-foreground">verified payer</strong> via
+            registered WhatsApp, official email, or in person at our Askari 10,
+            Lahore Cantt office quoting your{" "}
+            <code className="font-mono text-primary">ART-...</code> reference
+            code and passenger names. For line-item deduction schedules and
+            worked PKR math, see{" "}
+            <Link
+              href="/cancellation-charges"
+              className="inline-flex min-h-6 items-center font-bold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Cancellation Charges &amp; Worked Examples
+            </Link>
+            .
+          </p>
+        </section>
+
+        {/* 2. Saudi Umrah & Hajj Visa Fees */}
+        <section
+          id="visa-fees"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
+        >
           <div className="flex items-center gap-2.5">
             <ShieldAlert
               className="size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-              1. Saudi Umrah &amp; Hajj Visa Fees (Strictly Non-Refundable)
+              2. Saudi Umrah &amp; Hajj Visa Fees (Strictly Non-Refundable
+              Post-Transmission)
             </h2>
           </div>
           <p className="max-w-[68ch] text-muted-foreground">
-            Once a pilgrim&rsquo;s passport credentials have been transmitted to
+            Un-transmitted visa applications cancelled prior to submission on
             the Kingdom of Saudi Arabia Ministry of Foreign Affairs (MOFA),
-            Nusuk, or Masar electronic visa portals, or once a Visa Reference or
-            MOFA number has been generated, all Saudi visa fees, mandatory KSA
-            medical insurance premiums, and portal processing charges are{" "}
+            Nusuk, or Masar portals are eligible for refund. Once a
+            pilgrim&rsquo;s passport credentials have been transmitted or once a
+            Visa Reference or MOFA number has been generated, all Saudi visa
+            fees, mandatory KSA medical insurance premiums, and portal
+            processing charges are{" "}
             <strong className="text-foreground">
               100% non-refundable and non-transferable
             </strong>{" "}
@@ -131,53 +161,81 @@ export default async function RefundPolicyPage() {
           </p>
         </section>
 
-        {/* 2. Airline Tickets */}
+        {/* 3. Airline Tickets, No-Shows, Airline Cancellations & Duplicate Payment Protection */}
         <section
           id="airline-tickets"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            2. Airline Tickets (Group Block Seats vs. Commercial GDS Fares)
+            3. Airline Tickets, No-Shows, Airline Cancellations &amp; Duplicate
+            Payment Protection
           </h2>
           <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
             <li>
-              <strong className="text-foreground">
-                Group Umrah Block Seats &amp; Promotional Fares:
-              </strong>{" "}
+              <strong className="text-foreground">Group Block Seats:</strong>{" "}
               Discounted airline group PNR seats (including Saudia, PIA,
               Airblue, Flynas, SereneAir, AirSial, and Gulf carriers) are{" "}
               <strong>
                 100% non-refundable, non-reroutable, and date-locked
               </strong>{" "}
-              once names are submitted or tickets are issued.
+              once named or ticketed.
             </li>
             <li>
               <strong className="text-foreground">
-                Individual Commercial GDS Tickets:
+                Commercial GDS Fares &amp; No-Shows:
               </strong>{" "}
-              Refunds or date changes on published individual tickets are
-              governed strictly by the issuing carrier&rsquo;s IATA fare tariff,
-              less airline cancellation or no-show penalties and a standard{" "}
-              <strong className="tabular-nums">PKR 5,000</strong> per-ticket
-              agency servicing fee.
+              Published individual tickets are governed strictly by the issuing
+              carrier&rsquo;s IATA fare tariff, less airline penalty,
+              non-refundable carrier taxes, and the standard{" "}
+              <strong className="font-mono tabular-nums">PKR 5,000</strong>{" "}
+              per-ticket agency servicing fee. Flight <strong>no-shows</strong>{" "}
+              are governed by strict airline no-show rules and frequently carry
+              zero refund value.
+            </li>
+            <li>
+              <strong className="text-foreground">
+                Airline-Initiated Cancellations &amp; Major Schedule Changes (
+                <span className="font-mono tabular-nums">PKR 0</span> Agency Fee
+                Waiver):
+              </strong>{" "}
+              Where an airline cancels a flight or enforces a major involuntary
+              schedule change and the pilgrim elects not to travel,{" "}
+              {legalEntityName} passes through{" "}
+              <strong className="text-foreground">
+                100% of the airline-recovered refund and waives its agency
+                servicing fee
+              </strong>
+              .
+            </li>
+            <li>
+              <strong className="text-foreground">
+                Failed, Unissued, or Duplicate Payments (100% Zero-Deduction
+                Refund):
+              </strong>{" "}
+              If a verified PKR transfer is received twice in error or if a
+              reservation cannot be ticketed or confirmed prior to supplier
+              remittance,{" "}
+              <strong className="text-foreground">
+                100% of the duplicate or unissued payment is refunded with zero
+                deductions
+              </strong>
+              .
             </li>
           </ul>
         </section>
 
-        {/* 3. Cancellation Schedule Table */}
+        {/* 4. Haramain Hotels & Ground Services Refund Windows */}
         <section
           id="cancellation-schedule"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            3. Haramain Hotels &amp; Ground Services Cancellation Schedule
+            4. Haramain Hotels &amp; Ground Services Refund Windows
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
-            Written cancellation requests must be submitted by the lead pilgrim
-            via email or verified WhatsApp quoting your{" "}
-            <code className="font-mono text-primary">ART-...</code> dossier
-            reference. Land accommodation and transport refunds (excluding
-            non-refundable visas and air tickets) follow this schedule:
+            Land accommodation and transport refunds (excluding non-refundable
+            transmitted visas and airline tickets) follow this notice schedule
+            prior to KSA arrival or hotel check-in:
           </p>
 
           <div
@@ -267,13 +325,13 @@ export default async function RefundPolicyPage() {
           </div>
         </section>
 
-        {/* 4. Hajj 2027 Pre-Registration Deposits */}
+        {/* 5. Hajj 2027 Pre-Registration & Regulatory Force Majeure */}
         <section
           id="hajj-force-majeure"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            4. Hajj 2027 Pre-Registration &amp; Regulatory Force Majeure
+            5. Hajj 2027 Pre-Registration &amp; Regulatory Force Majeure
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
             Indicative Hajj 2027 inquiries submitted on our website carry{" "}
@@ -290,32 +348,43 @@ export default async function RefundPolicyPage() {
           </p>
         </section>
 
-        {/* 5. Refund Settlement Method & Timeline */}
+        {/* 6. PKR Refund Disbursement Method & 7-Working-Day SLA */}
         <section
           id="settlement-timeline"
-          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-            5. PKR Refund Processing &amp; Settlement Timeline
+            6. PKR Refund Disbursement Method &amp; 7-Working-Day SLA
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
             Approved refunds are disbursed exclusively in{" "}
             <strong className="text-foreground">Pakistani Rupees (PKR)</strong>{" "}
             via crossed bank transfer to the lead applicant&rsquo;s verified
-            bank account within{" "}
+            Pakistani bank account within{" "}
             <strong className="text-foreground tabular-nums">
-              14 to 21 business days
+              7 working days
             </strong>{" "}
-            after airline BSP or supplier credit settlement. Foreign-exchange
-            rate fluctuations and intermediary bank wire charges on SAR supplier
-            remittances are borne at actuals.
+            after {legalEntityName} receives the refunded credit back from the
+            airline BSP or Saudi hotel or transport supplier. Please note that
+            upstream airline BSP and international supplier credit cycles
+            typically take <span className="tabular-nums">2 to 4 weeks</span>,
+            and foreign-exchange rate spreads plus intermediary wire charges on
+            SAR supplier remittances apply at actuals. For bank recall or card
+            dispute rules, see our{" "}
+            <Link
+              href="/chargeback-policy"
+              className="inline-flex min-h-6 items-center font-bold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Payment Dispute &amp; Chargeback Policy
+            </Link>
+            .
           </p>
         </section>
 
-        {/* 6. Governing Law & Lahore Jurisdiction */}
+        {/* 7. Governing Law & Exclusive Lahore Jurisdiction */}
         <section
           id="governing-law"
-          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8"
+          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
           <div className="flex items-center gap-2.5">
             <Scale
@@ -323,7 +392,7 @@ export default async function RefundPolicyPage() {
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
-              6. Governing Law &amp; Exclusive Jurisdiction
+              7. Governing Law &amp; Exclusive Lahore Jurisdiction
             </h2>
           </div>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -338,13 +407,27 @@ export default async function RefundPolicyPage() {
               className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
             >
               Terms of Service
-            </Link>{" "}
-            and{" "}
+            </Link>
+            ,{" "}
             <Link
               href="/privacy"
               className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
             >
               Privacy Policy
+            </Link>
+            ,{" "}
+            <Link
+              href="/cancellation-charges"
+              className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Cancellation Charges
+            </Link>
+            , and{" "}
+            <Link
+              href="/chargeback-policy"
+              className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Chargeback Policy
             </Link>{" "}
             (see also our{" "}
             <Link

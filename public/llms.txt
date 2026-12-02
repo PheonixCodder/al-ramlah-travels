@@ -50,5 +50,7 @@
 - [Contact & Office Directions](https://alramlahtravels.com/contact): Direct WhatsApp desk, hotline numbers, working hours, and Lahore Cantt office location.
 - [Pilgrim Frequently Asked Questions (FAQ)](https://alramlahtravels.com/faq): Comprehensive answers on visas, infant rules, Haramain High-Speed Train, Rawdah permits, and Zamzam baggage.
 - [Privacy Policy](https://alramlahtravels.com/privacy): Pilgrim passport/CNIC data protection and session storage disclosures.
-- [Terms of Service](https://alramlahtravels.com/terms): Booking governance, Saudi consular rules, and airline/hotel conditions.
-- [Cancellation & Refund Policy](https://alramlahtravels.com/refund-policy): Transparent refund timelines across visas, group tickets, and Haramain hotel allotments.
+- [Terms of Service](https://alramlahtravels.com/terms): Booking governance, Saudi consular rules, limitation of liability, and airline/hotel conditions.
+- [Cancellation & Refund Policy](https://alramlahtravels.com/refund-policy): Refund request workflow, airline schedule-change fee waivers, duplicate payment protection, and 7-working-day PKR disbursement rules.
+- [Cancellation Charges & Fee Schedule](https://alramlahtravels.com/cancellation-charges): Service-by-service cancellation charges, PKR 5,000 GDS servicing fee, zero-fee waiver scenarios, and worked PKR examples.
+- [Payment Dispute & Chargeback Policy](https://alramlahtravels.com/chargeback-policy): 2-working-day direct resolution SLA, justified vs contested payment disputes, MOFA/PNR verification evidence, and active booking holds.

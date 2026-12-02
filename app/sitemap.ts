@@ -13,6 +13,19 @@ export const revalidate = 3600
 
 const FALLBACK_LAST_MODIFIED = new Date("2026-11-15T00:00:00.000Z")
 
+/**
+ * Vendor-synced daily flight-date packages use ephemeral slugs ending in
+ * `-YYYY-MM-DD-<hexhash>` (e.g. `14-day-umrah-lahore-sv-733-2026-12-07-60a313`).
+ * Excluding them from `sitemap.xml` protects crawl budget on new domains so
+ * search engines focus on evergreen hubs, city gateways, corridors, guides,
+ * and curated packages.
+ */
+const EPHEMERAL_DATE_HASH_SLUG_RE = /-20\d{2}-\d{2}-\d{2}-[0-9a-f]{4,}$/i
+
+export function isEphemeralDateHashPackageSlug(slug: string): boolean {
+  return EPHEMERAL_DATE_HASH_SLUG_RE.test(slug.trim())
+}
+
 interface SitemapFreshnessSnapshot {
   agencyUpdatedAt: Date
   umrahUpdatedAt: Date
@@ -133,7 +146,10 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
     }
 
     const activePackages = pkgRows
-      .filter((pkg) => Boolean(pkg.slug?.trim()))
+      .filter((pkg) => {
+        const trimmed = pkg.slug?.trim()
+        return Boolean(trimmed) && !isEphemeralDateHashPackageSlug(trimmed)
+      })
       .map((pkg) => {
         const pkgDate = toSafeDate(pkg.updatedAt, FALLBACK_LAST_MODIFIED)
         const depDate = depMaxByPkg.get(pkg.id) ?? FALLBACK_LAST_MODIFIED

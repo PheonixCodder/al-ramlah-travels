@@ -121,15 +121,13 @@ Before switching live pilgrim traffic onto the production domain (`https://alram
 - [ ] **Neon Serverless PostgreSQL (`OD-07` — Neon Launch w/ 7-Day PITR)**:
   - Run `npx drizzle-kit migrate` against `DATABASE_URL_UNPOOLED` (`-pooler` stripped), then set `DATABASE_URL` & `DATABASE_URL_POOLED` (PgBouncer `-pooler`) and `DATABASE_URL_UNPOOLED` in both Web and Trigger.dev Cloud (`RB-02`, `RB-10`).
 - [ ] **Cloudflare R2 Object Storage (`OD-06`)**:
-  - Provision `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, and `R2_PUBLIC_URL` (`https://assets.alramlahtravels.com`). Ensure public CDN exposure applies **only** to public prefixes (`posters/`, `cms/`, `hotels/`) or separate public/private buckets; `passports/`, `whatsapp-media/`, `quotes/`, and `receipts/` are served exclusively through signed `/api/media/[...key]`.
-- [ ] **Oracle Cloud PAYG Always Free ARM64 Gotenberg v8 (`OD-07`)**:
-  - Upgrade Oracle Cloud tenancy to **Pay-As-You-Go (PAYG)** while keeping `VM.Standard.A1.Flex` within Always Free limits (`$0/mo`, prevents idle VM reclamation), deploy `../scripts/oracle-gotenberg/setup-oracle-arm.sh` (`gotenberg/gotenberg:8.17.0` with Noto Arabic/Urdu fonts), and set `GOTENBERG_API_URL` + `GOTENBERG_API_KEY` in Web and Trigger.dev Cloud (`RB-06`).
+  - Provision `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, and `R2_PUBLIC_URL` (`https://assets.alramlahtravels.com`). Ensure public CDN exposure applies **only** to public prefixes (`posters/`, `cms/`, `hotels/`) or separate public/private buckets; `passports/`, `quotes/`, and `receipts/` are served exclusively through signed `/api/media/[...key]`.
+- [ ] **Direct Booking Ledger, `wa.me` Links & Multi-Vendor MCP Sync (`OD-12`, `Spec 0032`)**:
+  - *(Supersedes archived Gotenberg PDF VM & Meta WABA webhook dependencies.)* Set `VENDOR_SYNC_TOKEN` (`openssl rand -hex 32`) to protect `/api/admin/vendor-sync` ingestion, and configure `COMPOSIO_API_KEY` (optional backend SDK) / repo-local `AL_RAMLAH_COMPOSIO_CONSUMER_KEY` for Google Search Console MCP.
 - [ ] **Resend Transactional Email (`OD-02`)**:
   - Verify SPF, DKIM, and DMARC DNS records for `@alramlahtravels.com` in Resend, then set `RESEND_API_KEY` and `EMAIL_FROM="Al Ramlah Travels <quotes@alramlahtravels.com>"`.
 - [ ] **Trigger.dev Cloud v4 Durable Workers**:
-  - Set `TRIGGER_SECRET_KEY=tr_prod_...` in Web, mirror all DB/R2/Gotenberg/AI/Meta/Resend/`ENCRYPTION_KEY` secrets into Trigger.dev Cloud Production environment, and deploy workers via `npm run trigger:deploy` (`RB-07`).
-- [ ] **Meta WhatsApp Cloud API v21.0 (`OD-01`)**:
-  - Set `META_APP_SECRET`, configure a permanent Meta Business System User token + `>= 16`-char `webhookVerifyToken` via `/admin/settings?tab=waba`, and register `https://alramlahtravels.com/api/webhooks/whatsapp` in Meta App Dashboard (`messages` + `message_template_status_update` fields, `RB-04`).
+  - Set `TRIGGER_SECRET_KEY=tr_prod_...` in Web, mirror all DB/R2/AI/Resend/`ENCRYPTION_KEY` secrets into Trigger.dev Cloud Production environment, and deploy workers via `npm run trigger:deploy` (`RB-07`).
 - [ ] **AI Providers (`OD-06` Zero-Data-Retention)**:
   - Set `OPENROUTER_API_KEY` (with ZDR policy active; app automatically sends `provider: { data_collection: "deny" }`) and/or `GOOGLE_GENERATIVE_AI_API_KEY` (paid tier so prompts are not used for model training).
 - [ ] **Core 5 Social OAuth & Post-Audit Feature Flags (`OD-11`)**:

@@ -54,6 +54,19 @@ pnpm-debug.log*
 # local reference repository clones (kept on local disk)
 /services/
 
+# graphify knowledge graph build artifacts
+/graphify-out/
+graphify-out/
+.graphify/
+
+# local skill runtimes (Python venvs, Playwright browsers, bytecode, demo media)
+.agents/skills/**/.venv/
+.agents/skills/**/ms-playwright/
+.agents/skills/**/__pycache__/
+.agents/skills/last30days/assets/
+*.pyc
+.seo-drift/
+
 # typescript
 *.tsbuildinfo
 tsconfig.tsbuildinfo

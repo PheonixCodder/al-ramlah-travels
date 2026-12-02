@@ -675,12 +675,13 @@ export default async function HomePage(): Promise<React.ReactElement> {
               <Image
                 src={BENTO_MEDIA.makkah}
                 alt="Masjid al-Haram courtyard in Makkah Al-Mukarramah"
-                fill
+                width={960}
+                height={720}
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 unoptimized={shouldBypassNextImageOptimization(
                   BENTO_MEDIA.makkah
                 )}
-                className="object-cover"
+                className="absolute inset-0 h-full w-full object-cover"
               />
               <div
                 aria-hidden="true"
@@ -719,12 +720,13 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 <Image
                   src={BENTO_MEDIA.madinah}
                   alt="Markaziyah hotels near Masjid an-Nabawi in Madinah Al-Munawwarah"
-                  fill
+                  width={960}
+                  height={540}
                   sizes="(max-width: 1024px) 100vw, 50vw"
                   unoptimized={shouldBypassNextImageOptimization(
                     BENTO_MEDIA.madinah
                   )}
-                  className="object-cover"
+                  className="absolute inset-0 h-full w-full object-cover"
                 />
                 <div
                   aria-hidden="true"
@@ -755,12 +757,13 @@ export default async function HomePage(): Promise<React.ReactElement> {
                   <Image
                     src={BENTO_MEDIA.flights}
                     alt="Aircraft wing above clouds serving Saudi and Gulf routes"
-                    fill
+                    width={640}
+                    height={420}
                     sizes="(max-width: 1024px) 100vw, 25vw"
                     unoptimized={shouldBypassNextImageOptimization(
                       BENTO_MEDIA.flights
                     )}
-                    className="object-cover"
+                    className="absolute inset-0 h-full w-full object-cover"
                   />
                   <div
                     aria-hidden="true"
@@ -785,10 +788,11 @@ export default async function HomePage(): Promise<React.ReactElement> {
                   <Image
                     src="/brand/haramain-banner-bg.webp"
                     alt=""
-                    fill
+                    width={640}
+                    height={420}
                     aria-hidden="true"
                     sizes="(max-width: 1024px) 100vw, 25vw"
-                    className="pointer-events-none object-cover opacity-25"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
                   />
                   <div className="relative z-10 flex flex-col gap-1.5">
                     <ArabicText className="text-base font-bold text-gold">
@@ -974,12 +978,13 @@ export default async function HomePage(): Promise<React.ReactElement> {
                         <Image
                           src={photoUrl}
                           alt={`${displayHotelName} in ${cityLabel}`}
-                          fill
+                          width={640}
+                          height={400}
                           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                           unoptimized={shouldBypassNextImageOptimization(
                             photoUrl
                           )}
-                          className="object-cover"
+                          className="h-full w-full object-cover"
                         />
                         <span className="absolute top-3 left-3 rounded-full bg-sidebar/85 px-2.5 py-1 text-xs font-semibold text-white">
                           {hotel.distanceLabel || `${hotel.distanceMeters} m`}

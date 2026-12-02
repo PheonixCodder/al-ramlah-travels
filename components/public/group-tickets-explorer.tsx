@@ -2309,7 +2309,7 @@ export function GroupTicketsExplorer({
                     ) : null}
                     <Button
                       nativeButton={false}
-                      render={<Link href="/custom-umrah?preset=flights_only" />}
+                      render={<Link href="/custom-umrah" />}
                       className="min-h-11 border border-primary/30 bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"
                     >
                       <Compass data-icon="inline-start" aria-hidden="true" />

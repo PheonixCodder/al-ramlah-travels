@@ -1,0 +1,7 @@
+{
+  "browser_ready": true,
+  "plugin_version": "2.7.1",
+  "python": "3.14",
+  "requirements_sha256": "6ad90fe68a17665f4cd23c23bc87737c31a36f30c585396d48e73ab134ad2de0",
+  "runtime_schema": 1
+}

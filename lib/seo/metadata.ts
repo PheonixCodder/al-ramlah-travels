@@ -183,7 +183,10 @@ export function buildPublicMetadata(options: PublicMetadataOptions): Metadata {
   const resolvedTitle = resolveBrandedTitle(options.title, 60)
   const resolvedDescription = clampSeoDescription(options.description, 150, 160)
   const ogType = options.ogType ?? "website"
-  const ogImage = options.ogImage?.trim() || undefined
+  const ogImage =
+    options.ogImage === null
+      ? undefined
+      : options.ogImage?.trim() || `${CANONICAL_ORIGIN}/opengraph-image`
 
   return {
     title: {

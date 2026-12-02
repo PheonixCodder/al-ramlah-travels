@@ -1491,10 +1491,11 @@ export function HomeSearchHero({
             <Image
               src={s.imageUrl}
               alt={s.title}
-              fill
+              width={1920}
+              height={1080}
               preload={idx === 0}
               unoptimized={shouldBypassNextImageOptimization(s.imageUrl)}
-              className="object-cover object-center"
+              className="h-full w-full object-cover object-center"
               sizes="100vw"
             />
 

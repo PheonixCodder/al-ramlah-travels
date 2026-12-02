@@ -1,0 +1,4 @@
+.agents/
+.codex/
+package-lock.json
+public/uploads/

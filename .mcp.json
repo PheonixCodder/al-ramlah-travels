@@ -1,5 +1,12 @@
 {
   "mcpServers": {
+    "composio": {
+      "url": "https://connect.composio.dev/mcp",
+      "serverUrl": "https://connect.composio.dev/mcp",
+      "headers": {
+        "x-consumer-api-key": "${AL_RAMLAH_COMPOSIO_CONSUMER_KEY}"
+      }
+    },
     "trigger": {
       "command": "npx",
       "args": [

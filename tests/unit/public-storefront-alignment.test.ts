@@ -651,7 +651,7 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
 
     expect(trackRevalidate).toBe(86400)
     expect(trackMetadata.robots).toMatchObject({ index: false, follow: true })
-    expect(trackMetadata.alternates).toBeUndefined()
+    expect(trackMetadata.alternates?.canonical ?? null).toBeNull()
     const trackHtml = renderToStaticMarkup(await TrackPage())
     expect((trackHtml.match(/<h1\b/gi) ?? []).length).toBe(1)
     expect(trackHtml).toContain("Track Your Booking Dossier")

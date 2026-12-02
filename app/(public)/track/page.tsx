@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   },
   description:
     "Enter your ART reference code and registered phone number to track your Umrah, group flight, visa, or Hajj dossier, approve quotations, or open vouchers.",
+  alternates: {
+    canonical: null,
+  },
   robots: {
     index: false,
     follow: true,

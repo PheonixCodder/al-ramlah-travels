@@ -32,6 +32,7 @@ const WALK_SKIP_DIRS = new Set([
   "coverage",
   "dist",
   "build",
+  "graphify-out",
 ])
 const CANONICAL_DESIGN_HEADINGS = [
   "Overview",

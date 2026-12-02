@@ -29,6 +29,12 @@ import {
   FALLBACK_INDICATIVE_HAJJ_PACKAGES,
   HAJJ_2027_FAQS,
   HAJJ_FAQ_SECTION_HEADING,
+  HAJJ_MAKTAB_CLARITY_HEADING,
+  HAJJ_MAKTAB_CLARITY_ROWS,
+  HAJJ_MORA_CHECKLIST_HEADING,
+  HAJJ_MORA_POLICY_HEADING,
+  HAJJ_MORA_POLICY_INTRO,
+  HAJJ_MORA_VERIFICATION_PILLARS,
   HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL,
   HAJJ_PATHWAY_MATRIX_ROWS,
   MAKTAB_ZONE_COMPARISON_ROWS,
@@ -326,16 +332,134 @@ export function GuidesHajjSpokeView({
         </div>
       </HaramainSectionReveal>
 
+      {/* MoRA Hajj Policy 2027-2030 & Official Digital Payment Verification */}
+      <section
+        id="mora-hajj-policy"
+        className="scroll-mt-20 border-y border-border bg-surface py-10"
+      >
+        <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
+          <div className="flex max-w-3xl flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck
+                className="size-5 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
+                {HAJJ_MORA_POLICY_HEADING}
+              </h2>
+            </div>
+            <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+              {HAJJ_MORA_POLICY_INTRO}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0 lg:col-span-7">
+              <div className="border-b border-border bg-secondary/70 px-5 py-3.5">
+                <h3 className="text-sm font-bold text-primary">
+                  {HAJJ_MORA_CHECKLIST_HEADING}
+                </h3>
+              </div>
+              <ol className="divide-y divide-border">
+                {HAJJ_MORA_VERIFICATION_PILLARS.map((pillar) => (
+                  <li
+                    key={pillar.stepNumber}
+                    className="flex items-start gap-3.5 px-5 py-4"
+                  >
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary font-mono text-xs font-bold text-primary tabular-nums">
+                      {pillar.stepNumber}
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-sm font-bold text-primary">
+                          {pillar.title}
+                        </h4>
+                        <span className="rounded-md border border-gold-border bg-accent/35 px-2 py-0.5 text-xs font-semibold text-gold-text tabular-nums">
+                          {pillar.highlightLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                        {pillar.detail}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+
+            <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0 lg:col-span-5">
+              <div className="border-b border-border bg-secondary/70 px-5 py-3.5">
+                <h3 className="text-sm font-bold text-primary">
+                  {HAJJ_MAKTAB_CLARITY_HEADING}
+                </h3>
+              </div>
+              <div
+                tabIndex={0}
+                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Table className="min-w-[440px] text-left text-xs">
+                  <TableCaption className="sr-only">
+                    Comparison between Maktab Category A VIP and Category B and
+                    C Mina camp standards, Jamarat walking proximity, bedding,
+                    and catering tiers
+                  </TableCaption>
+                  <TableHeader className="bg-secondary/45">
+                    <TableRow className="border-border hover:bg-secondary/45">
+                      <TableHead
+                        scope="col"
+                        className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                      >
+                        Camp Standard
+                      </TableHead>
+                      <TableHead
+                        scope="col"
+                        className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                      >
+                        Category A / VIP
+                      </TableHead>
+                      <TableHead
+                        scope="col"
+                        className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                      >
+                        Category B &amp; C
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {HAJJ_MAKTAB_CLARITY_ROWS.map((row) => (
+                      <TableRow
+                        key={row.dimension}
+                        className="border-border align-top hover:bg-secondary/35"
+                      >
+                        <TableCell className="px-4 py-3.5 align-top font-semibold whitespace-normal text-primary">
+                          {row.dimension}
+                        </TableCell>
+                        <TableCell className="px-4 py-3.5 align-top leading-relaxed whitespace-normal text-foreground tabular-nums">
+                          {row.categoryAVip}
+                        </TableCell>
+                        <TableCell className="px-4 py-3.5 align-top leading-relaxed whitespace-normal text-muted-foreground tabular-nums">
+                          {row.categoryBC}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+          </div>
+        </div>
+      </section>
+
       {/* Collapsible FAQs & Single Cross-Hub Directory Card */}
-      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 pt-2 pb-14 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-10 sm:px-6 lg:px-8">
         <section id="hajj-faq" className="flex scroll-mt-20 flex-col gap-5">
           <div className="flex max-w-3xl flex-col gap-1.5">
             <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
               {HAJJ_FAQ_SECTION_HEADING}
             </h2>
             <p className="text-sm text-muted-foreground">
-              Verified Hajj 1448 AH answers covering Maktab zones, Aziziya
-              shifting stays, and overseas Nusuk coordination.
+              Verified Hajj 1448 AH answers covering MoRA 1Link verification,
+              passport validity, Maktab zones, and overseas Nusuk coordination.
             </p>
           </div>
 

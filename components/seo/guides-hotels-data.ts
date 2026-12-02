@@ -1,3 +1,4 @@
+import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
 import type { FaqJsonLdItem } from "@/lib/seo/json-ld"
 import type { PublicHotelDto } from "@/lib/seo/public-queries"
 
@@ -47,6 +48,57 @@ export interface HotelCityPageConfig {
   }>
   faqs: ReadonlyArray<FaqJsonLdItem>
   faqHeading: string
+}
+
+export interface MakkahWalkingVsShuttleRow {
+  factor: string
+  walkingDistance: string
+  shuttleService: string
+}
+
+export interface MakkahBookingChecklistItem {
+  stepNumber: string
+  title: string
+  detail: string
+}
+
+export interface MakkahDecisionHelperData {
+  heading: string
+  intro: string
+  tableCaption: string
+  factorColumnTitle: string
+  walkingColumnTitle: string
+  shuttleColumnTitle: string
+  rows: ReadonlyArray<MakkahWalkingVsShuttleRow>
+  checklistHeading: string
+  checklistIntro: string
+  checklist: ReadonlyArray<MakkahBookingChecklistItem>
+}
+
+export interface MadinahGateProximityCard {
+  zoneLabel: string
+  walkBand: string
+  title: string
+  gateFocus: string
+  guidance: string
+  bestFor: string
+}
+
+export interface MadinahRawdahTimingRow {
+  milestone: string
+  corridor: string
+  timingGuidance: string
+}
+
+export interface MadinahGateProximityGuideData {
+  heading: string
+  intro: string
+  gates: ReadonlyArray<MadinahGateProximityCard>
+  tableCaption: string
+  milestoneColumnTitle: string
+  corridorColumnTitle: string
+  guidanceColumnTitle: string
+  rawdahRows: ReadonlyArray<MadinahRawdahTimingRow>
 }
 
 const STATIC_REFERENCE_DATE = new Date("2026-11-15T00:00:00.000Z")
@@ -502,6 +554,18 @@ export const HOTEL_SPOKE_CONFIGS: Record<HotelSpokeCity, HotelCityPageConfig> =
           answer:
             "Haramain hotel tariffs fluctuate dynamically by Hijri date, Haram/Kaaba view category, and weekend demand. Submitting your exact dates allows our Askari 10 Lahore desk to secure live contracted room allotments in PKR with zero hidden markups.",
         },
+        {
+          question:
+            "Should families with elderly parents book a walking-distance Makkah hotel or a 2–4 km shuttle hotel?",
+          answer:
+            "For elderly parents, wheelchair users, and families returning between prayers, a walking-distance hotel within 100m to 800m (Clock Tower / Abraj Al-Bait, Jabal Omar, Ajyad, or flat Ibrahim Al Khalil Rd) is strongly recommended. Despite higher peak-season rates, a 3 to 10 minute walk avoids post-Salah bus queues and the extra 5 to 10 minute walk from peripheral Kudai or Jabal Omar bus depots.",
+        },
+        {
+          question:
+            "What should pilgrims check before booking a shuttle-service hotel in Aziziyah or Thakher City?",
+          answer:
+            "Before confirming a 2 to 4+ km shuttle hotel in Aziziyah, Thakher City, or along Makkah ring roads, verify three essentials: whether the 24/7 shuttle is free or paid, the exact hotel name and bus drop-off depot on Google Maps, and whether lower PKR quad-sharing savings outweigh the daily prayer-rush bus commute for seniors.",
+        },
       ],
     },
     madinah: {
@@ -631,9 +695,154 @@ export const HOTEL_SPOKE_CONFIGS: Record<HotelSpokeCity, HotelCityPageConfig> =
           answer:
             "Markaziyah room rates shift sharply between midweek nights, Thursday–Friday Jumu'ah weekends, and Rabi' al-Awwal or Ramadan peaks. Our Lahore desk verifies live contracted availability for your exact dates before issuing a binding PKR quote.",
         },
+        {
+          question:
+            "How close is Northern and Central Markaziyah to Ladies Gate 25 and Bab As-Salam in Masjid an-Nabawi?",
+          answer:
+            "Northern and Central Markaziyah properties sit 30m to 180m from Ladies Gate 25, Gate 29, and Gate 329 on flat marble paving, giving mothers and sisters a 2 to 4 minute walk directly into women's prayer halls. Southern Qiblah Markaziyah hotels lie 150m to 250m from Bab As-Salam (Gate 1) and the Green Dome, which suits male pilgrims walking the Salam corridor.",
+        },
+        {
+          question:
+            "What is the best Nusuk Rawdah permit timing strategy when staying in Markaziyah Madinah?",
+          answer:
+            "Book at least 3 to 4 nights in Madinah so every traveler can reserve separate men's and women's Riyad ul-Jannah appointments on the official Nusuk app during calmer windows after Fajr, mid-morning Duha, or late night. Staying in Markaziyah lets you reach the designated courtyard checkpoint 30 to 45 minutes before your QR window opens.",
+        },
       ],
     },
   }
+
+export const MAKKAH_DECISION_HELPER: MakkahDecisionHelperData = {
+  heading: "Walking-Distance vs. Shuttle-Service Hotels in Makkah",
+  intro:
+    "Compare immediate 100m–800m Haram perimeter towers against 2–4+ km shuttle hotels in Aziziyah, Thakher City, and ring roads before requesting your Makkah quote.",
+  tableCaption:
+    "Side-by-side decision guide comparing walking-distance Makkah hotels (100m to 800m) with shuttle-service Makkah hotels (2 to 4+ km) across corridors, transit queues, PKR quad budgets, and senior comfort",
+  factorColumnTitle: "Decision Factor",
+  walkingColumnTitle: "Walking-Distance (100m–800m)",
+  shuttleColumnTitle: "Shuttle-Service (2–4+ km)",
+  rows: [
+    {
+      factor: "Makkah Corridors",
+      walkingDistance:
+        "Clock Tower / Abraj Al-Bait, Jabal Omar, Ajyad, and Ibrahim Al Khalil Rd",
+      shuttleService: "Aziziyah, Thakher City, and outer Makkah Ring Roads",
+    },
+    {
+      factor: "Haram Transit & Drop-Offs",
+      walkingDistance:
+        "3–10 min walk directly onto Masjid al-Haram courtyards, practical for returning between five daily prayers",
+      shuttleService:
+        "Prayer-rush bus queues and peripheral drop-offs (e.g., Kudai / Jabal Omar bus depots requiring a 5–10 min walk to gates)",
+    },
+    {
+      factor: "Room Space & PKR Budget",
+      walkingDistance:
+        "Higher peak-season rates across Ramadan, Rabi' al-Awwal, and weekend surges due to immediate Haram demand",
+      shuttleService:
+        "Modern spacious rooms and lower PKR quad-sharing budgets tailored to 14–28 night group and family stays",
+    },
+    {
+      factor: "Elderly Parents & Families",
+      walkingDistance:
+        "Ideal for elderly parents, wheelchair users, and families with young children needing daytime room rest",
+      shuttleService:
+        "Best suited to mobile adults comfortable planning earlier departures before Maghrib, Isha, and Jumu'ah traffic cordons",
+    },
+    {
+      factor: "Tariff & Contract Lock",
+      walkingDistance: `${LIVE_RATE_CONFIRMATION_LABEL} (exact tower, gate route, and Haram view verified per date)`,
+      shuttleService: `${LIVE_RATE_CONFIRMATION_LABEL} (24/7 coach schedule and drop-off terminal verified per hotel)`,
+    },
+  ],
+  checklistHeading: "Practical 3-Point Checklist Before Booking",
+  checklistIntro:
+    "Run through these three checks with our Lahore desk before finalizing your Makkah accommodation tier.",
+  checklist: [
+    {
+      stepNumber: "01",
+      title: "Confirm 24/7 Free Shuttle vs. Paid",
+      detail:
+        "Verify whether the property operates a complimentary round-the-clock Haram bus loop or charges per ride, and check pauses during Jumu'ah cordons.",
+    },
+    {
+      stepNumber: "02",
+      title: "Verify Exact Hotel Name on Google Maps",
+      detail:
+        "Check the exact tower pin, street slope (steep Ajyad side lanes vs. level Ibrahim Al Khalil Rd), and actual bus depot walking distance.",
+    },
+    {
+      stepNumber: "03",
+      title: "Weigh Physical Comfort for Seniors",
+      detail:
+        "Balance lower PKR quad-sharing savings against the fatigue of five daily bus queues and peripheral depot walks for elderly parents.",
+    },
+  ],
+}
+
+export const MADINAH_GATE_PROXIMITY_GUIDE: MadinahGateProximityGuideData = {
+  heading: "Markaziyah Gate Proximity Guide (Ladies Gate 25 & Bab As-Salam)",
+  intro:
+    "Masjid an-Nabawi sits on completely level ground with no shuttle buses needed across Al-Markaziyah. Match your hotel quadrant to Ladies Gate 25, Bab As-Salam, and your Nusuk Rawdah permit window.",
+  gates: [
+    {
+      zoneLabel: "Northern & Central Markaziyah",
+      walkBand: "30m–180m (2–4 min flat walk)",
+      title: "Ladies Gate 25, Gate 29 & Gate 329 Access",
+      gateFocus: "Northern Women's Prayer Courtyard & King Fahd Boulevard",
+      guidance:
+        "Dedicated women's prayer halls sit predominantly along the northern and eastern sections near Ladies Gate 25, Gate 29, and Gate 329. Staying in Northern or Central Markaziyah keeps mothers and sisters on a short, shaded marble walk five times daily.",
+      bestFor: "Families with elderly mothers, wives, daughters, and sisters",
+    },
+    {
+      zoneLabel: "Southern Qiblah Courtyard",
+      walkBand: "150m–250m (3–5 min flat walk)",
+      title: "Bab As-Salam (Gate 1), Green Dome & Al-Baqi",
+      gateFocus: "Men's Salam Greeting Corridor & Southern Esplanade",
+      guidance:
+        "Southern Markaziyah connects directly to Bab As-Salam (Gate 1), leading male pilgrims straight past the Noble Resting Place beneath the Green Dome and toward Jannat al-Baqi. Families should factor in the longer walk around to northern ladies' entrances.",
+      bestFor:
+        "Men prioritizing Bab As-Salam greetings and Southern Qiblah proximity",
+    },
+    {
+      zoneLabel: "Nusuk Rawdah Permit Timing",
+      walkBand: "30–45 min pre-slot arrival",
+      title: "Riyad ul-Jannah QR Windows & Courtyard Assembly",
+      gateFocus: "Separate Men's & Women's Nusuk Appointment Gates",
+      guidance:
+        "Entry to Riyad ul-Jannah requires an active QR appointment on the official Saudi Nusuk app. Plan at least 3 to 4 nights in Madinah so every traveler can reserve calmer post-Fajr, Duha, or late-night slots and arrive 30–45 minutes early.",
+      bestFor:
+        "All pilgrims aligning Madinah hotel nights with Rawdah booking windows",
+    },
+  ],
+  tableCaption:
+    "Madinah Markaziyah gate proximity and Nusuk Rawdah permit timing summary covering Ladies Gate 25, Bab As-Salam Gate 1, and courtyard assembly buffers",
+  milestoneColumnTitle: "Masjid an-Nabawi Gate / Permit",
+  corridorColumnTitle: "Markaziyah Sector & Walk",
+  guidanceColumnTitle: "Courtyard & Timing Guidance",
+  rawdahRows: [
+    {
+      milestone: "Ladies Gate 25 & Gate 329",
+      corridor:
+        "Northern Markaziyah & King Fahd Boulevard (30m–180m flat walk)",
+      timingGuidance:
+        "Closest flat approach to primary women's halls; eliminates 600m–900m perimeter detours around outer gates.",
+    },
+    {
+      milestone: "Bab As-Salam (Gate 1)",
+      corridor:
+        "Southern Qiblah Markaziyah facing Green Dome (150m–250m flat walk)",
+      timingGuidance:
+        "Direct men's Salam greeting entry toward the Noble Chambers and Jannat al-Baqi; confirm female family walking paths beforehand.",
+    },
+    {
+      milestone: "Nusuk Rawdah (Riyad ul-Jannah)",
+      corridor:
+        "Outer umbrella courtyard assembly checkpoints (QR gate listed in app)",
+      timingGuidance:
+        "Carry passport copy and live Nusuk QR 30–45 min ahead of your men's or women's slot; 3–4+ nights increase off-peak slot options.",
+    },
+  ],
+}
 
 export function formatMealPlansSummary(
   mealPlans: ReadonlyArray<string>

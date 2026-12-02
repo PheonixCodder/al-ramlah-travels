@@ -11,6 +11,18 @@ export const HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL =
 export const HAJJ_FAQ_SECTION_HEADING =
   "Frequently Asked Questions — Hajj 2027 Pre-Registration" as const
 
+export const HAJJ_MORA_POLICY_HEADING =
+  "MoRA Hajj Policy 2027–2030 & Official Digital Payment Verification" as const
+
+export const HAJJ_MORA_POLICY_INTRO =
+  "Verify official Ministry of Religious Affairs (MoRA) registration channels, 1Link / PSID digital payment safeguards, passport validity cutoffs, and Maktab camp standards before committing any Hajj dues." as const
+
+export const HAJJ_MORA_CHECKLIST_HEADING =
+  "Official MoRA Registration, 1Link / PSID & Document Verification" as const
+
+export const HAJJ_MAKTAB_CLARITY_HEADING =
+  "Maktab Category A / VIP vs. Category B & C Operational Clarity" as const
+
 export type HajjMaktabCode = "A+" | "A" | "B" | "C"
 
 export function coerceMaktabCode(raw: string): HajjMaktabCode {
@@ -313,6 +325,75 @@ export const HAJJ_READINESS_DOCUMENTS: ReadonlyArray<{
   },
 ] as const
 
+export interface HajjMoraVerificationPillar {
+  stepNumber: string
+  title: string
+  highlightLabel: string
+  detail: string
+}
+
+export const HAJJ_MORA_VERIFICATION_PILLARS: readonly HajjMoraVerificationPillar[] =
+  [
+    {
+      stepNumber: "01",
+      title: "Official MoRA Registration (Zero Intent Fee)",
+      highlightLabel: "hajj.mora.gov.pk & Pak Hajj App",
+      detail:
+        "Submit initial Pakistani Hajj intent exclusively via hajj.mora.gov.pk, the official Pak Hajj App, or designated commercial banks. No government registration fee applies when logging initial intent.",
+    },
+    {
+      stepNumber: "02",
+      title: "Mandatory 1Link / PSID Digital Payment Security",
+      highlightLabel: "Official 1Link / PSID Only",
+      detail:
+        "Private Scheme (HGO) package selection and confirmed Hajj dues must flow strictly through official 1Link / PSID payment IDs or designated bank challans tied to your verified MoRA dossier, never unprotected direct cash.",
+    },
+    {
+      stepNumber: "03",
+      title: "CNIC / NICOP Intent & November 2027 Passport Cutoff",
+      highlightLabel: "Passport Valid Through Nov 2027+",
+      detail:
+        "A valid CNIC or overseas NICOP suffices for initial intent registration, while confirmed seat booking and dues require a machine-readable passport valid through at least November 2027 with two blank adjacent visa pages.",
+    },
+  ] as const
+
+export interface HajjMaktabClarityRow {
+  dimension: string
+  categoryAVip: string
+  categoryBC: string
+}
+
+export const HAJJ_MAKTAB_CLARITY_ROWS: readonly HajjMaktabClarityRow[] = [
+  {
+    dimension: "Mina Camp & Tent Build",
+    categoryAVip:
+      "Mina European-style gypsum and upgraded air-conditioned tents with dedicated ablution zones.",
+    categoryBC:
+      "Standard Saudi Ministry fire-retardant air-conditioned Mina tents in mid-valley and Muaisim sectors.",
+  },
+  {
+    dimension: "Jamarat Walking Proximity",
+    categoryAVip:
+      "Closest VIP pedestrian approach (~250 m to 1,100 m to Jamarat ramps) with priority Mashair Metro or shuttle loops.",
+    categoryBC:
+      "Mid-valley to outer Mina corridors (~1.2 km to 3.8 km shaded walkways) paired with official group coaches.",
+  },
+  {
+    dimension: "Bedding & Camp Comfort",
+    categoryAVip:
+      "Orthopedic sofa-cum-bed seating and sleeping arrangements with spacious aisle circulation.",
+    categoryBC:
+      "Standard gender-segregated camp bedding mats or compact cots organized by group cluster.",
+  },
+  {
+    dimension: "Catering & Refreshments",
+    categoryAVip:
+      "Expanded Pakistani and continental buffet meals plus 24-hour tea, coffee, and chilled hydration.",
+    categoryBC:
+      "Scheduled three-times-daily Pakistani group catering with tea and bottled water service.",
+  },
+] as const
+
 export const HAJJ_2027_FAQS: readonly FaqJsonLdItem[] = [
   {
     question:
@@ -349,5 +430,17 @@ export const HAJJ_2027_FAQS: readonly FaqJsonLdItem[] = [
       "When should Pakistani families renew passports and complete vaccinations for Hajj 2027?",
     answer:
       "Because Hajj 1448 AH falls around May 2027, families should renew any passport expiring before January 2028 by late 2026, prepare NADRA Family Registration Certificates (FRC), and complete Meningococcal ACWY-135 and Polio vaccinations once MoRA issues the official 2027 medical circular.",
+  },
+  {
+    question:
+      "How do pilgrims verify MoRA Hajj Policy 2027-2030 registration and official 1Link or PSID payments?",
+    answer:
+      "Under the MoRA Hajj Policy 2027–2030 framework, initial Hajj intent is submitted through hajj.mora.gov.pk, the Pak Hajj App, or designated commercial banks with zero government registration fee. Once Private Scheme (HGO) quotas open, package selection and Hajj dues must flow strictly through official 1Link / PSID payment slips or designated bank challans linked to your verified MoRA dossier, never through unprotected direct cash.",
+  },
+  {
+    question:
+      "What CNIC, NICOP, and passport validity rules apply to MoRA Hajj 2027 registration?",
+    answer:
+      "A valid NADRA CNIC (inside Pakistan) or NICOP (for overseas Pakistanis) is sufficient for initial MoRA intent registration at zero registration fee. However, confirmed seat booking, HGO quota enrollment, and 1Link / PSID dues payment require a machine-readable passport valid through at least November 2027 with two blank adjacent visa pages and matching CNIC details.",
   },
 ] as const

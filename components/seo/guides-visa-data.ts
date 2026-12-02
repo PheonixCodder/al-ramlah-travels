@@ -117,7 +117,7 @@ export const SAUDI_BIO_ENROLLMENT_STEPS: ReadonlyArray<{
     stepNumber: "05",
     title: "Age Exemptions & Tasheer Biometric Exceptions",
     instruction:
-      "Children under 12 years and seniors above 80 years are exempt from mobile fingerprint capture under current Saudi consular rules. Seniors with faded dermal ridges can visit Tasheer centers if prompted.",
+      "Children under 6 years and seniors above 80 years hold age-based exceptions under Saudi consular rules. Minors aged 6 to 17 enroll with parental supervision, and seniors with faded dermal ridges can visit Tasheer centers if prompted.",
   },
 ] as const
 
@@ -130,13 +130,13 @@ export const VACCINATION_AND_ENTRY_RULES: ReadonlyArray<{
     badge: "Mandatory Vaccine",
     title: "Quadrivalent Meningococcal Meningitis (ACWY-135)",
     requirement:
-      "Pilgrims aged 1 year and older must carry a valid ACWY-135 vaccination certificate issued at least 10 days prior to KSA entry (valid 3 years for polysaccharide or 5 years for conjugate vaccine).",
+      "Pilgrims aged 1 year and older must carry a valid NADRA-integrated ACWY-135 vaccination certificate issued at least 10 days prior to KSA entry (valid 3 years for polysaccharide or 5 years for conjugate vaccine).",
   },
   {
     badge: "Pakistan Exit / KSA Entry",
     title: "Polio Vaccination Certificate (OPV / IPV)",
     requirement:
-      "Travelers departing from Pakistan must carry an official Polio vaccination card (administered at least 4 weeks and within 12 months before travel) for airline check-in at LHE, KHI, and ISB.",
+      "Travelers departing from Pakistan must carry an official NADRA-integrated Polio vaccination certificate (administered at least 4 weeks and within 12 months before travel) for airline check-in at LHE, KHI, and ISB.",
   },
   {
     badge: "Airport & Miqat Rule",
@@ -149,6 +149,32 @@ export const VACCINATION_AND_ENTRY_RULES: ReadonlyArray<{
     title: "Adults, Children & Infants (< 2 Years)",
     requirement:
       "Every traveler — including infants under 2 years on a parent's lap — must hold an individual machine-readable passport and an approved Saudi Umrah e-visa.",
+  },
+] as const
+
+export const SAUDI_BIO_QUICK_STEPS: ReadonlyArray<{
+  stepNumber: string
+  label: string
+}> = [
+  {
+    stepNumber: "01",
+    label:
+      "Install the official Saudi Visa Bio app on an NFC-capable iPhone or Android device.",
+  },
+  {
+    stepNumber: "02",
+    label:
+      "Scan your Pakistani passport machine-readable zone (minimum 6 months validity).",
+  },
+  {
+    stepNumber: "03",
+    label:
+      "Capture a plain-background live facial portrait without eyeglasses or caps.",
+  },
+  {
+    stepNumber: "04",
+    label:
+      "Complete the 10-finger optical biometric scan to confirm enrollment before filing.",
   },
 ] as const
 
@@ -242,7 +268,24 @@ export function buildUmrahVisaFaqs(
       question:
         "Is the Saudi Visa Bio fingerprint app mandatory for Pakistani Umrah applicants?",
       answer:
-        "Yes. Pakistani Umrah visa applicants aged 12 to 80 must complete facial and fingerprint enrollment on the official Saudi Visa Bio mobile app before visa issuance. Children under 12 and senior citizens over 80 are currently exempt from fingerprint capture. Walk into our Askari 10, Lahore Cantt office if elderly family members need hands-on assistance with app scanning.",
+        "Yes. Pakistani Umrah visa applicants aged 6+ must complete facial and fingerprint enrollment on the official Saudi Visa Bio mobile app before visa issuance, while children under 6 and senior citizens over 80 hold age-based exemptions (applicants aged 6 to 17 enroll under parental supervision). Walk into our Askari 10, Lahore Cantt office if elderly family members need hands-on assistance with app scanning.",
+    },
+    {
+      question:
+        "Can Pakistani citizens apply directly on Nusuk for an Umrah e-visa without a Nusuk Hotel BRN?",
+      answer:
+        "No. Pakistani passport holders cannot self-issue an Umrah e-visa directly on Nusuk. Applications from Pakistan must route through an authorized Saudi-linked travel operator tied to a confirmed Nusuk Hotel Booking Reference Number (BRN) and a confirmed return airline ticket.",
+    },
+    {
+      question:
+        "How do applicants aged 6+ complete remote Saudi Visa Bio smartphone enrollment to reduce embassy visits?",
+      answer:
+        "Applicants aged 6+ install the official Saudi Visa Bio app on an NFC-capable smartphone, scan their machine-readable Pakistani passport data page, capture a plain-background facial portrait, and complete the 10-finger optical scan from home. Completing mobile biometric enrollment before filing significantly reduces routine embassy and Tasheer center visits unless damaged fingerprints require manual capture.",
+    },
+    {
+      question: "Can women travel for Umrah from Pakistan without a Mahram?",
+      answer:
+        "Yes. Under Saudi Ministry of Hajj and Umrah regulations, women of any age can apply for an Umrah visa and travel without a Mahram provided they travel as part of an organized, licensed Umrah group with confirmed Nusuk Hotel BRN lodging, group transport, and return flight arrangements.",
     },
     {
       question:

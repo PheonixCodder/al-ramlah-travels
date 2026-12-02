@@ -2,13 +2,16 @@ import * as React from "react"
 import Link from "next/link"
 import {
   ArrowRight,
+  Building2,
   CalendarClock,
   CheckCircle2,
+  FileCheck2,
   Fingerprint,
   Globe2,
   HeartPulse,
   MessageCircle,
   Phone,
+  ShieldCheck,
   Users,
 } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
@@ -30,6 +33,7 @@ import {
   buildUmrahVisaFaqs,
   normalizePublicVisaTierRows,
   SAUDI_BIO_ENROLLMENT_STEPS,
+  SAUDI_BIO_QUICK_STEPS,
   toVisaServiceJsonLdInputs,
   VACCINATION_AND_ENTRY_RULES,
   VISA_BUILDER_FALLBACK_RATE_LABEL,
@@ -246,8 +250,182 @@ export function GuidesVisaSpokeView({
         </div>
       </section>
 
+      {/* Nusuk Hotel BRN, Saudi Visa Bio & NADRA Compliance Guide */}
+      <section
+        id="nusuk-compliance-guide"
+        className="border-y border-border bg-surface py-10 lg:py-14"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-6 flex max-w-3xl flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <ShieldCheck
+                className="size-5 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <h2 className="text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl">
+                Nusuk Hotel BRN, Saudi Visa Bio &amp; NADRA Compliance Guide
+              </h2>
+            </div>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Essential Saudi Ministry of Hajj and Umrah rules and Pakistani
+              departure documentation required prior to e-visa submission.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6">
+            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Building2
+                      className="size-4 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
+                      Nusuk Hotel BRN Requirement
+                    </h3>
+                  </div>
+                  <Badge
+                    variant="secondary"
+                    className="h-auto rounded-md px-2.5 py-0.5 text-xs font-semibold text-gold-text"
+                  >
+                    Operator Routed
+                  </Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  Pakistani passport holders cannot self-issue an Umrah e-visa
+                  directly on Nusuk. Every visa filing from Pakistan must route
+                  through an authorized travel operator linked to a confirmed{" "}
+                  <strong className="font-semibold text-foreground">
+                    Nusuk Hotel Booking Reference Number (BRN)
+                  </strong>{" "}
+                  and a confirmed return flight ticket.
+                </p>
+              </div>
+              <p className="border-t border-border pt-3 text-xs font-medium text-primary">
+                Al Ramlah Travels verifies hotel BRN and Masar itinerary linkage
+                before MOFA filing.
+              </p>
+            </Card>
+
+            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Fingerprint
+                      className="size-4 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
+                      4-Step Saudi Visa Bio Smartphone Enrollment
+                    </h3>
+                  </div>
+                  <Badge
+                    variant="secondary"
+                    className="h-auto rounded-md px-2.5 py-0.5 text-xs font-semibold text-gold-text tabular-nums"
+                  >
+                    Ages 6+
+                  </Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  Applicants aged{" "}
+                  <strong className="font-semibold text-foreground tabular-nums">
+                    6+
+                  </strong>{" "}
+                  complete remote fingerprint and facial biometric enrollment
+                  via the official Saudi Visa Bio mobile app, reducing routine
+                  embassy and Tasheer center visits.
+                </p>
+                <ol className="flex flex-col gap-2 border-t border-border pt-3">
+                  {SAUDI_BIO_QUICK_STEPS.map((step) => (
+                    <li
+                      key={step.stepNumber}
+                      className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground"
+                    >
+                      <span className="font-mono font-bold text-gold-text tabular-nums">
+                        {step.stepNumber}
+                      </span>
+                      <span>{step.label}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </Card>
+
+            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileCheck2
+                      className="size-4 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
+                      NADRA Digital Vaccination Certificates
+                    </h3>
+                  </div>
+                  <Badge
+                    variant="secondary"
+                    className="h-auto rounded-md px-2.5 py-0.5 text-xs font-semibold text-gold-text"
+                  >
+                    Exit &amp; Entry
+                  </Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  Mandatory{" "}
+                  <strong className="font-semibold text-foreground">
+                    NADRA-integrated Polio and Meningitis (ACWY-135)
+                  </strong>{" "}
+                  vaccination certificates from authorized government hospitals
+                  or centers are required for Pakistani departure clearance and
+                  Saudi port entry.
+                </p>
+              </div>
+              <p className="border-t border-border pt-3 text-xs font-medium text-primary tabular-nums">
+                Complete ACWY-135 at least 10 days before travel and carry
+                printed QR cards in cabin baggage.
+              </p>
+            </Card>
+
+            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Users
+                      className="size-4 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
+                      Women Traveling Without a Mahram
+                    </h3>
+                  </div>
+                  <Badge
+                    variant="secondary"
+                    className="h-auto rounded-md px-2.5 py-0.5 text-xs font-semibold text-gold-text"
+                  >
+                    Group Eligibility
+                  </Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  Under current Saudi Ministry of Hajj and Umrah rules,{" "}
+                  <strong className="font-semibold text-foreground">
+                    women of any age
+                  </strong>{" "}
+                  are eligible to perform Umrah without a Mahram when traveling
+                  as part of an organized, licensed Umrah group.
+                </p>
+              </div>
+              <p className="border-t border-border pt-3 text-xs font-medium text-primary">
+                Group filings include verified Nusuk Hotel BRN lodging, group
+                transfers, and return airfare.
+              </p>
+            </Card>
+          </div>
+        </div>
+      </section>
+
       {/* Biometrics & Health Readiness */}
-      <section className="border-y border-border bg-secondary/50 py-10 lg:py-14">
+      <section className="py-10 lg:py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
             <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
@@ -339,92 +517,91 @@ export function GuidesVisaSpokeView({
       </section>
 
       {/* Passport & Residency Matrix */}
-      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-        <div className="mb-6 flex max-w-3xl flex-col gap-1.5">
-          <div className="flex items-center gap-2">
-            <Globe2
-              className="size-5 shrink-0 text-gold-text"
-              aria-hidden="true"
-            />
-            <h2 className="text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl">
-              Passport &amp; Residency Visa Matrix
-            </h2>
+      <section className="border-y border-border bg-surface py-10 lg:py-14">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-6 flex max-w-3xl flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <Globe2
+                className="size-5 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <h2 className="text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl">
+                Passport &amp; Residency Visa Matrix
+              </h2>
+            </div>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Compare Saudi permit rules across Pakistani, overseas diaspora,
+              GCC, UK, US, and EU passport profiles traveling together.
+            </p>
           </div>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            Compare Saudi permit rules across Pakistani, overseas diaspora, GCC,
-            UK, US, and EU passport profiles traveling together.
-          </p>
-        </div>
 
-        <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
-          <div
-            tabIndex={0}
-            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <Table className="min-w-[780px] text-left text-sm">
-              <TableCaption className="sr-only">
-                Comparison of Saudi Umrah visa eligibility across Pakistani,
-                GCC, UK, US, Canadian, and EU passport and residency profiles
-              </TableCaption>
-              <TableHeader className="bg-secondary/70">
-                <TableRow className="border-border hover:bg-secondary/70">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
-                  >
-                    Traveler Passport / Residency Profile
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
-                  >
-                    Applicable Saudi Permit
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
-                  >
-                    Hotel &amp; Nusuk Masar Coupling
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
-                  >
-                    Biometrics &amp; Health Clearance
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {VISA_ELIGIBILITY_MATRIX_ROWS.map((row) => (
-                  <TableRow
-                    key={row.travelerCategory}
-                    className="border-border align-top hover:bg-secondary/35"
-                  >
-                    <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
-                      {row.travelerCategory}
-                    </TableCell>
-                    <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                      {row.recommendedPermit}
-                    </TableCell>
-                    <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                      {row.hotelMasarRule}
-                    </TableCell>
-                    <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
-                      {row.biometricsAndHealth}
-                    </TableCell>
+          <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
+            <div
+              tabIndex={0}
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Table className="min-w-[780px] text-left text-sm">
+                <TableCaption className="sr-only">
+                  Comparison of Saudi Umrah visa eligibility across Pakistani,
+                  GCC, UK, US, Canadian, and EU passport and residency profiles
+                </TableCaption>
+                <TableHeader className="bg-secondary/70">
+                  <TableRow className="border-border hover:bg-secondary/70">
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                    >
+                      Traveler Passport / Residency Profile
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                    >
+                      Applicable Saudi Permit
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                    >
+                      Hotel &amp; Nusuk Masar Coupling
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                    >
+                      Biometrics &amp; Health Clearance
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </Card>
+                </TableHeader>
+                <TableBody>
+                  {VISA_ELIGIBILITY_MATRIX_ROWS.map((row) => (
+                    <TableRow
+                      key={row.travelerCategory}
+                      className="border-border align-top hover:bg-secondary/35"
+                    >
+                      <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
+                        {row.travelerCategory}
+                      </TableCell>
+                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                        {row.recommendedPermit}
+                      </TableCell>
+                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                        {row.hotelMasarRule}
+                      </TableCell>
+                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
+                        {row.biometricsAndHealth}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
+        </div>
       </section>
 
       {/* Collapsible FAQs & Cross-Hub Directory */}
-      <section
-        id="visa-faq"
-        className="border-t border-border bg-secondary/40 py-10 lg:py-14"
-      >
+      <section id="visa-faq" className="py-10 lg:py-14">
         <div className="mx-auto flex max-w-5xl flex-col gap-10 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1.5">

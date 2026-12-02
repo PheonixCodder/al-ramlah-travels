@@ -1,7 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowRight, HelpCircle } from "lucide-react"
+import {
+  ArrowRight,
+  CalendarRange,
+  HelpCircle,
+  Luggage,
+  ShieldCheck,
+} from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { GroupTicketsExplorer } from "@/components/public/group-tickets-explorer"
@@ -107,6 +113,218 @@ function formatIsoDateLabel(isoDate: string | null | undefined): string {
   }).format(dt)
 }
 
+const SAUDI_CORRIDOR_CODES = new Set([
+  "JED",
+  "MED",
+  "RUH",
+  "DMM",
+  "ELQ",
+  "TUU",
+  "TIF",
+  "YNB",
+  "GIZ",
+  "AHB",
+])
+
+const GULF_CORRIDOR_CODES = new Set([
+  "DXB",
+  "SHJ",
+  "AUH",
+  "DOH",
+  "MCT",
+  "BAH",
+  "KWI",
+])
+
+type CorridorRegionKind = "saudi" | "gulf" | "international"
+
+interface CarrierComparisonRow {
+  tier: string
+  badgeLabel: string
+  badgeTone: "outline" | "success"
+  carriers: string
+  checkedBaggage: string
+  cabinBaggage: string
+  mealsAndZamzam: string
+  pnrRule: string
+}
+
+interface CorridorBaggageGuide {
+  heading: string
+  intro: string
+  tableCaption: string
+  rows: ReadonlyArray<CarrierComparisonRow>
+  pnrRulesTitle: string
+  pnrRulesBody: string
+  secondaryNoteTitle: string
+  secondaryNoteBody: string
+}
+
+function resolveCorridorRegionKind(destCode: string): CorridorRegionKind {
+  const normalized = destCode.trim().toUpperCase()
+  if (SAUDI_CORRIDOR_CODES.has(normalized)) return "saudi"
+  if (GULF_CORRIDOR_CODES.has(normalized)) return "gulf"
+  return "international"
+}
+
+function buildCorridorBaggageGuide(corridor: {
+  originCode: string
+  originCityName: string
+  originAirportName: string
+  destCode: string
+  destCityName: string
+}): CorridorBaggageGuide {
+  const region = resolveCorridorRegionKind(corridor.destCode)
+  const sectorLabel = `${corridor.originCode} to ${corridor.destCode}`
+
+  const pnrRulesTitle = "Fixed-Date Group PNR Rules"
+  const pnrRulesBody =
+    "Flights-only group seats lock exact outbound and return dates (typically 14, 20, or 21 days on round-trip blocks, or a single locked departure date on one-way sectors) at contracted PKR fares. Once ticketed, group PNR blocks do not permit free date or name changes, and can be paired directly with custom Saudi Umrah e-visa and Makkah/Madinah hotels."
+
+  if (region === "saudi") {
+    const gatewayDetail =
+      corridor.destCode === "JED"
+        ? "Jeddah (JED) serves as the primary arrival gateway for Makkah transfers."
+        : corridor.destCode === "MED"
+          ? "Madinah (MED) receives direct flights close to Masjid an-Nabawi."
+          : `${corridor.destCityName} (${corridor.destCode}) operates as a primary Saudi commercial and connecting corridor.`
+
+    return {
+      heading: "Direct vs. Flag Carrier Baggage & 5L Zamzam Guide",
+      intro: `Compare budget direct carriers and full-service flag carriers operating ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}). ${gatewayDetail}`,
+      tableCaption: `Comparison of budget direct and full-service flag carrier baggage, meals, 5L Zamzam, and PNR rules for ${sectorLabel}`,
+      rows: [
+        {
+          tier: "Budget Direct Carriers",
+          badgeLabel: "Value PKR Fares",
+          badgeTone: "outline",
+          carriers: "Airblue (PA), Fly Jinnah (9P), Flynas (XY)",
+          checkedBaggage: "20–30 kg checked",
+          cabinBaggage: "7 kg hand carry",
+          mealsAndZamzam:
+            "Value PKR fares with optional or buy-on-board snacks; 5L Zamzam carriage is subject to carrier & GACA seasonal rules and is often excluded or paid separately on point-to-point budget fares.",
+          pnrRule: "Fixed group PNR dates (locked outbound/return)",
+        },
+        {
+          tier: "Full-Service Flag Carriers",
+          badgeLabel: "5L Zamzam Eligible",
+          badgeTone: "success",
+          carriers: "Saudia (SV), PIA (PK), AirSial (PF)",
+          checkedBaggage: "30 kg or 2×23 kg checked",
+          cabinBaggage: "7 kg hand carry",
+          mealsAndZamzam:
+            "Hot meals included plus standard 5-liter sealed Zamzam allowance on eligible Umrah and Saudi return tickets (subject to airline & GACA seasonal rules).",
+          pnrRule: "Fixed group PNR dates (typically 14, 20, or 21 days)",
+        },
+      ],
+      pnrRulesTitle,
+      pnrRulesBody,
+      secondaryNoteTitle: `5L Sealed Zamzam & ${corridor.destCode} Baggage Verification`,
+      secondaryNoteBody: `Eligible Umrah and Saudi return passengers on full-service flag carriers (Saudia, PIA, AirSial) carry one GACA-approved 5-liter sealed Zamzam carton checked separately at the airport—never packed loose inside checked suitcases—subject to airline and GACA seasonal rules. Confirm the exact kg figure printed on each flight card above before reporting at ${corridor.originAirportName} (${corridor.originCode}).`,
+    }
+  }
+
+  if (region === "gulf") {
+    return {
+      heading: "Direct vs. Flag Carrier Baggage & Gulf Carrier Guide",
+      intro: `Compare budget direct and full-service flag carrier allowances on ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}), including Gulf carrier baggage guidance across DXB, SHJ, AUH, DOH, and MCT.`,
+      tableCaption: `Comparison of budget direct and full-service flag carrier baggage, meals, and fixed-date group PNR rules for ${sectorLabel}`,
+      rows: [
+        {
+          tier: "Budget Direct Carriers",
+          badgeLabel: "Value PKR Fares",
+          badgeTone: "outline",
+          carriers:
+            "Airblue (PA), Fly Jinnah (9P), Flynas (XY), Air Arabia (G9), Flydubai (FZ)",
+          checkedBaggage: "20–30 kg checked",
+          cabinBaggage: "7 kg hand carry",
+          mealsAndZamzam:
+            "Value PKR fares with snacks optional or buy-on-board; standalone Gulf sectors do not include Saudi 5L Zamzam entitlements.",
+          pnrRule: "Fixed group PNR dates (locked departure & return)",
+        },
+        {
+          tier: "Full-Service Flag Carriers",
+          badgeLabel: "Hot Meals & Full Baggage",
+          badgeTone: "success",
+          carriers:
+            "Saudia (SV), PIA (PK), AirSial (PF), Emirates (EK), Qatar Airways (QR)",
+          checkedBaggage: "30 kg or 2×23 kg checked",
+          cabinBaggage: "7 kg hand carry",
+          mealsAndZamzam:
+            "Hot meals included; standard 5-liter sealed Zamzam allowance applies only to eligible Umrah/Saudi return tickets (subject to airline & GACA seasonal rules).",
+          pnrRule: "Fixed group PNR dates (14, 20, or 21 days on returns)",
+        },
+      ],
+      pnrRulesTitle,
+      pnrRulesBody,
+      secondaryNoteTitle: "Gulf Carrier Baggage Note (DXB, SHJ, AUH, DOH, MCT)",
+      secondaryNoteBody: `UAE, Qatar, and Oman flights (${corridor.destCode}) follow carrier-specific checked limits—typically 20–30 kg plus 7 kg hand carry on budget direct carriers, or 30 kg to 2×23 kg plus hot meals on full-service flag airlines. The standard 5-liter sealed Zamzam allowance applies only to eligible Umrah and Saudi return tickets (JED, MED, RUH, DMM), subject to airline and GACA seasonal rules.`,
+    }
+  }
+
+  return {
+    heading: "Direct vs. Flag Carrier Baggage & Group PNR Guide",
+    intro: `Compare budget direct and full-service flag carrier checked baggage limits, meals, and fixed group PNR conditions on ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}).`,
+    tableCaption: `Comparison of budget and full-service carrier baggage and PNR rules for ${sectorLabel}`,
+    rows: [
+      {
+        tier: "Budget Direct / Value Carriers",
+        badgeLabel: "Value PKR Fares",
+        badgeTone: "outline",
+        carriers: "Airblue (PA), Fly Jinnah (9P), Flynas (XY) & value partners",
+        checkedBaggage: "20–30 kg checked",
+        cabinBaggage: "7 kg hand carry",
+        mealsAndZamzam:
+          "Value PKR fares; meals optional or buy-on-board depending on sector.",
+        pnrRule: "Fixed group PNR dates",
+      },
+      {
+        tier: "Full-Service Flag Carriers",
+        badgeLabel: "Hot Meals Included",
+        badgeTone: "success",
+        carriers: "PIA (PK), Saudia (SV), AirSial (PF) & full-service carriers",
+        checkedBaggage: "30 kg or 2×23 kg checked",
+        cabinBaggage: "7 kg hand carry",
+        mealsAndZamzam:
+          "Hot meals included; standard 5-liter sealed Zamzam allowance applies solely to eligible Umrah/Saudi return tickets (subject to airline & GACA seasonal rules).",
+        pnrRule: "Fixed group PNR dates (locked outbound/return)",
+      },
+    ],
+    pnrRulesTitle,
+    pnrRulesBody,
+    secondaryNoteTitle: `${corridor.destCityName} (${corridor.destCode}) Baggage & Umrah Pairing Note`,
+    secondaryNoteBody: `Verify weight versus piece baggage allowances (30 kg or 2×23 kg checked plus 7 kg hand carry) on each flight card above prior to booking. Standard 5-liter sealed Zamzam entitlements apply only on eligible Umrah/Saudi return tickets (subject to airline and GACA seasonal rules).`,
+  }
+}
+
+function buildBaggageZamzamFaq(corridor: {
+  originCityName: string
+  originCode: string
+  destCityName: string
+  destCode: string
+}): { question: string; answer: string } {
+  const region = resolveCorridorRegionKind(corridor.destCode)
+
+  if (region === "saudi") {
+    return {
+      question: `What checked baggage and 5L Zamzam allowance applies on ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}) flights?`,
+      answer: `Full-service flag carriers including Saudia (SV), PIA (PK), and AirSial (PF) typically provide 30 kg or 2×23 kg checked baggage plus 7 kg hand carry, hot meals, and a standard 5-liter sealed Zamzam allowance on eligible Umrah or Saudi return tickets (subject to airline and GACA seasonal rules). Budget direct carriers such as Airblue (PA), Fly Jinnah (9P), and Flynas (XY) typically offer 20–30 kg checked baggage plus 7 kg hand carry at value PKR fares on fixed group PNR dates.`,
+    }
+  }
+
+  if (region === "gulf") {
+    return {
+      question: `What checked baggage applies on ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}) flights, and is 5L Zamzam included?`,
+      answer: `On Gulf corridors (DXB, SHJ, AUH, DOH, MCT), budget direct carriers such as Airblue (PA), Fly Jinnah (9P), and Flynas (XY) typically include 20–30 kg checked baggage plus 7 kg hand carry, whereas full-service flag carriers like PIA (PK), AirSial (PF), and Saudia (SV) typically provide 30 kg or 2×23 kg checked baggage plus 7 kg hand carry and hot meals. Standard 5-liter sealed Zamzam allowances apply only on eligible Umrah or Saudi return tickets (subject to airline and GACA seasonal rules), not standalone Gulf sector tickets.`,
+    }
+  }
+
+  return {
+    question: `What checked baggage allowance applies on ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}) flights, and does 5L Zamzam apply?`,
+    answer: `Full-service flag carriers typically include 30 kg or 2×23 kg checked baggage plus 7 kg hand carry and hot meals on fixed group PNR dates, while budget direct carriers typically include 20–30 kg checked baggage plus 7 kg hand carry. Standard 5-liter sealed Zamzam allowances apply solely to eligible Umrah and Saudi return tickets (subject to airline and GACA seasonal rules), not ${corridor.destCode} sectors.`,
+  }
+}
+
 export default async function GroupTicketCorridorPage({
   params,
 }: GroupTicketCorridorPageProps) {
@@ -141,6 +359,8 @@ export default async function GroupTicketCorridorPage({
       ? formatPkr(stats.lowestAdultPkr)
       : "On Request"
 
+  const baggageGuide = buildCorridorBaggageGuide(corridor)
+
   const corridorFaqs = [
     {
       question: `What is the lowest ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}) group ticket fare right now?`,
@@ -156,6 +376,7 @@ export default async function GroupTicketCorridorPage({
           ? `Active ${corridor.originCityName} to ${corridor.destCityName} departures include ${priceByAirline.map((a) => (a.airlineIata ? `${a.airlineName} (${a.airlineIata})` : a.airlineName)).join(", ")} with verified baggage allowances listed on each flight card.`
           : `Carrier availability for ${corridor.originCode} to ${corridor.destCode} rotates seasonally across Saudia, PIA, Airblue, SereneAir, and Gulf airlines.`,
     },
+    buildBaggageZamzamFaq(corridor),
     {
       question: `How are child and infant tickets priced on ${corridor.originCode} to ${corridor.destCode}?`,
       answer:
@@ -425,10 +646,11 @@ export default async function GroupTicketCorridorPage({
                         </TableRow>
                       ) : (
                         priceByAirline.map((row) => {
-                          const { shortName, displayLabel } = formatAirlineWithIata(
-                            row.airlineName,
-                            row.airlineIata
-                          )
+                          const { shortName, displayLabel } =
+                            formatAirlineWithIata(
+                              row.airlineName,
+                              row.airlineIata
+                            )
                           return (
                             <TableRow
                               key={`${row.airlineName}-${row.airlineIata ?? ""}`}
@@ -563,7 +785,9 @@ export default async function GroupTicketCorridorPage({
                           </TableCell>
                           <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
                             {formatIsoDateLabel(ticket.outboundDate)}
-                            {ticket.outboundTime ? ` ${ticket.outboundTime}` : ""}
+                            {ticket.outboundTime
+                              ? ` ${ticket.outboundTime}`
+                              : ""}
                           </TableCell>
                           <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
                             {ticket.isRoundTrip && ticket.returnDate
@@ -594,6 +818,160 @@ export default async function GroupTicketCorridorPage({
           </section>
         ) : null}
 
+        {/* Direct vs. Flag Carrier Baggage, 5L Zamzam & Fixed Group PNR Guide */}
+        <section
+          aria-labelledby="corridor-baggage-zamzam-heading"
+          className="flex flex-col gap-5"
+        >
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <Luggage className="size-5 text-gold-text" aria-hidden="true" />
+              <h2
+                id="corridor-baggage-zamzam-heading"
+                className="text-2xl font-bold tracking-[-0.02em] text-primary"
+              >
+                {baggageGuide.heading}
+              </h2>
+            </div>
+            <p className="max-w-4xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
+              {baggageGuide.intro}
+            </p>
+          </div>
+
+          <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
+            <div
+              tabIndex={0}
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Table className="min-w-[720px] text-left text-xs sm:text-sm">
+                <TableCaption className="sr-only">
+                  {baggageGuide.tableCaption}
+                </TableCaption>
+                <TableHeader className="bg-secondary/40">
+                  <TableRow className="border-border hover:bg-secondary/40">
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
+                    >
+                      Carrier Tier
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
+                    >
+                      Typical Airlines
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
+                    >
+                      Baggage Allowance
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
+                    >
+                      Meals &amp; 5L Zamzam
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
+                    >
+                      Group PNR Rules
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {baggageGuide.rows.map((row) => (
+                    <TableRow
+                      key={row.tier}
+                      className="border-border hover:bg-secondary/40"
+                    >
+                      <TableCell className="px-4 py-3.5 align-top whitespace-normal">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span className="text-xs font-bold text-primary sm:text-sm">
+                            {row.tier}
+                          </span>
+                          {row.badgeTone === "success" ? (
+                            <Badge className="h-auto bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success">
+                              {row.badgeLabel}
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="h-auto border-gold-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-gold-text"
+                            >
+                              {row.badgeLabel}
+                            </Badge>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-3 py-3.5 align-top text-xs font-semibold whitespace-normal text-foreground">
+                        {row.carriers}
+                      </TableCell>
+                      <TableCell className="px-3 py-3.5 align-top text-xs whitespace-normal tabular-nums">
+                        <span className="block font-bold text-primary">
+                          {row.checkedBaggage}
+                        </span>
+                        <span className="block text-muted-foreground">
+                          + {row.cabinBaggage}
+                        </span>
+                      </TableCell>
+                      <TableCell className="px-3 py-3.5 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
+                        {row.mealsAndZamzam}
+                      </TableCell>
+                      <TableCell className="px-4 py-3.5 align-top text-xs whitespace-normal text-muted-foreground tabular-nums">
+                        {row.pnrRule}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-surface p-5">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <CalendarRange
+                    className="size-4 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
+                    {baggageGuide.pnrRulesTitle}
+                  </h3>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground tabular-nums sm:text-sm">
+                  {baggageGuide.pnrRulesBody}
+                </p>
+              </div>
+              <Link
+                href="/custom-umrah"
+                className="inline-flex min-h-10 w-fit items-center gap-1.5 rounded-xl border border-primary/30 bg-card px-4 py-2 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+              >
+                <span>Pair with Custom Umrah Visa &amp; Hotels</span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck
+                  className="size-4 shrink-0 text-gold-text"
+                  aria-hidden="true"
+                />
+                <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
+                  {baggageGuide.secondaryNoteTitle}
+                </h3>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground tabular-nums sm:text-sm">
+                {baggageGuide.secondaryNoteBody}
+              </p>
+            </div>
+          </div>
+        </section>
+
         {/* Corridor FAQs (1:1 DOM Parity with FAQPage JSON-LD) */}
         <section
           aria-labelledby="corridor-faq-heading"
@@ -610,10 +988,15 @@ export default async function GroupTicketCorridorPage({
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {corridorFaqs.map((item) => (
+            {corridorFaqs.map((item, idx) => (
               <Card
                 key={item.question}
-                className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0"
+                className={
+                  corridorFaqs.length % 2 === 1 &&
+                  idx === corridorFaqs.length - 1
+                    ? "gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0 md:col-span-2"
+                    : "gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0"
+                }
               >
                 <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
                   {item.question}

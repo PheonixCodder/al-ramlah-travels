@@ -220,7 +220,7 @@ export default async function GroupTicketsHubPage() {
                 Makkah Haram Hotels
               </Link>
               <Link
-                href="/custom-umrah?preset=flights_only"
+                href="/custom-umrah"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <span>Custom Flight &amp; Visa Builder</span>

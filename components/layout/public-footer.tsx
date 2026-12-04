@@ -413,7 +413,7 @@ export function PublicFooter({
           <div className="flex flex-wrap items-center gap-5 text-xs text-white/85">
             <div className="inline-flex items-center gap-2">
               <ShieldCheck className="size-4 text-gold" aria-hidden="true" />
-              <span>Hajj, Umrah, Flights, Hotels, and Tours</span>
+              <span>Hajj, Umrah, Flights, Hotels, and Transport</span>
             </div>
             {licenseBadges.length > 0 ? (
               licenseBadges.map((badge) => (

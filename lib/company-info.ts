@@ -235,8 +235,14 @@ export function getCompanyInfo(
   const officialIban = rawIban
   const facebookUrl =
     cleanOptionalText(dbSettings?.facebookUrl) ?? DEFAULT_COMPANY_INFO.facebookUrl
+  const rawInstagram = cleanOptionalText(dbSettings?.instagramUrl)
   const instagramUrl =
-    cleanOptionalText(dbSettings?.instagramUrl) ?? DEFAULT_COMPANY_INFO.instagramUrl
+    !rawInstagram ||
+    /^https?:\/\/(www\.)?instagram\.com\/alramlahtravels\/?$/i.test(
+      rawInstagram
+    )
+      ? DEFAULT_COMPANY_INFO.instagramUrl
+      : rawInstagram
   const youtubeUrl =
     cleanOptionalText(dbSettings?.youtubeUrl) ?? DEFAULT_COMPANY_INFO.youtubeUrl
   const tiktokUrl =

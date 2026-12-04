@@ -186,7 +186,8 @@ export function buildPublicMetadata(options: PublicMetadataOptions): Metadata {
   const ogImage =
     options.ogImage === null
       ? undefined
-      : options.ogImage?.trim() || `${CANONICAL_ORIGIN}/opengraph-image`
+      : options.ogImage?.trim() ||
+        `${CANONICAL_ORIGIN}/brand/og-share-1200x630.png`
 
   return {
     title: {

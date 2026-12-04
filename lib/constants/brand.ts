@@ -40,8 +40,8 @@ export const BRAND_GOOGLE_REVIEW_URL =
 export const BRAND_WORKING_HOURS = "Monday to Saturday: 9:00 AM to 8:00 PM PKT"
 
 export const BRAND_SOCIAL_URLS = {
-  facebook: "https://www.facebook.com/1292243527316178",
-  instagram: "https://instagram.com/al_ramlah_travels",
+  facebook: "https://facebook.com/1292243527316178",
+  instagram: "https://www.instagram.com/al_ramlah_travels/",
   youtube: "https://youtube.com/@alramlahtravels",
   tiktok: "https://tiktok.com/@alramlahtravels",
 } as const

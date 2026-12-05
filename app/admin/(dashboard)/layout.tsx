@@ -2,7 +2,7 @@ import * as React from "react"
 import { redirect } from "next/navigation"
 import { sql } from "drizzle-orm"
 import { db } from "@/db"
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdminPageSession } from "@/lib/auth-guard"
 import { AdminShellFrame } from "@/components/admin/shell/admin-shell-frame"
 import { MandatoryPasswordChangeGate } from "@/components/admin/shell/mandatory-password-change-gate"
 import { AdminSidebar } from "@/components/layout/admin-sidebar"
@@ -18,11 +18,33 @@ export default async function AdminDashboardLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  let session: Awaited<ReturnType<typeof requireAdmin>>
+  let session: Awaited<ReturnType<typeof requireAdminPageSession>>
   try {
-    session = await requireAdmin()
+    session = await requireAdminPageSession()
   } catch {
     redirect("/admin/login?session_expired=1")
+  }
+
+  const mustChangePassword = Boolean(session.user.mustChangePassword)
+  if (mustChangePassword) {
+    return (
+      <ThemeProvider
+        forcedTheme="light"
+        enableSystem={false}
+        disableTransitionOnChange
+      >
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-h-screen bg-background px-4 outline-none"
+        >
+          <MandatoryPasswordChangeGate
+            userEmail={session.user.email}
+            loginHref="/admin/login?change_password=1"
+          />
+        </main>
+      </ThemeProvider>
+    )
   }
 
   let slaHours = DEFAULT_SLA_OVERDUE_HOURS
@@ -88,8 +110,6 @@ export default async function AdminDashboardLayout({
     role: session.user.role ?? "staff",
   }
 
-  const mustChangePassword = Boolean(session.user.mustChangePassword)
-
   return (
     <ThemeProvider
       forcedTheme="light"
@@ -117,14 +137,7 @@ export default async function AdminDashboardLayout({
           }
         >
           {/* Skip target `#main-content` is mounted by `AdminShellFrame` */}
-          {mustChangePassword ? (
-            <MandatoryPasswordChangeGate
-              userEmail={session.user.email}
-              loginHref="/admin/login?change_password=1"
-            />
-          ) : (
-            children
-          )}
+          {children}
         </AdminShellFrame>
       </AdminSlaProvider>
     </ThemeProvider>

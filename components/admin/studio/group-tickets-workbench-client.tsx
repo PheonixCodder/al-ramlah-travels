@@ -1395,67 +1395,87 @@ export function GroupTicketsWorkbenchClient({
             toggleMutation.variables?.ticket.id === t.id
           return (
             <div className="flex justify-center">
-              <div className="inline-flex items-center gap-2">
-                <Switch
-                  checked={t.isActive}
-                  disabled={isToggleBusy}
-                  aria-label={`Toggle ${t.ticketCode} visibility`}
-                  onCheckedChange={() =>
-                    toggleMutation.mutate({
-                      ticket: t,
-                      nextActive: !t.isActive,
-                    })
-                  }
-                />
-                <span
+              {isSuperAdmin ? (
+                <div className="inline-flex items-center gap-2">
+                  <Switch
+                    checked={t.isActive}
+                    disabled={isToggleBusy}
+                    aria-label={`Toggle ${t.ticketCode} visibility`}
+                    onCheckedChange={() =>
+                      toggleMutation.mutate({
+                        ticket: t,
+                        nextActive: !t.isActive,
+                      })
+                    }
+                  />
+                  <span
+                    className={cn(
+                      "text-[11px] font-semibold",
+                      t.isActive
+                        ? "text-status-success"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {t.isActive ? "Live" : "Hidden"}
+                  </span>
+                </div>
+              ) : (
+                <Badge
+                  variant="outline"
                   className={cn(
                     "text-[11px] font-semibold",
-                    t.isActive ? "text-status-success" : "text-muted-foreground"
+                    t.isActive
+                      ? "border-status-success-border bg-status-success-bg text-status-success"
+                      : "border-border bg-secondary text-muted-foreground"
                   )}
                 >
                   {t.isActive ? "Live" : "Hidden"}
-                </span>
-              </div>
+                </Badge>
+              )}
             </div>
           )
         },
       }),
-      ticketColumnHelper.display({
-        id: "actions",
-        header: () => <div className="text-right font-medium">Edit</div>,
-        cell: ({ row }) => {
-          const t = row.original
-          return (
-            <div className="flex items-center justify-end gap-1">
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                aria-label={`Edit ticket ${t.ticketCode}`}
-                onClick={() => {
-                  setEditingTicket(t)
-                  setDialogSession((n) => n + 1)
-                  setDialogOpen(true)
-                }}
-                className="cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <Edit2 className="size-3.5" aria-hidden="true" />
-              </Button>
+      ...(isSuperAdmin
+        ? [
+            ticketColumnHelper.display({
+              id: "actions",
+              header: () => <div className="text-right font-medium">Edit</div>,
+              cell: ({ row }) => {
+                const t = row.original
+                return (
+                  <div className="flex items-center justify-end gap-1">
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={`Edit ticket ${t.ticketCode}`}
+                      onClick={() => {
+                        setEditingTicket(t)
+                        setDialogSession((n) => n + 1)
+                        setDialogOpen(true)
+                      }}
+                      className="cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Edit2 className="size-3.5" aria-hidden="true" />
+                    </Button>
 
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                aria-label={`Delete ticket ${t.ticketCode}`}
-                onClick={() => setDeleteTarget(t)}
-                className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-          )
-        },
-      }),
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={`Delete ticket ${t.ticketCode}`}
+                      onClick={() => setDeleteTarget(t)}
+                      className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )
+              },
+            }),
+          ]
+        : []),
     ],
     [isSuperAdmin, toggleMutation]
   )
@@ -1700,108 +1720,114 @@ export function GroupTicketsWorkbenchClient({
           </div>
         }
         toolbarActionsSlot={
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditingTicket(null)
-              setDialogSession((n) => n + 1)
-              setDialogOpen(true)
-            }}
-            className="h-8 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <Plus className="size-3.5 text-gold" aria-hidden="true" />
-            <span>New Ticket Block</span>
-          </Button>
+          isSuperAdmin ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEditingTicket(null)
+                setDialogSession((n) => n + 1)
+                setDialogOpen(true)
+              }}
+              className="h-8 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Plus className="size-3.5 text-gold" aria-hidden="true" />
+              <span>New Ticket Block</span>
+            </Button>
+          ) : undefined
         }
       />
 
-      {/* Add / Edit Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <GroupTicketFormBody
-            key={`${editingTicket?.id ?? "new"}-${dialogSession}`}
-            ticket={editingTicket}
-            airlines={airlines}
-            departureCities={departureCities}
-            todayPktIso={todayPktIso}
-            isSuperAdmin={isSuperAdmin}
-            onCancel={() => setDialogOpen(false)}
-            onSaved={(saved) => {
-              setTickets((prev) => {
-                const exists = prev.some((item) => item.id === saved.id)
-                if (exists) {
-                  return prev.map((item) =>
-                    item.id === saved.id ? saved : item
-                  )
-                }
-                return [saved, ...prev]
-              })
-              setDialogOpen(false)
-              const savedText = `Saved group ticket ${saved.ticketCode} (${saved.sector}).`
-              setNotice({ type: "success", text: savedText })
-              toast.add({
-                title: "Group ticket saved",
-                description: savedText,
-                type: "success",
-              })
-              router.refresh()
-            }}
-          />
-        </DialogContent>
-      </Dialog>
+      {isSuperAdmin && (
+        <>
+          {/* Add / Edit Dialog */}
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+              <GroupTicketFormBody
+                key={`${editingTicket?.id ?? "new"}-${dialogSession}`}
+                ticket={editingTicket}
+                airlines={airlines}
+                departureCities={departureCities}
+                todayPktIso={todayPktIso}
+                isSuperAdmin={isSuperAdmin}
+                onCancel={() => setDialogOpen(false)}
+                onSaved={(saved) => {
+                  setTickets((prev) => {
+                    const exists = prev.some((item) => item.id === saved.id)
+                    if (exists) {
+                      return prev.map((item) =>
+                        item.id === saved.id ? saved : item
+                      )
+                    }
+                    return [saved, ...prev]
+                  })
+                  setDialogOpen(false)
+                  const savedText = `Saved group ticket ${saved.ticketCode} (${saved.sector}).`
+                  setNotice({ type: "success", text: savedText })
+                  toast.add({
+                    title: "Group ticket saved",
+                    description: savedText,
+                    type: "success",
+                  })
+                  router.refresh()
+                }}
+              />
+            </DialogContent>
+          </Dialog>
 
-      {/* Delete Confirmation AlertDialog */}
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) {
-            setDeleteTarget(null)
-          }
-        }}
-      >
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
-              <AlertTriangle aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle className="text-base font-bold text-status-danger">
-              Delete Group Ticket
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-muted-foreground">
-              {deleteTarget
-                ? `Delete group ticket "${deleteTarget.ticketCode}" (${deleteTarget.sector})? Tickets linked to existing bookings are deactivated and closed safely instead.`
-                : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={deleteMutation.isPending}
-              className="cursor-pointer text-xs"
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteMutation.isPending}
-              onClick={() => {
-                if (deleteTarget) {
-                  deleteMutation.mutate(deleteTarget)
-                }
-              }}
-              className="cursor-pointer gap-1.5 text-xs font-semibold"
-            >
-              {deleteMutation.isPending && (
-                <Loader2
-                  className="size-3.5 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              )}
-              <span>Confirm Delete</span>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          {/* Delete Confirmation AlertDialog */}
+          <AlertDialog
+            open={Boolean(deleteTarget)}
+            onOpenChange={(open) => {
+              if (!open && !deleteMutation.isPending) {
+                setDeleteTarget(null)
+              }
+            }}
+          >
+            <AlertDialogContent className="sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+                  <AlertTriangle aria-hidden="true" />
+                </AlertDialogMedia>
+                <AlertDialogTitle className="text-base font-bold text-status-danger">
+                  Delete Group Ticket
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-xs text-muted-foreground">
+                  {deleteTarget
+                    ? `Delete group ticket "${deleteTarget.ticketCode}" (${deleteTarget.sector})? Tickets linked to existing bookings are deactivated and closed safely instead.`
+                    : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel
+                  disabled={deleteMutation.isPending}
+                  className="cursor-pointer text-xs"
+                >
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={deleteMutation.isPending}
+                  onClick={() => {
+                    if (deleteTarget) {
+                      deleteMutation.mutate(deleteTarget)
+                    }
+                  }}
+                  className="cursor-pointer gap-1.5 text-xs font-semibold"
+                >
+                  {deleteMutation.isPending && (
+                    <Loader2
+                      className="size-3.5 animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>Confirm Delete</span>
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
     </div>
   )
 }

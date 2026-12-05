@@ -3,6 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import {
+  assertSafeScriptTarget,
   loadSafeScriptEnv,
   maskConnectionUrl,
   withScriptPgClient,
@@ -50,6 +51,10 @@ export async function runDatabaseBackup(options?: {
     throw new Error(
       "Missing DATABASE_URL_DIRECT / DATABASE_URL_POOLED / DATABASE_URL for backup."
     )
+  }
+
+  if (!options?.connectionString) {
+    assertSafeScriptTarget(connectionString, process.argv)
   }
 
   const scriptDir = path.dirname(fileURLToPath(import.meta.url))

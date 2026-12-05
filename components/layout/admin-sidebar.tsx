@@ -105,6 +105,7 @@ const NAV_GROUPS: NavGroup[] = [
         title: "Settings & Access",
         href: "/admin/settings",
         icon: Settings,
+        role: "super_admin",
       },
     ],
   },
@@ -219,21 +220,23 @@ function SidebarNavUser({
             <DropdownMenuSeparator />
 
             <DropdownMenuGroup>
-              <DropdownMenuItem
-                render={<Link href="/admin/settings" />}
-                className="cursor-pointer"
-              >
-                <Settings aria-hidden="true" />
-                <span>Agency Settings</span>
-              </DropdownMenuItem>
               {isSuperAdmin && (
-                <DropdownMenuItem
-                  render={<Link href="/admin/settings?tab=users" />}
-                  className="cursor-pointer"
-                >
-                  <ShieldCheck aria-hidden="true" />
-                  <span>Staff &amp; Roles</span>
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuItem
+                    render={<Link href="/admin/settings" />}
+                    className="cursor-pointer"
+                  >
+                    <Settings aria-hidden="true" />
+                    <span>Agency Settings</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    render={<Link href="/admin/settings?tab=users" />}
+                    className="cursor-pointer"
+                  >
+                    <ShieldCheck aria-hidden="true" />
+                    <span>Staff &amp; Roles</span>
+                  </DropdownMenuItem>
+                </>
               )}
               <DropdownMenuItem
                 render={

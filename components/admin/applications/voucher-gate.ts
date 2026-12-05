@@ -1,4 +1,7 @@
-import { type ExtendedPaymentStatus } from "@/db/schema/applications"
+import {
+  computeDeterministicPaymentStatus,
+  isVoucherPaymentUnlocked,
+} from "@/lib/domain/payment-ledger"
 
 export type VoucherBannerLabel =
   | "PAID IN FULL"
@@ -24,9 +27,10 @@ export type AdminVoucherGateEvaluation =
 
 /**
  * Evaluates whether an application dossier is eligible to display/print an
- * Official Confirmation Voucher (`T-023`, `OD-04`, `OD-12`):
+ * Official Confirmation Voucher (`T-023`, `OD-04`, `OD-12`, `AUD-05a`):
  * Strictly requires `applicationStatus === "approved"` AND
  * `effectivePaymentStatus IN ("deposit_paid", "paid_in_full")` with positive verified payment.
+ * Zero-deposit bookings (`depositRequiredPkr === 0`) require `paid_in_full`.
  */
 export function evaluateAdminVoucherGate(params: {
   applicationStatus: string
@@ -66,64 +70,83 @@ export function evaluateAdminVoucherGate(params: {
     0,
     Math.floor(params.depositRequiredPkr ?? params.quoteDepositRequiredPkr ?? 0)
   )
-  const ledgerSum =
-    params.verifiedPaymentsSumPkr !== undefined &&
-    params.verifiedPaymentsSumPkr !== null
-      ? Math.max(0, Math.floor(params.verifiedPaymentsSumPkr))
-      : null
 
-  const fallbackPaid = Math.max(
-    0,
-    Math.floor(params.amountPaidPkr ?? params.quoteAmountPaidPkr ?? 0)
-  )
-  const verifiedAmountPaidPkr =
-    ledgerSum !== null && ledgerSum > 0
-      ? Math.min(grandTotalPkr, ledgerSum)
-      : Math.min(grandTotalPkr, fallbackPaid)
+  const rawVerifiedPaid =
+    typeof params.verifiedPaymentsSumPkr === "number"
+      ? Math.max(
+          0,
+          Math.floor(
+            Number.isFinite(params.verifiedPaymentsSumPkr)
+              ? params.verifiedPaymentsSumPkr
+              : 0
+          )
+        )
+      : Math.max(
+          0,
+          Math.floor(params.amountPaidPkr ?? params.quoteAmountPaidPkr ?? 0)
+        )
 
   const paymentStatusInput =
     params.paymentStatus ?? params.quotePaymentStatus ?? null
 
-  let effectivePaymentStatus: ExtendedPaymentStatus
-  if (verifiedAmountPaidPkr <= 0) {
-    effectivePaymentStatus = "unpaid"
-  } else if (verifiedAmountPaidPkr >= grandTotalPkr) {
-    effectivePaymentStatus = "paid_in_full"
-  } else if (depositRequiredPkr > 0 && verifiedAmountPaidPkr < depositRequiredPkr) {
-    effectivePaymentStatus = "partially_paid"
-  } else if (
-    paymentStatusInput === "deposit_paid" ||
-    paymentStatusInput === "paid_in_full" ||
-    (ledgerSum !== null && ledgerSum > 0)
-  ) {
-    effectivePaymentStatus = "deposit_paid"
-  } else {
-    effectivePaymentStatus = "partially_paid"
-  }
+  const effectivePaymentStatus =
+    paymentStatusInput === "refund_pending" || paymentStatusInput === "refunded"
+      ? paymentStatusInput
+      : computeDeterministicPaymentStatus({
+          agreedTotalPkr: grandTotalPkr,
+          depositRequiredPkr,
+          netVerifiedPaidPkr: rawVerifiedPaid,
+          applicationStatus: params.applicationStatus,
+        })
 
-  if (
-    effectivePaymentStatus !== "deposit_paid" &&
-    effectivePaymentStatus !== "paid_in_full"
-  ) {
+  const unlocked = isVoucherPaymentUnlocked({
+    applicationStatus: params.applicationStatus,
+    agreedTotalPkr: grandTotalPkr,
+    netVerifiedPaidPkr: rawVerifiedPaid,
+    paymentStatus: effectivePaymentStatus,
+  })
+
+  const verifiedAmountPaidPkr = Math.min(grandTotalPkr, rawVerifiedPaid)
+
+  if (!unlocked) {
+    let message: string
+    if (
+      effectivePaymentStatus === "refund_pending" ||
+      effectivePaymentStatus === "refunded"
+    ) {
+      message =
+        "Confirmation vouchers are locked while this booking is marked for refund or refunded."
+    } else if (
+      depositRequiredPkr === 0 &&
+      rawVerifiedPaid > 0 &&
+      rawVerifiedPaid < grandTotalPkr
+    ) {
+      message = `Zero-deposit bookings require full settlement of PKR ${grandTotalPkr.toLocaleString("en-PK")} before issuing a Confirmation Voucher (currently verified: PKR ${verifiedAmountPaidPkr.toLocaleString("en-PK")}).`
+    } else if (depositRequiredPkr > 0) {
+      message = `Awaiting verified deposit of at least PKR ${depositRequiredPkr.toLocaleString("en-PK")} (currently verified: PKR ${verifiedAmountPaidPkr.toLocaleString("en-PK")}).`
+    } else {
+      message =
+        "Awaiting verified deposit or full settlement in the payment ledger before issuing a Confirmation Voucher."
+    }
+
     return {
       allowed: false,
       reason: "awaiting_verified_deposit",
-      message:
-        depositRequiredPkr > 0
-          ? `Awaiting verified deposit of at least PKR ${depositRequiredPkr.toLocaleString("en-PK")} (currently verified: PKR ${verifiedAmountPaidPkr.toLocaleString("en-PK")}).`
-          : "Awaiting verified deposit or full settlement in the payment ledger before issuing a Confirmation Voucher.",
+      message,
     }
   }
 
+  const effectiveStatusTyped: "deposit_paid" | "paid_in_full" =
+    effectivePaymentStatus === "paid_in_full" ? "paid_in_full" : "deposit_paid"
   const balanceDuePkr = Math.max(0, grandTotalPkr - verifiedAmountPaidPkr)
   const paymentBanner: VoucherBannerLabel =
-    effectivePaymentStatus === "paid_in_full" && balanceDuePkr === 0
+    effectiveStatusTyped === "paid_in_full" && balanceDuePkr === 0
       ? "PAID IN FULL"
       : "DEPOSIT VERIFIED — BALANCE DUE"
 
   return {
     allowed: true,
-    effectivePaymentStatus,
+    effectivePaymentStatus: effectiveStatusTyped,
     paymentBanner,
     grandTotalPkr,
     verifiedAmountPaidPkr,

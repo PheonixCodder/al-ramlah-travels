@@ -599,9 +599,13 @@ export function HajjPackageDialog({ pkg, trigger }: HajjPackageDialogProps) {
 
 interface HajjClientProps {
   initialPackages: HajjPackageData[]
+  canManageCatalog?: boolean
 }
 
-export function HajjClient({ initialPackages }: HajjClientProps) {
+export function HajjClient({
+  initialPackages,
+  canManageCatalog = false,
+}: HajjClientProps) {
   const router = useRouter()
   const [packages, setPackages] = useState<HajjPackageData[]>(initialPackages)
   const [prevInitialPackages, setPrevInitialPackages] =
@@ -729,7 +733,7 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
             Aziziyah residences, and regulatory pre-registration disclaimers.
           </p>
         </div>
-        <HajjPackageDialog />
+        {canManageCatalog && <HajjPackageDialog />}
       </div>
 
       <Alert className="border-status-warning-border bg-status-warning-bg p-4 text-xs text-status-warning">
@@ -772,9 +776,11 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
               power the public Hajj 2027 pre-registration showcase.
             </EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <HajjPackageDialog />
-          </EmptyContent>
+          {canManageCatalog && (
+            <EmptyContent>
+              <HajjPackageDialog />
+            </EmptyContent>
+          )}
         </Empty>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -907,114 +913,143 @@ export function HajjClient({ initialPackages }: HajjClientProps) {
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-border/80 pt-3 text-xs">
-                <button
-                  type="button"
-                  onClick={() => pkg.id && handleToggle(pkg.id, pkg.isActive)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-                >
-                  {pkg.isActive ? (
-                    <>
-                      <CheckCircle2
-                        className="size-4 text-status-success"
-                        aria-hidden="true"
-                      />
-                      <span className="font-semibold text-status-success">
-                        Active
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle
-                        className="size-4 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <span className="text-muted-foreground">Hidden</span>
-                    </>
-                  )}
-                </button>
+                {canManageCatalog ? (
+                  <button
+                    type="button"
+                    onClick={() => pkg.id && handleToggle(pkg.id, pkg.isActive)}
+                    className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                  >
+                    {pkg.isActive ? (
+                      <>
+                        <CheckCircle2
+                          className="size-4 text-status-success"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-status-success">
+                          Active
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="text-muted-foreground">Hidden</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-medium">
+                    {pkg.isActive ? (
+                      <>
+                        <CheckCircle2
+                          className="size-4 text-status-success"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-status-success">
+                          Active
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="text-muted-foreground">Hidden</span>
+                      </>
+                    )}
+                  </div>
+                )}
 
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === 0}
-                    onClick={() => handleMove(idx, -1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Up"
-                  >
-                    <ArrowUp className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === packages.length - 1}
-                    onClick={() => handleMove(idx, 1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Down"
-                  >
-                    <ArrowDown className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <HajjPackageDialog
-                    pkg={pkg}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Edit Hajj Package"
-                      >
-                        <Edit2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => pkg.id && requestDelete(pkg.id, pkg.title)}
-                    className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Delete Hajj Package"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
+                {canManageCatalog && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === 0}
+                      onClick={() => handleMove(idx, -1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Up"
+                    >
+                      <ArrowUp className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === packages.length - 1}
+                      onClick={() => handleMove(idx, 1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Down"
+                    >
+                      <ArrowDown className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <HajjPackageDialog
+                      pkg={pkg}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Edit Hajj Package"
+                        >
+                          <Edit2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      }
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => pkg.id && requestDelete(pkg.id, pkg.title)}
+                      className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Delete Hajj Package"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
         </div>
       )}
 
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) setDeleteTarget(null)
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
-              <Trash2 className="size-5" aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle>Remove Hajj 2027 package?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes{" "}
-              <span className="font-semibold text-foreground">
-                &ldquo;{deleteTarget?.title}&rdquo;
-              </span>{" "}
-              from the catalog. Packages with inquiries are deactivated instead.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={isDeleting}
-              onClick={confirmDelete}
-            >
-              {isDeleting ? "Removing…" : "Remove Package"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canManageCatalog && (
+        <AlertDialog
+          open={Boolean(deleteTarget)}
+          onOpenChange={(open) => {
+            if (!open && !isDeleting) setDeleteTarget(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>Remove Hajj 2027 package?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes{" "}
+                <span className="font-semibold text-foreground">
+                  &ldquo;{deleteTarget?.title}&rdquo;
+                </span>{" "}
+                from the catalog. Packages with inquiries are deactivated
+                instead.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={confirmDelete}
+              >
+                {isDeleting ? "Removing…" : "Remove Package"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   )
 }

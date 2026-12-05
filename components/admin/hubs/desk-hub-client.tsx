@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+  AlertTriangle,
   FileText,
   Inbox,
   Kanban,
@@ -12,6 +13,8 @@ import {
   Table as TableIcon,
   X,
 } from "lucide-react"
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 import { ApplicationsKpiStrip } from "@/components/admin/applications/applications-kpi-strip"
 import {
@@ -85,8 +88,17 @@ export interface DeskHubClientProps {
   initialFilter?: string
   initialNowMs?: number
   applications: DeskApplicationItem[]
+  totalApplicationsCount?: number
+  terminalApplicationsTotalCount?: number
+  loadedTerminalCount?: number
   slaHours?: number
   contactMessages: ContactMessageData[]
+  messagesPage?: number
+  messagesPageSize?: number
+  totalMessagesCount?: number
+  unreadMessagesTotalCount?: number
+  isSuperAdmin?: boolean
+  loadError?: string | null
 }
 
 const SOURCE_FILTER_OPTIONS: Array<{ key: string; label: string }> = [
@@ -138,8 +150,17 @@ export function DeskHubClient({
   initialFilter = "",
   initialNowMs,
   applications,
+  totalApplicationsCount,
+  terminalApplicationsTotalCount,
+  loadedTerminalCount,
   slaHours = 24,
   contactMessages,
+  messagesPage = 1,
+  messagesPageSize = 50,
+  totalMessagesCount,
+  unreadMessagesTotalCount,
+  isSuperAdmin = false,
+  loadError = null,
 }: DeskHubClientProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -259,9 +280,23 @@ export function DeskHubClient({
     slaHours,
   ])
 
+  const effectiveTotalApplications =
+    typeof totalApplicationsCount === "number" && totalApplicationsCount >= 0
+      ? totalApplicationsCount
+      : applications.length
+  const archivedTerminalCount =
+    typeof terminalApplicationsTotalCount === "number" &&
+    typeof loadedTerminalCount === "number"
+      ? Math.max(0, terminalApplicationsTotalCount - loadedTerminalCount)
+      : 0
+  const effectiveUnreadMessages =
+    typeof unreadMessagesTotalCount === "number" && unreadMessagesTotalCount >= 0
+      ? unreadMessagesTotalCount
+      : unreadContactMessages
+
   const kpiData = React.useMemo(() => {
     const effectiveNow = nowMs > 0 ? nowMs : (initialNowMs ?? 0)
-    const totalCount = applications.length
+    const totalCount = effectiveTotalApplications
     const pending = applications.filter(
       (a) => a.status === "pending_quote"
     ).length
@@ -291,7 +326,13 @@ export function DeskHubClient({
       quotedPipelinePkr,
       approvedRevenuePkr,
     }
-  }, [applications, nowMs, initialNowMs, slaHours])
+  }, [
+    applications,
+    effectiveTotalApplications,
+    nowMs,
+    initialNowMs,
+    slaHours,
+  ])
 
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
@@ -338,6 +379,25 @@ export function DeskHubClient({
         </div>
       </div>
 
+      {loadError && (
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertTriangle
+            className="size-4 text-status-danger"
+            aria-hidden="true"
+          />
+          <AlertTitle className="text-xs font-bold text-status-danger">
+            Database Read Error
+          </AlertTitle>
+          <AlertDescription className="text-xs text-status-danger">
+            {loadError} Please refresh or inspect database connectivity before
+            making status transitions.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* 2-Tab Navigation Bar */}
       <Tabs
         value={activeTab}
@@ -380,7 +440,7 @@ export function DeskHubClient({
 
             <TabsTrigger
               value="inquiries"
-              aria-label="Website & Hajj Inquiries"
+              aria-label="Contact Messages"
               className={cn(
                 "flex-none cursor-pointer gap-2 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap shadow-2xs transition-colors motion-reduce:transition-none",
                 activeTab === "inquiries"
@@ -389,9 +449,9 @@ export function DeskHubClient({
               )}
             >
               <FileText className="size-4" aria-hidden="true" />
-              <span>Web &amp; Hajj Leads</span>
+              <span>Contact Messages</span>
               <UnreadInquiriesBadge
-                count={unreadContactMessages}
+                count={effectiveUnreadMessages}
                 isActive={activeTab === "inquiries"}
               />
             </TabsTrigger>
@@ -539,7 +599,8 @@ export function DeskHubClient({
 
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="font-mono tabular-nums">
-                  {filteredApplications.length} / {applications.length} dossiers
+                  {filteredApplications.length} / {effectiveTotalApplications}{" "}
+                  dossiers
                 </span>
                 {hasActiveFilters && (
                   <button
@@ -554,6 +615,29 @@ export function DeskHubClient({
             </div>
           </div>
 
+          {archivedTerminalCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/40 px-4 py-2 text-xs text-muted-foreground">
+              <span>
+                All active pipeline dossiers are loaded alongside the latest{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {loadedTerminalCount}
+                </span>{" "}
+                closed bookings.{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {archivedTerminalCount}
+                </span>{" "}
+                older cancelled/rejected records are available in the paginated
+                queue.
+              </span>
+              <Link
+                href="/admin/applications"
+                className="font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Browse Full Archive
+              </Link>
+            </div>
+          )}
+
           {pipelineViewMode === "kanban" ? (
             <ApplicationsKanbanBoard
               applications={
@@ -567,9 +651,15 @@ export function DeskHubClient({
           )}
         </TabsContent>
 
-        {/* TAB 2: WEBSITE CONTACT MESSAGES & HAJJ INQUIRIES */}
+        {/* TAB 2: CONSOLIDATED CONTACT MESSAGES INBOX */}
         <TabsContent value="inquiries" className="mt-0 flex flex-col gap-4">
-          <MessagesClient initialMessages={contactMessages} />
+          <MessagesClient
+            initialMessages={contactMessages}
+            isSuperAdmin={isSuperAdmin}
+            currentPage={messagesPage}
+            pageSize={messagesPageSize}
+            totalCount={totalMessagesCount}
+          />
         </TabsContent>
       </Tabs>
     </div>

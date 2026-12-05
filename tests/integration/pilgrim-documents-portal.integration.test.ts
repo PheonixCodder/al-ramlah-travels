@@ -39,6 +39,7 @@ import {
   recordApplicationPaymentAction,
   saveDirectBookingPricingAction,
   updateApplicationStatus,
+  verifyApplicationPaymentAction,
 } from "../../app/actions/quotes"
 import { POST as authPostHandler } from "../../app/api/auth/[...all]/route"
 import { PUT as localUploadPutHandler } from "../../app/api/documents/[token]/local-upload/route"
@@ -225,7 +226,13 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     agreedTotalPkr?: number
     depositRequiredPkr?: number
     amountPaidPkr?: number
-    paymentStatus?: "unpaid" | "partially_paid" | "paid_in_full"
+    paymentStatus?:
+      | "unpaid"
+      | "deposit_paid"
+      | "partially_paid"
+      | "paid_in_full"
+      | "refund_pending"
+      | "refunded"
     supplierNetCostPkr?: number
     commissionPkr?: number
     quoteSentAt?: Date | null
@@ -703,7 +710,7 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
       })
       .where(eq(schema.applications.id, app3.id))
 
-    const payRes = await runInActionContext(
+    const missingReceiptPayRes = await runInActionContext(
       { cookieHeader: staffCookie },
       () =>
         recordApplicationPaymentAction({
@@ -712,14 +719,50 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
           paymentMethod: "bank_transfer",
         })
     )
+    expect(missingReceiptPayRes.result).toMatchObject({
+      success: false,
+      code: "RECEIPT_REQUIRED_FOR_NON_CASH",
+    })
+
+    const payRes = await runInActionContext(
+      { cookieHeader: staffCookie },
+      () =>
+        recordApplicationPaymentAction({
+          applicationId: app3.id,
+          amountPkr: 35_000,
+          paymentMethod: "bank_transfer",
+          receiptR2Key: `receipts/${app3.id}/deposit-portal.pdf`,
+        })
+    )
     expect(payRes.result.success).toBe(true)
+    if (!payRes.result.success) return
+    expect(payRes.result.verified).toBe(false)
+
+    // Staff-recorded payment remains unverified until Super Admin verifies the receipt
+    const [app3Pending] = await db
+      .select()
+      .from(schema.applications)
+      .where(eq(schema.applications.id, app3.id))
+    expect(app3Pending?.documentPortalTokenHash).toBeNull()
+
+    const verifyPayRes = await runInActionContext(
+      { cookieHeader: superAdminCookie },
+      () =>
+        verifyApplicationPaymentAction({
+          applicationId: app3.id,
+          paymentId: payRes.result.success ? payRes.result.paymentId : "",
+        })
+    )
+    expect(verifyPayRes.result.success).toBe(true)
+
     const [app3After] = await db
       .select()
       .from(schema.applications)
       .where(eq(schema.applications.id, app3.id))
     expect(app3After?.documentPortalTokenHash).toMatch(/^[0-9a-f]{64}$/)
 
-    // Path 4: respondToApplicationQuoteAction (pilgrim accepts quoted booking with verified deposit)
+    // Path 4: respondToApplicationQuoteAction confirms pilgrim acceptance without self-approving (Spec 0034 AC-1);
+    // portal unlocks upon Admin approval + verified deposit and mints idempotently if re-checked once approved
     const { app: app4 } = await createTestApplication({
       status: "quoted",
       agreedTotalPkr: 120_000,
@@ -743,9 +786,31 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
           referenceNumber: app4.referenceNumber,
           customerPhone: "0300-1234567",
           decision: "accept",
+          expectedAgreedTotalPkr: 120_000,
         })
     )
     expect(acceptRes.result.success).toBe(true)
+    if (acceptRes.result.success) {
+      expect(acceptRes.result.status).toBe("quoted")
+      expect(acceptRes.result.quoteAcceptedByCustomer).toBe(true)
+    }
+    const [app4AfterAccept] = await db
+      .select()
+      .from(schema.applications)
+      .where(eq(schema.applications.id, app4.id))
+    expect(app4AfterAccept?.status).toBe("quoted")
+    expect(app4AfterAccept?.documentPortalTokenHash).toBeNull()
+
+    // Admin approval locks seats and unlocks document portal token
+    const approveApp4Res = await runInActionContext(
+      { cookieHeader: superAdminCookie },
+      () =>
+        updateApplicationStatus({
+          applicationId: app4.id,
+          status: "approved",
+        })
+    )
+    expect(approveApp4Res.result.success).toBe(true)
     const [app4After] = await db
       .select()
       .from(schema.applications)
@@ -767,6 +832,7 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
           referenceNumber: app4.referenceNumber,
           customerPhone: "0300-1234567",
           decision: "accept",
+          expectedAgreedTotalPkr: 120_000,
         })
     )
     expect(repeatAcceptRes.result.success).toBe(true)
@@ -920,6 +986,7 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
         adults: 2,
         children: 1,
         infants: 1,
+        updatedAgreedTotalPkr: 490_000,
       })
     )
     expect(growRes.result).toMatchObject({
@@ -1448,6 +1515,7 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
         adults: 2,
         children: 0,
         infants: 0,
+        updatedAgreedTotalPkr: 490_000,
       })
     )
     await runInActionContext({ cookieHeader: superAdminCookie }, () =>

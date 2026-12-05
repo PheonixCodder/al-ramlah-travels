@@ -86,8 +86,97 @@ const STATUS_CONFIG: Record<ApplicationStatus, StatusConfig> = {
   },
 }
 
+export type PaymentStatus =
+  | "unpaid"
+  | "deposit_paid"
+  | "partially_paid"
+  | "paid_in_full"
+  | "refund_pending"
+  | "refunded"
+
+export const PAYMENT_STATUS_CONFIG: Record<PaymentStatus, StatusConfig> = {
+  unpaid: {
+    label: "Unpaid",
+    bgClass: "bg-secondary",
+    textClass: "text-muted-foreground",
+    borderClass: "border-border",
+    dotClass: "bg-muted-foreground",
+  },
+  deposit_paid: {
+    label: "Deposit Verified",
+    bgClass: "bg-status-info-bg",
+    textClass: "text-status-info",
+    borderClass: "border-status-info-border",
+    dotClass: "bg-status-info",
+  },
+  partially_paid: {
+    label: "Partial Payment",
+    bgClass: "bg-status-warning-bg",
+    textClass: "text-status-warning",
+    borderClass: "border-status-warning-border",
+    dotClass: "bg-status-warning",
+  },
+  paid_in_full: {
+    label: "Paid in Full",
+    bgClass: "bg-status-success-bg",
+    textClass: "text-status-success",
+    borderClass: "border-status-success-border",
+    dotClass: "bg-status-success",
+  },
+  refund_pending: {
+    label: "Refund Pending",
+    bgClass: "bg-status-warning-bg",
+    textClass: "text-status-warning",
+    borderClass: "border-status-warning-border",
+    dotClass: "bg-status-warning",
+  },
+  refunded: {
+    label: "Refunded",
+    bgClass: "bg-secondary",
+    textClass: "text-muted-foreground",
+    borderClass: "border-border",
+    dotClass: "bg-muted-foreground",
+  },
+}
+
+export function getPaymentStatusConfig(status: string): StatusConfig {
+  if (status in PAYMENT_STATUS_CONFIG) {
+    return PAYMENT_STATUS_CONFIG[status as PaymentStatus]
+  }
+  return PAYMENT_STATUS_CONFIG.unpaid
+}
+
+export function PaymentStatusBadge({
+  status,
+  className,
+}: {
+  status: PaymentStatus | string
+  className?: string
+}) {
+  const config = getPaymentStatusConfig(status)
+
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "gap-1.5 rounded-full px-2.5 shadow-2xs select-none",
+        config.bgClass,
+        config.textClass,
+        config.borderClass,
+        className
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn("size-1.5 shrink-0 rounded-full", config.dotClass)}
+      />
+      <span>{config.label}</span>
+    </Badge>
+  )
+}
+
 export interface StatusBadgeProps {
-  status: ApplicationStatus | string
+  status: ApplicationStatus | PaymentStatus | string
   createdAt?: Date | string
   isOverdue?: boolean
   showSlaWarning?: boolean
@@ -139,18 +228,31 @@ export function StatusBadge({
     return DEFAULT_SLA_OVERDUE_HOURS
   }, [slaOverdueHours, contextSlaHours])
 
-  const normalizedStatus = (
+  const isPaymentRefundStatus =
+    status === "refund_pending" || status === "refunded"
+  const normalizedAppStatus = (
     status in STATUS_CONFIG ? status : "pending_quote"
   ) as ApplicationStatus
 
-  const config = STATUS_CONFIG[normalizedStatus]
+  const config = isPaymentRefundStatus
+    ? PAYMENT_STATUS_CONFIG[status]
+    : STATUS_CONFIG[normalizedAppStatus]
 
   const isOverdue = React.useMemo(() => {
-    if (normalizedStatus !== "pending_quote") return false
+    if (isPaymentRefundStatus || normalizedAppStatus !== "pending_quote") {
+      return false
+    }
     if (isOverdueProp !== undefined) return isOverdueProp
     if (!createdAt) return false
     return isCreatedOverdue(createdAt, effectiveSlaHours, nowMs)
-  }, [normalizedStatus, isOverdueProp, createdAt, effectiveSlaHours, nowMs])
+  }, [
+    isPaymentRefundStatus,
+    normalizedAppStatus,
+    isOverdueProp,
+    createdAt,
+    effectiveSlaHours,
+    nowMs,
+  ])
 
   return (
     <div className={cn("inline-flex items-center gap-1.5", className)}>

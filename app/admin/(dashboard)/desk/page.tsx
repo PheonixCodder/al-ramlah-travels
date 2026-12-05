@@ -1,9 +1,9 @@
 import * as React from "react"
-import { desc, eq } from "drizzle-orm"
+import { desc, eq, inArray, sql } from "drizzle-orm"
 
 import { db } from "@/db"
 import * as schema from "@/db/schema"
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdminPageSession } from "@/lib/auth-guard"
 import {
   DeskHubClient,
   type DeskApplicationItem,
@@ -13,6 +13,19 @@ import type { ContactMessageData } from "@/components/admin/catalog/messages-cli
 export const metadata = {
   title: "Bookings & Inquiries Desk | Al Ramlah Travels Admin",
 }
+
+const ACTIVE_PIPELINE_STATUSES = [
+  "pending_quote",
+  "quoted",
+  "revision_requested",
+  "approved",
+] as const
+
+const TERMINAL_PIPELINE_STATUSES = ["cancelled", "rejected"] as const
+
+const ACTIVE_APPLICATIONS_LIMIT = 1000
+const TERMINAL_APPLICATIONS_LIMIT = 100
+const MESSAGES_PAGE_SIZE = 50
 
 function getServerNowMs(): number {
   return Date.now()
@@ -26,19 +39,25 @@ interface AdminDeskPageProps {
     status?: string
     source?: string
     filter?: string
+    msgPage?: string
   }>
 }
 
 /**
- * Hub 3: Bookings & Inquiries Desk (/admin/desk) (`OD-12`)
+ * Hub 3: Bookings & Inquiries Desk (/admin/desk) (`OD-12`, `Spec 0036`)
  * Streamlined 2-tab workbench:
- * 1. `pipeline`: Applications Kanban & Table views with direct payment/booking status
- * 2. `inquiries`: Website Contact Messages & Hajj 2027 Inquiries
+ * 1. `pipeline`: All active applications (`pending_quote`, `quoted`, `revision_requested`, `approved`)
+ *    plus bounded recent terminal history (`cancelled`, `rejected`)
+ * 2. `inquiries`: Consolidated paginated Website Contact Messages (`msgPage`, 50/page)
  */
 export default async function AdminDeskPage({
   searchParams,
 }: AdminDeskPageProps) {
-  await requireAdmin()
+  const session = await requireAdminPageSession()
+  if (session.user.mustChangePassword) {
+    return null
+  }
+  const isSuperAdmin = session.user.role === "super_admin"
 
   const params = await searchParams
   const rawTab = (params.tab || "").trim().toLowerCase()
@@ -47,70 +66,150 @@ export default async function AdminDeskPage({
       ? "inquiries"
       : "pipeline"
 
-  // Fetch Applications, Website Contact Messages & Agency Settings in parallel
-  const [rawApplications, contactMessagesList, settingsRows] =
-    await Promise.all([
-      db.query.applications
-        .findMany({
-          orderBy: [desc(schema.applications.createdAt)],
-          with: {
-            departureCity: {
-              columns: { cityName: true, airportCode: true },
-            },
-            groupPackage: {
-              columns: { title: true },
-            },
-            groupTicket: {
-              columns: { ticketCode: true, sector: true },
-            },
-          },
-          limit: 200,
-        })
-        .catch((err) => {
-          console.warn("[desk-page] Applications query fallback:", err)
-          return []
-        }),
-      db
-        .select({
-          id: schema.contactMessages.id,
-          name: schema.contactMessages.name,
-          email: schema.contactMessages.email,
-          phone: schema.contactMessages.phone,
-          whatsapp: schema.contactMessages.whatsapp,
-          subject: schema.contactMessages.subject,
-          message: schema.contactMessages.message,
-          status: schema.contactMessages.status,
-          adminNotes: schema.contactMessages.adminNotes,
-          utmSource: schema.contactMessages.utmSource,
-          utmMedium: schema.contactMessages.utmMedium,
-          utmCampaign: schema.contactMessages.utmCampaign,
-          utmContent: schema.contactMessages.utmContent,
-          utmTerm: schema.contactMessages.utmTerm,
-          landingPage: schema.contactMessages.landingPage,
-          httpReferrer: schema.contactMessages.httpReferrer,
-          createdAt: schema.contactMessages.createdAt,
-        })
-        .from(schema.contactMessages)
-        .orderBy(desc(schema.contactMessages.createdAt))
-        .limit(100)
-        .catch((err): ContactMessageData[] => {
-          console.warn("[desk-page] Contact messages query fallback:", err)
-          return []
-        }),
-      db
-        .select({
-          slaOverdueHours: schema.agencySettings.slaOverdueHours,
-        })
-        .from(schema.agencySettings)
-        .where(eq(schema.agencySettings.id, "default"))
-        .limit(1)
-        .catch((err) => {
-          console.warn("[desk-page] Agency settings query fallback:", err)
-          return []
-        }),
-    ])
+  const requestedMsgPage = Math.max(
+    1,
+    Number.parseInt(params.msgPage ?? "1", 10) || 1
+  )
 
-  const applicationsList: DeskApplicationItem[] = rawApplications.map(
+  const loadErrors: string[] = []
+
+  // Fetch active pipeline dossiers separately from bounded recent terminal rows,
+  // SQL total counts, message counts, and agency SLA settings in parallel.
+  const [
+    activeRawApplications,
+    terminalRawApplications,
+    appCountRows,
+    msgCountRows,
+    settingsRows,
+  ] = await Promise.all([
+    db.query.applications
+      .findMany({
+        where: inArray(schema.applications.status, [...ACTIVE_PIPELINE_STATUSES]),
+        orderBy: [desc(schema.applications.createdAt)],
+        with: {
+          departureCity: {
+            columns: { cityName: true, airportCode: true },
+          },
+          groupPackage: {
+            columns: { title: true },
+          },
+          groupTicket: {
+            columns: { ticketCode: true, sector: true },
+          },
+        },
+        limit: ACTIVE_APPLICATIONS_LIMIT,
+      })
+      .catch((err) => {
+        console.error("[desk-page] Active applications query failed:", err)
+        loadErrors.push("Unable to load active applications pipeline.")
+        return []
+      }),
+    db.query.applications
+      .findMany({
+        where: inArray(schema.applications.status, [...TERMINAL_PIPELINE_STATUSES]),
+        orderBy: [desc(schema.applications.updatedAt)],
+        with: {
+          departureCity: {
+            columns: { cityName: true, airportCode: true },
+          },
+          groupPackage: {
+            columns: { title: true },
+          },
+          groupTicket: {
+            columns: { ticketCode: true, sector: true },
+          },
+        },
+        limit: TERMINAL_APPLICATIONS_LIMIT,
+      })
+      .catch((err) => {
+        console.error("[desk-page] Terminal applications query failed:", err)
+        loadErrors.push("Unable to load recent closed applications.")
+        return []
+      }),
+    db
+      .select({
+        totalCount: sql<number>`COUNT(*)::int`,
+        terminalCount: sql<number>`COUNT(*) FILTER (WHERE ${schema.applications.status} IN ('cancelled', 'rejected'))::int`,
+      })
+      .from(schema.applications)
+      .catch((err) => {
+        console.error("[desk-page] Applications count query failed:", err)
+        loadErrors.push("Unable to load total applications count.")
+        return []
+      }),
+    db
+      .select({
+        totalCount: sql<number>`COUNT(*)::int`,
+        unreadCount: sql<number>`COUNT(*) FILTER (WHERE ${schema.contactMessages.status} = 'unread')::int`,
+      })
+      .from(schema.contactMessages)
+      .catch((err) => {
+        console.error("[desk-page] Contact messages count query failed:", err)
+        loadErrors.push("Unable to load contact messages count.")
+        return []
+      }),
+    db
+      .select({
+        slaOverdueHours: schema.agencySettings.slaOverdueHours,
+      })
+      .from(schema.agencySettings)
+      .where(eq(schema.agencySettings.id, "default"))
+      .limit(1)
+      .catch((err) => {
+        console.error("[desk-page] Agency settings query failed:", err)
+        loadErrors.push("Unable to load SLA threshold settings.")
+        return []
+      }),
+  ])
+
+  const totalMessagesCount = Number(msgCountRows[0]?.totalCount ?? 0)
+  const unreadMessagesTotalCount = Number(msgCountRows[0]?.unreadCount ?? 0)
+  const totalMessagesPages = Math.max(
+    1,
+    Math.ceil(totalMessagesCount / MESSAGES_PAGE_SIZE)
+  )
+  const currentMsgPage = Math.min(requestedMsgPage, totalMessagesPages)
+  const msgOffset = (currentMsgPage - 1) * MESSAGES_PAGE_SIZE
+
+  const contactMessagesList: ContactMessageData[] = await db
+    .select({
+      id: schema.contactMessages.id,
+      name: schema.contactMessages.name,
+      email: schema.contactMessages.email,
+      phone: schema.contactMessages.phone,
+      whatsapp: schema.contactMessages.whatsapp,
+      subject: schema.contactMessages.subject,
+      message: schema.contactMessages.message,
+      status: schema.contactMessages.status,
+      adminNotes: schema.contactMessages.adminNotes,
+      utmSource: schema.contactMessages.utmSource,
+      utmMedium: schema.contactMessages.utmMedium,
+      utmCampaign: schema.contactMessages.utmCampaign,
+      utmContent: schema.contactMessages.utmContent,
+      utmTerm: schema.contactMessages.utmTerm,
+      landingPage: schema.contactMessages.landingPage,
+      httpReferrer: schema.contactMessages.httpReferrer,
+      createdAt: schema.contactMessages.createdAt,
+    })
+    .from(schema.contactMessages)
+    .orderBy(desc(schema.contactMessages.createdAt))
+    .limit(MESSAGES_PAGE_SIZE)
+    .offset(msgOffset)
+    .catch((err): ContactMessageData[] => {
+      console.error("[desk-page] Contact messages query failed:", err)
+      loadErrors.push("Unable to load contact messages inbox.")
+      return []
+    })
+
+  const mergedById = new Map(
+    [...activeRawApplications, ...terminalRawApplications].map((app) => [
+      app.id,
+      app,
+    ])
+  )
+  const mergedRawApplications = Array.from(mergedById.values())
+
+  const applicationsList: DeskApplicationItem[] = mergedRawApplications.map(
     (app) => ({
       id: app.id,
       referenceNumber: app.referenceNumber,
@@ -170,7 +269,14 @@ export default async function AdminDeskPage({
     })
   )
 
+  const totalApplicationsCount = Number(
+    appCountRows[0]?.totalCount ?? applicationsList.length
+  )
+  const terminalApplicationsTotalCount = Number(
+    appCountRows[0]?.terminalCount ?? terminalRawApplications.length
+  )
   const slaHours = settingsRows[0]?.slaOverdueHours || 24
+  const loadError = loadErrors.length > 0 ? loadErrors.join(" ") : null
 
   return (
     <DeskHubClient
@@ -182,8 +288,17 @@ export default async function AdminDeskPage({
       initialFilter={params.filter === "overdue" ? "overdue" : ""}
       initialNowMs={getServerNowMs()}
       applications={applicationsList}
+      totalApplicationsCount={totalApplicationsCount}
+      terminalApplicationsTotalCount={terminalApplicationsTotalCount}
+      loadedTerminalCount={terminalRawApplications.length}
       slaHours={slaHours}
       contactMessages={contactMessagesList}
+      messagesPage={currentMsgPage}
+      messagesPageSize={MESSAGES_PAGE_SIZE}
+      totalMessagesCount={totalMessagesCount}
+      unreadMessagesTotalCount={unreadMessagesTotalCount}
+      isSuperAdmin={isSuperAdmin}
+      loadError={loadError}
     />
   )
 }

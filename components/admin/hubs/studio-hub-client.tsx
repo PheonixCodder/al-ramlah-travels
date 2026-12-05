@@ -198,7 +198,7 @@ export function StudioHubClient({
           <p className="mt-1 max-w-3xl text-xs text-muted-foreground sm:text-sm">
             {isSuperAdmin
               ? "All synced Umrah flights, hotel matrices, and group tickets publish automatically with supplier markup rules."
-              : "Manage live Umrah flights, hotel combination matrices, and group airline ticket blocks across Pakistan gateways."}
+              : "Read-only overview of live Umrah flights, hotel combination matrices, and group airline ticket blocks across Pakistan gateways."}
           </p>
         </div>
 

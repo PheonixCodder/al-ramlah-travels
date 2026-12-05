@@ -192,6 +192,7 @@ export interface SmartInsightsInput {
     bookedSeats: number
     totalSeats: number
     departureDate: string
+    kind?: "group_departure" | "group_ticket"
   } | null
   topHotel?: {
     name: string
@@ -266,12 +267,15 @@ export function buildExecutiveSmartInsights(
       0,
       input.nearFullBatch.totalSeats - input.nearFullBatch.bookedSeats
     )
+    const isTicket = input.nearFullBatch.kind === "group_ticket"
     insights.push({
       type: "opportunity",
-      title: `Batch ${input.nearFullBatch.batchCode} is ${pct}% Booked`,
+      title: `${isTicket ? "Ticket" : "Batch"} ${input.nearFullBatch.batchCode} is ${pct}% Booked`,
       description: `${input.nearFullBatch.packageTitle} has ${remaining} seat${remaining === 1 ? "" : "s"} remaining before departure on ${input.nearFullBatch.departureDate}.`,
-      actionLabel: "Manage Group Batches",
-      actionHref: "/admin/catalog?tab=groups",
+      actionLabel: isTicket ? "Manage Group Tickets" : "Manage Group Batches",
+      actionHref: isTicket
+        ? "/admin/studio?tab=tickets"
+        : "/admin/studio?tab=packages",
     })
   }
 

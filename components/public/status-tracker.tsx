@@ -84,7 +84,7 @@ function StatusTrackerUrlHydrator({
   scrollOnPrefill?: boolean
 }): null {
   const searchParams = useSearchParams()
-  const trackRefRaw = searchParams.get("trackRef")
+  const trackRefRaw = searchParams.get("trackRef") || searchParams.get("ref")
 
   useEffect(() => {
     const cleanRef = sanitizeTrackRefParam(trackRefRaw)
@@ -262,10 +262,19 @@ export function StatusTracker({
           throw new Error("No active application loaded.")
         }
         const activePhone = lookupForm.getValues("customerPhone").trim()
+        const displayedGrandTotal =
+          lookupData.quote?.grandTotalPkr ??
+          lookupData.application.latestQuote?.grandTotalPkr
         const res = await respondToApplicationQuoteAction({
           referenceNumber: lookupData.application.referenceNumber,
           customerPhone: activePhone,
           decision: input.decision,
+          expectedAgreedTotalPkr:
+            input.decision === "accept" &&
+            typeof displayedGrandTotal === "number" &&
+            displayedGrandTotal > 0
+              ? displayedGrandTotal
+              : undefined,
           revisionNotes:
             input.decision === "request_revision"
               ? input.revisionNotes?.trim()
@@ -299,7 +308,11 @@ export function StatusTracker({
 
         const nextStatus =
           res.status ??
-          (decision === "accept" ? "approved" : "revision_requested")
+          (decision === "accept" ? "quoted" : "revision_requested")
+        const nextQuoteAccepted =
+          decision === "accept"
+            ? Boolean(res.quoteAcceptedByCustomer ?? true)
+            : false
 
         setLookupData((prev) => {
           if (!prev?.application) return prev
@@ -308,6 +321,7 @@ export function StatusTracker({
             application: {
               ...prev.application,
               status: nextStatus,
+              quoteAcceptedByCustomer: nextQuoteAccepted,
               revisionNotesCustomer:
                 decision === "request_revision"
                   ? (notes ?? null)
@@ -326,17 +340,20 @@ export function StatusTracker({
         setShowRevisionForm(false)
 
         if (decision === "accept") {
+          const isFullyApproved = nextStatus === "approved"
           const msg =
-            res.voucherGateState === "unlocked"
+            isFullyApproved && res.voucherGateState === "unlocked"
               ? "Alhamdulillah. Your quotation is approved and your QR-signed Travel Confirmation Voucher is ready below."
-              : "Alhamdulillah. Your quotation acceptance is recorded. Your signed Confirmation Voucher will open automatically once deposit verification is recorded."
+              : "Alhamdulillah. Your quotation confirmation has been recorded. Please share your deposit transfer receipt with our Concierge on WhatsApp to lock your seats and unlock passport uploads."
           setDecisionMessage(msg)
           toast.add({
-            title: "Quotation Approved",
+            title: isFullyApproved
+              ? "Quotation Approved"
+              : "Quotation Confirmed",
             description:
-              res.voucherGateState === "unlocked"
+              isFullyApproved && res.voucherGateState === "unlocked"
                 ? "Signed Travel Confirmation Voucher unlocked."
-                : "Acceptance recorded. Awaiting deposit verification.",
+                : "Share deposit receipt with Concierge to lock seats & unlock passport upload.",
             type: "success",
           })
           if (res.voucherGateState === "unlocked") {
@@ -604,7 +621,9 @@ export function StatusTracker({
                       className="size-3.5 text-gold-text"
                       aria-hidden="true"
                     />
-                    Official Quotation Ready
+                    {app.quoteAcceptedByCustomer
+                      ? "Quotation Confirmed — Awaiting Deposit"
+                      : "Official Quotation Ready"}
                   </span>
                 )}
                 {app.status === "revision_requested" && (
@@ -721,10 +740,14 @@ export function StatusTracker({
                     <span className="text-xs font-bold text-primary">
                       {app.status === "revision_requested"
                         ? "Revising Quote"
-                        : "Quoted"}
+                        : app.quoteAcceptedByCustomer
+                          ? "Confirmed"
+                          : "Quoted"}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      Rates Finalized
+                      {app.quoteAcceptedByCustomer && app.status === "quoted"
+                        ? "Awaiting Deposit Receipt"
+                        : "Rates Finalized"}
                     </span>
                   </div>
 
@@ -907,14 +930,15 @@ export function StatusTracker({
                       <p className="mt-1 text-xs font-medium text-muted-foreground tabular-nums">
                         Room Allocation:{" "}
                         <strong className="text-primary capitalize">
-                          {app.selectedRoomType === "sharing"
-                            ? "Sharing Bed"
-                            : app.selectedRoomType === "quint"
-                              ? "Quint Bed (5-Bed)"
-                              : `${app.selectedRoomType} Room`}
+                          {app.groupHotelSummary?.selectedRoomTierLabel ??
+                            (app.selectedRoomType === "sharing"
+                              ? "Sharing Bed"
+                              : app.selectedRoomType === "quint"
+                                ? "Quint Bed (5-Bed)"
+                                : `${app.selectedRoomType} Room`)}
                         </strong>
-                        {app.selectedHotelOptionCode
-                          ? `, Option ${app.selectedHotelOptionCode}`
+                        {app.groupHotelSummary?.hotelsSummaryText
+                          ? ` — ${app.groupHotelSummary.hotelsSummaryText}`
                           : ""}{" "}
                         ({app.groupPackage.durationDays} Days Total:{" "}
                         {app.groupPackage.makkahNights} Nights Makkah,{" "}
@@ -1102,7 +1126,18 @@ export function StatusTracker({
                     aria-hidden="true"
                   />
                   <span>
-                    Courtyard Accommodations ({app.hotelStays.length} Stays)
+                    {app.hotelStays.length > 0
+                      ? `Courtyard Accommodations (${app.hotelStays.length} ${
+                          app.hotelStays.length === 1 ? "Stay" : "Stays"
+                        })`
+                      : app.groupHotelSummary &&
+                          app.groupHotelSummary.stays.length > 0
+                        ? `Haramain Group Accommodations (${app.groupHotelSummary.stays.length} ${
+                            app.groupHotelSummary.stays.length === 1
+                              ? "Stay"
+                              : "Stays"
+                          })`
+                        : "Courtyard Accommodations (0 Stays)"}
                   </span>
                 </h4>
                 {app.hotelStays.length > 0 ? (
@@ -1153,9 +1188,47 @@ export function StatusTracker({
                       </div>
                     ))}
                   </div>
+                ) : app.groupHotelSummary &&
+                  app.groupHotelSummary.stays.length > 0 ? (
+                  <div className="divide-y divide-border">
+                    {app.groupHotelSummary.stays.map((stay, idx) => (
+                      <div
+                        key={`${stay.city}-${idx}`}
+                        className="py-2.5 text-xs first:pt-0 last:pb-0"
+                      >
+                        <div className="flex items-center justify-between font-bold text-primary">
+                          <span>
+                            {stay.city === "makkah" ? "Makkah" : "Madinah"}:{" "}
+                            {stay.hotelName}
+                            {stay.starRating ? ` (${stay.starRating}★)` : ""}
+                          </span>
+                          {stay.nights > 0 ? (
+                            <span className="ml-2 shrink-0 text-xs font-semibold text-gold-text tabular-nums">
+                              {stay.nights}{" "}
+                              {stay.nights === 1 ? "Night" : "Nights"}
+                            </span>
+                          ) : null}
+                        </div>
+                        {stay.distanceLabel ? (
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {stay.distanceLabel}
+                          </p>
+                        ) : null}
+                        {app.groupHotelSummary?.selectedRoomTierLabel ? (
+                          <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-primary">
+                            <span>
+                              {app.groupHotelSummary.selectedRoomTierLabel}
+                            </span>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    No hotel accommodations requested on this custom leg.
+                    {app.source === "group_ticket" || !app.includeHotels
+                      ? "Flight-only or non-hotel service dossier — no hotel nights included."
+                      : "No hotel accommodations requested on this custom leg."}
                   </p>
                 )}
               </div>
@@ -1297,13 +1370,35 @@ export function StatusTracker({
                       {quote.flightsTotalPkr > 0 && (
                         <TableRow>
                           <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                            Return Airfare Tickets
+                            {app.source === "group_ticket"
+                              ? "Group Flight Airfare Allocation"
+                              : "Return Airfare Tickets"}
                           </TableCell>
                           <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
                             {formatPkr(quote.flightsTotalPkr)}
                           </TableCell>
                         </TableRow>
                       )}
+                      {typeof quote.consolidatedPackageTotalPkr === "number" &&
+                        quote.consolidatedPackageTotalPkr > 0 && (
+                          <TableRow>
+                            <TableCell className="px-2 py-2 whitespace-normal text-foreground">
+                              {app.source === "group_booking" ||
+                              quote.presetMode === "group_package"
+                                ? app.includeFlights
+                                  ? "Group Umrah Package (Hotels, Flights & Bundled Services)"
+                                  : "Group Umrah Land Package (Hotels & Bundled Services)"
+                                : quote.presetMode === "hotels_only"
+                                  ? "Haramain Hotel Accommodations"
+                                  : quote.presetMode === "hajj_consultation"
+                                    ? "Indicative Hajj Package Allocation"
+                                    : "Consolidated Custom Umrah Package"}
+                            </TableCell>
+                            <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
+                              {formatPkr(quote.consolidatedPackageTotalPkr)}
+                            </TableCell>
+                          </TableRow>
+                        )}
                       {quote.makkahHotelTotalPkr > 0 && (
                         <TableRow>
                           <TableCell className="px-2 py-2 whitespace-normal text-foreground">
@@ -1406,53 +1501,117 @@ export function StatusTracker({
                   </Alert>
                 )}
 
-                {/* Online Pilgrim Quote Decision Bar (`T-017` / `OD-04`) */}
+                {/* Online Pilgrim Quote Decision Bar (`T-017` / `OD-04` / `Spec 0034 AC-1`) */}
                 {(app.status === "quoted" ||
                   app.status === "revision_requested") && (
-                  <div className="mb-4 flex flex-col gap-3 rounded-xl border border-gold-border bg-background p-4">
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                      <div>
-                        <span className="block text-xs font-semibold text-gold-text">
-                          Online Pilgrim Confirmation
-                        </span>
-                        <p className="text-xs font-semibold text-primary">
-                          Approve this official quotation online or request
-                          itinerary adjustments.
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          disabled={decisionMutation.isPending}
-                          aria-label="Accept Official Quotation"
-                          onClick={() =>
-                            decisionMutation.mutate({ decision: "accept" })
-                          }
-                          className="min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <StatusActionIcon
-                            loading={decisionMutation.isPending}
-                            mode="check"
-                          />
-                          <span>Accept Quotation</span>
-                        </Button>
-
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={decisionMutation.isPending}
-                          onClick={() => setShowRevisionForm((prev) => !prev)}
-                          className="min-h-9 rounded-xl border-gold-border bg-card px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-secondary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <RotateCcw
-                            data-icon="inline-start"
+                  <div
+                    className={cn(
+                      "mb-4 flex flex-col gap-3 rounded-xl p-4",
+                      app.status === "quoted" && app.quoteAcceptedByCustomer
+                        ? "border-2 border-gold-border bg-status-success-bg/65"
+                        : "border border-gold-border bg-background"
+                    )}
+                  >
+                    {app.status === "quoted" && app.quoteAcceptedByCustomer ? (
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="flex items-start gap-2.5">
+                          <CheckCircle2
+                            className="mt-0.5 size-5 shrink-0 text-status-success"
                             aria-hidden="true"
                           />
-                          <span>Request Revision</span>
-                        </Button>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-xs font-bold text-status-success">
+                              Quotation Confirmed by Pilgrim
+                            </span>
+                            <p className="text-xs font-semibold text-primary">
+                              Quotation Confirmed — Share Deposit Transfer
+                              Receipt with Concierge to Lock Seats &amp; Unlock
+                              Passport Upload
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={toWaMeUrl(
+                              agencyWhatsapp,
+                              `Assalam-o-Alaikum Al Ramlah Travels, I have confirmed quotation ${app.referenceNumber} (${formatPkr(quote.grandTotalPkr)}) and am sharing my deposit transfer receipt to lock seats and unlock passport upload.`
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                          >
+                            <MessageCircle
+                              className="size-3.5 text-gold"
+                              aria-hidden="true"
+                            />
+                            <span>Share Deposit Receipt on WhatsApp</span>
+                            <ExternalLink
+                              className="size-3 text-gold"
+                              aria-hidden="true"
+                            />
+                          </a>
+
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={decisionMutation.isPending}
+                            onClick={() => setShowRevisionForm((prev) => !prev)}
+                            className="min-h-9 rounded-xl border-gold-border bg-card px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-secondary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <RotateCcw
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            <span>Request Revision</span>
+                          </Button>
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div>
+                          <span className="block text-xs font-semibold text-gold-text">
+                            Online Pilgrim Confirmation
+                          </span>
+                          <p className="text-xs font-semibold text-primary">
+                            Confirm this official quotation online or request
+                            itinerary adjustments.
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            disabled={decisionMutation.isPending}
+                            aria-label="Accept Official Quotation"
+                            onClick={() =>
+                              decisionMutation.mutate({ decision: "accept" })
+                            }
+                            className="min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <StatusActionIcon
+                              loading={decisionMutation.isPending}
+                              mode="check"
+                            />
+                            <span>Accept Quotation</span>
+                          </Button>
+
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={decisionMutation.isPending}
+                            onClick={() => setShowRevisionForm((prev) => !prev)}
+                            className="min-h-9 rounded-xl border-gold-border bg-card px-3.5 py-2 text-xs font-bold text-gold-text hover:bg-secondary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <RotateCcw
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            <span>Request Revision</span>
+                          </Button>
+                        </div>
+                      </div>
+                    )}
 
                     <AnimatePresence initial={false}>
                       {showRevisionForm && (
@@ -1478,8 +1637,8 @@ export function StatusTracker({
                                   htmlFor="tracker-revision-notes"
                                   className="text-xs font-semibold text-primary"
                                 >
-                                  What adjustments would you like on your hotel,
-                                  dates, or flights? *
+                                  What adjustments would you like on your
+                                  hotel, dates, or flights? *
                                 </FieldLabel>
                                 <Textarea
                                   {...field}

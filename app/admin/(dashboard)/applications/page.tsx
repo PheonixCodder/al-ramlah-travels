@@ -9,13 +9,11 @@ import {
   REVISION_REQUESTED_STATUS,
   type ExtendedApplicationStatus,
 } from "@/db/schema/applications"
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdminPageSession } from "@/lib/auth-guard"
 import { ApplicationsFilters } from "@/components/admin/applications/applications-filters"
 import { ApplicationsKpiStrip } from "@/components/admin/applications/applications-kpi-strip"
-import {
-  ApplicationsTable,
-  type ApplicationRowItem,
-} from "@/components/admin/applications/applications-table"
+import { ApplicationsTable, type ApplicationRowItem } from "@/components/admin/applications/applications-table"
+import { ExportCsvButton } from "@/components/admin/dashboard/export-csv-button"
 import { Button } from "@/components/ui/button"
 
 export const metadata = {
@@ -82,7 +80,11 @@ function buildQueuePageHref(params: {
 export default async function ApplicationsQueuePage({
   searchParams,
 }: ApplicationsQueuePageProps) {
-  await requireAdmin()
+  const session = await requireAdminPageSession()
+  if (session.user.mustChangePassword) {
+    return null
+  }
+  const isSuperAdmin = session.user.role === "super_admin"
   const rawParams = await searchParams
 
   const query = (rawParams.q ?? "").trim().slice(0, 120)
@@ -304,16 +306,26 @@ export default async function ApplicationsQueuePage({
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          render={<Link href={`/admin/desk?${deskSp.toString()}`} />}
-          nativeButton={false}
-        >
-          <Kanban className="size-3.5 text-primary" aria-hidden="true" />
-          <span>Open Bookings &amp; Inquiries Desk</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            render={<Link href={`/admin/desk?${deskSp.toString()}`} />}
+            nativeButton={false}
+          >
+            <Kanban className="size-3.5 text-primary" aria-hidden="true" />
+            <span>Open Bookings &amp; Inquiries Desk</span>
+          </Button>
+          {isSuperAdmin && (
+            <ExportCsvButton
+              canExport={true}
+              filters={{
+                status: activeStatus !== "all" ? activeStatus : undefined,
+              }}
+            />
+          )}
+        </div>
       </div>
 
       <ApplicationsKpiStrip data={kpiData} />

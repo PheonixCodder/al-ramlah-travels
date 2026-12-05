@@ -14,6 +14,7 @@ import {
   compactVendorPackagePayloadForStorage,
   hydrateStoredVendorPackagePayload,
 } from "@/lib/domain/vendor-sync-compact"
+import { computeInventorySeatStatus } from "@/lib/domain/seat-status"
 import {
   alRamlahVendorSyncPackageV2Schema,
   alRamlahVendorSyncTicketV2Schema,
@@ -343,6 +344,40 @@ export function getVendorAdapterMetadata(
   return VENDOR_METADATA_MAP[vendor]
 }
 
+export function resolveUpskyCommissionDeductionPkr(
+  supplier?: { upskyCommissionDeductionPkr?: number | null } | null
+): number {
+  return (
+    supplier?.upskyCommissionDeductionPkr ??
+    VENDOR_METADATA_MAP.upsky.defaultUpskyDeductionPkr
+  )
+}
+
+export const MIN_HOTEL_BEDS_BY_ROOM_TYPE: Record<
+  "sharing" | "double" | "triple" | "quad" | "quint",
+  number
+> = {
+  sharing: 1,
+  double: 2,
+  triple: 3,
+  quad: 4,
+  quint: 5,
+}
+
+export function getMinHotelBedsForRoomType(roomType: string): number {
+  const normalized = roomType.trim().toLowerCase()
+  if (
+    normalized === "sharing" ||
+    normalized === "double" ||
+    normalized === "triple" ||
+    normalized === "quad" ||
+    normalized === "quint"
+  ) {
+    return MIN_HOTEL_BEDS_BY_ROOM_TYPE[normalized]
+  }
+  return 1
+}
+
 /**
  * Pure retail pricing helper (`Spec 0032` / `CONST-DOM-03`):
  * NEVER adds fixed or percentage markup onto unpriced (`null`, `undefined`, or `<= 0`) vendor rates.
@@ -366,6 +401,33 @@ export function computeVendorRetailPricePkr(
     return Math.round(netPkr * (1 + safeValue / 100))
   }
   return Math.round(netPkr + safeValue)
+}
+
+/**
+ * Infant retail markup helper (`CONST-DOM-03` & `CONST-SEO-03`):
+ * Returns `0` for null/zero/negative net costs, and guarantees retail infant fare
+ * is always strictly greater than `netCostPkr` (`>= +PKR 2,500`).
+ */
+export function computeVendorInfantRetailPricePkr(
+  netCostPkr: number | null | undefined,
+  markupMode: MarkupMode | "percentage",
+  markupValue: number
+): number {
+  if (
+    netCostPkr === null ||
+    netCostPkr === undefined ||
+    !Number.isFinite(netCostPkr) ||
+    netCostPkr <= 0
+  ) {
+    return 0
+  }
+  const safeValue = Number.isFinite(markupValue) ? Math.max(0, markupValue) : 0
+  if (markupMode === "percent" || markupMode === "percentage") {
+    const bump = Math.max(2500, Math.round((netCostPkr * safeValue) / 100))
+    return Math.round(netCostPkr + bump)
+  }
+  const bump = Math.max(2500, Math.round(safeValue * 0.25))
+  return Math.round(netCostPkr + bump)
 }
 
 /**
@@ -738,22 +800,106 @@ async function ensureSupplierForVendorTx(
   return created
 }
 
-function buildDepartureStatusFromAvailableSeats(
-  availableSeats: number,
-  bookedSeats: number,
-  departureDateIso?: string | null,
+export interface ComputeSyncedTotalSeatsParams {
+  existingTotalSeats?: number | null
+  bookedSeats?: number | null
+  previousVendorReportedSeats?: number | null
+  nextVendorSeatsAvailable: number
+}
+
+export interface SyncedSeatCapacityResult {
+  totalSeats: number
+  vendorReportedSeats: number
+  soldOutByVendor: boolean
+}
+
+/**
+ * Pure upstream delta seat capacity helper (`Spec 0036`, `AUD-08`):
+ * Tracks `vendorReportedSeats` as a baseline so subsequent vendor updates shift
+ * `totalSeats` by the true upstream delta without double-counting local `bookedSeats`.
+ */
+export function computeSyncedTotalSeats(
+  params: ComputeSyncedTotalSeatsParams
+): SyncedSeatCapacityResult {
+  const vendorSeats = Math.max(
+    0,
+    Math.floor(Number(params.nextVendorSeatsAvailable ?? 0))
+  )
+  const booked = Math.max(0, Math.floor(Number(params.bookedSeats ?? 0)))
+
+  if (
+    params.existingTotalSeats === null ||
+    params.existingTotalSeats === undefined
+  ) {
+    return {
+      totalSeats: Math.max(1, booked, vendorSeats),
+      vendorReportedSeats: vendorSeats,
+      soldOutByVendor: vendorSeats <= 0,
+    }
+  }
+
+  const existingTotal = Math.max(
+    1,
+    Math.floor(Number(params.existingTotalSeats))
+  )
+
+  if (
+    params.previousVendorReportedSeats !== null &&
+    params.previousVendorReportedSeats !== undefined
+  ) {
+    const prevVendor = Math.max(
+      0,
+      Math.floor(Number(params.previousVendorReportedSeats))
+    )
+    const delta = vendorSeats - prevVendor
+    const rawTotal = existingTotal + delta
+    const totalSeats = Math.max(1, booked, rawTotal)
+    return {
+      totalSeats,
+      vendorReportedSeats: vendorSeats,
+      soldOutByVendor: vendorSeats <= 0 || totalSeats <= booked,
+    }
+  }
+
+  const totalSeats =
+    booked === 0 ? Math.max(1, vendorSeats) : Math.max(1, booked, existingTotal)
+  return {
+    totalSeats,
+    vendorReportedSeats: vendorSeats,
+    soldOutByVendor: vendorSeats <= 0 || totalSeats <= booked,
+  }
+}
+
+export function computeSyncedInventoryStatus(params: {
+  seatCapacity: SyncedSeatCapacityResult
+  bookedSeats: number
+  currentStatus?: string | null
+  departureDateIso?: string | null
   todayPktIso?: string | null
-): "open" | "filling_fast" | "sold_out" | "closed" {
-  if (departureDateIso && todayPktIso && departureDateIso < todayPktIso) {
-    return availableSeats <= 0 && bookedSeats > 0 ? "sold_out" : "closed"
+  forceClosed?: boolean
+}): "open" | "filling_fast" | "sold_out" | "closed" {
+  const safeBooked = Math.max(0, Math.floor(Number(params.bookedSeats ?? 0)))
+  if (params.forceClosed || params.currentStatus === "closed") {
+    return "closed"
   }
-  if (availableSeats <= 0) {
-    return bookedSeats > 0 ? "sold_out" : "closed"
+  if (
+    params.departureDateIso &&
+    params.todayPktIso &&
+    params.departureDateIso < params.todayPktIso
+  ) {
+    return params.seatCapacity.soldOutByVendor && safeBooked > 0
+      ? "sold_out"
+      : "closed"
   }
-  if (availableSeats <= 5) {
-    return "filling_fast"
+  if (params.seatCapacity.soldOutByVendor) {
+    return "sold_out"
   }
-  return "open"
+  return computeInventorySeatStatus({
+    totalSeats: params.seatCapacity.totalSeats,
+    bookedSeats: safeBooked,
+    currentStatus: params.currentStatus,
+    preserveClosed: true,
+  })
 }
 
 interface ExistingSyncMeta {
@@ -1035,6 +1181,7 @@ interface DepartureBulkUpdatePayload {
   departureDate: string
   returnDate: string
   totalSeats: number
+  vendorReportedSeats: number
   status: "open" | "filling_fast" | "sold_out" | "closed"
   outboundFlightNumber: string | null
   returnFlightNumber: string | null
@@ -1064,6 +1211,7 @@ interface TicketBulkUpdatePayload {
   baggageAllowance: string | null
   mealIncluded: boolean
   totalSeats: number
+  vendorReportedSeats: number
   status: "open" | "filling_fast" | "sold_out" | "closed"
   adultPricePkr: number
   childPricePkr: number
@@ -1248,6 +1396,7 @@ async function applyAutoPublishDepartureUpdatesTx(
           departureDate: r.departureDate,
           returnDate: r.returnDate,
           totalSeats: r.totalSeats,
+          vendorReportedSeats: r.vendorReportedSeats,
           status: r.status,
           outboundFlightNumber: r.outboundFlightNumber,
           returnFlightNumber: r.returnFlightNumber,
@@ -1273,6 +1422,7 @@ async function applyAutoPublishDepartureUpdatesTx(
           ${r.departureDate}::date,
           ${r.returnDate}::date,
           ${r.totalSeats}::integer,
+          ${r.vendorReportedSeats}::integer,
           ${r.status}::group_departure_status,
           ${r.outboundFlightNumber}::text,
           ${r.returnFlightNumber}::text,
@@ -1292,6 +1442,7 @@ async function applyAutoPublishDepartureUpdatesTx(
         departure_date = v.departure_date,
         return_date = v.return_date,
         total_seats = v.total_seats,
+        vendor_reported_seats = v.vendor_reported_seats,
         status = v.status,
         outbound_flight_number = v.outbound_flight_number,
         return_flight_number = v.return_flight_number,
@@ -1302,7 +1453,7 @@ async function applyAutoPublishDepartureUpdatesTx(
         updated_at = ${nowIso}::timestamptz
       FROM (VALUES ${valuesSql}) AS v(
         id, batch_code, departure_city_id, departure_date, return_date,
-        total_seats, status, outbound_flight_number, return_flight_number,
+        total_seats, vendor_reported_seats, status, outbound_flight_number, return_flight_number,
         flight_schedule_summary, routing_note, baggage_allowance
       )
       WHERE gd.id = v.id
@@ -1340,6 +1491,7 @@ async function applyAutoPublishTicketUpdatesTx(
           baggageAllowance: r.baggageAllowance,
           mealIncluded: r.mealIncluded,
           totalSeats: r.totalSeats,
+          vendorReportedSeats: r.vendorReportedSeats,
           status: r.status,
           adultPricePkr: r.adultPricePkr,
           childPricePkr: r.childPricePkr,
@@ -1382,6 +1534,7 @@ async function applyAutoPublishTicketUpdatesTx(
           ${r.baggageAllowance}::text,
           ${r.mealIncluded}::boolean,
           ${r.totalSeats}::integer,
+          ${r.vendorReportedSeats}::integer,
           ${r.status}::group_departure_status,
           ${r.adultPricePkr}::bigint,
           ${r.childPricePkr}::bigint,
@@ -1418,6 +1571,7 @@ async function applyAutoPublishTicketUpdatesTx(
         baggage_allowance = v.baggage_allowance,
         meal_included = v.meal_included,
         total_seats = v.total_seats,
+        vendor_reported_seats = v.vendor_reported_seats,
         status = v.status,
         adult_price_pkr = v.adult_price_pkr,
         child_price_pkr = v.child_price_pkr,
@@ -1434,7 +1588,7 @@ async function applyAutoPublishTicketUpdatesTx(
         origin_code, destination_code, sector, airline_id, airline_name_snapshot,
         outbound_flight_number, outbound_date, outbound_time,
         return_flight_number, return_date, return_time,
-        baggage_allowance, meal_included, total_seats, status,
+        baggage_allowance, meal_included, total_seats, vendor_reported_seats, status,
         adult_price_pkr, child_price_pkr, infant_price_pkr,
         net_adult_pkr, net_child_pkr, net_infant_pkr, upstream_source, is_active
       )
@@ -1454,7 +1608,8 @@ async function autoUpdateDepartureFromPrefetchTx(
   seatsAvailable: number,
   departureDateIso: string | null | undefined,
   todayPktIso: string,
-  now: Date
+  now: Date,
+  isPackageActive = true
 ): Promise<string | null> {
   const deps = depsByPackageId.get(packageId) ?? []
   const matchingDep =
@@ -1467,21 +1622,26 @@ async function autoUpdateDepartureFromPrefetchTx(
     return null
   }
 
-  const nextStatus = buildDepartureStatusFromAvailableSeats(
-    seatsAvailable,
-    matchingDep.bookedSeats,
-    departureDateIso ?? matchingDep.departureDate,
-    todayPktIso
-  )
-  const nextTotalSeats =
-    seatsAvailable <= 0
-      ? Math.max(matchingDep.bookedSeats, 1)
-      : Math.max(matchingDep.bookedSeats + seatsAvailable, 1)
+  const seatCapacity = computeSyncedTotalSeats({
+    existingTotalSeats: matchingDep.totalSeats,
+    bookedSeats: matchingDep.bookedSeats,
+    previousVendorReportedSeats: matchingDep.vendorReportedSeats,
+    nextVendorSeatsAvailable: seatsAvailable,
+  })
+  const nextStatus = computeSyncedInventoryStatus({
+    seatCapacity,
+    bookedSeats: matchingDep.bookedSeats,
+    currentStatus: matchingDep.status,
+    departureDateIso: departureDateIso ?? matchingDep.departureDate,
+    todayPktIso,
+    forceClosed: !isPackageActive,
+  })
 
   await tx
     .update(schema.groupDepartures)
     .set({
-      totalSeats: nextTotalSeats,
+      totalSeats: seatCapacity.totalSeats,
+      vendorReportedSeats: seatCapacity.vendorReportedSeats,
       status: nextStatus,
       lastSyncedAt: now,
       updatedAt: now,
@@ -1817,10 +1977,14 @@ export async function ingestVendorSyncPayloadTx(
       continue
     }
 
-    // Legacy / curated packages (including curated multiHotelOptions packages) update in place
+    // Legacy / curated packages (including Studio-curated & multiHotelOptions packages) update in place
     if (
       matchedPackages.length > 0 &&
-      (matchedPackages.some((gp) => (gp.multiHotelOptions ?? []).length > 0) ||
+      (matchedPackages.some(
+        (gp) =>
+          gp.isCuratedInStudio === true ||
+          (gp.multiHotelOptions ?? []).length > 0
+      ) ||
         !autoPublish)
     ) {
       if (supplier.autoUpdatePublishedOnSync) {
@@ -1951,7 +2115,15 @@ export async function ingestVendorSyncPayloadTx(
                   mode,
                   value
                 ),
-                ...(infantNet !== null ? { infantPricePkr: infantNet } : {}),
+                ...(infantNet !== null
+                  ? {
+                      infantPricePkr: computeVendorInfantRetailPricePkr(
+                        infantNet,
+                        mode,
+                        value
+                      ),
+                    }
+                  : {}),
                 netSharingPkr: sharingNet,
                 netQuintPkr: quintNet,
                 netQuadPkr: quadNet,
@@ -1991,7 +2163,8 @@ export async function ingestVendorSyncPayloadTx(
               pkg.seatsAvailable,
               pkg.outboundFlight?.departureDate,
               todayPktIso,
-              now
+              now,
+              targetPkg.isActive
             )
             if (targetPkg.id === leadPublishedPkg?.id) {
               linkedDepId = updatedDepId
@@ -2090,7 +2263,11 @@ export async function ingestVendorSyncPayloadTx(
       mode,
       value
     )
-    const infantRetail = infantNet ?? 0
+    const infantRetail = computeVendorInfantRetailPricePkr(
+      infantNet,
+      mode,
+      value
+    )
 
     const resolvedAirline =
       pkg.packageMode === "with_flight"
@@ -2183,8 +2360,7 @@ export async function ingestVendorSyncPayloadTx(
           netChildWithoutBedPkr: childWithoutBedNet,
           netInfantPkr: infantNet,
           highlights,
-          isActive:
-            pkg.packageMode === "land_only" ? true : existingAutoPkg.isActive,
+          isActive: existingAutoPkg.isActive,
         })
       }
       autoUpdatedPackages += 1
@@ -2234,6 +2410,8 @@ export async function ingestVendorSyncPayloadTx(
         netInfantPkr: infantNet,
         markupMode: mode,
         markupValue: value,
+        hasCustomMarkup: false,
+        isCuratedInStudio: false,
         lastSyncedAt: now,
         giftedInclusions: [],
         multiHotelOptions: [],
@@ -2278,16 +2456,20 @@ export async function ingestVendorSyncPayloadTx(
             : addDaysToIsoDate(depDate, Math.max(1, durationDays - 1))
 
         const bookedSeats = existingDep?.bookedSeats ?? 0
-        const nextStatus = buildDepartureStatusFromAvailableSeats(
-          pkg.seatsAvailable,
+        const seatCapacity = computeSyncedTotalSeats({
+          existingTotalSeats: existingDep?.totalSeats ?? null,
           bookedSeats,
-          depDate,
-          todayPktIso
-        )
-        const nextTotalSeats =
-          pkg.seatsAvailable <= 0
-            ? Math.max(bookedSeats, 1)
-            : Math.max(bookedSeats + pkg.seatsAvailable, 1)
+          previousVendorReportedSeats: existingDep?.vendorReportedSeats ?? null,
+          nextVendorSeatsAvailable: pkg.seatsAvailable,
+        })
+        const nextStatus = computeSyncedInventoryStatus({
+          seatCapacity,
+          bookedSeats,
+          currentStatus: existingDep?.status ?? null,
+          departureDateIso: depDate,
+          todayPktIso,
+          forceClosed: existingAutoPkg ? !existingAutoPkg.isActive : false,
+        })
 
         const flightSummary = [
           `${pkg.outboundFlight.flightNumber} (${depDate}${pkg.outboundFlight.departureTime ? ` ${pkg.outboundFlight.departureTime}` : ""})`,
@@ -2322,7 +2504,8 @@ export async function ingestVendorSyncPayloadTx(
               departureCityId,
               departureDate: depDate,
               returnDate: retDate,
-              totalSeats: nextTotalSeats,
+              totalSeats: seatCapacity.totalSeats,
+              vendorReportedSeats: seatCapacity.vendorReportedSeats,
               status: nextStatus,
               outboundFlightNumber: pkg.outboundFlight.flightNumber,
               returnFlightNumber: pkg.returnFlight?.flightNumber ?? null,
@@ -2355,8 +2538,9 @@ export async function ingestVendorSyncPayloadTx(
             departureCityId,
             departureDate: depDate,
             returnDate: retDate,
-            totalSeats: nextTotalSeats,
+            totalSeats: seatCapacity.totalSeats,
             bookedSeats: 0,
+            vendorReportedSeats: seatCapacity.vendorReportedSeats,
             status: nextStatus,
             vendorExternalRef: pkg.vendorExternalRef,
             lastSyncedAt: now,
@@ -2444,7 +2628,11 @@ export async function ingestVendorSyncPayloadTx(
       computeVendorRetailPricePkr(netAdult, mode, value)
     )
     const retailChild = computeVendorRetailPricePkr(netChild, mode, value)
-    const retailInfant = netInfant ?? 0
+    const retailInfant = computeVendorInfantRetailPricePkr(
+      netInfant,
+      mode,
+      value
+    )
 
     const resolvedAirline = resolveCleanAirlineIdentity(
       ticket.airlineIataCode,
@@ -2468,16 +2656,20 @@ export async function ingestVendorSyncPayloadTx(
         : null
 
     const bookedSeats = publishedTicket?.bookedSeats ?? 0
-    const nextStatus = buildDepartureStatusFromAvailableSeats(
-      ticket.seatsAvailable,
+    const seatCapacity = computeSyncedTotalSeats({
+      existingTotalSeats: publishedTicket?.totalSeats ?? null,
       bookedSeats,
-      ticket.outboundDate,
-      todayPktIso
-    )
-    const nextTotalSeats =
-      ticket.seatsAvailable <= 0
-        ? Math.max(bookedSeats, 1)
-        : Math.max(bookedSeats + ticket.seatsAvailable, 1)
+      previousVendorReportedSeats: publishedTicket?.vendorReportedSeats ?? null,
+      nextVendorSeatsAvailable: ticket.seatsAvailable,
+    })
+    const nextStatus = computeSyncedInventoryStatus({
+      seatCapacity,
+      bookedSeats,
+      currentStatus: publishedTicket?.status ?? null,
+      departureDateIso: ticket.outboundDate,
+      todayPktIso,
+      forceClosed: publishedTicket ? !publishedTicket.isActive : false,
+    })
 
     if (publishedTicket) {
       const badSlug =
@@ -2519,7 +2711,8 @@ export async function ingestVendorSyncPayloadTx(
           returnTime: ticket.isRoundTrip ? ticket.returnTime : null,
           baggageAllowance: ticket.baggage ?? publishedTicket.baggageAllowance,
           mealIncluded: ticket.mealIncluded,
-          totalSeats: nextTotalSeats,
+          totalSeats: seatCapacity.totalSeats,
+          vendorReportedSeats: seatCapacity.vendorReportedSeats,
           status: nextStatus,
           adultPricePkr: retailAdult,
           childPricePkr: retailChild,
@@ -2590,8 +2783,9 @@ export async function ingestVendorSyncPayloadTx(
       returnTime: ticket.isRoundTrip ? ticket.returnTime : null,
       baggageAllowance: ticket.baggage,
       mealIncluded: ticket.mealIncluded,
-      totalSeats: nextTotalSeats,
+      totalSeats: seatCapacity.totalSeats,
       bookedSeats: 0,
+      vendorReportedSeats: seatCapacity.vendorReportedSeats,
       status: nextStatus,
       adultPricePkr: retailAdult,
       childPricePkr: retailChild,
@@ -2604,6 +2798,7 @@ export async function ingestVendorSyncPayloadTx(
       netInfantPkr: netInfant,
       markupMode: mode,
       markupValue: value,
+      hasCustomMarkup: false,
       lastSyncedAt: now,
       isFeatured: false,
       isActive: true,
@@ -3022,6 +3217,9 @@ export async function autoPublishStagedSyncItemsTx(
           }
           usedBatchCodes.add(batchCode)
           depId = crypto.randomUUID()
+          const existingDepCapacity = computeSyncedTotalSeats({
+            nextVendorSeatsAvailable: pkg.seatsAvailable,
+          })
           newDeparturesToInsert.push({
             id: depId,
             packageId: existingPkg.id,
@@ -3029,14 +3227,16 @@ export async function autoPublishStagedSyncItemsTx(
             departureCityId: cityId,
             departureDate: depDate,
             returnDate: retDate,
-            totalSeats: Math.max(1, pkg.seatsAvailable),
+            totalSeats: existingDepCapacity.totalSeats,
             bookedSeats: 0,
-            status: buildDepartureStatusFromAvailableSeats(
-              pkg.seatsAvailable,
-              0,
-              depDate,
-              todayPktIso
-            ),
+            vendorReportedSeats: existingDepCapacity.vendorReportedSeats,
+            status: computeSyncedInventoryStatus({
+              seatCapacity: existingDepCapacity,
+              bookedSeats: 0,
+              departureDateIso: depDate,
+              todayPktIso,
+              forceClosed: !existingPkg.isActive,
+            }),
             vendorExternalRef: pkg.vendorExternalRef,
             lastSyncedAt: now,
             outboundFlightNumber: pkg.outboundFlight.flightNumber,
@@ -3142,7 +3342,7 @@ export async function autoPublishStagedSyncItemsTx(
         mode,
         value
       ),
-      infantPricePkr: infantNet ?? 0,
+      infantPricePkr: computeVendorInfantRetailPricePkr(infantNet, mode, value),
       supplierId: supplier.id,
       vendorExternalRef: pkg.vendorExternalRef,
       netSharingPkr: sharingNet,
@@ -3154,6 +3354,8 @@ export async function autoPublishStagedSyncItemsTx(
       netInfantPkr: infantNet,
       markupMode: mode,
       markupValue: value,
+      hasCustomMarkup: false,
+      isCuratedInStudio: false,
       lastSyncedAt: now,
       giftedInclusions: [],
       multiHotelOptions: [],
@@ -3206,6 +3408,9 @@ export async function autoPublishStagedSyncItemsTx(
         usedBatchCodes.add(batchCode)
 
         depId = crypto.randomUUID()
+        const newDepCapacity = computeSyncedTotalSeats({
+          nextVendorSeatsAvailable: pkg.seatsAvailable,
+        })
         newDeparturesToInsert.push({
           id: depId,
           packageId: pkgId,
@@ -3213,14 +3418,15 @@ export async function autoPublishStagedSyncItemsTx(
           departureCityId: cityId,
           departureDate: depDate,
           returnDate: retDate,
-          totalSeats: Math.max(1, pkg.seatsAvailable),
+          totalSeats: newDepCapacity.totalSeats,
           bookedSeats: 0,
-          status: buildDepartureStatusFromAvailableSeats(
-            pkg.seatsAvailable,
-            0,
-            depDate,
-            todayPktIso
-          ),
+          vendorReportedSeats: newDepCapacity.vendorReportedSeats,
+          status: computeSyncedInventoryStatus({
+            seatCapacity: newDepCapacity,
+            bookedSeats: 0,
+            departureDateIso: depDate,
+            todayPktIso,
+          }),
           vendorExternalRef: pkg.vendorExternalRef,
           lastSyncedAt: now,
           outboundFlightNumber: pkg.outboundFlight.flightNumber,
@@ -3286,7 +3492,11 @@ export async function autoPublishStagedSyncItemsTx(
       computeVendorRetailPricePkr(netAdult, mode, value)
     )
     const retailChild = computeVendorRetailPricePkr(netChild, mode, value)
-    const retailInfant = netInfant ?? 0
+    const retailInfant = computeVendorInfantRetailPricePkr(
+      netInfant,
+      mode,
+      value
+    )
 
     const resolvedAirline = resolveCleanAirlineIdentity(
       ticket.airlineIataCode,
@@ -3327,6 +3537,10 @@ export async function autoPublishStagedSyncItemsTx(
     }
     usedTicketCodes.add(ticketCode)
 
+    const newTktCapacity = computeSyncedTotalSeats({
+      nextVendorSeatsAvailable: ticket.seatsAvailable,
+    })
+
     newTicketsToInsert.push({
       id: ticketId,
       slug,
@@ -3347,14 +3561,15 @@ export async function autoPublishStagedSyncItemsTx(
       returnTime: ticket.isRoundTrip ? ticket.returnTime : null,
       baggageAllowance: ticket.baggage,
       mealIncluded: ticket.mealIncluded,
-      totalSeats: Math.max(1, ticket.seatsAvailable),
+      totalSeats: newTktCapacity.totalSeats,
       bookedSeats: 0,
-      status: buildDepartureStatusFromAvailableSeats(
-        ticket.seatsAvailable,
-        0,
-        ticket.outboundDate,
-        todayPktIso
-      ),
+      vendorReportedSeats: newTktCapacity.vendorReportedSeats,
+      status: computeSyncedInventoryStatus({
+        seatCapacity: newTktCapacity,
+        bookedSeats: 0,
+        departureDateIso: ticket.outboundDate,
+        todayPktIso,
+      }),
       adultPricePkr: retailAdult,
       childPricePkr: retailChild,
       infantPricePkr: retailInfant,
@@ -3366,6 +3581,7 @@ export async function autoPublishStagedSyncItemsTx(
       netInfantPkr: netInfant,
       markupMode: mode,
       markupValue: value,
+      hasCustomMarkup: false,
       lastSyncedAt: now,
       isFeatured: false,
       isActive: true,

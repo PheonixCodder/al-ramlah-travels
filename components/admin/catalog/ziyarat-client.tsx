@@ -45,9 +45,13 @@ import {
 
 interface ZiyaratClientProps {
   initialPlaces: ZiyaratData[]
+  canManageCatalog?: boolean
 }
 
-export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
+export function ZiyaratClient({
+  initialPlaces,
+  canManageCatalog = false,
+}: ZiyaratClientProps) {
   const router = useRouter()
   const [places, setPlaces] = useState<ZiyaratData[]>(initialPlaces)
   const [prevInitialPlaces, setPrevInitialPlaces] = useState(initialPlaces)
@@ -174,9 +178,11 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
             calligraphy and spiritual summaries.
           </p>
         </div>
-        <ZiyaratDialog
-          defaultCity={activeCity === "madinah" ? "madinah" : "makkah"}
-        />
+        {canManageCatalog && (
+          <ZiyaratDialog
+            defaultCity={activeCity === "madinah" ? "madinah" : "makkah"}
+          />
+        )}
       </div>
 
       {notice && (
@@ -306,84 +312,110 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
               </div>
 
               <div className="flex items-center justify-between border-t border-border/80 bg-muted/10 px-4 py-2.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() =>
-                    place.id && handleToggle(place.id, place.isActive)
-                  }
-                  className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-                >
-                  {place.isActive ? (
-                    <>
-                      <CheckCircle2
-                        className="size-4 text-status-success"
-                        aria-hidden="true"
-                      />
-                      <span className="font-semibold text-status-success">
-                        In Tour
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle
-                        className="size-4 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <span className="text-muted-foreground">Hidden</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="flex items-center gap-1">
-                  {place.id && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={globalIdx <= 0}
-                        onClick={() => place.id && handleMove(place.id, -1)}
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Move Up"
-                      >
-                        <ArrowUp className="size-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={globalIdx >= places.length - 1}
-                        onClick={() => place.id && handleMove(place.id, 1)}
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Move Down"
-                      >
-                        <ArrowDown className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </>
-                  )}
-                  <ZiyaratDialog
-                    place={place}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Edit Site"
-                      >
-                        <Edit2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
+                {canManageCatalog ? (
+                  <button
+                    type="button"
                     onClick={() =>
-                      place.id && requestDelete(place.id, place.name)
+                      place.id && handleToggle(place.id, place.isActive)
                     }
-                    className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Delete Site"
+                    className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                   >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
+                    {place.isActive ? (
+                      <>
+                        <CheckCircle2
+                          className="size-4 text-status-success"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-status-success">
+                          In Tour
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="text-muted-foreground">Hidden</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-medium">
+                    {place.isActive ? (
+                      <>
+                        <CheckCircle2
+                          className="size-4 text-status-success"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-status-success">
+                          In Tour
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="text-muted-foreground">Hidden</span>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {canManageCatalog && (
+                  <div className="flex items-center gap-1">
+                    {place.id && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          disabled={globalIdx <= 0}
+                          onClick={() => place.id && handleMove(place.id, -1)}
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Move Up"
+                        >
+                          <ArrowUp className="size-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          disabled={globalIdx >= places.length - 1}
+                          onClick={() => place.id && handleMove(place.id, 1)}
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Move Down"
+                        >
+                          <ArrowDown className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </>
+                    )}
+                    <ZiyaratDialog
+                      place={place}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Edit Site"
+                        >
+                          <Edit2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      }
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() =>
+                        place.id && requestDelete(place.id, place.name)
+                      }
+                      className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Delete Site"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           )
@@ -391,38 +423,41 @@ export function ZiyaratClient({ initialPlaces }: ZiyaratClientProps) {
       </div>
       )}
 
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) setDeleteTarget(null)
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
-              <Trash2 className="size-5" aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle>Delete Ziyarat site?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes{" "}
-              <span className="font-semibold text-foreground">
-                &ldquo;{deleteTarget?.name}&rdquo;
-              </span>{" "}
-              from your Ziyarat sites list. Referenced landmarks are deactivated.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={isDeleting}
-              onClick={confirmDelete}
-            >
-              {isDeleting ? "Deleting…" : "Delete Site"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canManageCatalog && (
+        <AlertDialog
+          open={Boolean(deleteTarget)}
+          onOpenChange={(open) => {
+            if (!open && !isDeleting) setDeleteTarget(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>Delete Ziyarat site?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes{" "}
+                <span className="font-semibold text-foreground">
+                  &ldquo;{deleteTarget?.name}&rdquo;
+                </span>{" "}
+                from your Ziyarat sites list. Referenced landmarks are
+                deactivated.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={confirmDelete}
+              >
+                {isDeleting ? "Deleting…" : "Delete Site"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   )
 }

@@ -265,6 +265,7 @@ export function AdminTopbar({
         <LazyCommandPalette
           open={commandPaletteOpen}
           onOpenChange={setCommandPaletteOpen}
+          userRole={user?.role}
         />
       )}
 
@@ -304,7 +305,7 @@ export function AdminTopbar({
           size="sm"
           onClick={handleOpenCommandPalette}
           title="Search Post Ref codes, PKR prices, hotels, or jump to operational hubs (⌘K or Ctrl+K)"
-          className="cursor-pointer gap-2 border-gold-border/60 bg-background/80 hover:border-gold"
+          className="cursor-pointer gap-2 border-gold-border/60 bg-background/80 hover:border-gold focus-visible:outline-gold focus-visible:ring-2 focus-visible:ring-gold/40"
         >
           <Search
             data-icon="inline-start"
@@ -318,16 +319,18 @@ export function AdminTopbar({
           </Kbd>
         </Button>
 
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden xl:inline-flex"
-          render={<Link href="/admin/studio" />}
-          nativeButton={false}
-        >
-          <Plus data-icon="inline-start" aria-hidden="true" />
-          <span>New Package</span>
-        </Button>
+        {isSuperAdmin && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden xl:inline-flex"
+            render={<Link href="/admin/studio" />}
+            nativeButton={false}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            <span>New Package</span>
+          </Button>
+        )}
 
         {/* Dynamic SLA Overdue Notification Pill */}
         {overdueCount > 0 ? (
@@ -367,7 +370,7 @@ export function AdminTopbar({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="View notifications"
-                className="relative cursor-pointer text-muted-foreground hover:text-foreground"
+                className="relative cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-gold focus-visible:ring-2 focus-visible:ring-gold/40"
               />
             }
           >
@@ -409,7 +412,7 @@ export function AdminTopbar({
               </DropdownMenuItem>
 
               <DropdownMenuItem
-                render={<Link href="/admin/catalog?tab=messages" />}
+                render={<Link href="/admin/desk?tab=inquiries" />}
                 className="flex cursor-pointer items-center justify-between"
               >
                 <div className="flex items-center gap-2">
@@ -439,7 +442,7 @@ export function AdminTopbar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="cursor-pointer gap-2 px-1.5 hover:bg-secondary"
+                className="cursor-pointer gap-2 px-1.5 hover:bg-secondary focus-visible:outline-gold focus-visible:ring-2 focus-visible:ring-gold/40"
               />
             }
           >
@@ -489,27 +492,29 @@ export function AdminTopbar({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
 
-            <DropdownMenuGroup>
-              <DropdownMenuItem
-                render={<Link href="/admin/settings" />}
-                className="cursor-pointer"
-              >
-                <Settings aria-hidden="true" />
-                <span>Agency Settings</span>
-              </DropdownMenuItem>
+            {isSuperAdmin && (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    render={<Link href="/admin/settings" />}
+                    className="cursor-pointer"
+                  >
+                    <Settings aria-hidden="true" />
+                    <span>Agency Settings</span>
+                  </DropdownMenuItem>
 
-              {isSuperAdmin && (
-                <DropdownMenuItem
-                  render={<Link href="/admin/settings?tab=users" />}
-                  className="cursor-pointer"
-                >
-                  <ShieldCheck aria-hidden="true" />
-                  <span>Staff &amp; Roles</span>
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
+                  <DropdownMenuItem
+                    render={<Link href="/admin/settings?tab=users" />}
+                    className="cursor-pointer"
+                  >
+                    <ShieldCheck aria-hidden="true" />
+                    <span>Staff &amp; Roles</span>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
 
-            <DropdownMenuSeparator />
+                <DropdownMenuSeparator />
+              </>
+            )}
 
             <DropdownMenuItem
               variant="destructive"

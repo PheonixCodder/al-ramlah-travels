@@ -112,12 +112,13 @@ describe("T-050 & OD-12: Direct booking pricing invariants, supplier net-cost fl
     assert.equal(overridden.success, true)
   })
 
-  it("exposes all 5 canonical paymentStatus values and preserves .extend() compatibility", () => {
+  it("exposes all 6 canonical paymentStatus values and preserves .extend() compatibility", () => {
     assert.deepEqual(QUOTE_PAYMENT_STATUSES, [
       "unpaid",
       "deposit_paid",
       "partially_paid",
       "paid_in_full",
+      "refund_pending",
       "refunded",
     ])
 

@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdminPageSession } from "@/lib/auth-guard"
 import { Button } from "@/components/ui/button"
 import { DashboardCharts } from "@/components/admin/dashboard/dashboard-charts"
 import { DashboardRangeBar } from "@/components/admin/dashboard/dashboard-range-bar"
@@ -28,7 +28,10 @@ interface AdminDashboardPageProps {
 export default async function AdminDashboardPage({
   searchParams,
 }: AdminDashboardPageProps) {
-  const session = await requireAdmin()
+  const session = await requireAdminPageSession()
+  if (session.user.mustChangePassword) {
+    return null
+  }
   const params = await searchParams
 
   const overview = await queryAdminOverviewMetrics({

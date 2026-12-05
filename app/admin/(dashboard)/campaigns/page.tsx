@@ -8,7 +8,7 @@ import {
   scheduledPostTargets,
   socialIntegrations,
 } from "@/db/schema"
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdminPageSession } from "@/lib/auth-guard"
 import { getCompanyInfo } from "@/lib/company-info"
 import { logger } from "@/lib/logger"
 import {
@@ -53,7 +53,10 @@ function getServerNowMs(): number {
 export default async function AdminCampaignsPage({
   searchParams,
 }: AdminCampaignsPageProps) {
-  const session = await requireAdmin()
+  const session = await requireAdminPageSession()
+  if (session.user.mustChangePassword) {
+    return null
+  }
 
   const params = await searchParams
   const postsPage = Math.max(

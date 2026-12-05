@@ -203,7 +203,31 @@ interface ResolvedR2Env {
   accessKeyId: string
   secretAccessKey: string
   bucketName: string
+  publicBucketName: string
+  privateBucketName: string
+  hasDedicatedPrivateBucket: boolean
   publicBaseUrl: string
+}
+
+/**
+ * Pure helper resolving which Cloudflare R2 bucket (`R2_PRIVATE_BUCKET_NAME` vs `R2_BUCKET_NAME`)
+ * should store or serve `sanitizedKey` (`OD-06`, `AUD-11`).
+ */
+export function resolveR2BucketForKey(
+  sanitizedKey: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const rawBucket = env.R2_BUCKET_NAME?.trim() ?? ""
+  const rawPrivateBucket = env.R2_PRIVATE_BUCKET_NAME?.trim() ?? ""
+  const publicBucketName = rawBucket || "al-ramlah-assets"
+  const privateBucketName = rawPrivateBucket || publicBucketName
+  return isPrivateMediaKey(sanitizedKey) ? privateBucketName : publicBucketName
+}
+
+function selectBucketForKey(r2: ResolvedR2Env, sanitizedKey: string): string {
+  return isPrivateMediaKey(sanitizedKey)
+    ? r2.privateBucketName
+    : r2.publicBucketName
 }
 
 function resolveR2Env(options: { requirePublicUrl: boolean }): ResolvedR2Env {
@@ -212,6 +236,7 @@ function resolveR2Env(options: { requirePublicUrl: boolean }): ResolvedR2Env {
   const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim() ?? ""
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim() ?? ""
   const rawBucket = process.env.R2_BUCKET_NAME?.trim() ?? ""
+  const rawPrivateBucket = process.env.R2_PRIVATE_BUCKET_NAME?.trim() ?? ""
   const publicBaseUrl = (process.env.R2_PUBLIC_URL?.trim() ?? "").replace(
     /\/+$/,
     ""
@@ -232,12 +257,21 @@ function resolveR2Env(options: { requirePublicUrl: boolean }): ResolvedR2Env {
     }
   }
 
+  const publicBucketName = rawBucket || "al-ramlah-assets"
+  const privateBucketName = rawPrivateBucket || publicBucketName
+  const hasDedicatedPrivateBucket = Boolean(
+    rawPrivateBucket && rawPrivateBucket !== publicBucketName
+  )
+
   return {
     configured: hasCredentials,
     accountId,
     accessKeyId,
     secretAccessKey,
-    bucketName: rawBucket || "al-ramlah-assets",
+    bucketName: publicBucketName,
+    publicBucketName,
+    privateBucketName,
+    hasDedicatedPrivateBucket,
     publicBaseUrl,
   }
 }
@@ -455,8 +489,9 @@ export async function createPresignedReadUrl(
     r2.accessKeyId,
     r2.secretAccessKey
   )
+  const targetBucket = selectBucketForKey(r2, sanitizedKey)
   const command = new GetObjectCommand({
-    Bucket: r2.bucketName,
+    Bucket: targetBucket,
     Key: sanitizedKey,
     ResponseCacheControl: "private, no-store",
   })
@@ -650,10 +685,85 @@ function isS3InvalidRangeError(err: unknown): boolean {
   )
 }
 
+async function fetchR2HeaderFromBucket(
+  sender: R2S3ClientLike,
+  bucket: string,
+  safeKey: string,
+  boundedMaxBytes: number
+): Promise<{
+  headerBytes: Buffer
+  totalSizeBytes: number
+  contentType: string | null
+} | null> {
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: safeKey,
+    Range: `bytes=0-${boundedMaxBytes - 1}`,
+  })
+
+  try {
+    const response = (await sender.send(command, {
+      abortSignal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
+    })) as S3GetObjectHeaderResponse
+
+    const headerBytes = await readStreamHeadBytes(
+      response?.Body,
+      boundedMaxBytes
+    )
+
+    let totalSizeBytes: number | null = null
+    if (typeof response?.ContentRange === "string") {
+      const rangeMatch = /\/(\d+)\s*$/.exec(response.ContentRange.trim())
+      if (rangeMatch?.[1]) {
+        const parsedTotal = Number.parseInt(rangeMatch[1], 10)
+        if (Number.isFinite(parsedTotal) && parsedTotal >= 0) {
+          totalSizeBytes = parsedTotal
+        }
+      }
+    }
+    if (totalSizeBytes === null) {
+      if (
+        typeof response?.ContentLength === "number" &&
+        Number.isFinite(response.ContentLength) &&
+        response.ContentLength >= 0
+      ) {
+        totalSizeBytes = response.ContentLength
+      } else {
+        totalSizeBytes = headerBytes.byteLength
+      }
+    }
+
+    const contentType =
+      typeof response?.ContentType === "string" &&
+      response.ContentType.trim().length > 0
+        ? response.ContentType.trim()
+        : null
+
+    return {
+      headerBytes,
+      totalSizeBytes,
+      contentType,
+    }
+  } catch (err: unknown) {
+    if (isS3NotFoundError(err)) {
+      return null
+    }
+    if (isS3InvalidRangeError(err)) {
+      return {
+        headerBytes: Buffer.alloc(0),
+        totalSizeBytes: 0,
+        contentType: null,
+      }
+    }
+    throw err
+  }
+}
+
 /**
  * Reads up to `maxBytes` (default `512`) from the start of an R2 object (via HTTP `Range`
  * `GetObjectCommand`) or from local fallback storage, returning header bytes plus total size.
- * Returns `null` when the object does not exist.
+ * Falls back once to `publicBucketName` when reading a pre-migration private key from a
+ * newly isolated `R2_PRIVATE_BUCKET_NAME`. Returns `null` when the object does not exist.
  */
 export async function readR2ObjectHeaderBytes(
   rawKey: string,
@@ -673,68 +783,25 @@ export async function readR2ObjectHeaderBytes(
       r2.accessKeyId || "override-key",
       r2.secretAccessKey || "override-secret"
     )
-    const command = new GetObjectCommand({
-      Bucket: r2.bucketName,
-      Key: safeKey,
-      Range: `bytes=0-${boundedMaxBytes - 1}`,
-    })
-
-    try {
-      const response = (await sender.send(command, {
-        abortSignal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
-      })) as S3GetObjectHeaderResponse
-
-      const headerBytes = await readStreamHeadBytes(
-        response?.Body,
+    const primaryBucket = selectBucketForKey(r2, safeKey)
+    const primaryResult = await fetchR2HeaderFromBucket(
+      sender,
+      primaryBucket,
+      safeKey,
+      boundedMaxBytes
+    )
+    if (primaryResult !== null) {
+      return primaryResult
+    }
+    if (r2.hasDedicatedPrivateBucket && isPrivateMediaKey(safeKey)) {
+      return fetchR2HeaderFromBucket(
+        sender,
+        r2.publicBucketName,
+        safeKey,
         boundedMaxBytes
       )
-
-      let totalSizeBytes: number | null = null
-      if (typeof response?.ContentRange === "string") {
-        const rangeMatch = /\/(\d+)\s*$/.exec(response.ContentRange.trim())
-        if (rangeMatch?.[1]) {
-          const parsedTotal = Number.parseInt(rangeMatch[1], 10)
-          if (Number.isFinite(parsedTotal) && parsedTotal >= 0) {
-            totalSizeBytes = parsedTotal
-          }
-        }
-      }
-      if (totalSizeBytes === null) {
-        if (
-          typeof response?.ContentLength === "number" &&
-          Number.isFinite(response.ContentLength) &&
-          response.ContentLength >= 0
-        ) {
-          totalSizeBytes = response.ContentLength
-        } else {
-          totalSizeBytes = headerBytes.byteLength
-        }
-      }
-
-      const contentType =
-        typeof response?.ContentType === "string" &&
-        response.ContentType.trim().length > 0
-          ? response.ContentType.trim()
-          : null
-
-      return {
-        headerBytes,
-        totalSizeBytes,
-        contentType,
-      }
-    } catch (err: unknown) {
-      if (isS3NotFoundError(err)) {
-        return null
-      }
-      if (isS3InvalidRangeError(err)) {
-        return {
-          headerBytes: Buffer.alloc(0),
-          totalSizeBytes: 0,
-          contentType: null,
-        }
-      }
-      throw err
     }
+    return null
   }
 
   const localObj = await readLocalFallbackObject(safeKey)
@@ -772,9 +839,10 @@ export async function uploadAssetToR2(
       r2.accessKeyId || "override-key",
       r2.secretAccessKey || "override-secret"
     )
+    const targetBucket = selectBucketForKey(r2, sanitizedKey)
 
     const command = new PutObjectCommand({
-      Bucket: r2.bucketName,
+      Bucket: targetBucket,
       Key: sanitizedKey,
       Body: buffer,
       ContentType: contentType,
@@ -792,7 +860,7 @@ export async function uploadAssetToR2(
       ? buildMediaProxyPath(sanitizedKey)
       : r2.publicBaseUrl
         ? `${r2.publicBaseUrl}/${sanitizedKey}`
-        : `https://${r2.accountId}.r2.cloudflarestorage.com/${r2.bucketName}/${sanitizedKey}`
+        : `https://${r2.accountId}.r2.cloudflarestorage.com/${targetBucket}/${sanitizedKey}`
 
     return {
       key: sanitizedKey,
@@ -878,13 +946,17 @@ export function extractStorageKeyFromUrlOrKey(
     try {
       const parsed = new URL(candidate)
       let pathname = stripQueryAndDecode(parsed.pathname).replace(/^\/+/, "")
-      const bucketName = process.env.R2_BUCKET_NAME?.trim()
-      if (
-        bucketName &&
-        parsed.hostname.endsWith(".r2.cloudflarestorage.com") &&
-        pathname.startsWith(`${bucketName}/`)
-      ) {
-        pathname = pathname.slice(bucketName.length + 1)
+      const candidateBuckets = [
+        process.env.R2_BUCKET_NAME?.trim(),
+        process.env.R2_PRIVATE_BUCKET_NAME?.trim(),
+      ].filter((b): b is string => Boolean(b))
+      if (parsed.hostname.endsWith(".r2.cloudflarestorage.com")) {
+        for (const bucketName of candidateBuckets) {
+          if (pathname.startsWith(`${bucketName}/`)) {
+            pathname = pathname.slice(bucketName.length + 1)
+            break
+          }
+        }
       }
       candidate = pathname
     } catch {
@@ -908,8 +980,58 @@ export function extractStorageKeyFromUrlOrKey(
   }
 }
 
+async function sendBatchDeletesForBucket(
+  sender: R2S3ClientLike,
+  bucket: string,
+  keys: readonly string[],
+  deletedSet: Set<string>,
+  errors: Array<{ key: string; message: string }>,
+  ignoreErrors: boolean
+): Promise<void> {
+  for (let i = 0; i < keys.length; i += 1000) {
+    const batch = keys.slice(i, i + 1000)
+    const command = new DeleteObjectsCommand({
+      Bucket: bucket,
+      Delete: {
+        Objects: batch.map((Key) => ({ Key })),
+        Quiet: false,
+      },
+    })
+
+    try {
+      const rawResponse = (await sender.send(command, {
+        abortSignal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
+      })) as {
+        Deleted?: Array<{ Key?: string }>
+        Errors?: Array<{ Key?: string; Code?: string; Message?: string }>
+      }
+
+      for (const item of rawResponse?.Deleted ?? []) {
+        if (item.Key) {
+          deletedSet.add(item.Key)
+        }
+      }
+      if (!ignoreErrors) {
+        for (const err of rawResponse?.Errors ?? []) {
+          errors.push({
+            key: err.Key ?? "unknown",
+            message: err.Message || err.Code || "DeleteObjects error",
+          })
+        }
+      }
+    } catch (err: unknown) {
+      if (!ignoreErrors) {
+        throw err
+      }
+      void err
+    }
+  }
+}
+
 /**
  * Batch-deletes up to N objects from Cloudflare R2 (`DeleteObjectsCommand`, 1000 keys/batch)
+ * grouped by target bucket (`privateBucketName` vs `publicBucketName`), plus best-effort
+ * legacy cleanup from `publicBucketName` when `R2_PRIVATE_BUCKET_NAME` is configured,
  * or unlinks local dev/test fallback files when R2 is unconfigured in non-production (`T-052`).
  */
 export async function deleteR2Objects(
@@ -943,41 +1065,49 @@ export async function deleteR2Objects(
       r2.secretAccessKey || "override-secret"
     )
 
-    const deleted: string[] = []
-    const errors: Array<{ key: string; message: string }> = []
-
-    for (let i = 0; i < uniqueKeys.length; i += 1000) {
-      const batch = uniqueKeys.slice(i, i + 1000)
-      const command = new DeleteObjectsCommand({
-        Bucket: r2.bucketName,
-        Delete: {
-          Objects: batch.map((Key) => ({ Key })),
-          Quiet: false,
-        },
-      })
-
-      const rawResponse = (await sender.send(command, {
-        abortSignal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
-      })) as {
-        Deleted?: Array<{ Key?: string }>
-        Errors?: Array<{ Key?: string; Code?: string; Message?: string }>
+    const keysByBucket = new Map<string, string[]>()
+    const privateKeys: string[] = []
+    for (const key of uniqueKeys) {
+      const bucket = selectBucketForKey(r2, key)
+      const bucketKeys = keysByBucket.get(bucket)
+      if (bucketKeys) {
+        bucketKeys.push(key)
+      } else {
+        keysByBucket.set(bucket, [key])
       }
-
-      for (const item of rawResponse?.Deleted ?? []) {
-        if (item.Key) {
-          deleted.push(item.Key)
-        }
-      }
-      for (const err of rawResponse?.Errors ?? []) {
-        errors.push({
-          key: err.Key ?? "unknown",
-          message: err.Message || err.Code || "DeleteObjects error",
-        })
+      if (r2.hasDedicatedPrivateBucket && isPrivateMediaKey(key)) {
+        privateKeys.push(key)
       }
     }
 
+    const deletedSet = new Set<string>()
+    const errors: Array<{ key: string; message: string }> = []
+
+    for (const [bucket, bucketKeys] of keysByBucket.entries()) {
+      await sendBatchDeletesForBucket(
+        sender,
+        bucket,
+        bucketKeys,
+        deletedSet,
+        errors,
+        false
+      )
+    }
+
+    // Best-effort purge of pre-migration private objects that may remain in publicBucketName
+    if (r2.hasDedicatedPrivateBucket && privateKeys.length > 0) {
+      await sendBatchDeletesForBucket(
+        sender,
+        r2.publicBucketName,
+        privateKeys,
+        deletedSet,
+        errors,
+        true
+      )
+    }
+
     return {
-      deleted,
+      deleted: Array.from(deletedSet),
       errors,
       provider: "cloudflare_r2",
     }
@@ -1051,13 +1181,14 @@ export async function createPresignedUploadUrl(
       r2.accessKeyId,
       r2.secretAccessKey
     )
+    const targetBucket = selectBucketForKey(r2, uniqueKey)
     const hasValidSize =
       typeof options.sizeBytes === "number" &&
       Number.isInteger(options.sizeBytes) &&
       options.sizeBytes > 0
 
     const command = new PutObjectCommand({
-      Bucket: r2.bucketName,
+      Bucket: targetBucket,
       Key: uniqueKey,
       ContentType: normalizedContentType,
       ...(hasValidSize ? { ContentLength: options.sizeBytes } : {}),
@@ -1071,7 +1202,7 @@ export async function createPresignedUploadUrl(
       ? buildMediaProxyPath(uniqueKey)
       : r2.publicBaseUrl
         ? `${r2.publicBaseUrl}/${uniqueKey}`
-        : `https://${r2.accountId}.r2.cloudflarestorage.com/${r2.bucketName}/${uniqueKey}`
+        : `https://${r2.accountId}.r2.cloudflarestorage.com/${targetBucket}/${uniqueKey}`
 
     return {
       uploadUrl,
@@ -1137,8 +1268,9 @@ export async function createPilgrimDocumentPresignedPutUrl(
       r2.accessKeyId,
       r2.secretAccessKey
     )
+    const targetBucket = selectBucketForKey(r2, safeKey)
     const command = new PutObjectCommand({
-      Bucket: r2.bucketName,
+      Bucket: targetBucket,
       Key: safeKey,
       ContentType: normalizedContentType,
       ContentLength: options.sizeBytes,

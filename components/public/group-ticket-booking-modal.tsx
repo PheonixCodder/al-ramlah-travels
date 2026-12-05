@@ -59,11 +59,51 @@ import { readStoredAttribution } from "@/lib/seo/utm"
 
 export interface GroupTicketBookingModalProps {
   ticket: PublicGroupTicketDto
+  initialPassengers?: {
+    adults: number
+    children: number
+    infants: number
+  }
   trigger?: React.ReactNode
   agencyWhatsapp?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
   hideTrigger?: boolean
+}
+
+/**
+ * Clamps optional URL-prefilled passenger counts safely against the live
+ * remaining seats on the selected group ticket block (`adults + children <= seatsRemaining`).
+ */
+export function clampGroupTicketInitialPassengers(
+  initial:
+    | {
+        adults: number
+        children: number
+        infants: number
+      }
+    | undefined,
+  seatsRemaining: number
+): { adults: number; children: number; infants: number } {
+  const remaining = Math.max(0, Math.floor(seatsRemaining))
+  const rawAdults = Number.isFinite(initial?.adults)
+    ? Math.floor(initial!.adults)
+    : 1
+  const rawChildren = Number.isFinite(initial?.children)
+    ? Math.floor(initial!.children)
+    : 0
+  const rawInfants = Number.isFinite(initial?.infants)
+    ? Math.floor(initial!.infants)
+    : 0
+
+  const maxSeated = remaining > 0 ? Math.min(30, remaining) : 1
+  const adults = Math.max(1, Math.min(maxSeated, rawAdults))
+  const maxChildrenForSeats =
+    remaining > 0 ? Math.max(0, remaining - adults) : 0
+  const children = Math.max(0, Math.min(20, maxChildrenForSeats, rawChildren))
+  const infants = Math.max(0, Math.min(10, adults, rawInfants))
+
+  return { adults, children, infants }
 }
 
 function createSubmissionKey(prefix: string): string {
@@ -140,6 +180,7 @@ type GroupTicketFormValues = z.infer<typeof groupTicketFormSchema>
 
 export function GroupTicketBookingModal({
   ticket,
+  initialPassengers,
   trigger,
   agencyWhatsapp = DEFAULT_COMPANY_INFO.primaryWhatsapp,
   open: controlledOpen,
@@ -161,12 +202,21 @@ export function GroupTicketBookingModal({
     [controlledOnOpenChange, isControlled]
   )
 
+  const clampedInitial = useMemo(
+    () =>
+      clampGroupTicketInitialPassengers(
+        initialPassengers,
+        ticket.seatsRemaining
+      ),
+    [initialPassengers, ticket.seatsRemaining]
+  )
+
   const form = useForm<GroupTicketFormValues>({
     resolver: zodResolver(groupTicketFormSchema),
     defaultValues: {
-      adults: 1,
-      children: 0,
-      infants: 0,
+      adults: clampedInitial.adults,
+      children: clampedInitial.children,
+      infants: clampedInitial.infants,
       customerName: "",
       customerPhone: "",
       customerWhatsapp: "",
@@ -185,9 +235,38 @@ export function GroupTicketBookingModal({
   const [successResult, setSuccessResult] = useState<{
     referenceNumber: string
     agreedTotalPkr: number
+    statusPath?: string
     documentPortalPath?: string
     whatsappHref?: string
   } | null>(null)
+
+  const initialKey = `${ticket.id}:${clampedInitial.adults}:${clampedInitial.children}:${clampedInitial.infants}`
+  const prevOpenRef = React.useRef(open)
+  const prevInitialKeyRef = React.useRef(initialKey)
+
+  React.useEffect(() => {
+    const justOpened = open && !prevOpenRef.current
+    const initialChanged = initialKey !== prevInitialKeyRef.current
+    prevOpenRef.current = open
+    prevInitialKeyRef.current = initialKey
+
+    if ((justOpened || (open && initialChanged)) && !successResult) {
+      form.setValue("adults", clampedInitial.adults, { shouldValidate: true })
+      form.setValue("children", clampedInitial.children, {
+        shouldValidate: true,
+      })
+      form.setValue("infants", clampedInitial.infants, { shouldValidate: true })
+      setSubmissionKey(createSubmissionKey("tkt"))
+    }
+  }, [
+    open,
+    initialKey,
+    clampedInitial.adults,
+    clampedInitial.children,
+    clampedInitial.infants,
+    form,
+    successResult,
+  ])
 
   const adults = useWatch({ control: form.control, name: "adults" })
   const children = useWatch({ control: form.control, name: "children" })
@@ -300,6 +379,7 @@ export function GroupTicketBookingModal({
         setSuccessResult({
           referenceNumber: res.referenceNumber,
           agreedTotalPkr: res.agreedTotalPkr ?? estimatedTotal,
+          statusPath: res.statusPath || undefined,
           documentPortalPath: res.documentPortalPath || undefined,
           whatsappHref: res.whatsappHref || undefined,
         })
@@ -536,12 +616,15 @@ export function GroupTicketBookingModal({
               ) : null}
 
               <Link
-                href={`/track?trackRef=${encodeURIComponent(successResult.referenceNumber)}`}
+                href={
+                  successResult.statusPath ||
+                  `/track?trackRef=${encodeURIComponent(successResult.referenceNumber)}`
+                }
                 onClick={() => setOpen(false)}
                 className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
               >
                 <Search className="size-4" aria-hidden="true" />
-                <span>Track Booking Status</span>
+                <span>Track Booking &amp; Deposit Instructions</span>
               </Link>
             </div>
 
@@ -554,7 +637,11 @@ export function GroupTicketBookingModal({
                 <FileUp className="size-4 text-gold-text" aria-hidden="true" />
                 <span>Upload Passenger Passports &amp; CNIC Now</span>
               </Link>
-            ) : null}
+            ) : (
+              <p className="rounded-xl border border-border bg-secondary/60 px-3.5 py-2.5 text-center text-xs leading-relaxed text-muted-foreground">
+                Passport upload opens once our desk verifies your deposit.
+              </p>
+            )}
 
             <DialogFooter>
               <Button
@@ -1043,7 +1130,7 @@ export function GroupTicketBookingModal({
                     isOverCapacity ||
                     !isPriceAvailable
                   }
-                  className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {bookingMutation.isPending ? (
                     <Spinner data-icon="inline-start" aria-hidden="true" />

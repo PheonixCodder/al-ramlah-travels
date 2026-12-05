@@ -14,8 +14,8 @@ import {
 import {
   formatPkr,
   getTodayPktIso,
-  toWaMeUrl,
 } from "@/components/public/public-utils"
+import { useTrackedWaMeUrl } from "@/components/seo/utm-tracker"
 import {
   VISA_BUILDER_FALLBACK_RATE_LABEL,
   type NormalizedVisaTierRow,
@@ -259,7 +259,7 @@ export function VisaEstimatorCard({
           shortTermPricePkr: shortRow?.pricePkr ?? 0,
           longTermPricePkr: longRow?.pricePkr ?? 0,
         },
-        { withMasar: false }
+        { withMasar: false, allowOverMaxDays: true }
       ),
     [
       arrivalDate,
@@ -344,7 +344,31 @@ export function VisaEstimatorCard({
     totalPassports,
   ])
 
-  const whatsappHref = toWaMeUrl(whatsappNumber, waMessage)
+  const whatsappHref = useTrackedWaMeUrl(whatsappNumber, waMessage)
+
+  const builderHref = React.useMemo(() => {
+    const params = new URLSearchParams()
+    params.set("preset", "visa_only")
+    const effectiveDep = exceedsNinetyDayCap
+      ? departureDateFromDurationDays(arrivalDate, MAX_UMRAH_VISA_DAYS)
+      : departureDate > arrivalDate
+        ? departureDate
+        : addDays(arrivalDate, 1)
+    if (arrivalDate) {
+      params.set("arrivalDate", arrivalDate)
+    }
+    if (effectiveDep) {
+      params.set("departureDate", effectiveDep)
+    }
+    params.set("adults", String(adults))
+    if (children > 0) {
+      params.set("children", String(children))
+    }
+    if (infants > 0) {
+      params.set("infants", String(infants))
+    }
+    return `/custom-umrah?${params.toString()}`
+  }, [adults, arrivalDate, children, departureDate, exceedsNinetyDayCap, infants])
 
   return (
     <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
@@ -500,7 +524,8 @@ export function VisaEstimatorCard({
 
         <div className="flex flex-col gap-2.5">
           <Button
-            render={<Link href="/custom-umrah?preset=visa_only" />}
+            nativeButton={false}
+            render={<Link href={builderHref} />}
             className="min-h-11 w-full justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
           >
             <span>Continue Visa-Only Application</span>

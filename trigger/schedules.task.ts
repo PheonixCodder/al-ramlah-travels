@@ -31,7 +31,9 @@ import {
 import { groupDepartures, groupTickets } from "@/db/schema/packages"
 import { agencySettings } from "@/db/schema/settings"
 import { vendorSyncItems } from "@/db/schema/suppliers"
+import { addDays } from "@/lib/domain/date-chaining"
 import { resolveAnchorReturnDateIso } from "@/lib/domain/pilgrim-documents"
+import { escapeHtml } from "@/lib/security/html-escape"
 import { sendTransactionalEmail } from "@/lib/security/mailer"
 import { syncAllPublishedPostsAnalytics } from "@/lib/social/analytics"
 import { refreshExpiringSocialTokens } from "@/lib/social/token-refresh"
@@ -319,33 +321,73 @@ export async function runSlaOverdueQuoteMonitor(
     }
   }
 
-  const conditions = [
-    inArray(applications.status, ["pending_quote", REVISION_REQUESTED_STATUS]),
-    lte(applications.createdAt, cutoffDate),
-    isNull(applications.quoteSentAt),
-    lte(applications.agreedTotalPkr, 0),
-  ]
+  const overdueStatusPredicate = or(
+    and(
+      eq(applications.status, "pending_quote"),
+      lte(applications.createdAt, cutoffDate),
+      isNull(applications.quoteSentAt),
+      lte(applications.agreedTotalPkr, 0)
+    ),
+    and(
+      eq(applications.status, REVISION_REQUESTED_STATUS),
+      lte(applications.updatedAt, cutoffDate)
+    )
+  )!
 
-  if (
-    options?.applicationIdsFilter &&
-    options.applicationIdsFilter.length > 0
-  ) {
-    conditions.push(inArray(applications.id, options.applicationIdsFilter))
-  }
+  const scopeFilter =
+    options?.applicationIdsFilter && options.applicationIdsFilter.length > 0
+      ? [inArray(applications.id, options.applicationIdsFilter)]
+      : []
 
-  const overdueUnquoted = await db
+  // Query unflagged overdue leads FIRST with `isNull(slaEscalatedAt)` + `ORDER BY created_at ASC`
+  // so old already-escalated rows can never starve newly overdue leads or revisions (`AUD-26`).
+  const unflaggedOverdue = await db
     .select({
       id: applications.id,
       referenceNumber: applications.referenceNumber,
+      status: applications.status,
       customerName: applications.customerName,
       customerPhone: applications.customerPhone,
       customerCity: applications.customerCity,
       createdAt: applications.createdAt,
+      updatedAt: applications.updatedAt,
       slaEscalatedAt: applications.slaEscalatedAt,
     })
     .from(applications)
-    .where(and(...conditions))
+    .where(
+      and(
+        overdueStatusPredicate,
+        isNull(applications.slaEscalatedAt),
+        ...scopeFilter
+      )
+    )
+    .orderBy(asc(applications.createdAt))
     .limit(200)
+
+  const alreadyFlaggedOverdue = await db
+    .select({
+      id: applications.id,
+      referenceNumber: applications.referenceNumber,
+      status: applications.status,
+      customerName: applications.customerName,
+      customerPhone: applications.customerPhone,
+      customerCity: applications.customerCity,
+      createdAt: applications.createdAt,
+      updatedAt: applications.updatedAt,
+      slaEscalatedAt: applications.slaEscalatedAt,
+    })
+    .from(applications)
+    .where(
+      and(
+        overdueStatusPredicate,
+        isNotNull(applications.slaEscalatedAt),
+        ...scopeFilter
+      )
+    )
+    .orderBy(desc(applications.createdAt))
+    .limit(200)
+
+  const overdueUnquoted = [...unflaggedOverdue, ...alreadyFlaggedOverdue]
 
   let newlyFlagged = 0
   const flaggedRefs: string[] = []
@@ -353,9 +395,11 @@ export async function runSlaOverdueQuoteMonitor(
   const overdueApplications: SlaOverdueApplicationItem[] = []
 
   for (const app of overdueUnquoted) {
+    const anchorTime =
+      app.status === REVISION_REQUESTED_STATUS ? app.updatedAt : app.createdAt
     const hoursWaiting =
       Math.round(
-        ((now.getTime() - app.createdAt.getTime()) / (3600 * 1000)) * 10
+        ((now.getTime() - anchorTime.getTime()) / (3600 * 1000)) * 10
       ) / 10
 
     let wasNewlyFlagged = false
@@ -406,10 +450,11 @@ export async function runSlaOverdueQuoteMonitor(
         .filter((e): e is string => Boolean(e))
 
       if (recipientEmails.length > 0) {
+        const safeRefsHtml = flaggedRefs.map((ref) => escapeHtml(ref)).join(", ")
         await sendTransactionalEmail({
           to: recipientEmails,
           subject: `[SLA Alert] ${newlyFlagged} unquoted pilgrim lead(s) exceeded ${effectiveSlaHours}h SLA`,
-          html: `<p><strong>${newlyFlagged}</strong> pilgrim dossier(s) have exceeded the ${effectiveSlaHours}-hour quote SLA:</p><p>${flaggedRefs.join(", ")}</p>`,
+          html: `<p><strong>${newlyFlagged}</strong> pilgrim dossier(s) have exceeded the ${effectiveSlaHours}-hour quote SLA:</p><p>${safeRefsHtml}</p>`,
           text: `${newlyFlagged} pilgrim dossier(s) exceeded the ${effectiveSlaHours}h quote SLA: ${flaggedRefs.join(", ")}`,
         })
       }
@@ -575,38 +620,29 @@ function collectPassportKeysFromJson(
   }
 }
 
-function scrubPassportUrlsInJson(value: unknown): unknown {
+function scrubPassportUrlsInJson(
+  value: unknown,
+  failedKeys?: ReadonlySet<string>
+): unknown {
   if (!value) return value
   if (typeof value === "string") {
     const key = extractRetentionR2Key(value)
-    return key && key.startsWith("passports/") ? null : value
+    if (key && key.startsWith("passports/")) {
+      return failedKeys && failedKeys.has(key) ? value : null
+    }
+    return value
   }
   if (Array.isArray(value)) {
-    return value.map((item) => scrubPassportUrlsInJson(item))
+    return value.map((item) => scrubPassportUrlsInJson(item, failedKeys))
   }
   if (typeof value === "object") {
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = scrubPassportUrlsInJson(v)
+      out[k] = scrubPassportUrlsInJson(v, failedKeys)
     }
     return out
   }
   return value
-}
-
-function normalizeDeleteStorageResult(
-  raw:
-    | DeleteR2ObjectsResult
-    | {
-        deletedCount: number
-        errors: Array<string | { key: string; message: string }>
-      }
-): { count: number; errorMessages: string[] } {
-  const count = "deleted" in raw ? raw.deleted.length : raw.deletedCount
-  const errorMessages = raw.errors.map((e) =>
-    typeof e === "string" ? e : `${e.key}: ${e.message}`
-  )
-  return { count, errorMessages }
 }
 
 function analyzePortalDeleteResult(
@@ -669,6 +705,147 @@ function analyzePortalDeleteResult(
   }
 }
 
+async function purgePortalDocsAndTravellersForApps(params: {
+  applicationIds: readonly string[]
+  redactTravellerFullName: boolean
+  now: Date
+  deleteStorage: NonNullable<PiiRetentionPurgeOptions["deleteStorageObjects"]>
+}): Promise<{
+  deletedCount: number
+  deletedKeys: string[]
+  errorMessages: string[]
+}> {
+  const { applicationIds, redactTravellerFullName, now, deleteStorage } = params
+  if (applicationIds.length === 0) {
+    return { deletedCount: 0, deletedKeys: [], errorMessages: [] }
+  }
+
+  const unpurgedDocs = await db
+    .select({
+      id: applicationDocuments.id,
+      travellerId: applicationDocuments.travellerId,
+      storageKey: applicationDocuments.storageKey,
+    })
+    .from(applicationDocuments)
+    .where(
+      and(
+        inArray(applicationDocuments.applicationId, [...applicationIds]),
+        isNull(applicationDocuments.piiPurgedAt)
+      )
+    )
+
+  const portalStorageKeys = Array.from(
+    new Set(
+      unpurgedDocs
+        .map((d) => d.storageKey?.trim() ?? "")
+        .filter((k) => k.length > 0)
+    )
+  )
+
+  let deletedCount = 0
+  const deletedKeys: string[] = []
+  const errorMessages: string[] = []
+  const failedPortalKeys = new Set<string>()
+
+  if (portalStorageKeys.length > 0) {
+    try {
+      const rawDeleteRes = await deleteStorage(portalStorageKeys)
+      const analyzed = analyzePortalDeleteResult(
+        rawDeleteRes,
+        portalStorageKeys
+      )
+      deletedCount += analyzed.deletedCount
+      deletedKeys.push(...analyzed.deletedKeys)
+      errorMessages.push(...analyzed.errorMessages)
+      for (const fk of analyzed.failedKeys) {
+        failedPortalKeys.add(fk)
+      }
+    } catch (deleteErr: unknown) {
+      errorMessages.push(
+        deleteErr instanceof Error
+          ? deleteErr.message
+          : "Failed to delete pilgrim passport media objects from storage"
+      )
+      for (const key of portalStorageKeys) {
+        failedPortalKeys.add(key)
+      }
+    }
+  }
+
+  const scrubbableDocIds = unpurgedDocs
+    .filter((d) => {
+      const cleanKey = d.storageKey?.trim() ?? ""
+      return !cleanKey || !failedPortalKeys.has(cleanKey)
+    })
+    .map((d) => d.id)
+
+  if (scrubbableDocIds.length > 0) {
+    await db
+      .update(applicationDocuments)
+      .set({
+        storageKey: null,
+        originalFilename: null,
+        status: "purged",
+        piiPurgedAt: now,
+        updatedAt: now,
+      })
+      .where(inArray(applicationDocuments.id, scrubbableDocIds))
+  }
+
+  const travellerPurgeFilter = redactTravellerFullName
+    ? or(
+        isNull(applicationTravellers.piiPurgedAt),
+        ne(applicationTravellers.fullName, "[REDACTED]")
+      )
+    : isNull(applicationTravellers.piiPurgedAt)
+
+  const [unpurgedTravellers, remainingUnpurgedDocs] = await Promise.all([
+    db
+      .select({ id: applicationTravellers.id })
+      .from(applicationTravellers)
+      .where(
+        and(
+          inArray(applicationTravellers.applicationId, [...applicationIds]),
+          travellerPurgeFilter
+        )
+      ),
+    db
+      .select({ travellerId: applicationDocuments.travellerId })
+      .from(applicationDocuments)
+      .where(
+        and(
+          inArray(applicationDocuments.applicationId, [...applicationIds]),
+          isNull(applicationDocuments.piiPurgedAt)
+        )
+      ),
+  ])
+
+  const travellersWithPendingDocs = new Set(
+    remainingUnpurgedDocs.map((d) => d.travellerId)
+  )
+  const scrubbableTravellerIds = unpurgedTravellers
+    .map((t) => t.id)
+    .filter((tid) => !travellersWithPendingDocs.has(tid))
+
+  if (scrubbableTravellerIds.length > 0) {
+    await db
+      .update(applicationTravellers)
+      .set({
+        ...(redactTravellerFullName ? { fullName: "[REDACTED]" } : {}),
+        passportNumber: null,
+        passportExpiryDate: null,
+        nationalIdNumber: null,
+        expiryOverrideByStaff: false,
+        expiryOverrideReason: null,
+        piiPurgedAt: now,
+        updatedAt: now,
+      })
+      .where(inArray(applicationTravellers.id, scrubbableTravellerIds))
+  }
+
+  return { deletedCount, deletedKeys, errorMessages }
+}
+
 /**
  * Enforces Owner Decision **`OD-06` Option A** (updated per `OD-12`) PII & Media Retention Schedule:
  *
@@ -702,10 +879,17 @@ export async function runPiiAndMediaRetentionPurge(
   const allR2Keys: string[] = []
 
   // ---------------------------------------------------------------------------
-  // 1. 60-day post-return `passports/` R2 cleanup (`OD-06`)
+  // 1. 60-day post-return `passports/` R2 cleanup (`OD-06`, `AUD-26`)
+  //    Delete R2 objects BEFORE scrubbing URLs from `hajjInquiryJson` so failed
+  //    deletions automatically retry on the next run.
   // ---------------------------------------------------------------------------
   const canQueryApps =
     !scopedOnly || (options?.scopedApplicationIds?.length ?? 0) > 0
+
+  const hajjAppEntries = new Map<
+    string,
+    { hajjInquiryJson: Record<string, unknown> | null; keys: Set<string> }
+  >()
 
   if (canQueryApps) {
     const returnedConditions = [
@@ -731,35 +915,141 @@ export async function runPiiAndMediaRetentionPurge(
       const appPassportKeys = new Set<string>()
       collectPassportKeysFromJson(app.hajjInquiryJson, appPassportKeys)
       if (appPassportKeys.size > 0) {
+        hajjAppEntries.set(app.id, {
+          hajjInquiryJson: app.hajjInquiryJson,
+          keys: appPassportKeys,
+        })
         for (const k of appPassportKeys) {
           passportKeysToDelete.add(k)
         }
-        await db
-          .update(applications)
-          .set({
-            hajjInquiryJson: scrubPassportUrlsInJson(
-              app.hajjInquiryJson
-            ) as Record<string, unknown> | null,
-            updatedAt: now,
-          })
-          .where(eq(applications.id, app.id))
       }
     }
   }
 
   if (passportKeysToDelete.size > 0) {
     const keys = Array.from(passportKeysToDelete)
-    const res = normalizeDeleteStorageResult(await deleteStorage(keys))
-    passportMediaObjectsPurged += res.count
-    allR2Keys.push(...keys)
-    r2DeleteErrors.push(...res.errorMessages)
+    const failedHajjKeys = new Set<string>()
+    try {
+      const analyzed = analyzePortalDeleteResult(
+        await deleteStorage(keys),
+        keys
+      )
+      passportMediaObjectsPurged += analyzed.deletedCount
+      allR2Keys.push(...analyzed.deletedKeys)
+      r2DeleteErrors.push(...analyzed.errorMessages)
+      for (const fk of analyzed.failedKeys) {
+        failedHajjKeys.add(fk)
+      }
+    } catch (deleteErr: unknown) {
+      r2DeleteErrors.push(
+        deleteErr instanceof Error
+          ? deleteErr.message
+          : "Failed to delete Hajj passport media objects from storage"
+      )
+      for (const k of keys) {
+        failedHajjKeys.add(k)
+      }
+    }
+
+    for (const [appId, entry] of hajjAppEntries.entries()) {
+      const anyDeleted = Array.from(entry.keys).some(
+        (k) => !failedHajjKeys.has(k)
+      )
+      if (!anyDeleted) {
+        continue
+      }
+      await db
+        .update(applications)
+        .set({
+          hajjInquiryJson: scrubPassportUrlsInJson(
+            entry.hajjInquiryJson,
+            failedHajjKeys
+          ) as Record<string, unknown> | null,
+          updatedAt: now,
+        })
+        .where(eq(applications.id, appId))
+    }
   }
 
   // ---------------------------------------------------------------------------
-  // 1b. Spec 0029 + OD-12: 60-day post-return `application_travellers` & `application_documents` purge
+  // 1b. Spec 0029 + OD-12 + AUD-26 + AUD-41a:
+  //     - Unpaid cancelled/rejected (>= 60d) & 24m unbooked leads: purge docs + redact `fullName = "[REDACTED]"`
+  //     - 60-day post-return approved/paid bookings: purge docs + scrub passport numbers & expiryOverrideReason while preserving `fullName` (`ITO §174`)
   // ---------------------------------------------------------------------------
+  const groupBRedactedAppIdSet = new Set<string>()
+
   if (canQueryApps) {
+    const unpaidClosedAnd24mConditions = [
+      sql`(
+        EXISTS (
+          SELECT 1 FROM ${applicationDocuments} ad
+          WHERE ad.application_id = ${applications.id}
+            AND ad.pii_purged_at IS NULL
+        )
+        OR EXISTS (
+          SELECT 1 FROM ${applicationTravellers} atv
+          WHERE atv.application_id = ${applications.id}
+            AND (atv.pii_purged_at IS NULL OR atv.full_name IS DISTINCT FROM '[REDACTED]')
+        )
+      )`,
+      or(
+        and(
+          inArray(applications.status, ["cancelled", "rejected"]),
+          lte(applications.amountPaidPkr, 0),
+          sql`COALESCE(${applications.decisionAt}, ${applications.updatedAt}, ${applications.createdAt}) <= ${passportReturnCutoffDate}`,
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${applicationPayments} ap
+            WHERE ap.application_id = ${applications.id}
+              AND ap.verified_at IS NOT NULL
+              AND ap.voided_at IS NULL
+          )`
+        ),
+        and(
+          lte(applications.createdAt, unbookedCutoffDate),
+          ne(applications.status, "approved"),
+          eq(applications.paymentStatus, "unpaid"),
+          lte(applications.amountPaidPkr, 0),
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${applicationPayments} ap
+            WHERE ap.application_id = ${applications.id}
+          )`
+        )
+      ),
+    ]
+    if (options?.scopedApplicationIds?.length) {
+      unpaidClosedAnd24mConditions.push(
+        inArray(applications.id, options.scopedApplicationIds)
+      )
+    }
+
+    const groupBCandidateApps = await db
+      .select({ id: applications.id })
+      .from(applications)
+      .where(and(...unpaidClosedAnd24mConditions))
+      .orderBy(asc(applications.createdAt))
+      .limit(500)
+
+    const groupBIds = groupBCandidateApps.map((r) => r.id)
+    for (const id of groupBIds) {
+      groupBRedactedAppIdSet.add(id)
+    }
+
+    if (groupBIds.length > 0) {
+      const groupBRes = await purgePortalDocsAndTravellersForApps({
+        applicationIds: groupBIds,
+        redactTravellerFullName: true,
+        now,
+        deleteStorage,
+      })
+      passportMediaObjectsPurged += groupBRes.deletedCount
+      allR2Keys.push(...groupBRes.deletedKeys)
+      r2DeleteErrors.push(...groupBRes.errorMessages)
+    }
+
     const decisionFallbackCutoffDate = new Date(now.getTime() - 150 * DAY_MS)
+    const arrivalLongStayCutoffIso = decisionFallbackCutoffDate
+      .toISOString()
+      .slice(0, 10)
     const portalPurgeConditions = [
       sql`(
         EXISTS (
@@ -794,7 +1084,16 @@ export async function runPiiAndMediaRetentionPurge(
           isNull(groupDepartures.returnDate),
           isNull(groupTickets.returnDate),
           isNotNull(groupTickets.outboundDate),
-          lte(groupTickets.outboundDate, passportReturnCutoffIso)
+          or(
+            and(
+              isNotNull(applications.totalKsaDays),
+              lte(groupTickets.outboundDate, passportReturnCutoffIso)
+            ),
+            and(
+              isNull(applications.totalKsaDays),
+              lte(groupTickets.outboundDate, arrivalLongStayCutoffIso)
+            )
+          )
         ),
         and(
           isNull(applications.ksaDepartureDate),
@@ -802,7 +1101,16 @@ export async function runPiiAndMediaRetentionPurge(
           isNull(groupTickets.returnDate),
           isNull(groupTickets.outboundDate),
           isNotNull(applications.ksaArrivalDate),
-          lte(applications.ksaArrivalDate, passportReturnCutoffIso)
+          or(
+            and(
+              isNotNull(applications.totalKsaDays),
+              lte(applications.ksaArrivalDate, passportReturnCutoffIso)
+            ),
+            and(
+              isNull(applications.totalKsaDays),
+              lte(applications.ksaArrivalDate, arrivalLongStayCutoffIso)
+            )
+          )
         ),
         and(
           isNull(applications.ksaDepartureDate),
@@ -846,16 +1154,36 @@ export async function runPiiAndMediaRetentionPurge(
 
     const eligiblePortalAppIds: string[] = []
     for (const app of candidatePortalApps) {
-      const anchorReturnDateIso = resolveAnchorReturnDateIso({
-        ksaDepartureDate: app.ksaDepartureDate,
-        groupReturnDate:
-          app.groupReturnDate ??
-          app.ticketReturnDate ??
-          app.ticketOutboundDate ??
-          null,
-        ksaArrivalDate: app.ksaArrivalDate,
-        totalKsaDays: app.totalKsaDays,
-      })
+      if (groupBRedactedAppIdSet.has(app.id)) {
+        continue
+      }
+
+      const explicitReturnIso =
+        app.ksaDepartureDate ??
+        app.groupReturnDate ??
+        app.ticketReturnDate ??
+        null
+      const effectiveArrivalIso =
+        app.ksaArrivalDate ?? app.ticketOutboundDate ?? null
+
+      // Long-stay null-departure safety (`AUD-26`): when return dates AND `totalKsaDays`
+      // are null, assume max 90-day stay (`ksaArrivalDate + 90d`) + 60d retention = 150d.
+      const anchorReturnDateIso = explicitReturnIso
+        ? resolveAnchorReturnDateIso({
+            ksaDepartureDate: app.ksaDepartureDate,
+            groupReturnDate: app.groupReturnDate ?? app.ticketReturnDate ?? null,
+            ksaArrivalDate: effectiveArrivalIso,
+            totalKsaDays: app.totalKsaDays,
+          })
+        : effectiveArrivalIso
+          ? app.totalKsaDays !== null && app.totalKsaDays !== undefined
+            ? resolveAnchorReturnDateIso({
+                ksaArrivalDate: effectiveArrivalIso,
+                totalKsaDays: app.totalKsaDays,
+              })
+            : addDays(effectiveArrivalIso.slice(0, 10), 90)
+          : null
+
       const isReturnExpired =
         anchorReturnDateIso !== null &&
         anchorReturnDateIso <= passportReturnCutoffIso
@@ -871,122 +1199,20 @@ export async function runPiiAndMediaRetentionPurge(
     }
 
     if (eligiblePortalAppIds.length > 0) {
-      const unpurgedDocs = await db
-        .select({
-          id: applicationDocuments.id,
-          travellerId: applicationDocuments.travellerId,
-          storageKey: applicationDocuments.storageKey,
-        })
-        .from(applicationDocuments)
-        .where(
-          and(
-            inArray(applicationDocuments.applicationId, eligiblePortalAppIds),
-            isNull(applicationDocuments.piiPurgedAt)
-          )
-        )
-
-      const portalStorageKeys = Array.from(
-        new Set(
-          unpurgedDocs
-            .map((d) => d.storageKey?.trim() ?? "")
-            .filter((k) => k.length > 0)
-        )
-      )
-
-      const failedPortalKeys = new Set<string>()
-      if (portalStorageKeys.length > 0) {
-        try {
-          const rawDeleteRes = await deleteStorage(portalStorageKeys)
-          const analyzed = analyzePortalDeleteResult(
-            rawDeleteRes,
-            portalStorageKeys
-          )
-          passportMediaObjectsPurged += analyzed.deletedCount
-          allR2Keys.push(...analyzed.deletedKeys)
-          r2DeleteErrors.push(...analyzed.errorMessages)
-          for (const fk of analyzed.failedKeys) {
-            failedPortalKeys.add(fk)
-          }
-        } catch (deleteErr: unknown) {
-          r2DeleteErrors.push(
-            deleteErr instanceof Error
-              ? deleteErr.message
-              : "Failed to delete pilgrim passport media objects from storage"
-          )
-          for (const key of portalStorageKeys) {
-            failedPortalKeys.add(key)
-          }
-        }
-      }
-
-      const scrubbableDocIds = unpurgedDocs
-        .filter((d) => {
-          const cleanKey = d.storageKey?.trim() ?? ""
-          return !cleanKey || !failedPortalKeys.has(cleanKey)
-        })
-        .map((d) => d.id)
-
-      if (scrubbableDocIds.length > 0) {
-        await db
-          .update(applicationDocuments)
-          .set({
-            storageKey: null,
-            originalFilename: null,
-            status: "purged",
-            piiPurgedAt: now,
-            updatedAt: now,
-          })
-          .where(inArray(applicationDocuments.id, scrubbableDocIds))
-      }
-
-      const [unpurgedTravellers, remainingUnpurgedDocs] = await Promise.all([
-        db
-          .select({ id: applicationTravellers.id })
-          .from(applicationTravellers)
-          .where(
-            and(
-              inArray(
-                applicationTravellers.applicationId,
-                eligiblePortalAppIds
-              ),
-              isNull(applicationTravellers.piiPurgedAt)
-            )
-          ),
-        db
-          .select({ travellerId: applicationDocuments.travellerId })
-          .from(applicationDocuments)
-          .where(
-            and(
-              inArray(applicationDocuments.applicationId, eligiblePortalAppIds),
-              isNull(applicationDocuments.piiPurgedAt)
-            )
-          ),
-      ])
-
-      const travellersWithPendingDocs = new Set(
-        remainingUnpurgedDocs.map((d) => d.travellerId)
-      )
-      const scrubbableTravellerIds = unpurgedTravellers
-        .map((t) => t.id)
-        .filter((tid) => !travellersWithPendingDocs.has(tid))
-
-      if (scrubbableTravellerIds.length > 0) {
-        await db
-          .update(applicationTravellers)
-          .set({
-            passportNumber: null,
-            passportExpiryDate: null,
-            nationalIdNumber: null,
-            piiPurgedAt: now,
-            updatedAt: now,
-          })
-          .where(inArray(applicationTravellers.id, scrubbableTravellerIds))
-      }
+      const groupARes = await purgePortalDocsAndTravellersForApps({
+        applicationIds: eligiblePortalAppIds,
+        redactTravellerFullName: false,
+        now,
+        deleteStorage,
+      })
+      passportMediaObjectsPurged += groupARes.deletedCount
+      allR2Keys.push(...groupARes.deletedKeys)
+      r2DeleteErrors.push(...groupARes.errorMessages)
     }
   }
 
   // ---------------------------------------------------------------------------
-  // 2. 24-month (`730d`) unbooked lead PII redaction (`OD-06`, `OD-12`)
+  // 2. 24-month (`730d`) unbooked lead PII redaction (`OD-06`, `OD-12`, `AUD-26`)
   // ---------------------------------------------------------------------------
   let unbookedLeadsRedacted = 0
   if (canQueryApps) {
@@ -1009,13 +1235,49 @@ export async function runPiiAndMediaRetentionPurge(
     }
 
     const expiredUnbookedLeads = await db
-      .select({ id: applications.id })
+      .select({
+        id: applications.id,
+        hajjInquiryJson: applications.hajjInquiryJson,
+      })
       .from(applications)
       .where(and(...unbookedConditions))
       .limit(300)
 
     if (expiredUnbookedLeads.length > 0) {
       const ids = expiredUnbookedLeads.map((r) => r.id)
+      const unbookedHajjKeys = new Set<string>()
+      for (const lead of expiredUnbookedLeads) {
+        collectPassportKeysFromJson(lead.hajjInquiryJson, unbookedHajjKeys)
+      }
+      if (unbookedHajjKeys.size > 0) {
+        const keyList = Array.from(unbookedHajjKeys)
+        try {
+          const analyzed = analyzePortalDeleteResult(
+            await deleteStorage(keyList),
+            keyList
+          )
+          passportMediaObjectsPurged += analyzed.deletedCount
+          allR2Keys.push(...analyzed.deletedKeys)
+          r2DeleteErrors.push(...analyzed.errorMessages)
+        } catch (deleteErr: unknown) {
+          r2DeleteErrors.push(
+            deleteErr instanceof Error
+              ? deleteErr.message
+              : "Failed to delete expired lead Hajj passport objects from storage"
+          )
+        }
+      }
+
+      const docsRes = await purgePortalDocsAndTravellersForApps({
+        applicationIds: ids,
+        redactTravellerFullName: true,
+        now,
+        deleteStorage,
+      })
+      passportMediaObjectsPurged += docsRes.deletedCount
+      allR2Keys.push(...docsRes.deletedKeys)
+      r2DeleteErrors.push(...docsRes.errorMessages)
+
       const redacted = await db
         .update(applications)
         .set({

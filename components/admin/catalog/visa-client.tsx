@@ -26,11 +26,11 @@ export interface VisaRateData {
   maxDays: number
   pricePkr: number
   priceSar: number
-  withoutMasarPriceSar: number
-  withMasar10DaysSar: number
-  withMasar15DaysSar: number
-  withMasar21DaysSar: number
-  withMasar28DaysSar: number
+  withoutMasarPriceSar: number | null
+  withMasar10DaysSar: number | null
+  withMasar15DaysSar: number | null
+  withMasar21DaysSar: number | null
+  withMasar28DaysSar: number | null
   notes?: string | null
   updatedAt?: Date | string | null
 }
@@ -38,6 +38,7 @@ export interface VisaRateData {
 interface VisaClientProps {
   initialRates: VisaRateData[]
   initialSarToPkrRate?: number
+  canManageCatalog?: boolean
 }
 
 const DEFAULT_SHORT_TERM_RATE: VisaRateData = {
@@ -62,13 +63,13 @@ const DEFAULT_LONG_TERM_RATE: VisaRateData = {
   tier: "long_term",
   label: "Extended Stay Umrah / Tourist Visa (90 Days)",
   maxDays: 90,
-  pricePkr: 56000,
-  priceSar: 470,
-  withoutMasarPriceSar: 470,
-  withMasar10DaysSar: 500,
-  withMasar15DaysSar: 515,
-  withMasar21DaysSar: 530,
-  withMasar28DaysSar: 545,
+  pricePkr: 68000,
+  priceSar: 750,
+  withoutMasarPriceSar: 750,
+  withMasar10DaysSar: 750,
+  withMasar15DaysSar: 750,
+  withMasar21DaysSar: 750,
+  withMasar28DaysSar: 750,
   notes:
     "Extended stay allowance over 30 days up to maximum configured stay threshold.",
   updatedAt: null,
@@ -86,6 +87,7 @@ function hydrateVisaTiers(incoming: VisaRateData[]): VisaRateData[] {
 export function VisaClient({
   initialRates,
   initialSarToPkrRate = 75,
+  canManageCatalog = false,
 }: VisaClientProps) {
   const router = useRouter()
   const [rates, setRates] = useState<VisaRateData[]>(() =>
@@ -131,17 +133,34 @@ export function VisaClient({
     setSavedSuccessTier(null)
 
     try {
+      const fallbackSar = rate.tier === "long_term" ? 750 : 470
+      const resolvedPriceSar = rate.priceSar ?? fallbackSar
       const res = await updateVisaRate({
         id: rate.id || undefined,
         tier: rate.tier,
         maxDays: rate.maxDays,
         pricePkr: rate.pricePkr,
-        priceSar: rate.priceSar ?? 470,
-        withoutMasarPriceSar: rate.withoutMasarPriceSar ?? 470,
-        withMasar10DaysSar: rate.withMasar10DaysSar ?? 500,
-        withMasar15DaysSar: rate.withMasar15DaysSar ?? 515,
-        withMasar21DaysSar: rate.withMasar21DaysSar ?? 530,
-        withMasar28DaysSar: rate.withMasar28DaysSar ?? 545,
+        priceSar: resolvedPriceSar,
+        withoutMasarPriceSar:
+          rate.tier === "long_term"
+            ? resolvedPriceSar
+            : (rate.withoutMasarPriceSar ?? 470),
+        withMasar10DaysSar:
+          rate.tier === "long_term"
+            ? resolvedPriceSar
+            : (rate.withMasar10DaysSar ?? 500),
+        withMasar15DaysSar:
+          rate.tier === "long_term"
+            ? resolvedPriceSar
+            : (rate.withMasar15DaysSar ?? 515),
+        withMasar21DaysSar:
+          rate.tier === "long_term"
+            ? resolvedPriceSar
+            : (rate.withMasar21DaysSar ?? 530),
+        withMasar28DaysSar:
+          rate.tier === "long_term"
+            ? resolvedPriceSar
+            : (rate.withMasar28DaysSar ?? 545),
         label: rate.label,
         notes: rate.notes || undefined,
       })
@@ -165,6 +184,7 @@ export function VisaClient({
                   maxDays: persisted.maxDays,
                   label: persisted.label,
                   pricePkr: persisted.pricePkr,
+                  priceSar: persisted.priceSar,
                   updatedAt: persisted.updatedAt,
                 }
               : r
@@ -236,88 +256,90 @@ export function VisaClient({
       </div>
 
       {/* Master SAR to PKR Exchange Rate Editor */}
-      <form
-        onSubmit={handleSaveForex}
-        className="space-y-3 rounded-xl border border-gold-border bg-card p-5 shadow-xs"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gold-border bg-accent/50 text-gold-text">
-              <ArrowLeftRight className="size-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h3 className="text-sm font-bold text-foreground">
-                Master SAR → PKR Conversion Rate
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Used across Admin Quote Worksheets, SAR hotel/transport
-                matrices, and Masar visa cost conversions.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2">
-              <Label
-                htmlFor="sar-to-pkr-rate"
-                className="text-xs font-semibold whitespace-nowrap"
-              >
-                1 SAR =
-              </Label>
-              <div className="relative w-36">
-                <span className="absolute top-1/2 left-2.5 -translate-y-1/2 text-[11px] font-bold text-muted-foreground">
-                  PKR
-                </span>
-                <Input
-                  id="sar-to-pkr-rate"
-                  type="number"
-                  step="0.01"
-                  min={1}
-                  max={10000}
-                  value={sarToPkrRate}
-                  onChange={(e) => setSarToPkrRate(Number(e.target.value))}
-                  className="h-9 pl-11 font-mono text-sm font-bold tabular-nums"
-                  required
-                />
+      {canManageCatalog && (
+        <form
+          onSubmit={handleSaveForex}
+          className="space-y-3 rounded-xl border border-gold-border bg-card p-5 shadow-xs"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gold-border bg-accent/50 text-gold-text">
+                <ArrowLeftRight className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">
+                  Master SAR → PKR Conversion Rate
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Used across Admin Quote Worksheets, SAR hotel/transport
+                  matrices, and Masar visa cost conversions.
+                </p>
               </div>
             </div>
-            <Badge
-              variant="outline"
-              className="border-border bg-muted/30 text-[11px] tabular-nums"
-            >
-              470 SAR ≈ PKR{" "}
-              {Math.round(470 * (sarToPkrRate || 0)).toLocaleString()}
-            </Badge>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={savingForex}
-              className="cursor-pointer gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {savingForex ? (
-                <Loader2
-                  className="size-3.5 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              ) : forexSaved ? (
-                <CheckCircle2
-                  className="size-3.5 text-gold"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Save className="size-3.5" aria-hidden="true" />
-              )}
-              <span>{forexSaved ? "Forex Saved" : "Save SAR Rate"}</span>
-            </Button>
-          </div>
-        </div>
 
-        {forexError && (
-          <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
-            {forexError}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-2">
+                <Label
+                  htmlFor="sar-to-pkr-rate"
+                  className="text-xs font-semibold whitespace-nowrap"
+                >
+                  1 SAR =
+                </Label>
+                <div className="relative w-36">
+                  <span className="absolute top-1/2 left-2.5 -translate-y-1/2 text-[11px] font-bold text-muted-foreground">
+                    PKR
+                  </span>
+                  <Input
+                    id="sar-to-pkr-rate"
+                    type="number"
+                    step="0.01"
+                    min={1}
+                    max={10000}
+                    value={sarToPkrRate}
+                    onChange={(e) => setSarToPkrRate(Number(e.target.value))}
+                    className="h-9 pl-11 font-mono text-sm font-bold tabular-nums"
+                    required
+                  />
+                </div>
+              </div>
+              <Badge
+                variant="outline"
+                className="border-border bg-muted/30 text-[11px] tabular-nums"
+              >
+                470 SAR ≈ PKR{" "}
+                {Math.round(470 * (sarToPkrRate || 0)).toLocaleString()}
+              </Badge>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={savingForex}
+                className="cursor-pointer gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {savingForex ? (
+                  <Loader2
+                    className="size-3.5 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                ) : forexSaved ? (
+                  <CheckCircle2
+                    className="size-3.5 text-gold"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Save className="size-3.5" aria-hidden="true" />
+                )}
+                <span>{forexSaved ? "Forex Saved" : "Save SAR Rate"}</span>
+              </Button>
+            </div>
           </div>
-        )}
-      </form>
+
+          {forexError && (
+            <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-2.5 text-xs text-status-danger">
+              {forexError}
+            </div>
+          )}
+        </form>
+      )}
 
       {/* Domain Rule Explanatory Banner */}
       <div className="flex items-start gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg p-4 text-xs text-status-warning sm:text-sm">
@@ -389,6 +411,7 @@ export function VisaClient({
                   </Label>
                   <Input
                     id="st-label"
+                    readOnly={!canManageCatalog}
                     value={shortTerm.label}
                     onChange={(e) =>
                       updateField("short_term", "label", e.target.value)
@@ -404,6 +427,7 @@ export function VisaClient({
                     type="number"
                     min={1}
                     max={365}
+                    readOnly={!canManageCatalog}
                     value={shortTerm.maxDays}
                     onChange={(e) =>
                       updateField(
@@ -429,6 +453,7 @@ export function VisaClient({
                     id="st-price"
                     type="number"
                     min={0}
+                    readOnly={!canManageCatalog}
                     value={shortTerm.pricePkr}
                     onChange={(e) =>
                       updateField(
@@ -443,115 +468,129 @@ export function VisaClient({
               </div>
 
               {/* Masar Ground & Base SAR Rates Matrix */}
-              <div className="space-y-2.5 rounded-lg bg-secondary/55 p-3">
-                <div className="flex items-center gap-1.5 border-b border-border/60 pb-1.5 text-xs font-semibold text-foreground">
-                  <Coins
-                    className="size-3.5 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>Masar Platform &amp; Ministry SAR Cost Breakdown</span>
+              {canManageCatalog && (
+                <div className="space-y-2.5 rounded-lg bg-secondary/55 p-3">
+                  <div className="flex items-center gap-1.5 border-b border-border/60 pb-1.5 text-xs font-semibold text-foreground">
+                    <Coins
+                      className="size-3.5 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>Masar Platform &amp; Ministry SAR Cost Breakdown</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="space-y-1">
+                      <Label htmlFor="st-without-masar" className="text-[11px]">
+                        Without Masar (SAR)
+                      </Label>
+                      <Input
+                        id="st-without-masar"
+                        type="number"
+                        min={0}
+                        value={shortTerm.withoutMasarPriceSar ?? 470}
+                        onChange={(e) => {
+                          const v = Number(e.target.value)
+                          updateField("short_term", "withoutMasarPriceSar", v)
+                          updateField("short_term", "priceSar", v)
+                        }}
+                        className="h-8 font-mono text-xs tabular-nums"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label
+                        htmlFor="st-with-masar-10"
+                        className="text-[11px]"
+                      >
+                        With Masar 10-Days (SAR)
+                      </Label>
+                      <Input
+                        id="st-with-masar-10"
+                        type="number"
+                        min={0}
+                        value={shortTerm.withMasar10DaysSar ?? 500}
+                        onChange={(e) =>
+                          updateField(
+                            "short_term",
+                            "withMasar10DaysSar",
+                            Number(e.target.value)
+                          )
+                        }
+                        className="h-8 font-mono text-xs tabular-nums"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label
+                        htmlFor="st-with-masar-15"
+                        className="text-[11px]"
+                      >
+                        With Masar 15-Days (SAR)
+                      </Label>
+                      <Input
+                        id="st-with-masar-15"
+                        type="number"
+                        min={0}
+                        value={shortTerm.withMasar15DaysSar ?? 515}
+                        onChange={(e) =>
+                          updateField(
+                            "short_term",
+                            "withMasar15DaysSar",
+                            Number(e.target.value)
+                          )
+                        }
+                        className="h-8 font-mono text-xs tabular-nums"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label
+                        htmlFor="st-with-masar-21"
+                        className="text-[11px]"
+                      >
+                        With Masar 21-Days (SAR)
+                      </Label>
+                      <Input
+                        id="st-with-masar-21"
+                        type="number"
+                        min={0}
+                        value={shortTerm.withMasar21DaysSar ?? 530}
+                        onChange={(e) =>
+                          updateField(
+                            "short_term",
+                            "withMasar21DaysSar",
+                            Number(e.target.value)
+                          )
+                        }
+                        className="h-8 font-mono text-xs tabular-nums"
+                      />
+                    </div>
+
+                    <div className="col-span-2 space-y-1">
+                      <Label
+                        htmlFor="st-with-masar-28"
+                        className="text-[11px]"
+                      >
+                        With Masar 28-Days (SAR)
+                      </Label>
+                      <Input
+                        id="st-with-masar-28"
+                        type="number"
+                        min={0}
+                        value={shortTerm.withMasar28DaysSar ?? 545}
+                        onChange={(e) =>
+                          updateField(
+                            "short_term",
+                            "withMasar28DaysSar",
+                            Number(e.target.value)
+                          )
+                        }
+                        className="h-8 font-mono text-xs tabular-nums"
+                      />
+                    </div>
+                  </div>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="space-y-1">
-                    <Label htmlFor="st-without-masar" className="text-[11px]">
-                      Without Masar (SAR)
-                    </Label>
-                    <Input
-                      id="st-without-masar"
-                      type="number"
-                      min={0}
-                      value={shortTerm.withoutMasarPriceSar ?? 470}
-                      onChange={(e) => {
-                        const v = Number(e.target.value)
-                        updateField("short_term", "withoutMasarPriceSar", v)
-                        updateField("short_term", "priceSar", v)
-                      }}
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="st-with-masar-10" className="text-[11px]">
-                      With Masar 10-Days (SAR)
-                    </Label>
-                    <Input
-                      id="st-with-masar-10"
-                      type="number"
-                      min={0}
-                      value={shortTerm.withMasar10DaysSar ?? 500}
-                      onChange={(e) =>
-                        updateField(
-                          "short_term",
-                          "withMasar10DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="st-with-masar-15" className="text-[11px]">
-                      With Masar 15-Days (SAR)
-                    </Label>
-                    <Input
-                      id="st-with-masar-15"
-                      type="number"
-                      min={0}
-                      value={shortTerm.withMasar15DaysSar ?? 515}
-                      onChange={(e) =>
-                        updateField(
-                          "short_term",
-                          "withMasar15DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="st-with-masar-21" className="text-[11px]">
-                      With Masar 21-Days (SAR)
-                    </Label>
-                    <Input
-                      id="st-with-masar-21"
-                      type="number"
-                      min={0}
-                      value={shortTerm.withMasar21DaysSar ?? 530}
-                      onChange={(e) =>
-                        updateField(
-                          "short_term",
-                          "withMasar21DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="col-span-2 space-y-1">
-                    <Label htmlFor="st-with-masar-28" className="text-[11px]">
-                      With Masar 28-Days (SAR)
-                    </Label>
-                    <Input
-                      id="st-with-masar-28"
-                      type="number"
-                      min={0}
-                      value={shortTerm.withMasar28DaysSar ?? 545}
-                      onChange={(e) =>
-                        updateField(
-                          "short_term",
-                          "withMasar28DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-                </div>
-              </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="st-notes" className="text-xs">
@@ -560,6 +599,7 @@ export function VisaClient({
                 <Textarea
                   id="st-notes"
                   rows={2}
+                  readOnly={!canManageCatalog}
                   value={shortTerm.notes ?? ""}
                   onChange={(e) =>
                     updateField("short_term", "notes", e.target.value)
@@ -576,30 +616,32 @@ export function VisaClient({
                 ? `Last updated: ${new Date(shortTerm.updatedAt).toLocaleDateString()}`
                 : "Default template ready"}
             </span>
-            <Button
-              type="button"
-              onClick={() => handleSave(shortTerm)}
-              disabled={savingTier === "short_term"}
-              className="cursor-pointer gap-2 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {savingTier === "short_term" ? (
-                <Loader2
-                  className="size-4 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              ) : savedSuccessTier === "short_term" ? (
-                <CheckCircle2 className="size-4 text-gold" aria-hidden="true" />
-              ) : (
-                <Save className="size-4" aria-hidden="true" />
-              )}
-              <span>
-                {savedSuccessTier === "short_term"
-                  ? "Rate Saved!"
-                  : shortTerm.id
-                    ? "Save Short-Term Rate"
-                    : "Initialize Short-Term Rate"}
-              </span>
-            </Button>
+            {canManageCatalog && (
+              <Button
+                type="button"
+                onClick={() => handleSave(shortTerm)}
+                disabled={savingTier === "short_term"}
+                className="cursor-pointer gap-2 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {savingTier === "short_term" ? (
+                  <Loader2
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                ) : savedSuccessTier === "short_term" ? (
+                  <CheckCircle2 className="size-4 text-gold" aria-hidden="true" />
+                ) : (
+                  <Save className="size-4" aria-hidden="true" />
+                )}
+                <span>
+                  {savedSuccessTier === "short_term"
+                    ? "Rate Saved!"
+                    : shortTerm.id
+                      ? "Save Short-Term Rate"
+                      : "Initialize Short-Term Rate"}
+                </span>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -646,6 +688,7 @@ export function VisaClient({
                   </Label>
                   <Input
                     id="lt-label"
+                    readOnly={!canManageCatalog}
                     value={longTerm.label}
                     onChange={(e) =>
                       updateField("long_term", "label", e.target.value)
@@ -661,6 +704,7 @@ export function VisaClient({
                     type="number"
                     min={31}
                     max={365}
+                    readOnly={!canManageCatalog}
                     value={longTerm.maxDays}
                     onChange={(e) =>
                       updateField(
@@ -686,6 +730,7 @@ export function VisaClient({
                     id="lt-price"
                     type="number"
                     min={0}
+                    readOnly={!canManageCatalog}
                     value={longTerm.pricePkr}
                     onChange={(e) =>
                       updateField(
@@ -699,116 +744,82 @@ export function VisaClient({
                 </div>
               </div>
 
-              {/* Masar Ground & Base SAR Rates Matrix */}
-              <div className="space-y-2.5 rounded-lg bg-secondary/55 p-3">
-                <div className="flex items-center gap-1.5 border-b border-border/60 pb-1.5 text-xs font-semibold text-foreground">
-                  <Coins
-                    className="size-3.5 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>Masar Platform &amp; Ministry SAR Cost Breakdown</span>
+              {/* Masar Ground & Base SAR Rates Matrix (`short_term` only) vs Extended Rate (`long_term`) */}
+              {canManageCatalog && (
+                <div className="space-y-2.5 rounded-lg bg-secondary/55 p-3">
+                  <div className="flex items-center gap-1.5 border-b border-border/60 pb-1.5 text-xs font-semibold text-foreground">
+                    <Coins
+                      className="size-3.5 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {longTerm.tier === "short_term"
+                        ? "Masar Platform & Ministry SAR Cost Breakdown"
+                        : `${shortTerm.maxDays + 1} to ${longTerm.maxDays} Days Extended Rate (SAR)`}
+                    </span>
+                  </div>
+
+                  {longTerm.tier === "short_term" ? null : (
+                    <div className="space-y-2 text-xs">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor="lt-price-sar"
+                            className="text-[11px]"
+                          >
+                            Extended Stay Ministry Rate (SAR)
+                          </Label>
+                          <Input
+                            id="lt-price-sar"
+                            type="number"
+                            min={0}
+                            value={longTerm.priceSar ?? 750}
+                            onChange={(e) =>
+                              updateField(
+                                "long_term",
+                                "priceSar",
+                                Number(e.target.value)
+                              )
+                            }
+                            className="h-8 font-mono text-xs tabular-nums"
+                          />
+                        </div>
+                        <div className="flex flex-col justify-end space-y-1">
+                          <span className="text-[11px] font-medium text-muted-foreground">
+                            {shortTerm.maxDays + 1} to {longTerm.maxDays} Days Extended Rate FX Estimate
+                          </span>
+                          <div className="flex h-8 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground">
+                            <span className="font-mono font-semibold tabular-nums">
+                              {longTerm.priceSar ?? 750}
+                            </span>
+                            <span className="mx-1 text-muted-foreground">
+                              SAR ≈ PKR
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums">
+                              {Math.round(
+                                (longTerm.priceSar ?? 750) * (sarToPkrRate || 0)
+                              ).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Applies automatically for KSA stays exceeding{" "}
+                        {shortTerm.maxDays} days (up to {longTerm.maxDays}{" "}
+                        days), using fixed PKR{" "}
+                        <span className="font-mono font-semibold text-foreground tabular-nums">
+                          {longTerm.pricePkr.toLocaleString()}
+                        </span>{" "}
+                        for Visa-Only and{" "}
+                        <span className="font-mono font-semibold text-foreground tabular-nums">
+                          {longTerm.priceSar ?? 750}
+                        </span>{" "}
+                        SAR when paired with hotels.
+                      </p>
+                    </div>
+                  )}
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="space-y-1">
-                    <Label htmlFor="lt-without-masar" className="text-[11px]">
-                      Without Masar (SAR)
-                    </Label>
-                    <Input
-                      id="lt-without-masar"
-                      type="number"
-                      min={0}
-                      value={longTerm.withoutMasarPriceSar ?? 470}
-                      onChange={(e) => {
-                        const v = Number(e.target.value)
-                        updateField("long_term", "withoutMasarPriceSar", v)
-                        updateField("long_term", "priceSar", v)
-                      }}
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="lt-with-masar-10" className="text-[11px]">
-                      With Masar 10-Days (SAR)
-                    </Label>
-                    <Input
-                      id="lt-with-masar-10"
-                      type="number"
-                      min={0}
-                      value={longTerm.withMasar10DaysSar ?? 500}
-                      onChange={(e) =>
-                        updateField(
-                          "long_term",
-                          "withMasar10DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="lt-with-masar-15" className="text-[11px]">
-                      With Masar 15-Days (SAR)
-                    </Label>
-                    <Input
-                      id="lt-with-masar-15"
-                      type="number"
-                      min={0}
-                      value={longTerm.withMasar15DaysSar ?? 515}
-                      onChange={(e) =>
-                        updateField(
-                          "long_term",
-                          "withMasar15DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="lt-with-masar-21" className="text-[11px]">
-                      With Masar 21-Days (SAR)
-                    </Label>
-                    <Input
-                      id="lt-with-masar-21"
-                      type="number"
-                      min={0}
-                      value={longTerm.withMasar21DaysSar ?? 530}
-                      onChange={(e) =>
-                        updateField(
-                          "long_term",
-                          "withMasar21DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-
-                  <div className="col-span-2 space-y-1">
-                    <Label htmlFor="lt-with-masar-28" className="text-[11px]">
-                      With Masar 28-Days (SAR)
-                    </Label>
-                    <Input
-                      id="lt-with-masar-28"
-                      type="number"
-                      min={0}
-                      value={longTerm.withMasar28DaysSar ?? 545}
-                      onChange={(e) =>
-                        updateField(
-                          "long_term",
-                          "withMasar28DaysSar",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="h-8 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-                </div>
-              </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="lt-notes" className="text-xs">
@@ -817,6 +828,7 @@ export function VisaClient({
                 <Textarea
                   id="lt-notes"
                   rows={2}
+                  readOnly={!canManageCatalog}
                   value={longTerm.notes ?? ""}
                   onChange={(e) =>
                     updateField("long_term", "notes", e.target.value)
@@ -833,30 +845,32 @@ export function VisaClient({
                 ? `Last updated: ${new Date(longTerm.updatedAt).toLocaleDateString()}`
                 : "Default template ready"}
             </span>
-            <Button
-              type="button"
-              onClick={() => handleSave(longTerm)}
-              disabled={savingTier === "long_term"}
-              className="cursor-pointer gap-2 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {savingTier === "long_term" ? (
-                <Loader2
-                  className="size-4 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              ) : savedSuccessTier === "long_term" ? (
-                <CheckCircle2 className="size-4 text-gold" aria-hidden="true" />
-              ) : (
-                <Save className="size-4" aria-hidden="true" />
-              )}
-              <span>
-                {savedSuccessTier === "long_term"
-                  ? "Rate Saved!"
-                  : longTerm.id
-                    ? "Save Long-Term Rate"
-                    : "Initialize Long-Term Rate"}
-              </span>
-            </Button>
+            {canManageCatalog && (
+              <Button
+                type="button"
+                onClick={() => handleSave(longTerm)}
+                disabled={savingTier === "long_term"}
+                className="cursor-pointer gap-2 bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {savingTier === "long_term" ? (
+                  <Loader2
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                ) : savedSuccessTier === "long_term" ? (
+                  <CheckCircle2 className="size-4 text-gold" aria-hidden="true" />
+                ) : (
+                  <Save className="size-4" aria-hidden="true" />
+                )}
+                <span>
+                  {savedSuccessTier === "long_term"
+                    ? "Rate Saved!"
+                    : longTerm.id
+                      ? "Save Long-Term Rate"
+                      : "Initialize Long-Term Rate"}
+                </span>
+              </Button>
+            )}
           </div>
         </div>
       </div>

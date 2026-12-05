@@ -7,10 +7,21 @@ import pg from "pg"
 export class UnsafeScriptTargetError extends Error {
   public readonly hostname: string
 
-  constructor(hostname: string, reason: string) {
+  constructor(
+    hostname: string,
+    reason: string,
+    options?: {
+      kindLabel?: string
+      confirmFlag?: string
+      localHint?: string
+    }
+  ) {
+    const kindLabel = options?.kindLabel ?? "database host"
+    const confirmFlag = options?.confirmFlag ?? "--confirm-env"
+    const localHint = options?.localHint ?? ".env.audit (127.0.0.1:54329)"
     super(
-      `REFUSED: Script execution blocked for database host "${hostname}" (${reason}). ` +
-        `Use .env.audit (127.0.0.1:54329) or pass --confirm-env=${hostname} explicitly.`
+      `REFUSED: Script execution blocked for ${kindLabel} "${hostname}" (${reason}). ` +
+        `Use ${localHint} or pass ${confirmFlag}=${hostname} explicitly.`
     )
     this.name = "UnsafeScriptTargetError"
     this.hostname = hostname
@@ -88,6 +99,50 @@ export function assertSafeScriptTarget(
   }
 
   return { hostname, database, isLocal }
+}
+
+export function assertSafeHttpSyncTarget(
+  syncUrl: string,
+  argv: readonly string[] = process.argv
+): { hostname: string; isLocal: boolean } {
+  if (!syncUrl || !syncUrl.trim()) {
+    throw new Error("Missing HTTP sync target URL.")
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(syncUrl)
+  } catch {
+    throw new Error(`Invalid HTTP sync target URL: "${syncUrl}"`)
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(
+      `Unsupported protocol "${parsed.protocol}" for HTTP sync target URL.`
+    )
+  }
+
+  const hostname = parsed.hostname.toLowerCase()
+  const isLocal =
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]"
+
+  const confirmArg = argv.find((arg) => arg.startsWith("--confirm-target="))
+  const confirmedHost = confirmArg
+    ? confirmArg.slice("--confirm-target=".length).trim().toLowerCase()
+    : ""
+
+  if (!isLocal && confirmedHost !== hostname) {
+    throw new UnsafeScriptTargetError(hostname, "non-local HTTP sync target", {
+      kindLabel: "HTTP sync target",
+      confirmFlag: "--confirm-target",
+      localHint: "http://localhost:3000 / http://127.0.0.1:3000",
+    })
+  }
+
+  return { hostname, isLocal }
 }
 
 export function resolveGuardedScriptDatabaseUrl(

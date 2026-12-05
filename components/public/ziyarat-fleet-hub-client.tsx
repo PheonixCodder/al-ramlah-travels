@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
-import { toWaMeUrl } from "@/components/public/public-utils"
+import { useTrackedWaMeUrl } from "@/components/seo/utm-tracker"
 import {
   ZIYARAT_FLEET_CAPACITY_BANDS,
   type FleetBandRow,
@@ -230,18 +230,17 @@ export function ZiyaratFleetHubClient({
         ? "Makkah Only"
         : "Madinah Only"
 
-  const whatsappHref = useMemo(() => {
+  const waMessage = useMemo(() => {
     const addons: string[] = []
     if (includeTaif) addons.push("Taif Mountain Excursion")
     if (includeBadr) addons.push("Battlefield of Badr Add-On")
     const addonNote = addons.length > 0 ? addons.join(" + ") : "Core city stops"
-    const msg = [
+    return [
       "Assalam o Alaikum Al Ramlah Travels, I would like to book a private Ziyarat vehicle.",
       `Circuit Scope: ${scopeLabel} (${addonNote})`,
       `Passengers: ${adults} Adults, ${children} Children (${seatedPax} vehicle seats) + ${infants} Infants (0 seats)`,
       `Matched Fleet Tier: ${fleetMatch.vehicleTitle} (${fleetMatch.rangeLabel})`,
     ].join("\n")
-    return toWaMeUrl(whatsappNumber, msg)
   }, [
     adults,
     children,
@@ -252,8 +251,9 @@ export function ZiyaratFleetHubClient({
     infants,
     scopeLabel,
     seatedPax,
-    whatsappNumber,
   ])
+
+  const whatsappHref = useTrackedWaMeUrl(whatsappNumber, waMessage)
 
   const filterTabs: ReadonlyArray<{
     key: CityFilterKey
@@ -274,7 +274,19 @@ export function ZiyaratFleetHubClient({
     { key: "madinah_only", label: "Madinah Only" },
   ]
 
-  const builderHref = `/custom-umrah?ziyaratCity=${selectedScope}`
+  const builderHref = useMemo(() => {
+    const params = new URLSearchParams()
+    params.set("ziyaratCity", selectedScope)
+    params.set("includeZiyarat", "1")
+    params.set("adults", String(adults))
+    if (children > 0) {
+      params.set("children", String(children))
+    }
+    if (infants > 0) {
+      params.set("infants", String(infants))
+    }
+    return `/custom-umrah?${params.toString()}`
+  }, [adults, children, infants, selectedScope])
 
   return (
     <section

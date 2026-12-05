@@ -9,25 +9,49 @@ import * as schema from "../db/schema"
 import { recordAuditLog } from "./audit-log"
 import { isAuditLocalE2eMode } from "./env"
 import { logger } from "./logger"
+import { getTrustedProxyIpHeaders } from "./rate-limit"
 import { sendPasswordResetEmail } from "./security/mailer"
 
-function buildTrustedOrigins(): string[] {
+function normalizeOrigin(raw?: string): string | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed) return undefined
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+}
+
+export function buildTrustedOrigins(
+  sourceEnv: NodeJS.ProcessEnv = process.env
+): string[] {
   const isProduction =
-    process.env.NODE_ENV === "production" && !isAuditLocalE2eMode()
-  const vercelOrigin = process.env.VERCEL_URL?.trim()
-    ? `https://${process.env.VERCEL_URL.trim()}`
+    sourceEnv.NODE_ENV === "production" && !isAuditLocalE2eMode(sourceEnv)
+  const allowVercelPreviewOrigins =
+    !isProduction || sourceEnv.VERCEL_ENV === "preview"
+
+  const vercelOrigin = allowVercelPreviewOrigins
+    ? normalizeOrigin(sourceEnv.VERCEL_URL)
     : undefined
-  const vercelProdOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
+  const vercelBranchOrigin = allowVercelPreviewOrigins
+    ? normalizeOrigin(sourceEnv.VERCEL_BRANCH_URL)
     : undefined
 
+  const rawVercelProdUrl = sourceEnv.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+  const vercelProdHost = rawVercelProdUrl
+    ?.replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    ?.toLowerCase()
+  const vercelProdOrigin =
+    rawVercelProdUrl &&
+    (sourceEnv.VERCEL_ENV !== "production" ||
+      (vercelProdHost !== undefined && !vercelProdHost.endsWith(".vercel.app")))
+      ? normalizeOrigin(rawVercelProdUrl)
+      : undefined
+
   const configured = [
-    process.env.NEXT_PUBLIC_APP_URL?.trim(),
-    process.env.BETTER_AUTH_URL?.trim(),
+    sourceEnv.NEXT_PUBLIC_APP_URL?.trim(),
+    sourceEnv.BETTER_AUTH_URL?.trim(),
     "https://alramlahtravels.com",
     "https://www.alramlahtravels.com",
-    "https://al-ramlah-travels.vercel.app",
     vercelOrigin,
+    vercelBranchOrigin,
     vercelProdOrigin,
   ].filter((origin): origin is string => Boolean(origin))
 
@@ -42,6 +66,23 @@ function buildTrustedOrigins(): string[] {
       ...configured,
     ])
   )
+}
+
+async function isActiveUserOrAuditBlocked(userId: string): Promise<boolean> {
+  const liveUser = await db.query.user.findFirst({
+    where: eq(schema.user.id, userId),
+    columns: { id: true, isActive: true },
+  })
+  if (!liveUser || !liveUser.isActive) {
+    await recordAuditLog({
+      actorId: userId,
+      action: "auth.password_reset_blocked_inactive",
+      entityType: "user",
+      entityId: userId,
+    })
+    return false
+  }
+  return true
 }
 
 const resolvedAuthBaseUrl =
@@ -61,6 +102,8 @@ const resolvedAuthSecret =
   process.env.NEXT_PHASE !== "phase-production-build"
     ? undefined
     : "phase_production_build_only_ephemeral_key_9f8e7d6c5b4a3210")
+
+const trustedIpHeaders = getTrustedProxyIpHeaders()
 
 export const auth = betterAuth({
   baseURL: resolvedAuthBaseUrl,
@@ -83,6 +126,9 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 60 * 30,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
+      if (!(await isActiveUserOrAuditBlocked(user.id))) {
+        return
+      }
       await sendPasswordResetEmail({
         to: user.email,
         recipientName: user.name,
@@ -97,6 +143,9 @@ export const auth = betterAuth({
       })
     },
     onPasswordReset: async ({ user }) => {
+      if (!(await isActiveUserOrAuditBlocked(user.id))) {
+        return
+      }
       await db
         .update(schema.user)
         .set({ mustChangePassword: false, updatedAt: new Date() })
@@ -168,7 +217,10 @@ export const auth = betterAuth({
       httpOnly: true,
     },
     ipAddress: {
-      ipAddressHeaders: ["x-forwarded-for", "x-real-ip"],
+      ipAddressHeaders:
+        trustedIpHeaders.length > 0
+          ? trustedIpHeaders
+          : ["x-trusted-client-ip"],
       disableIpTracking: false,
     },
   },

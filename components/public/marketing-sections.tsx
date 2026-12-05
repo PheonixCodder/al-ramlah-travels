@@ -217,7 +217,7 @@ export function MarketingSections({
             </p>
             <div className="flex flex-col gap-2 border-t border-border pt-3 text-xs font-semibold sm:text-sm">
               <Link
-                href="/#journey-builder"
+                href="/custom-umrah"
                 className="inline-flex min-h-7 items-center gap-1.5 text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80"
               >
                 <span>Design a Custom Umrah Itinerary</span>

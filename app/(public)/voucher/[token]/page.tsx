@@ -66,7 +66,7 @@ export default async function PublicVoucherPage({
       {/* Top Action Bar */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
-          href="/#track-status"
+          href={`/track?trackRef=${encodeURIComponent(app.referenceNumber)}`}
           className="text-xs font-semibold text-primary hover:underline sm:text-sm"
         >
           &larr; Return to Application Status Tracker
@@ -200,11 +200,16 @@ export default async function PublicVoucherPage({
               </p>
               <p className="text-xs text-muted-foreground">
                 {app.groupPackageTitle
-                  ? `${app.groupPackageTitle}${
-                      app.groupDepartureCode
-                        ? ` (Batch ${app.groupDepartureCode})`
-                        : ""
-                    }`
+                  ? [
+                      `${app.groupPackageTitle}${
+                        app.groupDepartureCode
+                          ? ` (Batch ${app.groupDepartureCode})`
+                          : ""
+                      }`,
+                      app.groupItinerary.selectedRoomTierLabel,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
                   : [
                       app.entryAirport ? `Entry: ${app.entryAirport}` : null,
                       app.exitAirport ? `Exit: ${app.exitAirport}` : null,
@@ -226,13 +231,19 @@ export default async function PublicVoucherPage({
                 Confirmed Flight Routing Parameters
               </h2>
               {app.groupTicket ? (
-                <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-popover p-4 text-xs text-foreground sm:grid-cols-3 sm:text-sm">
+                <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-popover p-4 text-xs text-foreground sm:grid-cols-2 md:grid-cols-4 sm:text-sm">
                   <div>
                     <span className="block font-semibold text-primary">
                       Carrier &amp; Sector
                     </span>
                     <span>
                       {app.groupTicket.airlineName} · {app.groupTicket.sector}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      Ticket:{" "}
+                      <span className="font-mono tabular-nums">
+                        {app.groupTicket.ticketCode}
+                      </span>
                     </span>
                   </div>
                   <div>
@@ -249,15 +260,116 @@ export default async function PublicVoucherPage({
                   </div>
                   <div>
                     <span className="block font-semibold text-primary">
-                      {app.groupTicket.returnDate ? "Return Flight" : "Baggage"}
+                      {app.groupTicket.returnDate
+                        ? "Return Flight"
+                        : "Trip Type"}
                     </span>
                     <span className="font-mono tabular-nums">
                       {app.groupTicket.returnDate
-                        ? `${app.groupTicket.returnFlightNumber ?? ""} · ${app.groupTicket.returnDate}`
-                        : (app.groupTicket.baggageAllowance ??
-                          "Airline Standard")}
+                        ? `${app.groupTicket.returnFlightNumber ?? "Confirmed"} · ${app.groupTicket.returnDate}${
+                            app.groupTicket.returnTime
+                              ? ` (${app.groupTicket.returnTime})`
+                              : ""
+                          }`
+                        : app.groupTicket.isRoundTrip
+                          ? "Round Trip"
+                          : "One-Way Sector"}
                     </span>
                   </div>
+                  <div>
+                    <span className="block font-semibold text-primary">
+                      Baggage &amp; Service
+                    </span>
+                    <span>
+                      {app.groupTicket.baggageAllowance ?? "Airline Standard"}
+                      {app.groupTicket.mealIncluded ? " · Meal Included" : ""}
+                    </span>
+                  </div>
+                </div>
+              ) : app.groupItinerary.flight?.kind === "group_package" ? (
+                <div className="flex flex-col gap-3 rounded-2xl border border-border bg-popover p-4 text-xs text-foreground sm:text-sm">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+                    <div>
+                      <span className="block font-semibold text-primary">
+                        Origin Gateway
+                      </span>
+                      <span>
+                        {app.departureCityLabel ??
+                          app.groupItinerary.flight.departureCityLabel ??
+                          "Pakistan International Gateway"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block font-semibold text-primary">
+                        Carrier &amp; Batch
+                      </span>
+                      <span>
+                        {app.airlineLabel ??
+                          app.groupItinerary.flight.airlineLabel ??
+                          "Group Allocation"}
+                        {app.groupItinerary.flight.batchCode
+                          ? ` · ${app.groupItinerary.flight.batchCode}`
+                          : ""}
+                      </span>
+                    </div>
+                    {app.groupItinerary.flight.outboundFlightNumber && (
+                      <div>
+                        <span className="block font-semibold text-primary">
+                          Outbound Flight
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {app.groupItinerary.flight.outboundFlightNumber}
+                          {app.groupItinerary.flight.departureDate
+                            ? ` · ${app.groupItinerary.flight.departureDate}`
+                            : ""}
+                        </span>
+                      </div>
+                    )}
+                    {(app.groupItinerary.flight.returnFlightNumber ||
+                      app.groupItinerary.flight.baggageAllowance) && (
+                      <div>
+                        <span className="block font-semibold text-primary">
+                          {app.groupItinerary.flight.returnFlightNumber
+                            ? "Return Flight"
+                            : "Baggage Allowance"}
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {app.groupItinerary.flight.returnFlightNumber
+                            ? `${app.groupItinerary.flight.returnFlightNumber}${
+                                app.groupItinerary.flight.returnDate
+                                  ? ` · ${app.groupItinerary.flight.returnDate}`
+                                  : ""
+                              }`
+                            : app.groupItinerary.flight.baggageAllowance}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {(app.groupItinerary.flight.baggageAllowance ||
+                    app.groupItinerary.flight.flightScheduleSummary ||
+                    app.groupItinerary.flight.routingNote) && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-2.5 text-xs text-muted-foreground">
+                      {app.groupItinerary.flight.baggageAllowance &&
+                        app.groupItinerary.flight.returnFlightNumber && (
+                          <span>
+                            <strong className="text-primary">Baggage:</strong>{" "}
+                            {app.groupItinerary.flight.baggageAllowance}
+                          </span>
+                        )}
+                      {app.groupItinerary.flight.flightScheduleSummary && (
+                        <span>
+                          <strong className="text-primary">Schedule:</strong>{" "}
+                          {app.groupItinerary.flight.flightScheduleSummary}
+                        </span>
+                      )}
+                      {app.groupItinerary.flight.routingNote && (
+                        <span>
+                          <strong className="text-primary">Routing:</strong>{" "}
+                          {app.groupItinerary.flight.routingNote}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-popover p-4 text-xs text-foreground sm:text-sm">
@@ -283,54 +395,98 @@ export default async function PublicVoucherPage({
           )}
 
           {/* Hotel Stays */}
-          {app.includeHotels && app.hotelStays.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-primary">
-                <Building2 className="size-4 text-gold" />
-                Haramain Accommodation Schedule
-              </h2>
-              <div className="grid grid-cols-1 gap-3">
-                {app.hotelStays.map((stay) => (
-                  <div
-                    key={stay.stayOrder}
-                    className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-popover p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
-                          Stay {stay.stayOrder} ·{" "}
-                          {stay.city === "makkah" ? "Makkah" : "Madinah"}
-                        </span>
-                        {stay.starRating && (
-                          <span className="text-xs font-semibold text-gold-text">
-                            {stay.starRating}-Star
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-sm font-bold text-primary sm:text-base">
-                        {stay.hotelName}
-                      </h3>
-                      {stay.distanceLabel && (
-                        <p className="text-xs text-muted-foreground">
-                          {stay.distanceLabel}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex flex-col gap-1 text-left text-xs tabular-nums sm:text-right">
-                      <p className="font-bold text-foreground">
-                        {stay.checkInDate} &rarr; {stay.checkOutDate} (
-                        {stay.nights} {stay.nights === 1 ? "Night" : "Nights"})
-                      </p>
-                      <p className="font-semibold text-gold-text capitalize">
-                        {stay.roomCategory} Allocation ·{" "}
-                        {stay.mealPlan.replace("_", " ")}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          {app.includeHotels &&
+            (app.hotelStays.length > 0 ||
+              app.groupItinerary.stays.length > 0) && (
+              <section className="flex flex-col gap-3">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-primary">
+                  <Building2 className="size-4 text-gold" aria-hidden="true" />
+                  Haramain Accommodation Schedule
+                </h2>
+                <div className="grid grid-cols-1 gap-3">
+                  {app.hotelStays.length > 0
+                    ? app.hotelStays.map((stay) => (
+                        <div
+                          key={stay.stayOrder}
+                          className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-popover p-4 sm:flex-row sm:items-center"
+                        >
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+                                Stay {stay.stayOrder} ·{" "}
+                                {stay.city === "makkah" ? "Makkah" : "Madinah"}
+                              </span>
+                              {stay.starRating && (
+                                <span className="text-xs font-semibold text-gold-text">
+                                  {stay.starRating}-Star
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="text-sm font-bold text-primary sm:text-base">
+                              {stay.hotelName}
+                            </h3>
+                            {stay.distanceLabel && (
+                              <p className="text-xs text-muted-foreground">
+                                {stay.distanceLabel}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-1 text-left text-xs tabular-nums sm:text-right">
+                            <p className="font-bold text-foreground">
+                              {stay.checkInDate} &rarr; {stay.checkOutDate} (
+                              {stay.nights}{" "}
+                              {stay.nights === 1 ? "Night" : "Nights"})
+                            </p>
+                            <p className="font-semibold text-gold-text capitalize">
+                              {stay.roomCategory} Allocation ·{" "}
+                              {stay.mealPlan.replace("_", " ")}
+                            </p>
+                          </div>
+                        </div>
+                      ))
+                    : app.groupItinerary.stays.map((stay, idx) => (
+                        <div
+                          key={`${stay.city}-${idx}`}
+                          className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-popover p-4 sm:flex-row sm:items-center"
+                        >
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+                                Stay {idx + 1} ·{" "}
+                                {stay.city === "makkah" ? "Makkah" : "Madinah"}
+                              </span>
+                              {stay.starRating ? (
+                                <span className="text-xs font-semibold text-gold-text">
+                                  {stay.starRating}-Star
+                                </span>
+                              ) : null}
+                            </div>
+                            <h3 className="text-sm font-bold text-primary sm:text-base">
+                              {stay.hotelName}
+                            </h3>
+                            {stay.distanceLabel ? (
+                              <p className="text-xs text-muted-foreground">
+                                {stay.distanceLabel}
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="flex flex-col gap-1 text-left text-xs tabular-nums sm:text-right">
+                            <p className="font-bold text-foreground">
+                              {stay.nights > 0
+                                ? `${stay.nights} ${stay.nights === 1 ? "Night" : "Nights"} Confirmed`
+                                : "Group Block Stay Confirmed"}
+                            </p>
+                            {app.groupItinerary.selectedRoomTierLabel ? (
+                              <p className="font-semibold text-gold-text">
+                                {app.groupItinerary.selectedRoomTierLabel}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                      ))}
+                </div>
+              </section>
+            )}
 
           {/* Ground Transport */}
           {app.includeTransport && app.transportSegments.length > 0 && (

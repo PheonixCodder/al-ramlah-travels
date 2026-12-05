@@ -1,5 +1,6 @@
 "use server"
 
+import crypto from "node:crypto"
 import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { and, desc, eq, gte, inArray, notLike } from "drizzle-orm"
@@ -43,8 +44,15 @@ import {
 } from "@/lib/social/publish-executor"
 import {
   assertSafeSocialMediaUrl,
+  fetchSafeSocialMediaBuffer,
   inferMediaMimeType,
 } from "@/lib/social/safe-media"
+import { optimizePosterForSocialToR2 } from "@/lib/storage/r2"
+import {
+  MAX_VIDEO_UPLOAD_BYTES,
+  SOCIAL_MEDIA_ALLOWED_MIMES,
+  verifyManagedR2AssetIntegrity,
+} from "@/lib/storage/upload-security"
 import {
   findNextFreePostingSlot,
   formatPktDate,
@@ -131,6 +139,12 @@ const extendedCreatePostExtrasSchema = z.object({
   useNextFreeSlot: z.boolean().optional(),
   scheduledForPktLocal: z.string().optional(),
   tiktokSettings: tiktokPostSettingsSchema.optional(),
+  socialJpegUrls: z.array(z.string().url()).optional(),
+  followUpPost: z
+    .object({
+      socialJpegUrls: z.array(z.string().url()).optional(),
+    })
+    .optional(),
 })
 
 const scheduledPostStatusFilterSchema = z.enum([
@@ -233,9 +247,7 @@ export async function listSocialIntegrationsAction(): Promise<{
     }
   } catch (err: unknown) {
     const error =
-      err instanceof Error
-        ? err.message
-        : "Failed to load social integrations"
+      err instanceof Error ? err.message : "Failed to load social integrations"
     return { success: false, error }
   }
 }
@@ -262,8 +274,7 @@ export async function getPendingSocialAccountCandidatesAction(
   await requireSuperAdmin()
 
   try {
-    const filterProvider =
-      typeof input === "string" ? input : input?.provider
+    const filterProvider = typeof input === "string" ? input : input?.provider
     const filterIntegrationId =
       typeof input === "object" && input !== null
         ? input.integrationId
@@ -601,14 +612,11 @@ export async function refreshSocialIntegrationTokenAction(
   const session = await requireSuperAdmin()
 
   try {
-    const parsed = refreshSocialIntegrationTokenSchema.safeParse(
-      rawInput ?? {}
-    )
+    const parsed = refreshSocialIntegrationTokenSchema.safeParse(rawInput ?? {})
     if (!parsed.success) {
       return {
         success: false,
-        error:
-          parsed.error.issues[0]?.message || "Invalid token refresh input",
+        error: parsed.error.issues[0]?.message || "Invalid token refresh input",
       }
     }
 
@@ -734,9 +742,7 @@ export async function disconnectSocialIntegrationAction(
     return { success: true }
   } catch (err: unknown) {
     const error =
-      err instanceof Error
-        ? err.message
-        : "Failed to disconnect integration"
+      err instanceof Error ? err.message : "Failed to disconnect integration"
     return { success: false, error }
   }
 }
@@ -825,9 +831,7 @@ export async function deleteSocialIntegrationAction(
     return { success: true, mode }
   } catch (err: unknown) {
     const error =
-      err instanceof Error
-        ? err.message
-        : "Failed to delete social integration"
+      err instanceof Error ? err.message : "Failed to delete social integration"
     return { success: false, error }
   }
 }
@@ -846,8 +850,7 @@ export async function saveManualSocialIntegrationAction(
     if (!parsed.success) {
       return {
         success: false,
-        error:
-          parsed.error.issues[0]?.message || "Invalid integration payload",
+        error: parsed.error.issues[0]?.message || "Invalid integration payload",
       }
     }
 
@@ -1264,6 +1267,42 @@ function isVideoMediaExtension(url: string): boolean {
   )
 }
 
+async function normalizeSocialImageUrlsBestEffort(
+  mediaUrls: readonly string[],
+  keyPrefix: string
+): Promise<string[]> {
+  const normalized: string[] = []
+  for (let i = 0; i < mediaUrls.length; i++) {
+    const url = mediaUrls[i]!
+    if (isVideoMediaExtension(url) || /_social\.jpe?g(?:$|\?)/i.test(url)) {
+      normalized.push(url)
+      continue
+    }
+    try {
+      const fetched = await fetchSafeSocialMediaBuffer(url, { timeoutMs: 8_000 })
+      const optimized = await optimizePosterForSocialToR2(
+        fetched.buffer,
+        `${keyPrefix}-${i + 1}`
+      )
+      if (optimized.socialJpegUrl.startsWith("https://")) {
+        normalized.push(optimized.socialJpegUrl)
+      } else {
+        normalized.push(url)
+      }
+    } catch (err: unknown) {
+      logger.warn(
+        "Social image Sharp normalization unavailable; keeping original media URL",
+        {
+          url,
+          error: err instanceof Error ? err.message : String(err),
+        }
+      )
+      normalized.push(url)
+    }
+  }
+  return normalized
+}
+
 /**
  * Creates and schedules a multi-channel Core 5 social post (`T-033`, `T-034`, `T-070`, `T-089`, `OD-11`):
  * - Enforces `assertSafeSocialMediaUrl` on every media URL (blocks `blob:`, `file:`, private IPs)
@@ -1321,12 +1360,38 @@ export async function createScheduledSocialPostAction(
       ? Boolean(extrasParsed.data.useNextFreeSlot)
       : false
 
-    for (const url of data.mediaUrls) {
-      await assertSafeSocialMediaUrl(url)
+    const validateMediaUrls = async (
+      urls: readonly string[],
+      assetLabel: string
+    ): Promise<string | null> => {
+      for (const url of urls) {
+        await assertSafeSocialMediaUrl(url)
+        const check = await verifyManagedR2AssetIntegrity(url, {
+          allowedMimes: SOCIAL_MEDIA_ALLOWED_MIMES,
+          maxBytes: MAX_VIDEO_UPLOAD_BYTES,
+          assetLabel,
+        })
+        if (!check.ok) {
+          return check.error
+        }
+      }
+      return null
+    }
+
+    const mediaError = await validateMediaUrls(
+      data.mediaUrls,
+      "Social post media"
+    )
+    if (mediaError) {
+      return { success: false, error: mediaError }
     }
     if (data.followUpPost?.mediaUrls) {
-      for (const url of data.followUpPost.mediaUrls) {
-        await assertSafeSocialMediaUrl(url)
+      const followUpMediaError = await validateMediaUrls(
+        data.followUpPost.mediaUrls,
+        "Follow-up social post media"
+      )
+      if (followUpMediaError) {
+        return { success: false, error: followUpMediaError }
       }
     }
 
@@ -1361,7 +1426,9 @@ export async function createScheduledSocialPostAction(
 
     const extraMeta: ScheduledPostExtraMeta = {
       ...(data.title ? { title: data.title } : {}),
-      ...(data.callToActionUrl ? { callToActionUrl: data.callToActionUrl } : {}),
+      ...(data.callToActionUrl
+        ? { callToActionUrl: data.callToActionUrl }
+        : {}),
       ...(data.callToActionType
         ? { callToActionType: data.callToActionType }
         : {}),
@@ -1403,9 +1470,44 @@ export async function createScheduledSocialPostAction(
       }
     }
 
-    const resolvedSocialJpegUrls = [...(data.mediaUrls || [])]
+    const suppliedSocialJpegUrls =
+      extrasParsed.success && extrasParsed.data.socialJpegUrls?.length
+        ? extrasParsed.data.socialJpegUrls
+        : null
+    if (suppliedSocialJpegUrls) {
+      for (const sUrl of suppliedSocialJpegUrls) {
+        await assertSafeSocialMediaUrl(sUrl)
+      }
+    }
 
-    const { primaryPostId, pairedPostId, finalScheduledFor } =
+    const suppliedFollowUpSocialJpegUrls =
+      extrasParsed.success &&
+      extrasParsed.data.followUpPost?.socialJpegUrls?.length
+        ? extrasParsed.data.followUpPost.socialJpegUrls
+        : null
+    if (suppliedFollowUpSocialJpegUrls) {
+      for (const sUrl of suppliedFollowUpSocialJpegUrls) {
+        await assertSafeSocialMediaUrl(sUrl)
+      }
+    }
+
+    const batchKeyPrefix = `posters/social-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`
+    const resolvedSocialJpegUrls = suppliedSocialJpegUrls
+      ? [...suppliedSocialJpegUrls]
+      : await normalizeSocialImageUrlsBestEffort(
+          data.mediaUrls || [],
+          batchKeyPrefix
+        )
+    const resolvedFollowUpSocialJpegUrls = data.followUpPost
+      ? suppliedFollowUpSocialJpegUrls
+        ? [...suppliedFollowUpSocialJpegUrls]
+        : await normalizeSocialImageUrlsBestEffort(
+            data.followUpPost.mediaUrls || [],
+            `${batchKeyPrefix}-step2`
+          )
+      : []
+
+    const { primaryPostId, pairedPostId, pairedScheduledFor, finalScheduledFor } =
       await withTransaction(async (tx) => {
         const effectiveScheduledFor =
           useNextFreeSlot && !data.publishNow
@@ -1446,6 +1548,7 @@ export async function createScheduledSocialPostAction(
         }
 
         let createdPairedId: string | undefined
+        let createdPairedScheduledFor: Date | undefined
 
         if (data.followUpPost) {
           const followUp = data.followUpPost
@@ -1453,8 +1556,9 @@ export async function createScheduledSocialPostAction(
             effectiveScheduledFor.getTime() +
               data.twoStepDelayMinutes * 60 * 1000
           )
+          createdPairedScheduledFor = followUpTime
 
-          const followUpSocialJpegs = [...followUp.mediaUrls]
+          const followUpSocialJpegs = [...resolvedFollowUpSocialJpegUrls]
           const followUpCaptions: PlatformCaptionsMap = followUp.title
             ? { _meta: { title: followUp.title } }
             : {}
@@ -1498,6 +1602,7 @@ export async function createScheduledSocialPostAction(
         return {
           primaryPostId: createdPrimaryId,
           pairedPostId: createdPairedId,
+          pairedScheduledFor: createdPairedScheduledFor,
           finalScheduledFor: effectiveScheduledFor,
         }
       })
@@ -1513,6 +1618,7 @@ export async function createScheduledSocialPostAction(
         executeScheduledPostNowInternal({ scheduledPostId }),
       options: {
         idempotencyKey: `soc-post-run-${primaryPostId}`,
+        scheduledFor: finalScheduledFor,
         tags: [`social-post:${primaryPostId}`],
       },
     })
@@ -1524,7 +1630,7 @@ export async function createScheduledSocialPostAction(
         .where(eq(scheduledPosts.id, primaryPostId))
     }
 
-    if (dispatchRes.mode === "inline" && pairedPostId) {
+    if (dispatchRes.mode === "inline" && pairedPostId && pairedScheduledFor) {
       const followUpDispatch = await triggerByIdBackgroundOrInline({
         taskId: "publish-social-post",
         payload: { scheduledPostId: pairedPostId },
@@ -1533,6 +1639,7 @@ export async function createScheduledSocialPostAction(
           executeScheduledPostNowInternal({ scheduledPostId }),
         options: {
           idempotencyKey: `soc-post-run-${pairedPostId}`,
+          scheduledFor: pairedScheduledFor,
           tags: [`social-post:${pairedPostId}`],
         },
       })
@@ -1967,15 +2074,14 @@ export async function rescheduleSocialPostAction(
   const session = await requireAdmin()
 
   try {
-    const normalizedInput =
-      rawInput?.newScheduledForPktLocal?.trim()
-        ? {
-            ...rawInput,
-            newScheduledFor: parsePktDateTimeLocal(
-              rawInput.newScheduledForPktLocal
-            ),
-          }
-        : rawInput
+    const normalizedInput = rawInput?.newScheduledForPktLocal?.trim()
+      ? {
+          ...rawInput,
+          newScheduledFor: parsePktDateTimeLocal(
+            rawInput.newScheduledForPktLocal
+          ),
+        }
+      : rawInput
 
     const { postId, newScheduledFor } =
       rescheduleSocialPostSchema.parse(normalizedInput)
@@ -2021,7 +2127,8 @@ export async function rescheduleSocialPostAction(
       inlineRunner: async ({ scheduledPostId }) =>
         executeScheduledPostNowInternal({ scheduledPostId }),
       options: {
-        idempotencyKey: `soc-post-run-${postId}-${newScheduledFor.getTime()}`,
+        idempotencyKey: `soc-post-run-${postId}`,
+        scheduledFor: newScheduledFor,
         tags: [`social-post:${postId}`],
       },
     })
@@ -2063,7 +2170,8 @@ export async function rescheduleSocialPostAction(
           inlineRunner: async ({ scheduledPostId }) =>
             executeScheduledPostNowInternal({ scheduledPostId }),
           options: {
-            idempotencyKey: `soc-post-run-${paired.id}-${shiftedFollowUpTime.getTime()}`,
+            idempotencyKey: `soc-post-run-${paired.id}`,
+            scheduledFor: shiftedFollowUpTime,
             tags: [`social-post:${paired.id}`],
           },
         })

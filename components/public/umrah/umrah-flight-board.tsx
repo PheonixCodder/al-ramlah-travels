@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -10,7 +11,7 @@ import {
   useTransition,
 } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import {
   AlertCircle,
@@ -454,9 +455,13 @@ function buildOptionsApiQueryString(
   localSearch: string,
   localSort: MatrixSortKey,
   offset: number,
-  limit = 100
+  limit = 100,
+  departureId?: string | null
 ): string {
   const params = new URLSearchParams()
+  if (departureId) {
+    params.set("departureId", departureId)
+  }
   if (filters.roomType !== "any") {
     params.set("roomType", filters.roomType)
   }
@@ -604,9 +609,10 @@ function ExpandedFlightMatrixPanel({
         localSearch,
         localSort,
         0,
-        matrixLimit
+        matrixLimit,
+        flight.departureId
       ),
-    [filters, localSearch, localSort, matrixLimit]
+    [filters, localSearch, localSort, matrixLimit, flight.departureId]
   )
 
   const matrixQuery = useQuery<FlightOptionsApiResponse, Error>(
@@ -615,6 +621,7 @@ function ExpandedFlightMatrixPanel({
         "public",
         "umrah-flight-options",
         flight.slug,
+        flight.departureId ?? "default",
         optionsQueryString,
       ],
       staleTime: 60_000,
@@ -2038,7 +2045,7 @@ export function UmrahFlightBoard({
             <div
               role="group"
               aria-label="Jump to departure month"
-              className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
             >
               <button
                 type="button"
@@ -2138,7 +2145,11 @@ export function UmrahFlightBoard({
                         : "Pick Date"}
                   </span>
                 </PopoverTrigger>
-                <PopoverContent side="bottom" align="end" className="w-auto p-0">
+                <PopoverContent
+                  side="bottom"
+                  align="end"
+                  className="w-auto p-0"
+                >
                   <Calendar
                     mode="single"
                     month={calendarMonth}
@@ -2233,7 +2244,7 @@ export function UmrahFlightBoard({
             <div
               ref={dateStripRef}
               onScroll={updateStripScrollState}
-              className="flex items-stretch gap-2 overflow-x-auto scroll-smooth px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex [scrollbar-width:none] items-stretch gap-2 overflow-x-auto scroll-smooth px-3 py-3 [&::-webkit-scrollbar]:hidden"
             >
               <button
                 type="button"
@@ -2253,7 +2264,7 @@ export function UmrahFlightBoard({
                 </span>
                 <span
                   className={cn(
-                    "text-xs font-bold tabular-nums whitespace-nowrap",
+                    "text-xs font-bold whitespace-nowrap tabular-nums",
                     filters.dateWindow === null
                       ? "text-primary-foreground"
                       : "text-primary"
@@ -2266,7 +2277,7 @@ export function UmrahFlightBoard({
                 </span>
                 <span
                   className={cn(
-                    "text-[11px] tabular-nums whitespace-nowrap",
+                    "text-[11px] whitespace-nowrap tabular-nums",
                     filters.dateWindow === null
                       ? "text-primary-foreground/80"
                       : "text-muted-foreground"
@@ -2310,7 +2321,7 @@ export function UmrahFlightBoard({
                       {item.durationRangeLabel ? (
                         <span
                           className={cn(
-                            "text-[11px] font-medium tabular-nums whitespace-nowrap",
+                            "text-[11px] font-medium whitespace-nowrap tabular-nums",
                             active
                               ? "text-primary-foreground/80"
                               : "text-muted-foreground"
@@ -2324,7 +2335,7 @@ export function UmrahFlightBoard({
                     <div className="flex items-center justify-between gap-1.5">
                       <span
                         className={cn(
-                          "text-xs font-bold tabular-nums whitespace-nowrap",
+                          "text-xs font-bold whitespace-nowrap tabular-nums",
                           active
                             ? "text-primary-foreground"
                             : isBestFare
@@ -2352,7 +2363,7 @@ export function UmrahFlightBoard({
 
                     <span
                       className={cn(
-                        "text-[11px] tabular-nums whitespace-nowrap",
+                        "text-[11px] whitespace-nowrap tabular-nums",
                         active
                           ? "text-primary-foreground/80"
                           : "text-muted-foreground"
@@ -2904,9 +2915,25 @@ export interface UmrahFlightOptionsMatrixProps {
   agencyWhatsapp: string
 }
 
+function OptionCodeQueryHydrator({
+  onResolveOpt,
+}: {
+  onResolveOpt: (optCode: string | null) => void
+}): null {
+  const searchParams = useSearchParams()
+  const optCode = searchParams?.get("opt")?.trim() || null
+
+  useEffect(() => {
+    onResolveOpt(optCode)
+  }, [onResolveOpt, optCode])
+
+  return null
+}
+
 /**
- * Interactive hotel combination matrix for `/umrah-packages/[slug]` detail pages (`Spec 0032`).
- * Supports instant local filtering, room-tier column emphasis, deep-linked `?opt=` highlighting,
+ * Interactive hotel combination matrix for `/umrah-packages/[slug]` detail pages (`Spec 0032` / `Spec 0034`).
+ * Supports instant local filtering, room-tier column emphasis, `<Suspense>` `?opt=` highlighting,
+ * live `art:select-batch` switching via `/api/public/umrah-flights/[slug]/options?departureId=...`,
  * and clicking any positive PKR cell to launch `<UmrahOptionBookingDrawer />`.
  */
 export function UmrahFlightOptionsMatrix({
@@ -2916,6 +2943,114 @@ export function UmrahFlightOptionsMatrix({
   highlightedOptionCode,
   agencyWhatsapp,
 }: UmrahFlightOptionsMatrixProps): React.ReactElement {
+  const propsBaseKey = `${flight.packageId}:${flight.departureId ?? ""}`
+  const [batchState, setBatchState] = useState<{
+    baseKey: string
+    flight: PublicFlightGroupCardDto
+    options: ReadonlyArray<PublicFlightHotelOptionDto>
+    totalMatching: number
+  }>({
+    baseKey: propsBaseKey,
+    flight,
+    options,
+    totalMatching,
+  })
+
+  const activeFlight =
+    batchState.baseKey === propsBaseKey ? batchState.flight : flight
+  const activeOptions =
+    batchState.baseKey === propsBaseKey ? batchState.options : options
+  const activeTotalMatching =
+    batchState.baseKey === propsBaseKey
+      ? batchState.totalMatching
+      : totalMatching
+
+  const [isBatchLoading, setIsBatchLoading] = useState(false)
+  const [batchSwitchError, setBatchSwitchError] = useState<string | null>(null)
+  const [hydratedOptCode, setHydratedOptCode] = useState<string | null>(null)
+
+  const handleResolveOpt = useCallback((optCode: string | null) => {
+    setHydratedOptCode(optCode)
+  }, [])
+
+  const effectiveHighlightedOptionCode =
+    hydratedOptCode ?? highlightedOptionCode ?? null
+
+  const currentSlugRef = useRef(activeFlight.slug)
+  const currentDepartureIdRef = useRef(activeFlight.departureId)
+  const propsBaseKeyRef = useRef(propsBaseKey)
+  const batchAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    currentSlugRef.current = activeFlight.slug
+    currentDepartureIdRef.current = activeFlight.departureId
+    propsBaseKeyRef.current = propsBaseKey
+  }, [activeFlight.slug, activeFlight.departureId, propsBaseKey])
+
+  useEffect(() => {
+    const handleSelectBatch = (ev: Event) => {
+      const batchId = (ev as CustomEvent<{ batchId?: string }>).detail?.batchId
+      if (!batchId || batchId === currentDepartureIdRef.current) {
+        return
+      }
+
+      batchAbortRef.current?.abort()
+      const controller = new AbortController()
+      batchAbortRef.current = controller
+      setIsBatchLoading(true)
+      setBatchSwitchError(null)
+
+      const url = `/api/public/umrah-flights/${encodeURIComponent(
+        currentSlugRef.current
+      )}/options?departureId=${encodeURIComponent(batchId)}&limit=600`
+
+      void fetch(url, { method: "GET", signal: controller.signal })
+        .then(async (res) => {
+          const json = (await res.json()) as {
+            success?: boolean
+            flight?: PublicFlightGroupCardDto
+            totalMatching?: number
+            options?: PublicFlightHotelOptionDto[]
+            error?: string
+          }
+          if (!res.ok || !json.success || !json.flight || !json.options) {
+            throw new Error(
+              json.error ?? "Unable to load selected departure batch."
+            )
+          }
+          setBatchState({
+            baseKey: propsBaseKeyRef.current,
+            flight: json.flight,
+            options: json.options,
+            totalMatching: json.totalMatching ?? json.options.length,
+          })
+          setIsBatchLoading(false)
+          window.dispatchEvent(
+            new CustomEvent("art:batch-changed", {
+              detail: { batchId: json.flight.departureId ?? batchId },
+            })
+          )
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            return
+          }
+          setIsBatchLoading(false)
+          setBatchSwitchError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load selected departure batch."
+          )
+        })
+    }
+
+    window.addEventListener("art:select-batch", handleSelectBatch)
+    return () => {
+      window.removeEventListener("art:select-batch", handleSelectBatch)
+      batchAbortRef.current?.abort()
+    }
+  }, [])
+
   const [searchQuery, setSearchQuery] = useState("")
   const [focusRoom, setFocusRoom] = useState<UmrahRoomTypeFilter>("any")
   const [sortBy, setSortBy] = useState<MatrixSortKey>("price_asc")
@@ -2929,7 +3064,7 @@ export function UmrahFlightOptionsMatrix({
 
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    const filtered = options.filter((opt) => {
+    const filtered = activeOptions.filter((opt) => {
       if (focusRoom !== "any" && getRoomPrice(opt, focusRoom) <= 0) {
         return false
       }
@@ -2949,9 +3084,9 @@ export function UmrahFlightOptionsMatrix({
     })
 
     const sorted = [...filtered].sort((a, b) => {
-      if (highlightedOptionCode) {
-        const aHit = a.optionCode === highlightedOptionCode
-        const bHit = b.optionCode === highlightedOptionCode
+      if (effectiveHighlightedOptionCode) {
+        const aHit = a.optionCode === effectiveHighlightedOptionCode
+        const bHit = b.optionCode === effectiveHighlightedOptionCode
         if (aHit !== bHit) return aHit ? -1 : 1
       }
       if (sortBy === "makkah_distance_asc") {
@@ -2979,7 +3114,13 @@ export function UmrahFlightOptionsMatrix({
     })
 
     return sorted
-  }, [options, searchQuery, focusRoom, sortBy, highlightedOptionCode])
+  }, [
+    activeOptions,
+    searchQuery,
+    focusRoom,
+    sortBy,
+    effectiveHighlightedOptionCode,
+  ])
 
   const openDrawer = (
     opt: PublicFlightHotelOptionDto,
@@ -2992,9 +3133,14 @@ export function UmrahFlightOptionsMatrix({
 
   return (
     <section
+      id="reserve-seats"
       aria-labelledby="all-hotel-combinations-heading"
-      className="flex flex-col gap-4"
+      className="flex scroll-mt-20 flex-col gap-4"
     >
+      <Suspense fallback={null}>
+        <OptionCodeQueryHydrator onResolveOpt={handleResolveOpt} />
+      </Suspense>
+
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
         <div>
           <h2
@@ -3009,11 +3155,45 @@ export function UmrahFlightOptionsMatrix({
           </p>
         </div>
 
-        <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-          Showing {filteredAndSorted.length} of{" "}
-          {totalMatching > 0 ? totalMatching : options.length} hotel options
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {activeFlight.packageMode !== "land_only" &&
+          (activeFlight.batchCode || activeFlight.outboundDate) ? (
+            <Badge
+              variant="outline"
+              className="border-gold-border bg-secondary font-mono text-xs font-semibold text-primary tabular-nums"
+            >
+              {activeFlight.batchCode ?? activeFlight.gatewayCode}
+              {activeFlight.outboundDate
+                ? ` (${formatShortFlightDate(activeFlight.outboundDate)})`
+                : ""}
+            </Badge>
+          ) : null}
+          {isBatchLoading ? (
+            <Spinner
+              className="text-primary"
+              aria-label="Loading selected batch prices"
+            />
+          ) : null}
+          <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+            Showing {filteredAndSorted.length} of{" "}
+            {activeTotalMatching > 0
+              ? activeTotalMatching
+              : activeOptions.length}{" "}
+            hotel options
+          </span>
+        </div>
       </div>
+
+      {batchSwitchError ? (
+        <Alert
+          variant="destructive"
+          className="border-status-danger-border bg-status-danger-bg text-status-danger"
+        >
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>Batch Price Lookup Error</AlertTitle>
+          <AlertDescription>{batchSwitchError}</AlertDescription>
+        </Alert>
+      ) : null}
 
       {/* Controls Bar */}
       <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs lg:flex-row lg:items-center">
@@ -3103,7 +3283,7 @@ export function UmrahFlightOptionsMatrix({
         <Table className="min-w-[880px] text-xs sm:text-sm">
           <caption className="sr-only">
             Makkah and Madinah hotel combinations and PKR room prices for{" "}
-            {flight.title}
+            {activeFlight.title}
           </caption>
           <TableHeader className="bg-secondary text-primary">
             <TableRow className="hover:bg-secondary">
@@ -3171,8 +3351,8 @@ export function UmrahFlightOptionsMatrix({
             ) : (
               filteredAndSorted.map((opt) => {
                 const isPinned = Boolean(
-                  highlightedOptionCode &&
-                  opt.optionCode === highlightedOptionCode
+                  effectiveHighlightedOptionCode &&
+                  opt.optionCode === effectiveHighlightedOptionCode
                 )
                 const cheapestTier = opt.lowestPositiveRoomType
                 const makkahDisplay = formatHotelDisplayName(
@@ -3182,10 +3362,10 @@ export function UmrahFlightOptionsMatrix({
                   ? formatHotelDisplayName(opt.madinahHotelName)
                   : ""
                 const displayTitle = formatPublicUmrahTitle({
-                  title: flight.title,
-                  durationDays: flight.durationDays,
-                  gatewayCityName: flight.gatewayCityName,
-                  packageMode: flight.packageMode,
+                  title: activeFlight.title,
+                  durationDays: activeFlight.durationDays,
+                  gatewayCityName: activeFlight.gatewayCityName,
+                  packageMode: activeFlight.packageMode,
                 })
                 return (
                   <TableRow
@@ -3334,7 +3514,7 @@ export function UmrahFlightOptionsMatrix({
       <UmrahOptionBookingDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        flight={flight}
+        flight={activeFlight}
         option={selectedOption}
         initialRoomType={selectedRoom}
         agencyWhatsapp={agencyWhatsapp}

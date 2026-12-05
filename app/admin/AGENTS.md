@@ -14,7 +14,7 @@ Protected staff and super-admin workspace (`/admin`, `/admin/studio`, `/admin/ca
 | [overview hub](./%28dashboard%29/page.tsx) | Executive Overview KPIs, PKT time ranges, SLA alerts |
 | [studio hub](./%28dashboard%29/studio/page.tsx) | Package-First Workbench ([package-workbench-client.tsx](../../components/admin/studio/package-workbench-client.tsx), [package-builder-sheet.tsx](../../components/admin/studio/package-builder-sheet.tsx)) & Vendor MCP Sync staging |
 | [campaigns hub](./%28dashboard%29/campaigns/page.tsx) | Core 5 Social Scheduler & PKT Peak Slot Planner |
-| [desk hub](./%28dashboard%29/desk/page.tsx) | `@dnd-kit` Applications Kanban + Contact Messages |
+| [desk hub](./%28dashboard%29/desk/page.tsx) | Active-first `@dnd-kit` Applications Kanban + consolidated Contact Messages inbox (`?tab=inquiries`) |
 | [catalog hub](./%28dashboard%29/catalog/page.tsx) | Visa, Flights, Hotels, Vehicles, Ziyarat, Group Tickets, Hajj 2027, CMS tabs |
 | [settings hub](./%28dashboard%29/settings/page.tsx) | Social OAuth, Agency Parameters, Staff RBAC, `?tab=health` (`8` subsystems incl. `vendor_sync`) |
 | [application dossier](./%28dashboard%29/applications/%5Bid%5D/page.tsx) | Pilgrim dossier, Direct Financial Ledger (`agreedTotalPkr`, `paymentStatus`, `application_payments`), [Pilgrim Documents Review](../../components/admin/applications/pilgrim-documents-review-panel.tsx) |
@@ -34,7 +34,7 @@ Protected staff and super-admin workspace (`/admin`, `/admin/studio`, `/admin/ca
 
 - **`T-061` Staff Wholesale Redaction (`OD-12`)**: For non-`super_admin` (`staff`) sessions, zero out `netSharingPkr`, `netQuintPkr`, `netQuadPkr`, `netTriplePkr`, `netDoublePkr`, `netChildWithoutBedPkr`, `netInfantPkr`, `netAdultPkr`, `netChildPkr`, `commissionPkr`, `supplierNetCostPkr`, `markupValue`, `internalAdminNotes`, and SAR supplier costs across [command-lookup.ts](../actions/command-lookup.ts), application dossiers, and catalog views. Selling below supplier net payable (`allowBelowNetCost`) requires `super_admin`.
 - **Safe Client Projections**: Never pass decrypted tokens, encrypted Page tokens, or `pendingCandidates` JSONB blobs to Client Components; project via safe settings DTOs (`projectSafeSocialIntegrationDto` in [safe-settings-dto.ts](../../components/admin/settings/safe-settings-dto.ts)).
-- **Super-Admin-Only Boundaries**: Restrict staff user lifecycle (`users`/`settings`), CMS content & `cms/hero-slides/*` media uploads (`/admin/catalog?tab=cms`), vendor sync markup/commission rules & publish/sync triggers, bulk CSV exports, and Social OAuth credential edits strictly to `super_admin`.
+- **Super-Admin-Only Boundaries (`Spec 0033`, `Spec 0035`)**: Restrict `/admin/settings`, `/admin/studio` package/batch/ticket mutations (`groups.ts`), `/admin/catalog` rates & CMS uploads, vendor sync markup/commission rules & publish/sync triggers, Dossier wholesale `rateHints`, payment verification/voids/refunds & paid-booking cancellations (`quotes.ts`), bulk CSV exports, and Social OAuth credential edits strictly to `super_admin` (`staff` is read-only in Studio & Catalog, and `staff` payment entries start unverified).
 
 ## Agent skills
 
@@ -53,3 +53,6 @@ Protected staff and super-admin workspace (`/admin`, `/admin/studio`, `/admin/ca
 - [Spec 0030 · Hybrid Hero Video and Admin Media Uploader](../../docs/specs/0030-hybrid-hero-video-and-uploader/index.md)
 - [Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign](../../docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/index.md)
 - [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)
+- [Spec 0033 · Slice A Security, Dual RBAC, R2 Isolation & Guardrails](../../docs/specs/0033-slice-a-security-rbac-and-guardrails.md)
+- [Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle](../../docs/specs/0035-slice-c-financial-ledger-schema-and-inventory.md)
+- [Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs](../../docs/specs/0036-slice-d-studio-vendor-sync-desk-and-jobs.md)

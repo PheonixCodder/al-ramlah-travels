@@ -9,6 +9,7 @@ import {
   Loader2,
   AlertCircle,
   Search,
+  ShieldCheck,
 } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -50,6 +51,8 @@ export function LeadCaptureDialog({
     updateContactDraft,
     clientSubmissionId,
     resetSubmissionSession,
+    pillars,
+    togglePillar,
   } = usePlanner()
 
   const [honeypot, setHoneypot] = useState("")
@@ -58,11 +61,23 @@ export function LeadCaptureDialog({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [result, setResult] = useState<CustomApplicationResult | null>(null)
   const [copied, setCopied] = useState(false)
+  const [visaBrnConfirmed, setVisaBrnConfirmed] = useState(false)
   const inFlightRef = useRef(false)
+
+  const requiresVisaBrnQualification =
+    isVisaOnly ||
+    payload.presetMode === "visa_only" ||
+    (payload.includeVisa && !payload.includeHotels)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (inFlightRef.current || isLoading) return
+    if (requiresVisaBrnQualification && !visaBrnConfirmed) {
+      setError(
+        "Please confirm qualifying residency/visa eligibility or a pre-arranged Nusuk-verified hotel BRN, or switch to Visa + Hotels."
+      )
+      return
+    }
     inFlightRef.current = true
     setError(null)
     setFieldErrors({})
@@ -517,6 +532,59 @@ export function LeadCaptureDialog({
                   className="border-border bg-secondary text-xs font-medium text-foreground focus-visible:border-gold-border focus-visible:bg-card md:text-xs"
                 />
               </Field>
+
+              {/* Standalone Umrah Visa Nusuk BRN / Residency Qualification */}
+              {requiresVisaBrnQualification && (
+                <div className="rounded-xl border border-gold-border bg-secondary/75 p-3 text-xs">
+                  <div className="flex items-start gap-2">
+                    <ShieldCheck
+                      className="mt-0.5 size-4 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <div className="flex flex-1 flex-col gap-1.5">
+                      <p className="leading-relaxed font-medium text-foreground">
+                        Per Saudi Ministry of Hajj &amp; Umrah rules, standalone
+                        Umrah e-Visa issuance requires qualifying
+                        residency/visa eligibility (UK/US/EU/Schengen/GCC) or a
+                        pre-arranged Nusuk-verified hotel BRN.
+                      </p>
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          id="dialog-visa-brn-confirm"
+                          checked={visaBrnConfirmed}
+                          onCheckedChange={(checked) =>
+                            setVisaBrnConfirmed(checked === true)
+                          }
+                          className="mt-0.5"
+                        />
+                        <FieldLabel
+                          htmlFor="dialog-visa-brn-confirm"
+                          className="cursor-pointer text-xs leading-snug font-semibold text-primary"
+                        >
+                          Confirm residency eligibility or pre-arranged Nusuk
+                          hotel BRN.
+                        </FieldLabel>
+                      </div>
+                      {!pillars.hotels && (
+                        <div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => {
+                              onClose()
+                              togglePillar("hotels", { goToAddedStep: true })
+                            }}
+                            className="border-gold-border bg-card font-semibold text-primary hover:bg-secondary"
+                          >
+                            Switch to Visa + Hotels
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <DialogFooter className="mt-4 border-t border-border bg-transparent px-0 pt-3 pb-0 sm:mx-0 sm:mb-0">
@@ -538,7 +606,8 @@ export function LeadCaptureDialog({
                     isLoading ||
                     !contactDraft.customerName.trim() ||
                     !contactDraft.customerPhone.trim() ||
-                    !contactDraft.customerCity.trim()
+                    !contactDraft.customerCity.trim() ||
+                    (requiresVisaBrnQualification && !visaBrnConfirmed)
                   }
                   size="sm"
                   className="bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"

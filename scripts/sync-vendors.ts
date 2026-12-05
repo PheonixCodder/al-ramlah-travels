@@ -4,6 +4,11 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import dotenv from "dotenv"
+import {
+  assertSafeHttpSyncTarget,
+  assertSafeScriptTarget,
+  withScriptPgClient,
+} from "./_guard"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const WEB_ROOT = path.resolve(SCRIPT_DIR, "..")
@@ -13,6 +18,7 @@ const SiblingRoot = path.resolve(WORKSPACE_ROOT, "..")
 const PACKAGE_CHUNK_SIZE = 25
 const TICKET_CHUNK_SIZE = 400
 const MAX_HTTP_CHUNK_BYTES = 3_500_000
+const DEFAULT_UPSKY_COMMISSION_DEDUCTION_PKR = 22_000
 
 interface VendorBridgeTarget {
   vendor: "upsky" | "saer" | "tfctours"
@@ -50,17 +56,23 @@ function loadOptionalDotenvFile(filePath: string): Record<string, string> {
   }
 }
 
-function resolveSyncConfig(): { syncUrl: string; syncToken: string } {
-  const webEnv = loadOptionalDotenvFile(path.join(WEB_ROOT, ".env"))
+function resolveSyncConfig(argv: readonly string[] = process.argv): {
+  syncUrl: string
+  syncToken: string
+} {
+  const webEnvAudit = loadOptionalDotenvFile(path.join(WEB_ROOT, ".env.audit"))
   const webEnvLocal = loadOptionalDotenvFile(path.join(WEB_ROOT, ".env.local"))
+  const webEnv = loadOptionalDotenvFile(path.join(WEB_ROOT, ".env"))
   const upskyEnv = loadOptionalDotenvFile(
     path.join(os.homedir(), ".upsky-mcp", ".env")
   )
+  const useProdEnv = argv.includes("--use-prod-env")
 
   const syncToken = (
     process.env.VENDOR_SYNC_TOKEN ||
     process.env.ALRAMLAH_SYNC_TOKEN ||
     webEnvLocal.VENDOR_SYNC_TOKEN ||
+    webEnvAudit.VENDOR_SYNC_TOKEN ||
     webEnv.VENDOR_SYNC_TOKEN ||
     upskyEnv.ALRAMLAH_SYNC_TOKEN ||
     ""
@@ -79,7 +91,8 @@ function resolveSyncConfig(): { syncUrl: string; syncToken: string } {
   const appBase = (
     process.env.NEXT_PUBLIC_APP_URL ||
     webEnvLocal.NEXT_PUBLIC_APP_URL ||
-    webEnv.NEXT_PUBLIC_APP_URL ||
+    webEnvAudit.NEXT_PUBLIC_APP_URL ||
+    (useProdEnv ? webEnv.NEXT_PUBLIC_APP_URL : undefined) ||
     "http://localhost:3000"
   )
     .trim()
@@ -91,7 +104,56 @@ function resolveSyncConfig(): { syncUrl: string; syncToken: string } {
   }
 }
 
-function getTargets(): VendorBridgeTarget[] {
+async function resolveUpskyCommissionDeductionPkr(
+  argv: readonly string[] = process.argv
+): Promise<number> {
+  const webEnvAudit = loadOptionalDotenvFile(path.join(WEB_ROOT, ".env.audit"))
+  const webEnvLocal = loadOptionalDotenvFile(path.join(WEB_ROOT, ".env.local"))
+  const webEnv = loadOptionalDotenvFile(path.join(WEB_ROOT, ".env"))
+  const useProdEnv = argv.includes("--use-prod-env")
+
+  const candidateUrl = (
+    process.env.DATABASE_URL_POOLED ||
+    process.env.DATABASE_URL ||
+    webEnvLocal.DATABASE_URL_POOLED ||
+    webEnvLocal.DATABASE_URL ||
+    webEnvAudit.DATABASE_URL_POOLED ||
+    webEnvAudit.DATABASE_URL ||
+    (useProdEnv
+      ? webEnv.DATABASE_URL_POOLED || webEnv.DATABASE_URL
+      : undefined) ||
+    ""
+  ).trim()
+
+  if (!candidateUrl) {
+    return DEFAULT_UPSKY_COMMISSION_DEDUCTION_PKR
+  }
+
+  try {
+    assertSafeScriptTarget(candidateUrl, argv)
+    return await withScriptPgClient(candidateUrl, async (client) => {
+      const res = await client.query<{
+        upsky_commission_deduction_pkr: number | string | null
+      }>(
+        "SELECT upsky_commission_deduction_pkr FROM suppliers WHERE slug = 'upsky' LIMIT 1"
+      )
+      const raw = res.rows[0]?.upsky_commission_deduction_pkr
+      if (raw === null || raw === undefined) {
+        return DEFAULT_UPSKY_COMMISSION_DEDUCTION_PKR
+      }
+      const parsed = Number(raw)
+      return Number.isFinite(parsed) && parsed >= 0
+        ? Math.floor(parsed)
+        : DEFAULT_UPSKY_COMMISSION_DEDUCTION_PKR
+    })
+  } catch {
+    return DEFAULT_UPSKY_COMMISSION_DEDUCTION_PKR
+  }
+}
+
+function getTargets(
+  upskyCommissionDeductionPkr = DEFAULT_UPSKY_COMMISSION_DEDUCTION_PKR
+): VendorBridgeTarget[] {
   const home = os.homedir()
   const upskyHome =
     process.env.UPSKY_MCP_HOME?.trim() || path.join(home, ".upsky-mcp")
@@ -129,7 +191,7 @@ function getTargets(): VendorBridgeTarget[] {
         departureDateFrom: todayIso,
         limit: 0,
         ticketLimit: 0,
-        commissionPerPersonPkr: 22000,
+        commissionPerPersonPkr: upskyCommissionDeductionPkr,
         refresh: true,
       },
       wrappedInPayloadField: false,
@@ -417,19 +479,28 @@ function runDirectLocalCoreExport(target: VendorBridgeTarget): {
 }
 
 async function run(): Promise<void> {
-  const requestedVendor = parseVendorArg(process.argv.slice(2))
-  const { syncUrl, syncToken } = resolveSyncConfig()
+  const argv = process.argv.slice(2)
+  const requestedVendor = parseVendorArg(argv)
+  const { syncUrl, syncToken } = resolveSyncConfig(argv)
+  assertSafeHttpSyncTarget(syncUrl, process.argv)
 
   console.log(`[vendor:sync] Target endpoint: ${syncUrl}`)
   if (!syncToken) {
     console.warn(
-      "[vendor:sync] Warning: VENDOR_SYNC_TOKEN is not set in web/.env or ~/.upsky-mcp/.env."
+      "[vendor:sync] Warning: VENDOR_SYNC_TOKEN is not set in .env.local/.env or ~/.upsky-mcp/.env."
     )
   }
 
-  const targets = getTargets().filter(
+  const upskyCommissionDeductionPkr =
+    await resolveUpskyCommissionDeductionPkr(argv)
+  const targets = getTargets(upskyCommissionDeductionPkr).filter(
     (t) => !requestedVendor || t.vendor === requestedVendor
   )
+  if (targets.some((t) => t.vendor === "upsky")) {
+    console.log(
+      `[vendor:sync] UpSky commission deduction: PKR ${upskyCommissionDeductionPkr.toLocaleString("en-PK")}`
+    )
+  }
 
   let syncedCount = 0
 

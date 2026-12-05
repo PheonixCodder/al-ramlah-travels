@@ -356,7 +356,7 @@ export const groupPackageSchema = z.object({
     .max(50_000)
     .optional()
     .nullable(),
-  makkahStars: z.number().int().min(0).max(7).optional().nullable(),
+  makkahStars: z.number().int().min(0).max(5).optional().nullable(),
   makkahIsShuttle: z.boolean().default(false).optional(),
   madinahHotelNameSnapshot: z.string().trim().max(160).optional().nullable(),
   madinahDistanceMeters: z
@@ -366,7 +366,7 @@ export const groupPackageSchema = z.object({
     .max(50_000)
     .optional()
     .nullable(),
-  madinahStars: z.number().int().min(0).max(7).optional().nullable(),
+  madinahStars: z.number().int().min(0).max(5).optional().nullable(),
   madinahIsShuttle: z.boolean().default(false).optional(),
   includesVisa: z.boolean().default(true),
   includesTransport: z.boolean().default(true),
@@ -699,6 +699,13 @@ export const groupTicketSchema = z
         code: "custom",
         path: ["bookedSeats"],
         message: `bookedSeats (${data.bookedSeats}) cannot exceed totalSeats (${data.totalSeats})`,
+      })
+    }
+    if (data.isRoundTrip && (!data.returnDate || data.returnDate.trim() === "")) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["returnDate"],
+        message: "returnDate is required for round-trip group tickets",
       })
     }
     if (data.returnDate && data.returnDate < data.outboundDate) {

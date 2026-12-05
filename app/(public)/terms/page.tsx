@@ -157,12 +157,15 @@ export default async function TermsPage() {
               <strong className="text-foreground">
                 Live Rate Confirmation:
               </strong>{" "}
-              Only standalone <strong>Visa-Only</strong> bookings display an
-              immediate fixed PKR rate. Whenever volatile services (Flights,
-              Haramain Hotels, Ground Transport, or Ziyarat) are included, rates
-              remain &ldquo;{LIVE_RATE_CONFIRMATION_LABEL}&rdquo; until an
-              official numbered quotation is issued by our quoting desk and
-              locks only upon verified payment within its stated{" "}
+              Only standalone <strong>Visa-Only</strong> bookings, published{" "}
+              <strong>Umrah Packages</strong>, and{" "}
+              <strong>Group Air Tickets</strong> with active retail tariffs
+              display an immediate fixed PKR rate. Whenever custom volatile
+              services (Flights, Haramain Hotels, Ground Transport, or Ziyarat)
+              are configured in the Custom Journey Builder, rates remain &ldquo;
+              {LIVE_RATE_CONFIRMATION_LABEL}&rdquo; until an official numbered
+              quotation is issued by our quoting desk, and inventory locks only
+              upon verified deposit or payment within its stated{" "}
               <code className="font-mono text-xs text-primary">validUntil</code>{" "}
               window and formal e-ticket or hotel voucher issuance.
             </li>

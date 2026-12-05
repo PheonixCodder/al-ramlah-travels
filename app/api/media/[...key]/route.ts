@@ -13,7 +13,8 @@ const PRIVATE_MEDIA_HEADERS: Record<string, string> = {
   "Cache-Control": "private, no-store, no-cache, must-revalidate",
   Pragma: "no-cache",
   "X-Content-Type-Options": "nosniff",
-  "X-Robots-Tag": "noindex, nofollow",
+  "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",
+  "Referrer-Policy": "no-referrer",
 }
 
 export async function GET(
@@ -99,7 +100,9 @@ export async function GET(
     })
   } catch (err: unknown) {
     const message =
-      err instanceof Error ? err.message : "Failed to serve private media object"
+      err instanceof Error
+        ? err.message
+        : "Failed to serve private media object"
     return NextResponse.json(
       { success: false, error: message },
       { status: 500, headers: PRIVATE_MEDIA_HEADERS }

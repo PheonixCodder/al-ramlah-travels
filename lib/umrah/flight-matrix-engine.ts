@@ -8,6 +8,7 @@ import type { PackageTier, UmrahPackageMode } from "@/db/schema/packages"
 import type { MarkupMode } from "@/db/schema/suppliers"
 import { createPublicCachedLoader } from "@/lib/cache/safe-unstable-cache"
 import {
+  computeVendorInfantRetailPricePkr,
   computeVendorRetailPricePkr,
   formatVendorHotelDistanceLabel,
   normalizeHotelStarRating,
@@ -210,6 +211,8 @@ export interface ServerResolvedBookingOptionPricing {
   departureId: string | null
   departureCityId: string | null
   batchCode: string | null
+  outboundFlightNumber: string | null
+  returnFlightNumber: string | null
   departureDate: string | null
   returnDate: string | null
   seatsRemaining: number | null
@@ -219,6 +222,8 @@ export interface ServerResolvedBookingOptionPricing {
   roomType: UmrahRoomOccupancyKey
   unitRetailPkr: number
   unitNetPkr: number | null
+  childWithoutBedRetailPkr: number
+  childWithoutBedNetPkr: number | null
   infantRetailPkr: number
   infantNetPkr: number | null
 }
@@ -709,7 +714,10 @@ function buildOptionFromSyncPayload(
     markupMode,
     markupValue
   )
-  const infantPricePkr = netInfant ?? fallbackInfantPkr
+  const infantPricePkr =
+    netInfant !== null && netInfant > 0
+      ? computeVendorInfantRetailPricePkr(netInfant, markupMode, markupValue)
+      : fallbackInfantPkr
 
   const rawRef = toTrimmedStringOrNull(rawOpt.optionRef) ?? `opt-${optIndex}`
   const optionCode = buildOptionCode(packageId, rawRef)
@@ -1560,34 +1568,28 @@ function buildPackageFlightEntries(params: {
 async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
   const todayPktIso = getTodayPktIso()
 
-  const [
-    pkgRows,
-    depRows,
-    airlineRows,
-    cityRows,
-    hotelRows,
-    supplierRows,
-  ] = await Promise.all([
-    db
-      .select(MATRIX_PACKAGE_SELECT)
-      .from(schema.groupPackages)
-      .where(eq(schema.groupPackages.isActive, true))
-      .orderBy(asc(schema.groupPackages.sortOrder)),
-    db
-      .select(MATRIX_DEPARTURE_SELECT)
-      .from(schema.groupDepartures)
-      .where(
-        and(
-          ne(schema.groupDepartures.status, "closed"),
-          gte(schema.groupDepartures.departureDate, todayPktIso)
+  const [pkgRows, depRows, airlineRows, cityRows, hotelRows, supplierRows] =
+    await Promise.all([
+      db
+        .select(MATRIX_PACKAGE_SELECT)
+        .from(schema.groupPackages)
+        .where(eq(schema.groupPackages.isActive, true))
+        .orderBy(asc(schema.groupPackages.sortOrder)),
+      db
+        .select(MATRIX_DEPARTURE_SELECT)
+        .from(schema.groupDepartures)
+        .where(
+          and(
+            ne(schema.groupDepartures.status, "closed"),
+            gte(schema.groupDepartures.departureDate, todayPktIso)
+          )
         )
-      )
-      .orderBy(asc(schema.groupDepartures.departureDate)),
-    db.select(MATRIX_AIRLINE_SELECT).from(schema.airlines),
-    db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
-    db.select(MATRIX_HOTEL_SELECT).from(schema.hotels),
-    db.select(MATRIX_SUPPLIER_SELECT).from(schema.suppliers),
-  ])
+        .orderBy(asc(schema.groupDepartures.departureDate)),
+      db.select(MATRIX_AIRLINE_SELECT).from(schema.airlines),
+      db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
+      db.select(MATRIX_HOTEL_SELECT).from(schema.hotels),
+      db.select(MATRIX_SUPPLIER_SELECT).from(schema.suppliers),
+    ])
 
   const depsByPackageId = new Map<string, SlimMatrixDepartureRow[]>()
   for (const dep of depRows) {
@@ -1901,54 +1903,55 @@ async function fetchPublicHomeFeaturedFlightsTop(
   const todayPktIso = getTodayPktIso()
   const candidateLimit = Math.max(48, maxCards * 4)
 
-  const [depJoinedRows, landOnlyPkgs, airlineRows, cityRows] = await Promise.all([
-    db
-      .select({
-        pkg: HOME_FEATURED_PACKAGE_SELECT,
-        dep: MATRIX_DEPARTURE_SELECT,
-      })
-      .from(schema.groupDepartures)
-      .innerJoin(
-        schema.groupPackages,
-        and(
-          eq(schema.groupDepartures.packageId, schema.groupPackages.id),
-          eq(schema.groupPackages.isActive, true)
+  const [depJoinedRows, landOnlyPkgs, airlineRows, cityRows] =
+    await Promise.all([
+      db
+        .select({
+          pkg: HOME_FEATURED_PACKAGE_SELECT,
+          dep: MATRIX_DEPARTURE_SELECT,
+        })
+        .from(schema.groupDepartures)
+        .innerJoin(
+          schema.groupPackages,
+          and(
+            eq(schema.groupDepartures.packageId, schema.groupPackages.id),
+            eq(schema.groupPackages.isActive, true)
+          )
         )
-      )
-      .where(
-        and(
-          ne(schema.groupDepartures.status, "closed"),
-          gte(schema.groupDepartures.departureDate, todayPktIso)
+        .where(
+          and(
+            ne(schema.groupDepartures.status, "closed"),
+            gte(schema.groupDepartures.departureDate, todayPktIso)
+          )
         )
-      )
-      .orderBy(
-        desc(schema.groupPackages.isFeatured),
-        asc(schema.groupDepartures.departureDate),
-        asc(schema.groupPackages.quadPricePkr),
-        asc(schema.groupPackages.sortOrder)
-      )
-      .limit(candidateLimit),
-    db
-      .select(HOME_FEATURED_PACKAGE_SELECT)
-      .from(schema.groupPackages)
-      .where(
-        and(
-          eq(schema.groupPackages.isActive, true),
-          eq(schema.groupPackages.packageMode, "land_only")
+        .orderBy(
+          desc(schema.groupPackages.isFeatured),
+          asc(schema.groupDepartures.departureDate),
+          asc(schema.groupPackages.quadPricePkr),
+          asc(schema.groupPackages.sortOrder)
         )
-      )
-      .orderBy(
-        desc(schema.groupPackages.isFeatured),
-        asc(schema.groupPackages.quadPricePkr),
-        asc(schema.groupPackages.sortOrder)
-      )
-      .limit(maxCards),
-    db
-      .select(MATRIX_AIRLINE_SELECT)
-      .from(schema.airlines)
-      .where(eq(schema.airlines.isActive, true)),
-    db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
-  ])
+        .limit(candidateLimit),
+      db
+        .select(HOME_FEATURED_PACKAGE_SELECT)
+        .from(schema.groupPackages)
+        .where(
+          and(
+            eq(schema.groupPackages.isActive, true),
+            eq(schema.groupPackages.packageMode, "land_only")
+          )
+        )
+        .orderBy(
+          desc(schema.groupPackages.isFeatured),
+          asc(schema.groupPackages.quadPricePkr),
+          asc(schema.groupPackages.sortOrder)
+        )
+        .limit(maxCards),
+      db
+        .select(MATRIX_AIRLINE_SELECT)
+        .from(schema.airlines)
+        .where(eq(schema.airlines.isActive, true)),
+      db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
+    ])
 
   const pkgIdsWithDep = new Set(depJoinedRows.map((r) => r.pkg.id))
   const candidates: Array<{
@@ -3131,6 +3134,7 @@ export async function queryPublicUmrahFlightBoard(
 }
 
 export interface QueryFlightHotelOptionsParams {
+  departureId?: string
   roomType?: UmrahRoomTypeFilter
   hotelSearch?: string
   makkahDistanceBands?: UmrahDistanceBand[]
@@ -3156,7 +3160,11 @@ export async function queryPublicFlightHotelOptions(
   if (!trimmed) return null
 
   const pkgEntries = await getFlightEntriesForLookup({ slugOrId: trimmed })
+  const requestedDepartureId = params?.departureId?.trim() || undefined
   const entry =
+    (requestedDepartureId
+      ? pkgEntries.find((e) => e.cardBase.departureId === requestedDepartureId)
+      : undefined) ??
     pkgEntries.find(
       (e) =>
         e.cardBase.departureStatus === "open" ||
@@ -3334,6 +3342,8 @@ export async function resolveServerBookingOptionPricing(input: {
     departureId: matchedEntry.cardBase.departureId,
     departureCityId: matchedEntry.departureCityId,
     batchCode: matchedEntry.cardBase.batchCode,
+    outboundFlightNumber: matchedEntry.cardBase.outboundFlightNumber,
+    returnFlightNumber: matchedEntry.cardBase.returnFlightNumber,
     departureDate: matchedEntry.cardBase.outboundDate,
     returnDate: matchedEntry.cardBase.returnDate,
     seatsRemaining:
@@ -3346,6 +3356,8 @@ export async function resolveServerBookingOptionPricing(input: {
     roomType: input.roomType,
     unitRetailPkr,
     unitNetPkr,
+    childWithoutBedRetailPkr: dto.childWithoutBedPricePkr ?? 0,
+    childWithoutBedNetPkr: matchedOption.netChildWithoutBedPkr ?? null,
     infantRetailPkr: dto.infantPricePkr,
     infantNetPkr: matchedOption.netInfantPkr,
   }

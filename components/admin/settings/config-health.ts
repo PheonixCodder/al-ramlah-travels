@@ -177,6 +177,15 @@ export function evaluateSystemConfigHealth(
       requiredInProd: true,
     },
     {
+      key: "R2_PRIVATE_BUCKET_NAME",
+      label: "Isolated Private PII Bucket (R2_PRIVATE_BUCKET_NAME)",
+      configured:
+        hasRealValue(sourceEnv.R2_PRIVATE_BUCKET_NAME) &&
+        sourceEnv.R2_PRIVATE_BUCKET_NAME?.trim() !==
+          sourceEnv.R2_BUCKET_NAME?.trim(),
+      requiredInProd: false,
+    },
+    {
       key: "R2_PUBLIC_URL",
       label: "R2 Public CDN Base URL",
       configured: hasRealValue(sourceEnv.R2_PUBLIC_URL),
@@ -336,11 +345,13 @@ export function evaluateSystemConfigHealth(
         "S3-compatible object storage for CMS assets, payment receipts & private documents",
       ...computeStatus(r2Checks),
       checks: r2Checks,
-      summaryNote: r2Checks
+      summaryNote: !r2Checks
         .filter((c) => c.requiredInProd)
         .every((c) => c.configured)
-        ? "All required Cloudflare R2 bucket credentials configured."
-        : "Missing one or more R2_* credentials (local dev fallback active).",
+        ? "Missing one or more R2_* credentials (local dev fallback active)."
+        : r2Checks.find((c) => c.key === "R2_PRIVATE_BUCKET_NAME")?.configured
+          ? "Public and isolated private Cloudflare R2 buckets configured."
+          : "Core R2 active; set a separate R2_PRIVATE_BUCKET_NAME (no public domain) to isolate passports/ & receipts/.",
     },
     {
       id: "resend",

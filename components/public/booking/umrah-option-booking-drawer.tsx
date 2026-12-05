@@ -57,6 +57,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
+import { MIN_HOTEL_BEDS_BY_ROOM_TYPE } from "@/lib/domain/vendor-sync"
 import { readStoredAttribution } from "@/lib/seo/utm"
 import type {
   PublicFlightGroupCardDto,
@@ -143,11 +144,16 @@ function getOptionTiers(
 
 function resolveDefaultRoomTier(
   tiers: ReadonlyArray<RoomTierConfig>,
-  preferred?: UmrahRoomOccupancyKey
+  preferred?: UmrahRoomOccupancyKey,
+  defaultAdults?: number
 ): UmrahRoomOccupancyKey {
   if (preferred) {
     const found = tiers.find((t) => t.key === preferred && t.pricePkr > 0)
     if (found) return found.key
+  }
+  if (defaultAdults === 1) {
+    const sharing = tiers.find((t) => t.key === "sharing" && t.pricePkr > 0)
+    if (sharing) return sharing.key
   }
   const cheapest = tiers
     .filter((t) => t.pricePkr > 0)
@@ -160,6 +166,7 @@ const umrahOptionBookingFormSchema = z
     roomType: z.enum(["sharing", "quint", "quad", "triple", "double"]),
     adults: z.number().int().min(1).max(30),
     children: z.number().int().min(0).max(20),
+    childrenWithoutBed: z.number().int().min(0).max(20),
     infants: z.number().int().min(0).max(10),
     customerName: z
       .string()
@@ -174,7 +181,7 @@ const umrahOptionBookingFormSchema = z
     customerPhone: z
       .string()
       .trim()
-      .refine((v) => normalizePublicPhone(v) !== null, {
+      .refine((val) => normalizePublicPhone(vOrEmpty(val)) !== null, {
         message: "Enter a valid Pakistani or international phone number.",
       }),
     sameAsPhone: z.boolean(),
@@ -209,7 +216,26 @@ const umrahOptionBookingFormSchema = z
         message: "Number of infants cannot exceed accompanying adults.",
       })
     }
+    if (val.children + val.childrenWithoutBed > 20) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["childrenWithoutBed"],
+        message: "Total children (with and without bed) cannot exceed 20.",
+      })
+    }
+    const minBeds = MIN_HOTEL_BEDS_BY_ROOM_TYPE[val.roomType]
+    if (val.adults + val.children < minBeds) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["roomType"],
+        message: `Requires at least ${minBeds} bed-occupying travellers.`,
+      })
+    }
   })
+
+function vOrEmpty(value: string): string {
+  return value
+}
 
 type UmrahOptionBookingFormValues = z.infer<typeof umrahOptionBookingFormSchema>
 
@@ -317,9 +343,10 @@ function UmrahOptionBookingForm({
   const form = useForm<UmrahOptionBookingFormValues>({
     resolver: zodResolver(umrahOptionBookingFormSchema),
     defaultValues: {
-      roomType: resolveDefaultRoomTier(tiers, initialRoomType),
+      roomType: resolveDefaultRoomTier(tiers, initialRoomType, defaultAdults),
       adults: defaultAdults,
       children: 0,
+      childrenWithoutBed: 0,
       infants: 0,
       customerName: contact.customerName,
       customerPhone: contact.customerPhone,
@@ -343,10 +370,15 @@ function UmrahOptionBookingForm({
   const roomType = useWatch({ control: form.control, name: "roomType" })
   const adults = useWatch({ control: form.control, name: "adults" })
   const children = useWatch({ control: form.control, name: "children" })
+  const childrenWithoutBed = useWatch({
+    control: form.control,
+    name: "childrenWithoutBed",
+  })
   const infants = useWatch({ control: form.control, name: "infants" })
   const sameAsPhone = useWatch({ control: form.control, name: "sameAsPhone" })
 
   const activeTier = tiers.find((t) => t.key === roomType) ?? tiers[2]!
+  const sharingTier = tiers.find((t) => t.key === "sharing")
   const hasBookableTier = tiers.some((t) => t.pricePkr > 0)
   const isTierBookable = activeTier.pricePkr > 0
   const isLandOnly = flight.packageMode === "land_only"
@@ -356,18 +388,40 @@ function UmrahOptionBookingForm({
     (seatsRemaining <= 0 || flight.departureStatus === "sold_out")
   )
 
-  const bedAndSeatCount = adults + children
+  const childWithoutBedUnitPkr = Math.max(
+    0,
+    Math.round(option.childWithoutBedPricePkr ?? 0)
+  )
+  const effectiveChildrenWithoutBed =
+    childWithoutBedUnitPkr > 0 ? childrenWithoutBed : 0
+
+  const hotelBedCount = adults + children
+  const bedAndSeatCount = adults + children + effectiveChildrenWithoutBed
   const isOverCapacity = Boolean(
     !isLandOnly && bedAndSeatCount > seatsRemaining
   )
 
+  const minBedsForRoom = MIN_HOTEL_BEDS_BY_ROOM_TYPE[roomType]
+  const isUnderMinRoomOccupancy =
+    isTierBookable && hotelBedCount < minBedsForRoom
+  const canSwitchToSharing = Boolean(
+    sharingTier && sharingTier.pricePkr > 0 && roomType !== "sharing"
+  )
+  const targetAdultsForMinBeds = Math.max(1, minBedsForRoom - children)
+  const canBumpToMinBeds =
+    isLandOnly ||
+    targetAdultsForMinBeds + children + effectiveChildrenWithoutBed <=
+      seatsRemaining
+
   const infantUnitPkr = option.infantPricePkr ?? flight.infantPricePkr ?? 0
   const bedsSubtotalPkr = isTierBookable
-    ? bedAndSeatCount * activeTier.pricePkr
+    ? hotelBedCount * activeTier.pricePkr
     : 0
+  const childrenNoBedSubtotalPkr =
+    effectiveChildrenWithoutBed * childWithoutBedUnitPkr
   const infantsSubtotalPkr = infants * Math.max(0, infantUnitPkr)
   const totalAgreedPkr = isTierBookable
-    ? bedsSubtotalPkr + infantsSubtotalPkr
+    ? bedsSubtotalPkr + childrenNoBedSubtotalPkr + infantsSubtotalPkr
     : 0
 
   const maxSeatedLimit = !isLandOnly
@@ -377,7 +431,10 @@ function UmrahOptionBookingForm({
   function adjustAdults(delta: number) {
     const next = Math.max(
       1,
-      Math.min(maxSeatedLimit - children, adults + delta)
+      Math.min(
+        maxSeatedLimit - children - effectiveChildrenWithoutBed,
+        adults + delta
+      )
     )
     form.setValue("adults", next, { shouldValidate: true })
     if (infants > next) {
@@ -389,9 +446,27 @@ function UmrahOptionBookingForm({
   function adjustChildren(delta: number) {
     const next = Math.max(
       0,
-      Math.min(20, maxSeatedLimit - adults, children + delta)
+      Math.min(
+        20 - effectiveChildrenWithoutBed,
+        maxSeatedLimit - adults - effectiveChildrenWithoutBed,
+        children + delta
+      )
     )
     form.setValue("children", next, { shouldValidate: true })
+    setSubmissionId(createSubmissionId())
+  }
+
+  function adjustChildrenWithoutBed(delta: number) {
+    if (childWithoutBedUnitPkr <= 0) return
+    const next = Math.max(
+      0,
+      Math.min(
+        20 - children,
+        maxSeatedLimit - adults - children,
+        childrenWithoutBed + delta
+      )
+    )
+    form.setValue("childrenWithoutBed", next, { shouldValidate: true })
     setSubmissionId(createSubmissionId())
   }
 
@@ -432,6 +507,8 @@ function UmrahOptionBookingForm({
           roomType: values.roomType,
           adults: values.adults,
           children: values.children,
+          childrenWithoutBed:
+            childWithoutBedUnitPkr > 0 ? values.childrenWithoutBed : 0,
           infants: values.infants,
           customerName: values.customerName.trim(),
           customerPhone: values.customerPhone.trim(),
@@ -458,7 +535,9 @@ function UmrahOptionBookingForm({
                 key === "customerWhatsapp" ||
                 key === "customerCity" ||
                 key === "customerEmail" ||
-                key === "specialRequests"
+                key === "specialRequests" ||
+                key === "childrenWithoutBed" ||
+                key === "roomType"
               ) {
                 form.setError(key, { message: msg })
               }
@@ -501,6 +580,7 @@ function UmrahOptionBookingForm({
       bookingMutation.isPending ||
       isSoldOut ||
       isOverCapacity ||
+      isUnderMinRoomOccupancy ||
       !isTierBookable
     ) {
       return
@@ -551,7 +631,9 @@ function UmrahOptionBookingForm({
                   Booking Confirmed
                 </SheetTitle>
                 <SheetDescription className="text-xs text-muted-foreground">
-                  Soft hold created. Upload passports or verify on WhatsApp.
+                  {confirmation.documentPortalPath
+                    ? "Soft hold created. Upload passports or verify on WhatsApp."
+                    : "Provisional booking logged. Track deposit instructions or confirm on WhatsApp."}
                 </SheetDescription>
               </div>
             </div>
@@ -609,7 +691,11 @@ function UmrahOptionBookingForm({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Travellers</span>
                 <span className="font-mono font-semibold text-foreground tabular-nums">
-                  {adults}A {children}C {infants}I ({bedAndSeatCount} beds)
+                  {adults}A {children}C
+                  {effectiveChildrenWithoutBed > 0
+                    ? ` ${effectiveChildrenWithoutBed}CNB`
+                    : ""}{" "}
+                  {infants}I ({hotelBedCount} beds, {bedAndSeatCount} seats)
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 border-t border-border pt-2.5">
@@ -633,7 +719,23 @@ function UmrahOptionBookingForm({
                 <FileUp data-icon="inline-start" aria-hidden="true" />
                 <span>Upload Passports</span>
               </Button>
-            ) : null}
+            ) : (
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href={
+                      confirmation.statusPath ||
+                      `/track?trackRef=${encodeURIComponent(confirmation.referenceNumber)}`
+                    }
+                  />
+                }
+                className="min-h-11 w-full bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary-hover sm:text-sm"
+              >
+                <Search data-icon="inline-start" aria-hidden="true" />
+                <span>Track Booking &amp; Deposit Instructions</span>
+              </Button>
+            )}
 
             {confirmation.whatsappHref ? (
               <a
@@ -647,27 +749,32 @@ function UmrahOptionBookingForm({
               </a>
             ) : null}
 
-            <Button
-              type="button"
-              variant="outline"
-              nativeButton={false}
-              render={
-                <Link
-                  href={
-                    confirmation.statusPath ||
-                    `/?trackRef=${encodeURIComponent(confirmation.referenceNumber)}#track-status`
-                  }
+            {confirmation.documentPortalPath ? (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={
+                      confirmation.statusPath ||
+                      `/track?trackRef=${encodeURIComponent(confirmation.referenceNumber)}`
+                    }
+                  />
+                }
+                className="min-h-10 w-full border-border bg-background text-xs font-semibold text-foreground hover:bg-secondary"
+              >
+                <Search
+                  data-icon="inline-start"
+                  className="text-gold-text"
+                  aria-hidden="true"
                 />
-              }
-              className="min-h-10 w-full border-border bg-background text-xs font-semibold text-foreground hover:bg-secondary"
-            >
-              <Search
-                data-icon="inline-start"
-                className="text-gold-text"
-                aria-hidden="true"
-              />
-              <span>Track Status</span>
-            </Button>
+                <span>Track Booking &amp; Deposit Instructions</span>
+              </Button>
+            ) : (
+              <p className="rounded-xl border border-border bg-secondary/60 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                Passport upload opens once our desk verifies your deposit.
+              </p>
+            )}
           </div>
         </div>
       ) : (
@@ -934,9 +1041,19 @@ function UmrahOptionBookingForm({
               <span className="font-semibold text-foreground">Travellers</span>
               <span className="text-muted-foreground">
                 <span className="font-mono font-semibold text-foreground tabular-nums">
-                  {bedAndSeatCount}
+                  {hotelBedCount}
                 </span>{" "}
-                bed{bedAndSeatCount === 1 ? "" : "s"}
+                bed{hotelBedCount === 1 ? "" : "s"}
+                {effectiveChildrenWithoutBed > 0 ? (
+                  <>
+                    {" "}
+                    (
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      {bedAndSeatCount}
+                    </span>{" "}
+                    seats)
+                  </>
+                ) : null}
                 {!isLandOnly ? (
                   <>
                     {" "}
@@ -952,7 +1069,12 @@ function UmrahOptionBookingForm({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-2",
+                childWithoutBedUnitPkr > 0 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+              )}
+            >
               <div className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:gap-2">
                 <div>
                   <span className="block text-xs font-semibold text-foreground">
@@ -987,7 +1109,10 @@ function UmrahOptionBookingForm({
                     variant="outline"
                     size="icon-sm"
                     aria-label="Increase Adults"
-                    disabled={adults + children >= maxSeatedLimit}
+                    disabled={
+                      adults + children + effectiveChildrenWithoutBed >=
+                      maxSeatedLimit
+                    }
                     onClick={() => adjustAdults(1)}
                     className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
                   >
@@ -999,13 +1124,20 @@ function UmrahOptionBookingForm({
               <div className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:gap-2">
                 <div>
                   <span className="block text-xs font-semibold text-foreground">
-                    Children (2-11)
+                    {childWithoutBedUnitPkr > 0
+                      ? "Children (Bed, 2-11)"
+                      : "Children (2-11)"}
                   </span>
                   <span className="block font-mono text-xs text-muted-foreground tabular-nums">
                     {isTierBookable
                       ? formatPkr(activeTier.pricePkr)
                       : "On Request"}
                   </span>
+                  {childWithoutBedUnitPkr > 0 ? (
+                    <span className="block text-[11px] text-muted-foreground">
+                      1 bed, 1 seat
+                    </span>
+                  ) : null}
                 </div>
                 <ButtonGroup
                   aria-label="Children count"
@@ -1031,7 +1163,9 @@ function UmrahOptionBookingForm({
                     size="icon-sm"
                     aria-label="Increase Children"
                     disabled={
-                      adults + children >= maxSeatedLimit || children >= 20
+                      adults + children + effectiveChildrenWithoutBed >=
+                        maxSeatedLimit ||
+                      children + effectiveChildrenWithoutBed >= 20
                     }
                     onClick={() => adjustChildren(1)}
                     className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
@@ -1040,6 +1174,56 @@ function UmrahOptionBookingForm({
                   </Button>
                 </ButtonGroup>
               </div>
+
+              {childWithoutBedUnitPkr > 0 ? (
+                <div className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:gap-2">
+                  <div>
+                    <span className="block text-xs font-semibold text-foreground">
+                      Children (No Bed, 2-11 yrs)
+                    </span>
+                    <span className="block font-mono text-xs text-muted-foreground tabular-nums">
+                      {formatPkr(childWithoutBedUnitPkr)}
+                    </span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      0 beds, 1 seat
+                    </span>
+                  </div>
+                  <ButtonGroup
+                    aria-label="Children without bed count"
+                    className="w-full justify-between"
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Decrease Children Without Bed"
+                      disabled={childrenWithoutBed <= 0}
+                      onClick={() => adjustChildrenWithoutBed(-1)}
+                      className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                    >
+                      <Minus aria-hidden="true" />
+                    </Button>
+                    <ButtonGroupText className="flex-1 justify-center border-border bg-card font-mono text-sm font-bold text-foreground tabular-nums">
+                      {childrenWithoutBed}
+                    </ButtonGroupText>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Increase Children Without Bed"
+                      disabled={
+                        adults + children + effectiveChildrenWithoutBed >=
+                          maxSeatedLimit ||
+                        children + effectiveChildrenWithoutBed >= 20
+                      }
+                      onClick={() => adjustChildrenWithoutBed(1)}
+                      className="min-h-8 min-w-8 border-border bg-card disabled:opacity-50"
+                    >
+                      <Plus aria-hidden="true" />
+                    </Button>
+                  </ButtonGroup>
+                </div>
+              ) : null}
 
               <div className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:gap-2">
                 <div>
@@ -1088,6 +1272,64 @@ function UmrahOptionBookingForm({
               </div>
             </div>
 
+            {isUnderMinRoomOccupancy ? (
+              <Alert className="border-gold-border bg-secondary/80 text-foreground">
+                <AlertCircle className="text-gold-text" aria-hidden="true" />
+                <AlertTitle className="text-primary">
+                  {activeTier.label} Room Requires {minBedsForRoom}+ Bed
+                  Travellers
+                </AlertTitle>
+                <AlertDescription className="flex flex-col gap-2.5 text-xs text-muted-foreground">
+                  <span>
+                    {activeTier.label} room requires {minBedsForRoom}+ bed
+                    travellers (currently {hotelBedCount}). Increase travellers,
+                    switch to Sharing, or request a custom private room.
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!canBumpToMinBeds}
+                      onClick={() => {
+                        form.setValue("adults", targetAdultsForMinBeds, {
+                          shouldValidate: true,
+                        })
+                        setSubmissionId(createSubmissionId())
+                      }}
+                      className="min-h-8 border-primary/40 bg-card text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground"
+                    >
+                      {children > 0
+                        ? `Set to ${targetAdultsForMinBeds} Adult${targetAdultsForMinBeds === 1 ? "" : "s"} (${minBedsForRoom} Beds)`
+                        : `Set to ${minBedsForRoom} Adults`}
+                    </Button>
+                    {canSwitchToSharing ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          form.setValue("roomType", "sharing", {
+                            shouldValidate: true,
+                          })
+                          setSubmissionId(createSubmissionId())
+                        }}
+                        className="min-h-8 border-border bg-card text-xs font-semibold text-foreground hover:border-primary"
+                      >
+                        Switch to Sharing
+                      </Button>
+                    ) : null}
+                    <Link
+                      href="/custom-umrah"
+                      className="inline-flex min-h-8 items-center rounded-lg border border-gold-border bg-accent/50 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                    >
+                      Request Custom Private Room
+                    </Link>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+
             {isOverCapacity ? (
               <Alert
                 variant="destructive"
@@ -1111,7 +1353,7 @@ function UmrahOptionBookingForm({
                   <span>
                     ({adults} Adult{adults === 1 ? "" : "s"}
                     {children > 0
-                      ? ` + ${children} Child${children === 1 ? "" : "ren"}`
+                      ? ` + ${children} Child${children === 1 ? "" : "ren"} (Bed)`
                       : ""}
                     ) × {formatPkr(activeTier.pricePkr)}
                   </span>
@@ -1119,6 +1361,18 @@ function UmrahOptionBookingForm({
                     {formatPkr(bedsSubtotalPkr)}
                   </span>
                 </div>
+                {effectiveChildrenWithoutBed > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                    <span>
+                      {effectiveChildrenWithoutBed} Child
+                      {effectiveChildrenWithoutBed === 1 ? "" : "ren"} (No Bed)
+                      × {formatPkr(childWithoutBedUnitPkr)}
+                    </span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      {formatPkr(childrenNoBedSubtotalPkr)}
+                    </span>
+                  </div>
+                ) : null}
                 {infants > 0 ? (
                   <div className="flex items-center justify-between gap-2 text-muted-foreground">
                     <span>
@@ -1343,6 +1597,7 @@ function UmrahOptionBookingForm({
                 disabled={
                   bookingMutation.isPending ||
                   isOverCapacity ||
+                  isUnderMinRoomOccupancy ||
                   !isTierBookable ||
                   isSoldOut
                 }

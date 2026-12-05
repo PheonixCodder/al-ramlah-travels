@@ -171,6 +171,12 @@ const PAKISTAN_ORIGINS: ReadonlyArray<AirportPickerOption> = [
     airportSubtitle: "Bacha Khan Intl",
     label: "Peshawar (PEW)",
   },
+  {
+    code: "UET",
+    cityName: "Quetta",
+    airportSubtitle: "Quetta Intl",
+    label: "Quetta (UET)",
+  },
 ]
 
 const TICKET_DESTINATIONS: ReadonlyArray<AirportPickerOption> = [
@@ -267,6 +273,36 @@ const CUSTOM_GATEWAY_OPTIONS: ReadonlyArray<AirportPickerOption> = [
     airportSubtitle: "Islamabad Intl",
     label: "Islamabad (ISB)",
   },
+  {
+    code: "MUX",
+    cityName: "Multan",
+    airportSubtitle: "Multan Intl",
+    label: "Multan (MUX)",
+  },
+  {
+    code: "SKT",
+    cityName: "Sialkot",
+    airportSubtitle: "Sialkot Intl",
+    label: "Sialkot (SKT)",
+  },
+  {
+    code: "LYP",
+    cityName: "Faisalabad",
+    airportSubtitle: "Faisalabad Intl",
+    label: "Faisalabad (LYP)",
+  },
+  {
+    code: "PEW",
+    cityName: "Peshawar",
+    airportSubtitle: "Bacha Khan Intl",
+    label: "Peshawar (PEW)",
+  },
+  {
+    code: "UET",
+    cityName: "Quetta",
+    airportSubtitle: "Quetta Intl",
+    label: "Quetta (UET)",
+  },
 ]
 
 const ALL_FLIGHT_AIRPORTS: ReadonlyArray<AirportPickerOption> = [
@@ -332,7 +368,7 @@ const POPULAR_QUICK_LINKS: ReadonlyArray<
     origin: "Lahore",
     destination: "Dubai",
   },
-  { href: "/#track-status", label: "Track Booking" },
+  { href: "/track", label: "Track Booking" },
 ]
 
 const LEGACY_BUILDER_QUERY_KEYS = [

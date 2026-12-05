@@ -2,7 +2,7 @@ import * as React from "react"
 import { asc, eq, sql } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdminPageSession } from "@/lib/auth-guard"
 import { getTodayPktIso } from "@/lib/seo/public-queries"
 import { StudioHubClient } from "@/components/admin/hubs/studio-hub-client"
 import type { GroupTicketRecord } from "@/components/admin/studio/group-tickets-workbench-client"
@@ -57,7 +57,10 @@ function toIsoOrNull(val: unknown): string | null {
 export default async function AdminStudioPage({
   searchParams,
 }: AdminStudioPageProps) {
-  const session = await requireAdmin()
+  const session = await requireAdminPageSession()
+  if (session.user.mustChangePassword) {
+    return null
+  }
   const isSuperAdmin = session.user.role === "super_admin"
 
   const resolvedParams = await searchParams
@@ -326,51 +329,72 @@ export default async function AdminStudioPage({
     }
   }
 
-  // T-061 Wholesale Redaction: strip supplier metadata, net costs & markup values for non-super_admin
-  const safePackages: StudioPackageRecord[] = groupPackagesData.map((row) => {
-    const { slimMultiHotelOptions, multiOptionsDbCount, ...pkg } = row
-    const safeSlimOptions = Array.isArray(slimMultiHotelOptions)
-      ? slimMultiHotelOptions
-      : []
-    const dbOptionsCount = multiOptionsDbCount > 0 ? 1 + multiOptionsDbCount : 1
-    const syncOptionsCount = optionCountByPackageId.get(pkg.id) ?? 1
-    const optionsCount = Math.max(syncOptionsCount, dbOptionsCount)
+  type StudioHydratedPackageRecord = StudioPackageRecord & {
+    multiOptionsDbCount: number
+    isCuratedInStudio: boolean
+    hasCustomMarkup: boolean
+  }
 
-    if (isSuperAdmin) {
+  // T-061 Wholesale Redaction: strip supplier metadata, net costs & markup values for non-super_admin
+  const safePackages: StudioHydratedPackageRecord[] = groupPackagesData.map(
+    (row) => {
+      const { slimMultiHotelOptions, multiOptionsDbCount, ...pkg } = row
+      const safeSlimOptions = Array.isArray(slimMultiHotelOptions)
+        ? slimMultiHotelOptions
+        : []
+      const safeMultiOptionsDbCount = toInt(multiOptionsDbCount)
+      const dbOptionsCount =
+        safeMultiOptionsDbCount > 0 ? 1 + safeMultiOptionsDbCount : 1
+      const syncOptionsCount = optionCountByPackageId.get(pkg.id) ?? 1
+      const optionsCount = Math.max(syncOptionsCount, dbOptionsCount)
+
+      if (isSuperAdmin) {
+        return {
+          ...pkg,
+          multiHotelOptions: safeSlimOptions,
+          optionsCount,
+          multiOptionsDbCount: safeMultiOptionsDbCount,
+          isCuratedInStudio: Boolean(pkg.isCuratedInStudio),
+          hasCustomMarkup: Boolean(pkg.hasCustomMarkup),
+        } as unknown as StudioHydratedPackageRecord
+      }
+
       return {
         ...pkg,
-        multiHotelOptions: safeSlimOptions,
-        optionsCount,
-      } as unknown as StudioPackageRecord
-    }
-
-    return {
-      ...pkg,
-      supplier: null,
-      supplierId: null,
-      vendorExternalRef: null,
-      netSharingPkr: null,
-      netQuintPkr: null,
-      netQuadPkr: null,
-      netTriplePkr: null,
-      netDoublePkr: null,
-      netChildWithoutBedPkr: null,
-      netInfantPkr: null,
-      markupMode: null,
-      markupValue: null,
-      lastSyncedAt: null,
-      multiHotelOptions: safeSlimOptions.map((opt) => ({
-        ...opt,
-        vendorExternalRef: undefined,
+        supplier: null,
+        supplierId: null,
+        vendorExternalRef: null,
         netSharingPkr: null,
         netQuintPkr: null,
         netQuadPkr: null,
         netTriplePkr: null,
         netDoublePkr: null,
-      })),
-      optionsCount,
-    } as unknown as StudioPackageRecord
-  })
+        netChildWithoutBedPkr: null,
+        netInfantPkr: null,
+        markupMode: null,
+        markupValue: null,
+        hasCustomMarkup: false,
+        lastSyncedAt: null,
+        departures: (pkg.departures ?? []).map((dep) => ({
+          ...dep,
+          vendorExternalRef: null,
+          lastSyncedAt: null,
+        })),
+        multiHotelOptions: safeSlimOptions.map((opt) => ({
+          ...opt,
+          vendorExternalRef: undefined,
+          netSharingPkr: null,
+          netQuintPkr: null,
+          netQuadPkr: null,
+          netTriplePkr: null,
+          netDoublePkr: null,
+        })),
+        optionsCount,
+        multiOptionsDbCount: safeMultiOptionsDbCount,
+        isCuratedInStudio: Boolean(pkg.isCuratedInStudio),
+      } as unknown as StudioHydratedPackageRecord
+    }
+  )
 
   const totalHotelCombinations = safePackages.reduce(
     (sum, pkg) => sum + (pkg.optionsCount ?? 1),
@@ -392,6 +416,7 @@ export default async function AdminStudioPage({
       netInfantPkr: null,
       markupMode: null,
       markupValue: null,
+      hasCustomMarkup: false,
       lastSyncedAt: null,
     } as unknown as GroupTicketRecord
   })

@@ -92,9 +92,13 @@ function isRenderableHotelImage(raw: string | null | undefined): boolean {
 
 interface HotelsClientProps {
   initialHotels: HotelData[]
+  canManageCatalog?: boolean
 }
 
-export function HotelsClient({ initialHotels }: HotelsClientProps) {
+export function HotelsClient({
+  initialHotels,
+  canManageCatalog = false,
+}: HotelsClientProps) {
   const router = useRouter()
   const [hotels, setHotels] = useState<HotelData[]>(initialHotels)
   const [prevInitialHotels, setPrevInitialHotels] = useState(initialHotels)
@@ -280,7 +284,7 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
             Madinah Al-Munawwarah.
           </p>
         </div>
-        <HotelDialog />
+        {canManageCatalog && <HotelDialog />}
       </div>
 
       {notice && (
@@ -446,8 +450,9 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
             </EmptyMedia>
             <EmptyTitle>No hotels found</EmptyTitle>
             <EmptyDescription className="text-xs">
-              Try adjusting your search criteria or add a new property to the
-              inventory.
+              {canManageCatalog
+                ? "Try adjusting your search criteria or add a new property to the inventory."
+                : "Try adjusting your search criteria."}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -627,164 +632,203 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
                         ))}
                       </div>
 
-                      <div className="flex flex-col gap-2 rounded-lg bg-secondary/45 p-2.5 text-xs">
-                        <div className="flex items-center justify-between border-b border-border/50 pb-1 font-semibold text-foreground">
-                          <span className="flex items-center gap-1 text-gold-text">
-                            <Coins className="size-3.5" aria-hidden="true" />
-                            <span>Rates (SAR / Night)</span>
-                          </span>
-                          {hotel.roomPriceSar ? (
-                            <span className="font-normal text-muted-foreground tabular-nums">
-                              {"Room: SAR "}
-                              <span className="font-mono font-semibold text-foreground tabular-nums">
-                                {hotel.roomPriceSar}
+                      {canManageCatalog && (
+                        <div className="flex flex-col gap-2 rounded-lg bg-secondary/45 p-2.5 text-xs">
+                          <div className="flex items-center justify-between border-b border-border/50 pb-1 font-semibold text-foreground">
+                            <span className="flex items-center gap-1 text-gold-text">
+                              <Coins className="size-3.5" aria-hidden="true" />
+                              <span>Rates (SAR / Night)</span>
+                            </span>
+                            {hotel.roomPriceSar ? (
+                              <span className="font-normal text-muted-foreground tabular-nums">
+                                {"Room: SAR "}
+                                <span className="font-mono font-semibold text-foreground tabular-nums">
+                                  {hotel.roomPriceSar}
+                                </span>
                               </span>
-                            </span>
-                          ) : null}
+                            ) : null}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 text-center text-xs">
+                            <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
+                              <span className="font-sans text-xs text-muted-foreground">
+                                Share
+                              </span>
+                              <span className="font-mono font-bold text-foreground tabular-nums">
+                                {hotel.sharingPriceSar
+                                  ? `${hotel.sharingPriceSar}`
+                                  : "-"}
+                              </span>
+                            </div>
+                            <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
+                              <span className="font-sans text-xs text-muted-foreground">
+                                Quad
+                              </span>
+                              <span className="font-mono font-bold text-foreground tabular-nums">
+                                {hotel.quadPriceSar
+                                  ? `${hotel.quadPriceSar}`
+                                  : "-"}
+                              </span>
+                            </div>
+                            <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
+                              <span className="font-sans text-xs text-muted-foreground">
+                                Triple
+                              </span>
+                              <span className="font-mono font-bold text-foreground tabular-nums">
+                                {hotel.triplePriceSar
+                                  ? `${hotel.triplePriceSar}`
+                                  : "-"}
+                              </span>
+                            </div>
+                            <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
+                              <span className="font-sans text-xs text-muted-foreground">
+                                Double
+                              </span>
+                              <span className="font-mono font-bold text-foreground tabular-nums">
+                                {hotel.doublePriceSar
+                                  ? `${hotel.doublePriceSar}`
+                                  : "-"}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="grid grid-cols-4 gap-1.5 text-center text-xs">
-                          <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
-                            <span className="font-sans text-xs text-muted-foreground">
-                              Share
-                            </span>
-                            <span className="font-mono font-bold text-foreground tabular-nums">
-                              {hotel.sharingPriceSar
-                                ? `${hotel.sharingPriceSar}`
-                                : "-"}
-                            </span>
-                          </div>
-                          <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
-                            <span className="font-sans text-xs text-muted-foreground">
-                              Quad
-                            </span>
-                            <span className="font-mono font-bold text-foreground tabular-nums">
-                              {hotel.quadPriceSar
-                                ? `${hotel.quadPriceSar}`
-                                : "-"}
-                            </span>
-                          </div>
-                          <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
-                            <span className="font-sans text-xs text-muted-foreground">
-                              Triple
-                            </span>
-                            <span className="font-mono font-bold text-foreground tabular-nums">
-                              {hotel.triplePriceSar
-                                ? `${hotel.triplePriceSar}`
-                                : "-"}
-                            </span>
-                          </div>
-                          <div className="flex flex-col gap-0.5 rounded bg-background p-1.5">
-                            <span className="font-sans text-xs text-muted-foreground">
-                              Double
-                            </span>
-                            <span className="font-mono font-bold text-foreground tabular-nums">
-                              {hotel.doublePriceSar
-                                ? `${hotel.doublePriceSar}`
-                                : "-"}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
+                      )}
                     </div>
                   </div>
 
                   {/* Bottom Actions Bar */}
                   <div className="flex items-center justify-between border-t border-border/80 bg-muted/10 px-4 py-2.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        hotel.id && handleToggle(hotel.id, hotel.isActive)
-                      }
-                      className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-75 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
-                    >
-                      {hotel.isActive ? (
-                        <>
-                          <CheckCircle2
-                            className="size-4 text-status-success"
-                            aria-hidden="true"
-                          />
-                          <span className="font-semibold text-status-success">
-                            Active
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <XCircle
-                            className="size-4 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                          <span className="text-muted-foreground">Hidden</span>
-                        </>
-                      )}
-                    </button>
-
-                    <div className="flex items-center gap-1">
-                      {hotel.id && (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={isFiltered || globalIdx <= 0}
-                            onClick={() => hotel.id && handleMove(hotel.id, -1)}
-                            aria-label={`Move ${hotel.name} earlier`}
-                            className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                            title={
-                              isFiltered
-                                ? "Clear filters to reorder"
-                                : "Move Earlier"
-                            }
-                          >
-                            <ArrowUp className="size-3.5" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={
-                              isFiltered || globalIdx >= hotels.length - 1
-                            }
-                            onClick={() => hotel.id && handleMove(hotel.id, 1)}
-                            aria-label={`Move ${hotel.name} later`}
-                            className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                            title={
-                              isFiltered
-                                ? "Clear filters to reorder"
-                                : "Move Later"
-                            }
-                          >
-                            <ArrowDown
-                              className="size-3.5"
+                    {canManageCatalog ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          hotel.id && handleToggle(hotel.id, hotel.isActive)
+                        }
+                        className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-75 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+                      >
+                        {hotel.isActive ? (
+                          <>
+                            <CheckCircle2
+                              className="size-4 text-status-success"
                               aria-hidden="true"
                             />
-                          </Button>
-                        </>
-                      )}
-                      <HotelDialog
-                        hotel={hotel}
-                        trigger={
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Edit ${hotel.name}`}
-                            className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                            title="Edit Hotel"
-                          >
-                            <Edit2 className="size-3.5" aria-hidden="true" />
-                          </Button>
-                        }
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Delete ${hotel.name}`}
-                        onClick={() =>
-                          hotel.id && requestDelete(hotel.id, hotel.name)
-                        }
-                        className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Delete Hotel"
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </div>
+                            <span className="font-semibold text-status-success">
+                              Active
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span className="text-muted-foreground">
+                              Hidden
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5 font-medium">
+                        {hotel.isActive ? (
+                          <>
+                            <CheckCircle2
+                              className="size-4 text-status-success"
+                              aria-hidden="true"
+                            />
+                            <span className="font-semibold text-status-success">
+                              Active
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span className="text-muted-foreground">
+                              Hidden
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {canManageCatalog && (
+                      <div className="flex items-center gap-1">
+                        {hotel.id && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={isFiltered || globalIdx <= 0}
+                              onClick={() =>
+                                hotel.id && handleMove(hotel.id, -1)
+                              }
+                              aria-label={`Move ${hotel.name} earlier`}
+                              className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                              title={
+                                isFiltered
+                                  ? "Clear filters to reorder"
+                                  : "Move Earlier"
+                              }
+                            >
+                              <ArrowUp
+                                className="size-3.5"
+                                aria-hidden="true"
+                              />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={
+                                isFiltered || globalIdx >= hotels.length - 1
+                              }
+                              onClick={() =>
+                                hotel.id && handleMove(hotel.id, 1)
+                              }
+                              aria-label={`Move ${hotel.name} later`}
+                              className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                              title={
+                                isFiltered
+                                  ? "Clear filters to reorder"
+                                  : "Move Later"
+                              }
+                            >
+                              <ArrowDown
+                                className="size-3.5"
+                                aria-hidden="true"
+                              />
+                            </Button>
+                          </>
+                        )}
+                        <HotelDialog
+                          hotel={hotel}
+                          trigger={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`Edit ${hotel.name}`}
+                              className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                              title="Edit Hotel"
+                            >
+                              <Edit2 className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          }
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Delete ${hotel.name}`}
+                          onClick={() =>
+                            hotel.id && requestDelete(hotel.id, hotel.name)
+                          }
+                          className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Delete Hotel"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )
@@ -847,39 +891,41 @@ export function HotelsClient({ initialHotels }: HotelsClientProps) {
         </div>
       )}
 
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) setDeleteTarget(null)
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
-              <Trash2 className="size-5" aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle>Remove hotel from catalog?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes{" "}
-              <span className="font-semibold text-foreground">
-                &ldquo;{deleteTarget?.name}&rdquo;
-              </span>{" "}
-              from your hotel inventory. Referenced properties are safely
-              deactivated.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={isDeleting}
-              onClick={confirmDelete}
-            >
-              {isDeleting ? "Removing..." : "Remove Hotel"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canManageCatalog && (
+        <AlertDialog
+          open={Boolean(deleteTarget)}
+          onOpenChange={(open) => {
+            if (!open && !isDeleting) setDeleteTarget(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>Remove hotel from catalog?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes{" "}
+                <span className="font-semibold text-foreground">
+                  &ldquo;{deleteTarget?.name}&rdquo;
+                </span>{" "}
+                from your hotel inventory. Referenced properties are safely
+                deactivated.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={confirmDelete}
+              >
+                {isDeleting ? "Removing..." : "Remove Hotel"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   )
 }

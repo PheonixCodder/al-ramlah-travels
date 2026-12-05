@@ -26,6 +26,7 @@ export interface RateHintApplicationInput {
   totalKsaDays?: number | null
   ksaArrivalDate?: string | null
   ksaDepartureDate?: string | null
+  lockedVisaRatePerPersonPkr?: number | null
   totalPassportCount: number
   bedAndSeatCount: number
   ziyaratScope?: "makkah_only" | "madinah_only" | "both" | null
@@ -35,7 +36,7 @@ export interface RateHintApplicationInput {
     hotelId: string
     nights: number
     roomCategory: "shared" | "private"
-    sharedRoomType?: "sharing" | "double" | "triple" | "quad" | null
+    sharedRoomType?: "sharing" | "quint" | "double" | "triple" | "quad" | null
     privateRoomAllocation?: {
       double?: number
       triple?: number
@@ -139,6 +140,27 @@ export function calculateApplicationRateHints(
       totalSar: 0,
       totalPkr: 0,
       breakdownLabel: "Visa not included in application",
+    }
+  } else if (
+    !application.includeHotels &&
+    application.lockedVisaRatePerPersonPkr != null &&
+    Number.isFinite(application.lockedVisaRatePerPersonPkr) &&
+    application.lockedVisaRatePerPersonPkr > 0
+  ) {
+    const lockedPerPaxPkr = Math.round(application.lockedVisaRatePerPersonPkr)
+    const totalPkr = Math.round(lockedPerPaxPkr * passports)
+    let days = application.totalKsaDays
+    if (!days && application.ksaArrivalDate && application.ksaDepartureDate) {
+      days =
+        nightsBetween(application.ksaArrivalDate, application.ksaDepartureDate) +
+        1
+    }
+    const totalDays = Math.max(1, days ?? 14)
+    const tierLabel = totalDays <= 30 ? "Short-Term ≤30d" : "Long-Term >30d"
+    visaHint = {
+      totalSar: 0,
+      totalPkr,
+      breakdownLabel: `${passports} pax @ Locked PKR ${lockedPerPaxPkr.toLocaleString()}/pax (${tierLabel})`,
     }
   } else {
     let days = application.totalKsaDays
@@ -258,12 +280,32 @@ export function calculateApplicationRateHints(
       const totalMealSar = mealSarPerPaxPerNight * beds * nights
 
       if (stay.roomCategory === "shared") {
-        const sharingPrice =
+        const fallbackSharing =
           hotel?.sharingPriceSar && hotel.sharingPriceSar > 0
             ? hotel.sharingPriceSar
             : hotel?.quadPriceSar && hotel.quadPriceSar > 0
               ? Math.round(hotel.quadPriceSar / 4)
               : 40
+
+        let sharingPrice: number
+        if (stay.sharedRoomType === "double") {
+          sharingPrice =
+            hotel?.doublePriceSar && hotel.doublePriceSar > 0
+              ? Math.round(hotel.doublePriceSar / 2)
+              : fallbackSharing
+        } else if (stay.sharedRoomType === "triple") {
+          sharingPrice =
+            hotel?.triplePriceSar && hotel.triplePriceSar > 0
+              ? Math.round(hotel.triplePriceSar / 3)
+              : fallbackSharing
+        } else if (stay.sharedRoomType === "quad") {
+          sharingPrice =
+            hotel?.quadPriceSar && hotel.quadPriceSar > 0
+              ? Math.round(hotel.quadPriceSar / 4)
+              : fallbackSharing
+        } else {
+          sharingPrice = fallbackSharing
+        }
         const staySar = sharingPrice * beds * nights + totalMealSar
         cityTotalSar += staySar
         labels.push(

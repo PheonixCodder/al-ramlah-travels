@@ -59,7 +59,7 @@ export function UmrahDeparturesSchedule({
   defaultQuadPricePkr,
   packageMode = "with_flight",
   caption = "Select a departure gateway and date to calculate your family total in the reservation panel.",
-  emptyBuilderHref = "/?preset=complete_umrah#journey-builder",
+  emptyBuilderHref = "/custom-umrah?preset=complete_umrah",
 }: UmrahDeparturesScheduleProps): React.ReactElement {
   const todayPkt = useMemo(() => getTodayPktIso(), [])
   const [gatewayFilter, setGatewayFilter] = useState<string>("all")

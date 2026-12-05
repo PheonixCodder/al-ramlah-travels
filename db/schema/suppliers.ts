@@ -105,7 +105,7 @@ export const vendorSyncItems = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     supplierId: uuid("supplier_id")
       .notNull()
-      .references(() => suppliers.id, { onDelete: "cascade" }),
+      .references(() => suppliers.id, { onDelete: "restrict" }),
     itemKind: vendorSyncKindEnum("item_kind").notNull(),
     vendorExternalRef: varchar("vendor_external_ref", {
       length: 160,

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { cookies, headers } from "next/headers"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { db, withTransaction, type DbOrTx } from "@/db"
@@ -15,6 +15,12 @@ import type {
 import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
 import { getCompanyInfo, type ResolvedCompanyInfo } from "@/lib/company-info"
+import {
+  computeDefaultDepositRequiredPkr,
+  computeDeterministicPaymentStatus,
+  isVoucherPaymentUnlocked,
+  summarizeLedgerEntries,
+} from "@/lib/domain/payment-ledger"
 import {
   computePassportValidityCutoffDate,
   decryptDocumentPortalPath,
@@ -40,6 +46,7 @@ import {
   type PassportExpiryEvaluation,
   type TravellerSlotReconciliationPlan,
 } from "@/lib/domain/pilgrim-documents"
+import { computeInventorySeatStatus } from "@/lib/domain/seat-status"
 import { logger } from "@/lib/logger"
 import { enforceRateLimit, extractClientIp } from "@/lib/rate-limit"
 import { sendPilgrimDocumentPortalEmail } from "@/lib/security/mailer"
@@ -50,6 +57,7 @@ import {
   readR2ObjectHeaderBytes,
 } from "@/lib/storage/r2"
 import { sniffAllowedBinaryMagicBytes } from "@/lib/storage/upload-security"
+import { resolveServerBookingOptionPricing } from "@/lib/umrah/flight-matrix-engine"
 import {
   commitDocumentUploadSchema,
   expiryOverrideSchema,
@@ -76,6 +84,10 @@ export type PilgrimDocumentActionErrorCode =
   | "SLOT_LOCKED_APPROVED"
   | "SLOT_PURGED_LOCKED"
   | "PASSPORT_EXPIRY_TOO_SOON"
+  | "DUPLICATE_PASSPORT_NUMBER"
+  | "REPRICING_REQUIRED"
+  | "BATCH_CLOSED"
+  | "TICKET_CLOSED"
   | "INVALID_STORAGE_KEY_PREFIX"
   | "INVALID_DOCUMENT_BINARY"
   | "DESTRUCTIVE_SLOT_REDUCTION"
@@ -814,23 +826,153 @@ async function loadHydratedTravellersAndProgress(
   }
 }
 
-function computeInventoryBatchStatus(
-  bookedSeats: number,
-  totalSeats: number,
-  currentStatus: "open" | "filling_fast" | "sold_out" | "closed",
-  preserveClosed: boolean
-): "open" | "filling_fast" | "sold_out" | "closed" {
-  if (preserveClosed && currentStatus === "closed") {
-    return "closed"
+const updateTravellerCountsWithRepriceSchema =
+  updateTravellerCountsSchema.and(
+    z.object({
+      updatedAgreedTotalPkr: z.number().int().nonnegative().optional(),
+    })
+  )
+
+function isDuplicatePassportPgError(err: unknown): boolean {
+  let current: unknown = err
+  let depth = 0
+  while (current && typeof current === "object" && depth < 6) {
+    const candidate = current as {
+      code?: unknown
+      constraint?: unknown
+      detail?: unknown
+      cause?: unknown
+    }
+    if (candidate.code === "23505") {
+      const info =
+        `${String(candidate.constraint ?? "")} ${String(candidate.detail ?? "")}`.toLowerCase()
+      if (info.includes("passport") || info.includes("travellers")) {
+        return true
+      }
+    }
+    current = candidate.cause
+    depth += 1
   }
-  const remaining = totalSeats - bookedSeats
-  if (totalSeats <= 0 || remaining <= 0) {
-    return "sold_out"
+  return false
+}
+
+async function resolveGroupBookingUnitRatesTx(
+  tx: DbOrTx,
+  params: {
+    packageId: string
+    departureId: string | null
+    optionCode: string | null
+    roomType: string | null
   }
-  if (remaining <= 5) {
-    return "filling_fast"
+): Promise<{
+  unitRetailPkr: number
+  unitNetPkr: number | null
+  infantRetailPkr: number
+  infantNetPkr: number | null
+} | null> {
+  const validRoomTypes = [
+    "sharing",
+    "quint",
+    "quad",
+    "triple",
+    "double",
+  ] as const
+  const roomType = (
+    params.roomType &&
+    (validRoomTypes as readonly string[]).includes(params.roomType)
+      ? params.roomType
+      : "quad"
+  ) as (typeof validRoomTypes)[number]
+
+  try {
+    const serverPricing = await resolveServerBookingOptionPricing({
+      packageId: params.packageId,
+      departureId: params.departureId,
+      optionCode: params.optionCode,
+      roomType,
+    })
+    if (serverPricing && serverPricing.unitRetailPkr > 0) {
+      return {
+        unitRetailPkr: serverPricing.unitRetailPkr,
+        unitNetPkr: serverPricing.unitNetPkr,
+        infantRetailPkr: serverPricing.infantRetailPkr,
+        infantNetPkr: serverPricing.infantNetPkr,
+      }
+    }
+  } catch {
+    // Fall back to direct package/departure lookup in tx
   }
-  return "open"
+
+  const [pkg] = await tx
+    .select()
+    .from(schema.groupPackages)
+    .where(eq(schema.groupPackages.id, params.packageId))
+    .limit(1)
+  if (!pkg) {
+    return null
+  }
+
+  let dep: typeof schema.groupDepartures.$inferSelect | undefined
+  if (params.departureId) {
+    const [depRow] = await tx
+      .select()
+      .from(schema.groupDepartures)
+      .where(eq(schema.groupDepartures.id, params.departureId))
+      .limit(1)
+    dep = depRow
+  }
+
+  const cleanOptCode = params.optionCode?.trim() || ""
+  const matchedOpt =
+    cleanOptCode && pkg.multiHotelOptions?.length
+      ? pkg.multiHotelOptions.find(
+          (opt) => opt.pkgCode === cleanOptCode || opt.label === cleanOptCode
+        )
+      : undefined
+
+  let unitRetailPkr = 0
+  let unitNetPkr: number | null = null
+
+  if (matchedOpt) {
+    if (roomType === "sharing") {
+      unitRetailPkr = matchedOpt.sharingPricePkr
+      unitNetPkr = matchedOpt.netSharingPkr ?? pkg.netSharingPkr ?? null
+    } else if (roomType === "quint") {
+      unitRetailPkr = matchedOpt.quintPricePkr ?? pkg.quintPricePkr ?? 0
+      unitNetPkr = matchedOpt.netQuintPkr ?? pkg.netQuintPkr ?? null
+    } else if (roomType === "quad") {
+      unitRetailPkr = matchedOpt.quadPricePkr
+      unitNetPkr = matchedOpt.netQuadPkr ?? pkg.netQuadPkr ?? null
+    } else if (roomType === "triple") {
+      unitRetailPkr = matchedOpt.triplePricePkr
+      unitNetPkr = matchedOpt.netTriplePkr ?? pkg.netTriplePkr ?? null
+    } else {
+      unitRetailPkr = matchedOpt.doublePricePkr
+      unitNetPkr = matchedOpt.netDoublePkr ?? pkg.netDoublePkr ?? null
+    }
+  } else if (roomType === "sharing") {
+    unitRetailPkr = dep?.sharingPriceOverridePkr ?? pkg.sharingPricePkr
+    unitNetPkr = pkg.netSharingPkr ?? null
+  } else if (roomType === "quint") {
+    unitRetailPkr = dep?.quintPriceOverridePkr ?? pkg.quintPricePkr
+    unitNetPkr = pkg.netQuintPkr ?? null
+  } else if (roomType === "quad") {
+    unitRetailPkr = dep?.quadPriceOverridePkr ?? pkg.quadPricePkr
+    unitNetPkr = pkg.netQuadPkr ?? null
+  } else if (roomType === "triple") {
+    unitRetailPkr = dep?.triplePriceOverridePkr ?? pkg.triplePricePkr
+    unitNetPkr = pkg.netTriplePkr ?? null
+  } else {
+    unitRetailPkr = dep?.doublePriceOverridePkr ?? pkg.doublePricePkr
+    unitNetPkr = pkg.netDoublePkr ?? null
+  }
+
+  return {
+    unitRetailPkr: Math.max(0, unitRetailPkr),
+    unitNetPkr,
+    infantRetailPkr: Math.max(0, pkg.infantPricePkr ?? 0),
+    infantNetPkr: pkg.netInfantPkr ?? null,
+  }
 }
 
 // ==========================================
@@ -1459,6 +1601,33 @@ export async function savePilgrimTravellerDetailsAction(
       }
     }
 
+    const cleanPassport = passportNumber.trim().toUpperCase()
+    if (cleanPassport.length > 0) {
+      const [duplicatePassport] = await tx
+        .select({ id: schema.applicationTravellers.id })
+        .from(schema.applicationTravellers)
+        .where(
+          and(
+            eq(schema.applicationTravellers.applicationId, app.id),
+            ne(schema.applicationTravellers.id, travellerRow.id),
+            sql`upper(btrim(${schema.applicationTravellers.passportNumber})) = ${cleanPassport}`
+          )
+        )
+        .limit(1)
+
+      if (duplicatePassport) {
+        return {
+          ok: false,
+          err: {
+            success: false,
+            statusCode: 422,
+            code: "DUPLICATE_PASSPORT_NUMBER",
+            error: `Another traveller on this booking already uses passport number ${cleanPassport}.`,
+          },
+        }
+      }
+    }
+
     const resetOverride = shouldResetPassportExpiryOverride(
       travellerRow.passport_expiry_date,
       passportExpiryDate
@@ -1488,20 +1657,35 @@ export async function savePilgrimTravellerDetailsAction(
     }
 
     const now = new Date()
-    await tx
-      .update(schema.applicationTravellers)
-      .set({
-        fullName,
-        passportNumber,
-        passportExpiryDate,
-        nationalIdNumber,
-        ...(resetOverride
-          ? { expiryOverrideByStaff: false, expiryOverrideReason: null }
-          : {}),
-        piiPurgedAt: null,
-        updatedAt: now,
-      })
-      .where(eq(schema.applicationTravellers.id, travellerRow.id))
+    try {
+      await tx
+        .update(schema.applicationTravellers)
+        .set({
+          fullName,
+          passportNumber: cleanPassport,
+          passportExpiryDate,
+          nationalIdNumber,
+          ...(resetOverride
+            ? { expiryOverrideByStaff: false, expiryOverrideReason: null }
+            : {}),
+          piiPurgedAt: null,
+          updatedAt: now,
+        })
+        .where(eq(schema.applicationTravellers.id, travellerRow.id))
+    } catch (updateErr: unknown) {
+      if (isDuplicatePassportPgError(updateErr)) {
+        return {
+          ok: false,
+          err: {
+            success: false,
+            statusCode: 422,
+            code: "DUPLICATE_PASSPORT_NUMBER",
+            error: `Another traveller on this booking already uses passport number ${cleanPassport}.`,
+          },
+        }
+      }
+      throw updateErr
+    }
 
     await recordAuditLog(
       {
@@ -2315,12 +2499,15 @@ export async function updateApplicationTravellerCountsAction(
       adults: number
       children: number
       infants: number
+      agreedTotalPkr: number
+      depositRequiredPkr: number
+      paymentStatus: string
     }
   | PilgrimDocumentActionError
 > {
   const session = await requireAdmin()
 
-  const parsed = updateTravellerCountsSchema.safeParse(rawInput)
+  const parsed = updateTravellerCountsWithRepriceSchema.safeParse(rawInput)
   if (!parsed.success) {
     return {
       success: false,
@@ -2338,29 +2525,48 @@ export async function updateApplicationTravellerCountsAction(
     children,
     infants,
     confirmDestructiveReduction,
+    updatedAgreedTotalPkr,
   } = parsed.data
+  const clientIp = await resolveClientIp(rawInput)
 
   const txResult = await withTransaction<
     | {
         ok: true
         portalPath: string | null
         storageKeysToDelete: string[]
+        agreedTotalPkr: number
+        depositRequiredPkr: number
+        paymentStatus: string
       }
     | { ok: false; err: PilgrimDocumentActionError }
   >(async (tx) => {
     const lockedRes = await tx.execute(
-      sql`SELECT id, status::text AS status, adults, children, infants, group_departure_id, group_ticket_id, document_portal_token_encrypted FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      sql`SELECT id, source::text AS source, preset_mode::text AS preset_mode, status::text AS status, adults, children, infants, group_package_id, group_departure_id, group_ticket_id, selected_room_type::text AS selected_room_type, selected_hotel_option_code, locked_visa_rate_per_person_pkr, calculated_visa_total_pkr, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, supplier_net_cost_pkr, commission_pkr, voucher_token, document_portal_token_encrypted FROM applications WHERE id = ${applicationId} FOR UPDATE`
     )
     const appRow = (
       lockedRes as unknown as {
         rows?: Array<{
           id: string
+          source: string
+          preset_mode: string
           status: string
           adults: number
           children: number
           infants: number
+          group_package_id: string | null
           group_departure_id: string | null
           group_ticket_id: string | null
+          selected_room_type: string | null
+          selected_hotel_option_code: string | null
+          locked_visa_rate_per_person_pkr: number | string | null
+          calculated_visa_total_pkr: number | string | null
+          agreed_total_pkr: number | string
+          deposit_required_pkr: number | string
+          amount_paid_pkr: number | string
+          payment_status: string
+          supplier_net_cost_pkr: number | string
+          commission_pkr: number | string
+          voucher_token: string | null
           document_portal_token_encrypted: string | null
         }>
       }
@@ -2417,12 +2623,23 @@ export async function updateApplicationTravellerCountsAction(
     }
 
     const now = new Date()
-    const prevBedAndSeatCount = Math.max(
+    const prevAdults = Math.max(0, Math.floor(Number(appRow.adults)))
+    const prevChildren = Math.max(0, Math.floor(Number(appRow.children)))
+    const prevInfants = Math.max(0, Math.floor(Number(appRow.infants)))
+    const prevBedAndSeatCount = Math.max(0, prevAdults + prevChildren)
+    const prevTotalPassportCount = Math.max(
       0,
-      Math.floor(appRow.adults) + Math.floor(appRow.children)
+      prevAdults + prevChildren + prevInfants
     )
+
     const nextBedAndSeatCount = adults + children
+    const nextTotalPassportCount = adults + children + infants
+
     const seatDelta = nextBedAndSeatCount - prevBedAndSeatCount
+    const adultDelta = adults - prevAdults
+    const childDelta = children - prevChildren
+    const infantDelta = infants - prevInfants
+    const passportDelta = nextTotalPassportCount - prevTotalPassportCount
 
     if (
       appRow.status === "approved" &&
@@ -2430,12 +2647,13 @@ export async function updateApplicationTravellerCountsAction(
       seatDelta !== 0
     ) {
       const depRes = await tx.execute(
-        sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${appRow.group_departure_id} FOR UPDATE`
+        sql`SELECT id, package_id, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${appRow.group_departure_id} FOR UPDATE`
       )
       const depRow = (
         depRes as unknown as {
           rows?: Array<{
             id: string
+            package_id: string
             total_seats: number
             booked_seats: number
             status: "open" | "filling_fast" | "sold_out" | "closed"
@@ -2444,29 +2662,55 @@ export async function updateApplicationTravellerCountsAction(
       ).rows?.[0]
 
       if (depRow) {
-        if (seatDelta > 0 && depRow.booked_seats + seatDelta > depRow.total_seats) {
-          const remaining = Math.max(
-            0,
-            depRow.total_seats - depRow.booked_seats
-          )
-          return {
-            ok: false,
-            err: {
-              success: false,
-              statusCode: 409,
-              code: "INSUFFICIENT_SEATS",
-              error: `Insufficient seats in departure batch: ${remaining} available, ${seatDelta} additional seated pilgrim(s) required.`,
-            },
+        if (seatDelta > 0) {
+          const owningPackageId = appRow.group_package_id ?? depRow.package_id
+          const [pkgRow] = await tx
+            .select({ isActive: schema.groupPackages.isActive })
+            .from(schema.groupPackages)
+            .where(eq(schema.groupPackages.id, owningPackageId))
+            .limit(1)
+
+          if (
+            depRow.status === "closed" ||
+            !pkgRow ||
+            pkgRow.isActive === false
+          ) {
+            return {
+              ok: false,
+              err: {
+                success: false,
+                statusCode: 409,
+                code: "BATCH_CLOSED",
+                error:
+                  "Cannot add travellers onto a closed or inactive departure batch.",
+              },
+            }
+          }
+
+          if (depRow.booked_seats + seatDelta > depRow.total_seats) {
+            const remaining = Math.max(
+              0,
+              depRow.total_seats - depRow.booked_seats
+            )
+            return {
+              ok: false,
+              err: {
+                success: false,
+                statusCode: 409,
+                code: "INSUFFICIENT_SEATS",
+                error: `Insufficient seats in departure batch: ${remaining} available, ${seatDelta} additional seated pilgrim(s) required.`,
+              },
+            }
           }
         }
 
         const newBooked = Math.max(0, depRow.booked_seats + seatDelta)
-        const newBatchStatus = computeInventoryBatchStatus(
-          newBooked,
-          depRow.total_seats,
-          depRow.status,
-          seatDelta < 0
-        )
+        const newBatchStatus = computeInventorySeatStatus({
+          totalSeats: depRow.total_seats,
+          bookedSeats: newBooked,
+          currentStatus: depRow.status,
+          preserveClosed: depRow.status === "closed",
+        })
         await tx
           .update(schema.groupDepartures)
           .set({
@@ -2484,12 +2728,13 @@ export async function updateApplicationTravellerCountsAction(
       seatDelta !== 0
     ) {
       const ticketRes = await tx.execute(
-        sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${appRow.group_ticket_id} FOR UPDATE`
+        sql`SELECT id, is_active, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${appRow.group_ticket_id} FOR UPDATE`
       )
       const ticketRow = (
         ticketRes as unknown as {
           rows?: Array<{
             id: string
+            is_active: boolean
             total_seats: number
             booked_seats: number
             status: "open" | "filling_fast" | "sold_out" | "closed"
@@ -2498,32 +2743,43 @@ export async function updateApplicationTravellerCountsAction(
       ).rows?.[0]
 
       if (ticketRow) {
-        if (
-          seatDelta > 0 &&
-          ticketRow.booked_seats + seatDelta > ticketRow.total_seats
-        ) {
-          const remaining = Math.max(
-            0,
-            ticketRow.total_seats - ticketRow.booked_seats
-          )
-          return {
-            ok: false,
-            err: {
-              success: false,
-              statusCode: 409,
-              code: "INSUFFICIENT_SEATS",
-              error: `Insufficient seats on group ticket batch: ${remaining} available, ${seatDelta} additional seated pilgrim(s) required.`,
-            },
+        if (seatDelta > 0) {
+          if (ticketRow.status === "closed" || ticketRow.is_active === false) {
+            return {
+              ok: false,
+              err: {
+                success: false,
+                statusCode: 409,
+                code: "TICKET_CLOSED",
+                error:
+                  "Cannot add travellers onto a closed or inactive group ticket batch.",
+              },
+            }
+          }
+          if (ticketRow.booked_seats + seatDelta > ticketRow.total_seats) {
+            const remaining = Math.max(
+              0,
+              ticketRow.total_seats - ticketRow.booked_seats
+            )
+            return {
+              ok: false,
+              err: {
+                success: false,
+                statusCode: 409,
+                code: "INSUFFICIENT_SEATS",
+                error: `Insufficient seats on group ticket batch: ${remaining} available, ${seatDelta} additional seated pilgrim(s) required.`,
+              },
+            }
           }
         }
 
         const newBooked = Math.max(0, ticketRow.booked_seats + seatDelta)
-        const newTicketStatus = computeInventoryBatchStatus(
-          newBooked,
-          ticketRow.total_seats,
-          ticketRow.status,
-          seatDelta < 0
-        )
+        const newTicketStatus = computeInventorySeatStatus({
+          totalSeats: ticketRow.total_seats,
+          bookedSeats: newBooked,
+          currentStatus: ticketRow.status,
+          preserveClosed: ticketRow.status === "closed",
+        })
         await tx
           .update(schema.groupTickets)
           .set({
@@ -2535,14 +2791,318 @@ export async function updateApplicationTravellerCountsAction(
       }
     }
 
+    const lockedVisaRate =
+      appRow.locked_visa_rate_per_person_pkr !== null
+        ? Math.max(
+            0,
+            Math.floor(Number(appRow.locked_visa_rate_per_person_pkr))
+          )
+        : 0
+    const prevCalculatedVisaTotalPkr =
+      appRow.calculated_visa_total_pkr !== null
+        ? Math.max(0, Math.floor(Number(appRow.calculated_visa_total_pkr)))
+        : null
+    const nextCalculatedVisaTotalPkr =
+      lockedVisaRate > 0
+        ? nextTotalPassportCount * lockedVisaRate
+        : prevCalculatedVisaTotalPkr
+
+    const prevAgreedTotalPkr = Math.max(
+      0,
+      Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+    )
+    const prevDepositRequiredPkr = Math.max(
+      0,
+      Math.floor(Number(appRow.deposit_required_pkr ?? 0))
+    )
+    const prevSupplierNetCostPkr = Math.max(
+      0,
+      Math.floor(Number(appRow.supplier_net_cost_pkr ?? 0))
+    )
+    const prevCommissionPkr = Math.max(
+      0,
+      Math.floor(Number(appRow.commission_pkr ?? 0))
+    )
+
+    let nextAgreedTotalPkr = prevAgreedTotalPkr
+    let nextDepositRequiredPkr = prevDepositRequiredPkr
+    let nextAmountPaidPkr = Math.max(
+      0,
+      Math.floor(Number(appRow.amount_paid_pkr ?? 0))
+    )
+    let nextPaymentStatus = appRow.payment_status
+    let nextSupplierNetCostPkr = prevSupplierNetCostPkr
+    let nextCommissionPkr = prevCommissionPkr
+    let nextVoucherToken = appRow.voucher_token
+    let repriced = false
+
+    if (prevAgreedTotalPkr > 0 || updatedAgreedTotalPkr !== undefined) {
+      repriced = true
+      const paymentRows = await tx
+        .select({
+          amountPkr: schema.applicationPayments.amountPkr,
+          entryType: schema.applicationPayments.entryType,
+          verifiedAt: schema.applicationPayments.verifiedAt,
+          voidedAt: schema.applicationPayments.voidedAt,
+        })
+        .from(schema.applicationPayments)
+        .where(eq(schema.applicationPayments.applicationId, applicationId))
+
+      const ledger = summarizeLedgerEntries(paymentRows)
+
+      if (updatedAgreedTotalPkr !== undefined) {
+        if (updatedAgreedTotalPkr <= 0) {
+          return {
+            ok: false,
+            err: {
+              success: false,
+              statusCode: 422,
+              code: "VALIDATION_ERROR",
+              error: "Updated agreed total must be greater than PKR 0.",
+            },
+          }
+        }
+        if (
+          updatedAgreedTotalPkr < ledger.netVerifiedPaidPkr &&
+          session.user.role !== "super_admin"
+        ) {
+          return {
+            ok: false,
+            err: {
+              success: false,
+              statusCode: 403,
+              code: "FORBIDDEN",
+              error:
+                "Forbidden: Only a Super Administrator can lower agreed total below net verified payments.",
+            },
+          }
+        }
+        nextAgreedTotalPkr = updatedAgreedTotalPkr
+        if (nextSupplierNetCostPkr > 0) {
+          nextCommissionPkr = Math.max(
+            0,
+            nextAgreedTotalPkr - nextSupplierNetCostPkr
+          )
+        }
+      } else if (appRow.source === "group_booking" && appRow.group_package_id) {
+        if (seatDelta !== 0 || infantDelta !== 0) {
+          const resolvedRates = await resolveGroupBookingUnitRatesTx(tx, {
+            packageId: appRow.group_package_id,
+            departureId: appRow.group_departure_id,
+            optionCode: appRow.selected_hotel_option_code,
+            roomType: appRow.selected_room_type,
+          })
+
+          if (
+            !resolvedRates ||
+            (seatDelta > 0 && resolvedRates.unitRetailPkr <= 0)
+          ) {
+            if (
+              appRow.status === "approved" &&
+              (seatDelta > 0 || passportDelta > 0)
+            ) {
+              return {
+                ok: false,
+                err: {
+                  success: false,
+                  statusCode: 422,
+                  code: "REPRICING_REQUIRED",
+                  error:
+                    "Selected group room tier has no published unit rate; please specify updatedAgreedTotalPkr.",
+                },
+              }
+            }
+          } else {
+            nextAgreedTotalPkr = Math.max(
+              0,
+              prevAgreedTotalPkr +
+                seatDelta * resolvedRates.unitRetailPkr +
+                infantDelta * resolvedRates.infantRetailPkr
+            )
+            if (prevSupplierNetCostPkr > 0) {
+              if (
+                resolvedRates.unitNetPkr !== null &&
+                resolvedRates.unitNetPkr > 0
+              ) {
+                const effInfantNet =
+                  resolvedRates.infantNetPkr !== null &&
+                  resolvedRates.infantNetPkr > 0
+                    ? resolvedRates.infantNetPkr
+                    : resolvedRates.infantRetailPkr
+                nextSupplierNetCostPkr = Math.max(
+                  0,
+                  prevSupplierNetCostPkr +
+                    seatDelta * resolvedRates.unitNetPkr +
+                    infantDelta * effInfantNet
+                )
+              } else if (prevAgreedTotalPkr > 0) {
+                nextSupplierNetCostPkr = Math.max(
+                  0,
+                  Math.round(
+                    prevSupplierNetCostPkr *
+                      (nextAgreedTotalPkr / prevAgreedTotalPkr)
+                  )
+                )
+              }
+              nextCommissionPkr =
+                nextSupplierNetCostPkr > 0
+                  ? Math.max(0, nextAgreedTotalPkr - nextSupplierNetCostPkr)
+                  : 0
+            }
+          }
+        }
+      } else if (appRow.source === "group_ticket" && appRow.group_ticket_id) {
+        if (adultDelta !== 0 || childDelta !== 0 || infantDelta !== 0) {
+          const [ticketPricing] = await tx
+            .select({
+              adultPricePkr: schema.groupTickets.adultPricePkr,
+              childPricePkr: schema.groupTickets.childPricePkr,
+              infantPricePkr: schema.groupTickets.infantPricePkr,
+              netAdultPkr: schema.groupTickets.netAdultPkr,
+              netChildPkr: schema.groupTickets.netChildPkr,
+              netInfantPkr: schema.groupTickets.netInfantPkr,
+            })
+            .from(schema.groupTickets)
+            .where(eq(schema.groupTickets.id, appRow.group_ticket_id))
+            .limit(1)
+
+          if (ticketPricing) {
+            const adultFare = Math.max(0, ticketPricing.adultPricePkr)
+            const childFare =
+              ticketPricing.childPricePkr > 0
+                ? ticketPricing.childPricePkr
+                : adultFare
+            const infantFare = Math.max(0, ticketPricing.infantPricePkr)
+
+            nextAgreedTotalPkr = Math.max(
+              0,
+              prevAgreedTotalPkr +
+                adultDelta * adultFare +
+                childDelta * childFare +
+                infantDelta * infantFare
+            )
+
+            if (prevSupplierNetCostPkr > 0) {
+              if (
+                ticketPricing.netAdultPkr !== null &&
+                ticketPricing.netAdultPkr > 0
+              ) {
+                const netAdult = ticketPricing.netAdultPkr
+                const netChild =
+                  ticketPricing.netChildPkr !== null &&
+                  ticketPricing.netChildPkr > 0
+                    ? ticketPricing.netChildPkr
+                    : netAdult
+                const netInfant =
+                  ticketPricing.netInfantPkr !== null &&
+                  ticketPricing.netInfantPkr > 0
+                    ? ticketPricing.netInfantPkr
+                    : infantFare
+                nextSupplierNetCostPkr = Math.max(
+                  0,
+                  prevSupplierNetCostPkr +
+                    adultDelta * netAdult +
+                    childDelta * netChild +
+                    infantDelta * netInfant
+                )
+              } else if (prevAgreedTotalPkr > 0) {
+                nextSupplierNetCostPkr = Math.max(
+                  0,
+                  Math.round(
+                    prevSupplierNetCostPkr *
+                      (nextAgreedTotalPkr / prevAgreedTotalPkr)
+                  )
+                )
+              }
+              nextCommissionPkr =
+                nextSupplierNetCostPkr > 0
+                  ? Math.max(0, nextAgreedTotalPkr - nextSupplierNetCostPkr)
+                  : 0
+            }
+          }
+        }
+      } else if (appRow.preset_mode === "visa_only" && lockedVisaRate > 0) {
+        nextAgreedTotalPkr = nextTotalPassportCount * lockedVisaRate
+        if (prevSupplierNetCostPkr > 0 && prevAgreedTotalPkr > 0) {
+          nextSupplierNetCostPkr = Math.max(
+            0,
+            Math.round(
+              prevSupplierNetCostPkr *
+                (nextAgreedTotalPkr / prevAgreedTotalPkr)
+            )
+          )
+          nextCommissionPkr =
+            nextSupplierNetCostPkr > 0
+              ? Math.max(0, nextAgreedTotalPkr - nextSupplierNetCostPkr)
+              : 0
+        }
+      } else if (
+        appRow.status === "approved" &&
+        (seatDelta > 0 || passportDelta > 0)
+      ) {
+        return {
+          ok: false,
+          err: {
+            success: false,
+            statusCode: 422,
+            code: "REPRICING_REQUIRED",
+            error:
+              "Adding travellers to an approved custom booking requires specifying updatedAgreedTotalPkr.",
+          },
+        }
+      }
+
+      const prevDefaultDeposit =
+        computeDefaultDepositRequiredPkr(prevAgreedTotalPkr)
+      nextDepositRequiredPkr =
+        prevDepositRequiredPkr === prevDefaultDeposit
+          ? computeDefaultDepositRequiredPkr(nextAgreedTotalPkr)
+          : nextAgreedTotalPkr > 0
+            ? Math.min(prevDepositRequiredPkr, nextAgreedTotalPkr)
+            : 0
+
+      nextAmountPaidPkr = ledger.netVerifiedPaidPkr
+      nextPaymentStatus = computeDeterministicPaymentStatus({
+        agreedTotalPkr: nextAgreedTotalPkr,
+        depositRequiredPkr: nextDepositRequiredPkr,
+        netVerifiedPaidPkr: ledger.netVerifiedPaidPkr,
+        verifiedRefundsPkr: ledger.verifiedRefundsPkr,
+        applicationStatus: appRow.status,
+      })
+
+      if (
+        !isVoucherPaymentUnlocked({
+          applicationStatus: appRow.status,
+          agreedTotalPkr: nextAgreedTotalPkr,
+          netVerifiedPaidPkr: ledger.netVerifiedPaidPkr,
+          paymentStatus: nextPaymentStatus,
+        })
+      ) {
+        nextVoucherToken = null
+      }
+    }
+
     await tx
       .update(schema.applications)
       .set({
         adults,
         children,
         infants,
-        totalPassportCount: adults + children + infants,
+        totalPassportCount: nextTotalPassportCount,
         bedAndSeatCount: nextBedAndSeatCount,
+        calculatedVisaTotalPkr: nextCalculatedVisaTotalPkr,
+        ...(repriced
+          ? {
+              agreedTotalPkr: nextAgreedTotalPkr,
+              depositRequiredPkr: nextDepositRequiredPkr,
+              amountPaidPkr: nextAmountPaidPkr,
+              paymentStatus:
+                nextPaymentStatus as (typeof schema.applications.$inferInsert)["paymentStatus"],
+              supplierNetCostPkr: nextSupplierNetCostPkr,
+              commissionPkr: nextCommissionPkr,
+              voucherToken: nextVoucherToken,
+            }
+          : {}),
         updatedAt: now,
       })
       .where(eq(schema.applications.id, applicationId))
@@ -2559,19 +3119,28 @@ export async function updateApplicationTravellerCountsAction(
         entityType: "application",
         entityId: applicationId,
         before: {
-          adults: appRow.adults,
-          children: appRow.children,
-          infants: appRow.infants,
+          adults: prevAdults,
+          children: prevChildren,
+          infants: prevInfants,
+          agreedTotalPkr: prevAgreedTotalPkr,
+          depositRequiredPkr: prevDepositRequiredPkr,
+          paymentStatus: appRow.payment_status,
         },
         after: {
           adults,
           children,
           infants,
-          totalPassportCount: adults + children + infants,
+          totalPassportCount: nextTotalPassportCount,
           bedAndSeatCount: nextBedAndSeatCount,
+          agreedTotalPkr: nextAgreedTotalPkr,
+          depositRequiredPkr: nextDepositRequiredPkr,
+          paymentStatus: nextPaymentStatus,
+          voucherRevoked:
+            Boolean(appRow.voucher_token) && nextVoucherToken === null,
           removedSlots: plan.slotsToDelete.length,
           destructiveConfirmed: confirmDestructiveReduction,
         },
+        ipAddress: clientIp,
       },
       tx
     )
@@ -2591,6 +3160,9 @@ export async function updateApplicationTravellerCountsAction(
       ok: true,
       portalPath,
       storageKeysToDelete: plan.storageKeysToDelete,
+      agreedTotalPkr: nextAgreedTotalPkr,
+      depositRequiredPkr: nextDepositRequiredPkr,
+      paymentStatus: nextPaymentStatus,
     }
   })
 
@@ -2620,6 +3192,9 @@ export async function updateApplicationTravellerCountsAction(
     adults,
     children,
     infants,
+    agreedTotalPkr: txResult.agreedTotalPkr,
+    depositRequiredPkr: txResult.depositRequiredPkr,
+    paymentStatus: txResult.paymentStatus,
   }
 }
 

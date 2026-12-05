@@ -54,15 +54,23 @@ export function buildNextConfig(
   const authUrlHost = getHost(env.BETTER_AUTH_URL)
   const r2PublicHostname = getHostname(env.R2_PUBLIC_URL)
 
+  const isVercelPreview = env.VERCEL_ENV === "preview"
+  const vercelProdHost = env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+  const includeVercelProdHost =
+    Boolean(vercelProdHost) &&
+    (isVercelPreview ||
+      (!vercelProdHost!.toLowerCase().endsWith(".vercel.app") &&
+        vercelProdHost!.toLowerCase() !== "*.vercel.app"))
+
   const prodOrigins = [
     appUrlHost,
     authUrlHost,
     "alramlahtravels.com",
     "www.alramlahtravels.com",
-    "al-ramlah-travels.vercel.app",
-    "*.vercel.app",
-    env.VERCEL_URL?.trim(),
-    env.VERCEL_PROJECT_PRODUCTION_URL?.trim(),
+    ...(isVercelPreview
+      ? [env.VERCEL_URL?.trim(), env.VERCEL_BRANCH_URL?.trim()]
+      : []),
+    ...(includeVercelProdHost ? [vercelProdHost] : []),
   ].filter(
     (origin): origin is string =>
       Boolean(
@@ -230,6 +238,11 @@ export function buildNextConfig(
           permanent: true,
         },
         {
+          source: "/status",
+          destination: "/track",
+          permanent: true,
+        },
+        {
           source: "/admin/social",
           destination: "/admin/campaigns?tab=social",
           permanent: true,
@@ -246,7 +259,7 @@ export function buildNextConfig(
         },
         {
           source: "/admin/groups",
-          destination: "/admin/catalog?tab=groups",
+          destination: "/admin/studio?tab=packages",
           permanent: true,
         },
         {
@@ -271,12 +284,12 @@ export function buildNextConfig(
         },
         {
           source: "/admin/messages",
-          destination: "/admin/catalog?tab=messages",
+          destination: "/admin/desk?tab=inquiries",
           permanent: true,
         },
         {
           source: "/admin/users",
-          destination: "/admin/settings?tab=users",
+          destination: "/admin/settings?tab=staff",
           permanent: true,
         },
         {

@@ -15,6 +15,7 @@ import type { SmartInsightItem } from "./smart-insights-banner"
 import {
   buildExecutiveSmartInsights,
   buildTrailingPktMonthKeys,
+  computeSafeOccupancyPercent,
   formatPktMonthShortLabel,
   resolveOverviewRangeBoundsPkt,
   type OverviewRangeKey,
@@ -26,6 +27,17 @@ export interface QueryAdminOverviewOptions {
   applicationIdsFilter?: readonly string[]
 }
 
+export interface InventoryOccupancySummary {
+  departuresTotalSeats: number
+  departuresBookedSeats: number
+  ticketsTotalSeats: number
+  ticketsBookedSeats: number
+  totalSeats: number
+  bookedSeats: number
+  availableSeats: number
+  occupancyPercent: number
+}
+
 export interface AdminOverviewQueryResult {
   rangeKey: OverviewRangeKey
   fromDatePkt?: string
@@ -33,6 +45,8 @@ export interface AdminOverviewQueryResult {
   slaOverdueHours: number
   sarToPkrRate: number
   kpiData: ExecutiveKpiData
+  pendingEstimatePkr: number
+  inventoryOccupancy: InventoryOccupancySummary
   smartInsights: SmartInsightItem[]
   statusChartData: StatusDistributionItem[]
   pillarChartData: PillarDemandItem[]
@@ -50,6 +64,17 @@ function parseSqlBigInt(val: unknown): number {
     return Number.isFinite(n) ? n : 0
   }
   return 0
+}
+
+function computeInclusiveCalendarDays(
+  startIso: string,
+  endIso: string | null | undefined
+): number {
+  if (!endIso) return 1
+  const t1 = Date.parse(`${startIso}T00:00:00Z`)
+  const t2 = Date.parse(`${endIso}T00:00:00Z`)
+  if (!Number.isFinite(t1) || !Number.isFinite(t2) || t2 < t1) return 1
+  return Math.max(1, Math.round((t2 - t1) / 86_400_000) + 1)
 }
 
 export async function queryAdminOverviewMetrics(
@@ -101,7 +126,7 @@ export async function queryAdminOverviewMetrics(
     : sql``
 
   const decisionRangeClause = startUtc
-    ? sql`AND COALESCE(a.decision_at, a.updated_at, a.created_at) >= ${startUtc.toISOString()}::timestamptz`
+    ? sql`AND COALESCE(a.decision_at, a.approved_at, a.created_at) >= ${startUtc.toISOString()}::timestamptz`
     : sql``
 
   const paymentRangeClause = startUtc
@@ -112,17 +137,21 @@ export async function queryAdminOverviewMetrics(
   const oldestMonthKey = trailingMonthKeys[0] ?? todayPktDate.slice(0, 7)
   const trajectoryStartUtc = new Date(`${oldestMonthKey}-01T00:00:00+05:00`)
 
-  // 2. Execute bounded SQL aggregations directly on the `applications` & `application_payments` ledger (`OD-12`)
+  // 2. Execute bounded SQL aggregations directly on the `applications` & `application_payments` ledger (`OD-12`, `Spec 0036`)
   const [
     pipelineAggResult,
     approvedAggResult,
     paymentsAggResult,
     monthlyPaymentsResult,
     monthlyApprovedResult,
+    monthlyQuotedResult,
     topHotelResult,
     topCityResult,
     recentAppsRaw,
     activeDeparturesRaw,
+    activeTicketsRaw,
+    departureOccupancyTotals,
+    ticketOccupancyTotals,
     socialIntegrationsRaw,
   ] = await Promise.all([
     db.execute(sql`
@@ -136,14 +165,17 @@ export async function queryAdminOverviewMetrics(
         COUNT(*) FILTER (WHERE a.status = 'pending_quote' AND a.created_at < ${slaCutoffUtc.toISOString()}::timestamptz)::int AS overdue_sla_count,
         COUNT(*) FILTER (WHERE a.status = 'quoted')::int AS quoted_count,
         COUNT(*) FILTER (WHERE a.status = 'revision_requested')::int AS revision_count,
+        COUNT(*) FILTER (WHERE a.status = 'approved')::int AS cohort_approved_count,
         COUNT(*) FILTER (WHERE a.status = 'rejected')::int AS rejected_count,
         COUNT(*) FILTER (WHERE a.status = 'cancelled')::int AS cancelled_count,
         COUNT(*) FILTER (WHERE a.source = 'custom_builder' AND a.status = 'approved')::int AS custom_approved_count,
         COUNT(*) FILTER (WHERE a.source = 'group_booking' AND a.status = 'approved')::int AS group_approved_count,
         COUNT(*) FILTER (WHERE a.source = 'group_ticket' AND a.status = 'approved')::int AS group_ticket_approved_count,
         COUNT(*) FILTER (WHERE a.source = 'hajj_inquiry' AND a.status = 'approved')::int AS hajj_approved_count,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status IN ('pending_quote', 'revision_requested')), 0)::bigint AS pending_pipeline_pkr,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status = 'quoted'), 0)::bigint AS quoted_only_pkr,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status IN ('pending_quote', 'revision_requested')), 0)::bigint AS pending_estimate_pkr,
+        COALESCE(SUM(a.agreed_total_pkr) FILTER (WHERE a.status = 'quoted' AND a.agreed_total_pkr > 0), 0)::bigint AS quoted_only_pkr,
+        COALESCE(SUM(a.agreed_total_pkr) FILTER (WHERE a.status IN ('quoted', 'approved') AND a.agreed_total_pkr > 0), 0)::bigint AS quoted_pipeline_pkr,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status = 'approved'), 0)::bigint AS cohort_approved_pkr,
         COUNT(*) FILTER (WHERE a.include_visa = true)::int AS visa_pillar_count,
         COUNT(*) FILTER (WHERE a.include_flights = true)::int AS flight_pillar_count,
         COUNT(*) FILTER (WHERE a.include_hotels = true)::int AS hotel_pillar_count,
@@ -189,11 +221,22 @@ export async function queryAdminOverviewMetrics(
     `),
     db.execute(sql`
       SELECT
-        TO_CHAR(COALESCE(a.decision_at, a.updated_at, a.created_at) AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS month_key,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status = 'approved'), 0)::bigint AS approved_pkr,
-        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)) FILTER (WHERE a.status IN ('quoted', 'revision_requested')), 0)::bigint AS quoted_pkr
+        TO_CHAR(COALESCE(a.decision_at, a.approved_at, a.created_at) AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS month_key,
+        COALESCE(SUM(COALESCE(NULLIF(a.agreed_total_pkr, 0), a.calculated_visa_total_pkr, 0)), 0)::bigint AS approved_pkr
       FROM applications a
-      WHERE COALESCE(a.decision_at, a.updated_at, a.created_at) >= ${trajectoryStartUtc.toISOString()}::timestamptz
+      WHERE a.status = 'approved'
+        AND COALESCE(a.decision_at, a.approved_at, a.created_at) >= ${trajectoryStartUtc.toISOString()}::timestamptz
+        ${idScopeClause}
+      GROUP BY 1
+    `),
+    db.execute(sql`
+      SELECT
+        TO_CHAR(COALESCE(a.quote_sent_at, a.created_at) AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS month_key,
+        COALESCE(SUM(a.agreed_total_pkr), 0)::bigint AS quoted_pkr
+      FROM applications a
+      WHERE a.status IN ('quoted', 'approved')
+        AND a.agreed_total_pkr > 0
+        AND COALESCE(a.quote_sent_at, a.created_at) >= ${trajectoryStartUtc.toISOString()}::timestamptz
         ${idScopeClause}
       GROUP BY 1
     `),
@@ -267,6 +310,56 @@ export async function queryAdminOverviewMetrics(
       .limit(5),
     db
       .select({
+        id: schema.groupTickets.id,
+        ticketCode: schema.groupTickets.ticketCode,
+        sector: schema.groupTickets.sector,
+        category: schema.groupTickets.category,
+        airlineNameSnapshot: schema.groupTickets.airlineNameSnapshot,
+        outboundDate: schema.groupTickets.outboundDate,
+        returnDate: schema.groupTickets.returnDate,
+        totalSeats: schema.groupTickets.totalSeats,
+        bookedSeats: schema.groupTickets.bookedSeats,
+        status: schema.groupTickets.status,
+      })
+      .from(schema.groupTickets)
+      .where(
+        and(
+          eq(schema.groupTickets.isActive, true),
+          gte(schema.groupTickets.outboundDate, todayPktDate)
+        )
+      )
+      .orderBy(asc(schema.groupTickets.outboundDate))
+      .limit(5),
+    db
+      .select({
+        totalSeats: sql<number>`COALESCE(SUM(${schema.groupDepartures.totalSeats}), 0)::bigint`,
+        bookedSeats: sql<number>`COALESCE(SUM(${schema.groupDepartures.bookedSeats}), 0)::bigint`,
+      })
+      .from(schema.groupDepartures)
+      .innerJoin(
+        schema.groupPackages,
+        eq(schema.groupDepartures.packageId, schema.groupPackages.id)
+      )
+      .where(
+        and(
+          eq(schema.groupPackages.isActive, true),
+          gte(schema.groupDepartures.departureDate, todayPktDate)
+        )
+      ),
+    db
+      .select({
+        totalSeats: sql<number>`COALESCE(SUM(${schema.groupTickets.totalSeats}), 0)::bigint`,
+        bookedSeats: sql<number>`COALESCE(SUM(${schema.groupTickets.bookedSeats}), 0)::bigint`,
+      })
+      .from(schema.groupTickets)
+      .where(
+        and(
+          eq(schema.groupTickets.isActive, true),
+          gte(schema.groupTickets.outboundDate, todayPktDate)
+        )
+      ),
+    db
+      .select({
         provider: schema.socialIntegrations.provider,
         name: schema.socialIntegrations.name,
         status: schema.socialIntegrations.status,
@@ -303,22 +396,25 @@ export async function queryAdminOverviewMetrics(
   const pendingActionCount = parseSqlBigInt(pRow.pending_action_count)
   const overdueSlaCount = parseSqlBigInt(pRow.overdue_sla_count)
   const quotedCount = parseSqlBigInt(pRow.quoted_count)
+  const cohortApprovedCount = parseSqlBigInt(pRow.cohort_approved_count)
   const rejectedCount = parseSqlBigInt(pRow.rejected_count)
   const cancelledCount = parseSqlBigInt(pRow.cancelled_count)
 
-  const pendingPipelinePkr = parseSqlBigInt(pRow.pending_pipeline_pkr)
+  // Strictly separate unquoted pending estimates from confirmed quoted proposals (`AUD-19`)
+  const pendingEstimatePkr = parseSqlBigInt(pRow.pending_estimate_pkr)
   const quotedOnlyPkr = parseSqlBigInt(pRow.quoted_only_pkr)
-  const quotedPipelinePkr = pendingPipelinePkr + quotedOnlyPkr
+  const quotedPipelinePkr = parseSqlBigInt(pRow.quoted_pipeline_pkr)
+  const cohortApprovedRevenuePkr = parseSqlBigInt(pRow.cohort_approved_pkr)
 
-  const approvedCount = parseSqlBigInt(aRow.approved_count)
   const approvedPilgrimsCount = parseSqlBigInt(aRow.approved_pilgrims_count)
   const approvedRevenuePkr = parseSqlBigInt(aRow.approved_revenue_pkr)
   const unpaidRevenuePkr = parseSqlBigInt(aRow.unpaid_approved_pkr)
   const collectedRevenuePkr = parseSqlBigInt(payRow.collected_revenue_pkr)
 
-  const totalDecidedCount = approvedCount + rejectedCount + cancelledCount
+  // Cohort-aligned approval rate: numerator and denominator share the same `created_at` window
+  const totalDecidedCount = cohortApprovedCount + rejectedCount + cancelledCount
   const approvalRatePercent =
-    totalDecidedCount > 0 ? (approvedCount / totalDecidedCount) * 100 : 0
+    totalDecidedCount > 0 ? (cohortApprovedCount / totalDecidedCount) * 100 : 0
 
   const kpiData: ExecutiveKpiData = {
     collectedRevenuePkr,
@@ -339,7 +435,7 @@ export async function queryAdminOverviewMetrics(
     approvedPilgrimsCount,
   }
 
-  // Build 6-Month PKT Revenue Trajectory
+  // Build 6-Month PKT Revenue Trajectory (cash by verified_at, approved by decision_at/approved_at, quoted by quote_sent_at)
   const cashByMonth = new Map<string, number>()
   for (const r of (
     monthlyPaymentsResult as unknown as {
@@ -351,38 +447,36 @@ export async function queryAdminOverviewMetrics(
     }
   }
 
-  const approvedByMonth = new Map<
-    string,
-    { approvedPkr: number; quotedPkr: number }
-  >()
+  const approvedByMonth = new Map<string, number>()
   for (const r of (
     monthlyApprovedResult as unknown as {
-      rows?: Array<{
-        month_key: string
-        approved_pkr: unknown
-        quoted_pkr: unknown
-      }>
+      rows?: Array<{ month_key: string; approved_pkr: unknown }>
     }
   ).rows ?? []) {
     if (r.month_key) {
-      approvedByMonth.set(r.month_key, {
-        approvedPkr: parseSqlBigInt(r.approved_pkr),
-        quotedPkr: parseSqlBigInt(r.quoted_pkr),
-      })
+      approvedByMonth.set(r.month_key, parseSqlBigInt(r.approved_pkr))
+    }
+  }
+
+  const quotedByMonth = new Map<string, number>()
+  for (const r of (
+    monthlyQuotedResult as unknown as {
+      rows?: Array<{ month_key: string; quoted_pkr: unknown }>
+    }
+  ).rows ?? []) {
+    if (r.month_key) {
+      quotedByMonth.set(r.month_key, parseSqlBigInt(r.quoted_pkr))
     }
   }
 
   const monthlyTrajectoryData: MonthlyRevenueTrajectoryItem[] =
-    trailingMonthKeys.map((monthKey) => {
-      const appMonth = approvedByMonth.get(monthKey)
-      return {
-        monthKey,
-        monthLabel: formatPktMonthShortLabel(monthKey),
-        collectedPkr: cashByMonth.get(monthKey) ?? 0,
-        approvedPkr: appMonth?.approvedPkr ?? 0,
-        quotedPkr: appMonth?.quotedPkr ?? 0,
-      }
-    })
+    trailingMonthKeys.map((monthKey) => ({
+      monthKey,
+      monthLabel: formatPktMonthShortLabel(monthKey),
+      collectedPkr: cashByMonth.get(monthKey) ?? 0,
+      approvedPkr: approvedByMonth.get(monthKey) ?? 0,
+      quotedPkr: quotedByMonth.get(monthKey) ?? 0,
+    }))
 
   const leadSourceData: LeadSourceBreakdownItem[] = [
     {
@@ -415,7 +509,7 @@ export async function queryAdminOverviewMetrics(
     {
       name: "Pending",
       count: pendingActionCount,
-      pkrValue: pendingPipelinePkr,
+      pkrValue: pendingEstimatePkr,
       color: "var(--chart-4)",
     },
     {
@@ -426,8 +520,8 @@ export async function queryAdminOverviewMetrics(
     },
     {
       name: "Approved",
-      count: approvedCount,
-      pkrValue: approvedRevenuePkr,
+      count: cohortApprovedCount,
+      pkrValue: cohortApprovedRevenuePkr,
       color: "var(--status-success)",
     },
     {
@@ -466,27 +560,84 @@ export async function queryAdminOverviewMetrics(
     },
   ]
 
-  const groupDepartures: GroupDepartureOccupancyItem[] =
-    activeDeparturesRaw.map((d) => ({
-      id: d.id,
-      batchCode: d.batchCode,
-      departureDate: d.departureDate,
-      returnDate: d.returnDate,
-      totalSeats: d.totalSeats,
-      bookedSeats: d.bookedSeats,
-      status: d.status,
-      package: {
-        title: d.pkgTitle,
-        tier: d.pkgTier,
-        durationDays: d.pkgDurationDays,
+  const taggedInventoryItems: Array<{
+    kind: "group_departure" | "group_ticket"
+    item: GroupDepartureOccupancyItem
+  }> = [
+    ...activeDeparturesRaw.map((d) => ({
+      kind: "group_departure" as const,
+      item: {
+        id: d.id,
+        batchCode: d.batchCode,
+        departureDate: d.departureDate,
+        returnDate: d.returnDate,
+        totalSeats: d.totalSeats,
+        bookedSeats: d.bookedSeats,
+        status: d.status,
+        package: {
+          title: d.pkgTitle,
+          tier: d.pkgTier,
+          durationDays: d.pkgDurationDays,
+        },
       },
-    }))
+    })),
+    ...activeTicketsRaw.map((t) => ({
+      kind: "group_ticket" as const,
+      item: {
+        id: t.id,
+        batchCode: t.ticketCode,
+        departureDate: t.outboundDate,
+        returnDate: t.returnDate ?? t.outboundDate,
+        totalSeats: t.totalSeats,
+        bookedSeats: t.bookedSeats,
+        status: t.status,
+        package: {
+          title: `Group Ticket: ${t.sector} (${t.airlineNameSnapshot})`,
+          tier: t.category,
+          durationDays: computeInclusiveCalendarDays(
+            t.outboundDate,
+            t.returnDate
+          ),
+        },
+      },
+    })),
+  ].sort((a, b) => a.item.departureDate.localeCompare(b.item.departureDate))
 
-  const nearFullCandidate = groupDepartures.find(
-    (b) =>
-      b.totalSeats > 0 &&
-      b.status !== "closed" &&
-      b.bookedSeats / b.totalSeats >= 0.8
+  const groupDepartures: GroupDepartureOccupancyItem[] = taggedInventoryItems
+    .slice(0, 6)
+    .map((entry) => entry.item)
+
+  const departuresTotalSeats = parseSqlBigInt(
+    departureOccupancyTotals[0]?.totalSeats
+  )
+  const departuresBookedSeats = parseSqlBigInt(
+    departureOccupancyTotals[0]?.bookedSeats
+  )
+  const ticketsTotalSeats = parseSqlBigInt(ticketOccupancyTotals[0]?.totalSeats)
+  const ticketsBookedSeats = parseSqlBigInt(
+    ticketOccupancyTotals[0]?.bookedSeats
+  )
+  const combinedTotalSeats = departuresTotalSeats + ticketsTotalSeats
+  const combinedBookedSeats = departuresBookedSeats + ticketsBookedSeats
+  const inventoryOccupancy: InventoryOccupancySummary = {
+    departuresTotalSeats,
+    departuresBookedSeats,
+    ticketsTotalSeats,
+    ticketsBookedSeats,
+    totalSeats: combinedTotalSeats,
+    bookedSeats: combinedBookedSeats,
+    availableSeats: Math.max(0, combinedTotalSeats - combinedBookedSeats),
+    occupancyPercent: computeSafeOccupancyPercent(
+      combinedBookedSeats,
+      combinedTotalSeats
+    ),
+  }
+
+  const nearFullCandidate = taggedInventoryItems.find(
+    (entry) =>
+      entry.item.totalSeats > 0 &&
+      entry.item.status !== "closed" &&
+      entry.item.bookedSeats / entry.item.totalSeats >= 0.8
   )
 
   const topHotelRow = (
@@ -507,11 +658,12 @@ export async function queryAdminOverviewMetrics(
     expiringSocialIntegrations: socialIntegrationsRaw,
     nearFullBatch: nearFullCandidate
       ? {
-          batchCode: nearFullCandidate.batchCode,
-          packageTitle: nearFullCandidate.package.title,
-          bookedSeats: nearFullCandidate.bookedSeats,
-          totalSeats: nearFullCandidate.totalSeats,
-          departureDate: nearFullCandidate.departureDate,
+          batchCode: nearFullCandidate.item.batchCode,
+          packageTitle: nearFullCandidate.item.package.title,
+          bookedSeats: nearFullCandidate.item.bookedSeats,
+          totalSeats: nearFullCandidate.item.totalSeats,
+          departureDate: nearFullCandidate.item.departureDate,
+          kind: nearFullCandidate.kind,
         }
       : null,
     topHotel: topHotelRow
@@ -603,6 +755,8 @@ export async function queryAdminOverviewMetrics(
     slaOverdueHours,
     sarToPkrRate,
     kpiData,
+    pendingEstimatePkr,
+    inventoryOccupancy,
     smartInsights,
     statusChartData,
     pillarChartData,

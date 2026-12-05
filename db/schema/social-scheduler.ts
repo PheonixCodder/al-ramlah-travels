@@ -1,6 +1,7 @@
-import { relations } from "drizzle-orm"
+import { relations, sql } from "drizzle-orm"
 import {
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -162,6 +163,8 @@ export const scheduledPosts = pgTable(
       .default(180),
     status: scheduledPostStatusEnum("status").notNull().default("draft"),
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    retryCount: integer("retry_count").notNull().default(0),
     triggerRunId: text("trigger_run_id"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
@@ -183,6 +186,10 @@ export const scheduledPosts = pgTable(
       foreignColumns: [table.id],
       name: "fk_scheduled_posts_paired_followup",
     }).onDelete("set null"),
+    check(
+      "chk_scheduled_posts_non_negative_retry_count",
+      sql`${table.retryCount} >= 0`
+    ),
   ]
 )
 

@@ -15,6 +15,9 @@ import {
   buildNeutralTicketCode,
   buildNeutralTicketSlug,
   buildNeutralUmrahPackageSlug,
+  computeSyncedInventoryStatus,
+  computeSyncedTotalSeats,
+  computeVendorInfantRetailPricePkr,
   computeVendorRetailPricePkr,
   formatVendorHotelDistanceLabel,
   inferPackageTierFromSpecs,
@@ -496,6 +499,7 @@ const updateSupplierMarkupSchema = z.object({
     .min(0)
     .max(50_000_000)
     .optional(),
+  overwriteCustomMarkups: z.boolean().optional().default(false),
 })
 
 /**
@@ -566,10 +570,17 @@ export async function updateSupplierMarkupAndRecalculateAction(
         triplePricePkr: number
         doublePricePkr: number
         childWithoutBedPricePkr: number
+        infantPricePkr: number
         multiHotelOptions: (typeof schema.groupPackages.$inferSelect)["multiHotelOptions"]
       }> = []
+      let skippedCustomPackagesCount = 0
 
       for (const pkg of supplierPackages) {
+        if (pkg.hasCustomMarkup === true && !input.overwriteCustomMarkups) {
+          skippedCustomPackagesCount += 1
+          continue
+        }
+
         const hasAnyNet =
           (pkg.netSharingPkr ?? 0) > 0 ||
           (pkg.netQuintPkr ?? 0) > 0 ||
@@ -666,6 +677,14 @@ export async function updateSupplierMarkupAndRecalculateAction(
                 input.umrahMarkupValue
               )
             : pkg.childWithoutBedPricePkr,
+          infantPricePkr:
+            (pkg.netInfantPkr ?? 0) > 0
+              ? computeVendorInfantRetailPricePkr(
+                  pkg.netInfantPkr,
+                  input.umrahMarkupMode,
+                  input.umrahMarkupValue
+                )
+              : pkg.infantPricePkr,
           multiHotelOptions: updatedMulti,
         })
       }
@@ -685,6 +704,7 @@ export async function updateSupplierMarkupAndRecalculateAction(
                 ${u.triplePricePkr}::bigint,
                 ${u.doublePricePkr}::bigint,
                 ${u.childWithoutBedPricePkr}::bigint,
+                ${u.infantPricePkr}::bigint,
                 ${input.umrahMarkupMode}::markup_mode,
                 ${input.umrahMarkupValue}::integer,
                 ${JSON.stringify(u.multiHotelOptions)}::jsonb
@@ -701,23 +721,39 @@ export async function updateSupplierMarkupAndRecalculateAction(
               triple_price_pkr = v.triple_price_pkr,
               double_price_pkr = v.double_price_pkr,
               child_without_bed_price_pkr = v.child_without_bed_price_pkr,
+              infant_price_pkr = v.infant_price_pkr,
               markup_mode = v.markup_mode,
               markup_value = v.markup_value,
+              has_custom_markup = false,
               multi_hotel_options = v.multi_hotel_options,
               updated_at = ${nowIso}::timestamptz
             FROM (VALUES ${valuesSql}) AS v(
               id, sharing_price_pkr, quint_price_pkr, quad_price_pkr,
               triple_price_pkr, double_price_pkr, child_without_bed_price_pkr,
-              markup_mode, markup_value, multi_hotel_options
+              infant_price_pkr, markup_mode, markup_value, multi_hotel_options
             )
             WHERE gp.id = v.id
           `)
         }
       }
 
-      const ticketUpdates = supplierTickets
-        .filter((t) => (t.netAdultPkr ?? 0) > 0)
-        .map((t) => ({
+      const ticketUpdates: Array<{
+        id: string
+        adultPricePkr: number
+        childPricePkr: number
+        infantPricePkr: number
+      }> = []
+      let skippedCustomTicketsCount = 0
+
+      for (const t of supplierTickets) {
+        if (t.hasCustomMarkup === true && !input.overwriteCustomMarkups) {
+          skippedCustomTicketsCount += 1
+          continue
+        }
+        if ((t.netAdultPkr ?? 0) <= 0) {
+          continue
+        }
+        ticketUpdates.push({
           id: t.id,
           adultPricePkr: Math.max(
             1,
@@ -732,7 +768,16 @@ export async function updateSupplierMarkupAndRecalculateAction(
             input.ticketMarkupMode,
             input.ticketMarkupValue
           ),
-        }))
+          infantPricePkr:
+            (t.netInfantPkr ?? 0) > 0
+              ? computeVendorInfantRetailPricePkr(
+                  t.netInfantPkr,
+                  input.ticketMarkupMode,
+                  input.ticketMarkupValue
+                )
+              : t.infantPricePkr,
+        })
+      }
 
       if (ticketUpdates.length > 0) {
         const nowIso = now.toISOString()
@@ -745,6 +790,7 @@ export async function updateSupplierMarkupAndRecalculateAction(
                 ${t.id}::uuid,
                 ${t.adultPricePkr}::bigint,
                 ${t.childPricePkr}::bigint,
+                ${t.infantPricePkr}::bigint,
                 ${input.ticketMarkupMode}::markup_mode,
                 ${input.ticketMarkupValue}::integer
               )`
@@ -756,11 +802,13 @@ export async function updateSupplierMarkupAndRecalculateAction(
             SET
               adult_price_pkr = v.adult_price_pkr,
               child_price_pkr = v.child_price_pkr,
+              infant_price_pkr = v.infant_price_pkr,
               markup_mode = v.markup_mode,
               markup_value = v.markup_value,
+              has_custom_markup = false,
               updated_at = ${nowIso}::timestamptz
             FROM (VALUES ${valuesSql}) AS v(
-              id, adult_price_pkr, child_price_pkr, markup_mode, markup_value
+              id, adult_price_pkr, child_price_pkr, infant_price_pkr, markup_mode, markup_value
             )
             WHERE gt.id = v.id
           `)
@@ -785,8 +833,11 @@ export async function updateSupplierMarkupAndRecalculateAction(
             umrahMarkupValue: input.umrahMarkupValue,
             ticketMarkupMode: input.ticketMarkupMode,
             ticketMarkupValue: input.ticketMarkupValue,
+            overwriteCustomMarkups: input.overwriteCustomMarkups,
             updatedPackagesCount: pkgUpdates.length,
             updatedTicketsCount: ticketUpdates.length,
+            skippedCustomPackagesCount,
+            skippedCustomTicketsCount,
           },
         },
         tx
@@ -796,6 +847,8 @@ export async function updateSupplierMarkupAndRecalculateAction(
         supplierId: input.supplierId,
         updatedPackagesCount: pkgUpdates.length,
         updatedTicketsCount: ticketUpdates.length,
+        skippedCustomPackagesCount,
+        skippedCustomTicketsCount,
       }
     })
 
@@ -1086,7 +1139,11 @@ export async function curateAndPublishStagedFlightGroupAction(
         markupMode,
         markupValue
       )
-      const infantRetail = infantNet ?? 0
+      const infantRetail = computeVendorInfantRetailPricePkr(
+        infantNet,
+        markupMode,
+        markupValue
+      )
 
       const airlineId = await resolveOrCreateAirlineIdTx(
         tx,
@@ -1190,6 +1247,12 @@ export async function curateAndPublishStagedFlightGroupAction(
         )
 
       const now = new Date()
+      const todayPktIso = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now)
       const matchedByPrimaryRef = (
         await tx
           .select({ id: schema.groupPackages.id })
@@ -1206,8 +1269,33 @@ export async function curateAndPublishStagedFlightGroupAction(
           .limit(1)
       )[0]?.id
 
+      let fallbackAutoPkgId: string | null = null
+      if (
+        primaryEntry.isFromMatrix &&
+        !matchedByPrimaryRef &&
+        primaryRow.publishedPackageId
+      ) {
+        const [linkedPkg] = await tx
+          .select({
+            id: schema.groupPackages.id,
+            isCuratedInStudio: schema.groupPackages.isCuratedInStudio,
+            multiHotelOptions: schema.groupPackages.multiHotelOptions,
+          })
+          .from(schema.groupPackages)
+          .where(eq(schema.groupPackages.id, primaryRow.publishedPackageId))
+          .limit(1)
+
+        if (
+          linkedPkg &&
+          !linkedPkg.isCuratedInStudio &&
+          (linkedPkg.multiHotelOptions ?? []).length === 0
+        ) {
+          fallbackAutoPkgId = linkedPkg.id
+        }
+      }
+
       const existingPublishedId = primaryEntry.isFromMatrix
-        ? (matchedByPrimaryRef ?? null)
+        ? (matchedByPrimaryRef ?? fallbackAutoPkgId ?? null)
         : (primaryRow.publishedPackageId ?? matchedByPrimaryRef ?? null)
 
       let existingSlug: string | null = null
@@ -1281,6 +1369,7 @@ export async function curateAndPublishStagedFlightGroupAction(
         netInfantPkr: infantNet,
         markupMode,
         markupValue,
+        isCuratedInStudio: true,
         lastSyncedAt: now,
         multiHotelOptions,
         highlights,
@@ -1309,9 +1398,12 @@ export async function curateAndPublishStagedFlightGroupAction(
         packageRow = inserted!
       }
 
-      let departureId: string | null = primaryEntry.isFromMatrix
-        ? null
-        : (primaryRow.publishedDepartureId ?? null)
+      let departureId: string | null =
+        !primaryEntry.isFromMatrix ||
+        (Boolean(primaryRow.publishedPackageId) &&
+          existingPublishedId === primaryRow.publishedPackageId)
+          ? (primaryRow.publishedDepartureId ?? null)
+          : null
 
       if (
         primaryPkg.packageMode === "with_flight" &&
@@ -1329,17 +1421,6 @@ export async function curateAndPublishStagedFlightGroupAction(
               ? rawRet
               : addDaysToIsoDate(depDate, Math.max(1, durationDays - 1))
 
-          const seats = Math.max(
-            1,
-            input.totalSeatsOverride ?? primaryPkg.seatsAvailable
-          )
-          const batchStatus =
-            primaryPkg.seatsAvailable <= 0 && !input.totalSeatsOverride
-              ? "closed"
-              : seats <= 5
-                ? "filling_fast"
-                : "open"
-
           const flightSummary = [
             `${primaryPkg.outboundFlight.flightNumber} (${depDate}${primaryPkg.outboundFlight.departureTime ? ` ${primaryPkg.outboundFlight.departureTime}` : ""})`,
             primaryPkg.returnFlight
@@ -1355,7 +1436,12 @@ export async function curateAndPublishStagedFlightGroupAction(
                   await tx
                     .select()
                     .from(schema.groupDepartures)
-                    .where(eq(schema.groupDepartures.id, departureId))
+                    .where(
+                      and(
+                        eq(schema.groupDepartures.id, departureId),
+                        eq(schema.groupDepartures.packageId, packageRow.id)
+                      )
+                    )
                     .limit(1)
                 )[0]
               : undefined) ??
@@ -1376,18 +1462,43 @@ export async function curateAndPublishStagedFlightGroupAction(
             )[0]
 
           if (existingDep) {
-            const safeTotal = Math.max(seats, existingDep.bookedSeats, 1)
+            const seatCapacity = input.totalSeatsOverride
+              ? {
+                  totalSeats: Math.max(
+                    1,
+                    existingDep.bookedSeats,
+                    input.totalSeatsOverride
+                  ),
+                  vendorReportedSeats: Math.max(
+                    0,
+                    Math.floor(primaryPkg.seatsAvailable)
+                  ),
+                  soldOutByVendor: false,
+                }
+              : computeSyncedTotalSeats({
+                  existingTotalSeats: existingDep.totalSeats,
+                  bookedSeats: existingDep.bookedSeats,
+                  previousVendorReportedSeats: existingDep.vendorReportedSeats,
+                  nextVendorSeatsAvailable: primaryPkg.seatsAvailable,
+                })
+            const resolvedDepStatus = computeSyncedInventoryStatus({
+              seatCapacity,
+              bookedSeats: existingDep.bookedSeats,
+              currentStatus: existingDep.status,
+              departureDateIso: depDate,
+              todayPktIso,
+              forceClosed: !input.isActive,
+            })
             await tx
               .update(schema.groupDepartures)
               .set({
                 departureCityId,
                 departureDate: depDate,
                 returnDate: retDate,
-                totalSeats: safeTotal,
-                status:
-                  existingDep.bookedSeats >= safeTotal
-                    ? "sold_out"
-                    : batchStatus,
+                totalSeats: seatCapacity.totalSeats,
+                vendorReportedSeats: seatCapacity.vendorReportedSeats,
+                status: resolvedDepStatus,
+                vendorExternalRef: primaryPkg.vendorExternalRef,
                 outboundFlightNumber: primaryPkg.outboundFlight.flightNumber,
                 returnFlightNumber:
                   primaryPkg.returnFlight?.flightNumber ?? null,
@@ -1403,6 +1514,25 @@ export async function curateAndPublishStagedFlightGroupAction(
               .where(eq(schema.groupDepartures.id, existingDep.id))
             departureId = existingDep.id
           } else {
+            const seatCapacity = input.totalSeatsOverride
+              ? {
+                  totalSeats: Math.max(1, input.totalSeatsOverride),
+                  vendorReportedSeats: Math.max(
+                    0,
+                    Math.floor(primaryPkg.seatsAvailable)
+                  ),
+                  soldOutByVendor: false,
+                }
+              : computeSyncedTotalSeats({
+                  nextVendorSeatsAvailable: primaryPkg.seatsAvailable,
+                })
+            const batchStatus = computeSyncedInventoryStatus({
+              seatCapacity,
+              bookedSeats: 0,
+              departureDateIso: depDate,
+              todayPktIso,
+              forceClosed: !input.isActive,
+            })
             const batchCode = await allocateUniqueBatchCodeTx(
               tx,
               supplier.id,
@@ -1416,8 +1546,9 @@ export async function curateAndPublishStagedFlightGroupAction(
                 departureCityId,
                 departureDate: depDate,
                 returnDate: retDate,
-                totalSeats: seats,
+                totalSeats: seatCapacity.totalSeats,
                 bookedSeats: 0,
+                vendorReportedSeats: seatCapacity.vendorReportedSeats,
                 status: batchStatus,
                 vendorExternalRef: primaryPkg.vendorExternalRef,
                 lastSyncedAt: now,
@@ -1522,6 +1653,12 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
       }
 
       const now = new Date()
+      const todayPktIso = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now)
       const publishedTicketIds: string[] = []
       const airlineCache = new Map<string, string | null>()
       const departureCityCache = new Map<string, string | null>()
@@ -1547,7 +1684,11 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
           markupMode,
           markupValue
         )
-        const retailInfant = netInfant ?? 0
+        const retailInfant = computeVendorInfantRetailPricePkr(
+          netInfant,
+          markupMode,
+          markupValue
+        )
 
         const airlineCacheKey = `${(payload.airlineIataCode ?? "").trim().toUpperCase()}::${payload.airlineName.trim().toLowerCase()}`
         let airlineId = airlineCache.get(airlineCacheKey)
@@ -1589,14 +1730,6 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
           )[0]?.id ??
           null
 
-        const seats = Math.max(1, payload.seatsAvailable)
-        const status =
-          payload.seatsAvailable <= 0
-            ? "closed"
-            : seats <= 5
-              ? "filling_fast"
-              : "open"
-
         const safeReturnDate =
           payload.returnDate && payload.returnDate >= payload.outboundDate
             ? payload.returnDate
@@ -1608,15 +1741,31 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
         let savedId: string
         if (existingId) {
           const [existingTicket] = await tx
-            .select({ bookedSeats: schema.groupTickets.bookedSeats })
+            .select({
+              bookedSeats: schema.groupTickets.bookedSeats,
+              totalSeats: schema.groupTickets.totalSeats,
+              vendorReportedSeats: schema.groupTickets.vendorReportedSeats,
+              status: schema.groupTickets.status,
+            })
             .from(schema.groupTickets)
             .where(eq(schema.groupTickets.id, existingId))
             .limit(1)
           const booked = existingTicket?.bookedSeats ?? 0
-          const nextTotal = Math.max(
-            booked + Math.max(0, payload.seatsAvailable),
-            1
-          )
+          const seatCapacity = computeSyncedTotalSeats({
+            existingTotalSeats: existingTicket?.totalSeats ?? null,
+            bookedSeats: booked,
+            previousVendorReportedSeats:
+              existingTicket?.vendorReportedSeats ?? null,
+            nextVendorSeatsAvailable: payload.seatsAvailable,
+          })
+          const updatedTicketStatus = computeSyncedInventoryStatus({
+            seatCapacity,
+            bookedSeats: booked,
+            currentStatus: existingTicket?.status ?? null,
+            departureDateIso: payload.outboundDate,
+            todayPktIso,
+            forceClosed: !input.isActive,
+          })
           const [updated] = await tx
             .update(schema.groupTickets)
             .set({
@@ -1636,8 +1785,9 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
               returnTime: payload.returnTime,
               baggageAllowance: payload.baggage,
               mealIncluded: payload.mealIncluded,
-              totalSeats: nextTotal,
-              status: booked >= nextTotal ? "sold_out" : status,
+              totalSeats: seatCapacity.totalSeats,
+              vendorReportedSeats: seatCapacity.vendorReportedSeats,
+              status: updatedTicketStatus,
               adultPricePkr: retailAdult,
               childPricePkr: retailChild,
               infantPricePkr: retailInfant,
@@ -1656,6 +1806,16 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
             .returning({ id: schema.groupTickets.id })
           savedId = updated!.id
         } else {
+          const seatCapacity = computeSyncedTotalSeats({
+            nextVendorSeatsAvailable: payload.seatsAvailable,
+          })
+          const status = computeSyncedInventoryStatus({
+            seatCapacity,
+            bookedSeats: 0,
+            departureDateIso: payload.outboundDate,
+            todayPktIso,
+            forceClosed: !input.isActive,
+          })
           const { slug, ticketCode } = await allocateUniqueTicketSlugAndCodeTx(
             tx,
             supplier.id,
@@ -1688,8 +1848,9 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
               returnTime: payload.returnTime,
               baggageAllowance: payload.baggage,
               mealIncluded: payload.mealIncluded,
-              totalSeats: seats,
+              totalSeats: seatCapacity.totalSeats,
               bookedSeats: 0,
+              vendorReportedSeats: seatCapacity.vendorReportedSeats,
               status,
               adultPricePkr: retailAdult,
               childPricePkr: retailChild,

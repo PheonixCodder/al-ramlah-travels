@@ -10,7 +10,6 @@ import {
   Plane,
   Coins,
   Globe,
-  Inbox,
   Plus,
   Search,
   MessageCircle,
@@ -82,10 +81,6 @@ import {
   HajjClient,
   type HajjPackageData,
 } from "@/components/admin/catalog/hajj-client"
-import {
-  MessagesClient,
-  type ContactMessageData,
-} from "@/components/admin/catalog/messages-client"
 import type { HotelData } from "@/components/admin/catalog/hotel-dialog"
 import type { VehicleData } from "@/components/admin/catalog/vehicle-dialog"
 import type { SectorData } from "@/components/admin/catalog/sector-dialog"
@@ -131,7 +126,6 @@ export type CatalogTabKey =
   | "hajj"
   | "suppliers"
   | "cms"
-  | "messages"
 
 export function resolveCatalogTab(rawTab?: string | null): {
   tab: CatalogTabKey
@@ -165,10 +159,6 @@ export function resolveCatalogTab(rawTab?: string | null): {
       return { tab: "cms" }
     case "gallery":
       return { tab: "cms", cmsSubTab: "gallery" }
-    case "messages":
-    case "inquiries":
-    case "inbox":
-      return { tab: "messages" }
     default:
       return { tab: "hotels" }
   }
@@ -190,7 +180,6 @@ export interface CatalogHubClientProps {
   heroSlides: HeroSlideData[]
   testimonials: TestimonialData[]
   faqs: FaqData[]
-  contactMessages?: ContactMessageData[]
   canManageCms?: boolean
   isSuperAdmin?: boolean
 }
@@ -264,13 +253,6 @@ const TAB_CONFIG: Array<{
     description:
       "Hero landing slides, pilgrim testimonials, FAQs, and property galleries",
   },
-  {
-    key: "messages",
-    label: "Web Inquiries",
-    icon: Inbox,
-    description:
-      "Public contact-us inquiries, triage notes, and one-click E.164 WhatsApp replies",
-  },
 ]
 
 export function CatalogHubClient({
@@ -289,13 +271,23 @@ export function CatalogHubClient({
   heroSlides,
   testimonials,
   faqs,
-  contactMessages = [],
   canManageCms = true,
   isSuperAdmin = canManageCms,
 }: CatalogHubClientProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+
+  React.useEffect(() => {
+    const rawUrlTab = (searchParams.get("tab") ?? "").trim().toLowerCase()
+    if (
+      rawUrlTab === "messages" ||
+      rawUrlTab === "inquiries" ||
+      rawUrlTab === "inbox"
+    ) {
+      router.replace("/admin/desk?tab=inquiries")
+    }
+  }, [searchParams, router])
 
   const resolvedTab = React.useMemo(() => {
     const urlTab = searchParams.get("tab")
@@ -313,11 +305,6 @@ export function CatalogHubClient({
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
   }
 
-  const unreadMessagesCount = React.useMemo(
-    () => contactMessages.filter((m) => m.status === "unread").length,
-    [contactMessages]
-  )
-
   const tabCounts: Record<CatalogTabKey, number> = {
     hotels: hotels.length,
     visa: visaRates.length || 2,
@@ -327,8 +314,6 @@ export function CatalogHubClient({
     hajj: hajjPackages.length,
     suppliers: initialSuppliers.length,
     cms: heroSlides.length + testimonials.length + faqs.length,
-    messages:
-      unreadMessagesCount > 0 ? unreadMessagesCount : contactMessages.length,
   }
 
   const activeMeta =
@@ -350,8 +335,7 @@ export function CatalogHubClient({
             <p className="mt-1 max-w-3xl text-xs text-muted-foreground sm:text-sm">
               Unified administrative workspace for master tariffs, vehicle
               fleets, holy ziyarat sites, flight schedules, Indicative 2027 Hajj
-              pre-registration tiers, B2B MCP suppliers, public CMS content, and
-              web inquiries.
+              pre-registration tiers, B2B MCP suppliers, and public CMS content.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <Badge
@@ -430,9 +414,7 @@ export function CatalogHubClient({
                     "ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
                     isActive
                       ? "bg-primary text-primary-foreground"
-                      : tab.key === "messages" && unreadMessagesCount > 0
-                        ? "bg-gold text-gold-foreground"
-                        : "bg-muted text-muted-foreground"
+                      : "bg-muted text-muted-foreground"
                   )}
                 >
                   {count}
@@ -464,7 +446,12 @@ export function CatalogHubClient({
       {/* Tab Views */}
       <div className="min-h-[500px]">
         <TabsContent value="hotels" className="mt-0">
-          {activeTab === "hotels" && <HotelsClient initialHotels={hotels} />}
+          {activeTab === "hotels" && (
+            <HotelsClient
+              initialHotels={hotels}
+              canManageCatalog={isSuperAdmin}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="visa" className="mt-0">
@@ -472,6 +459,7 @@ export function CatalogHubClient({
             <VisaClient
               initialRates={visaRates}
               initialSarToPkrRate={sarToPkrRate}
+              canManageCatalog={isSuperAdmin}
             />
           )}
         </TabsContent>
@@ -482,13 +470,17 @@ export function CatalogHubClient({
               initialVehicles={vehicles}
               initialSectors={transportSectors}
               initialRates={transportRates}
+              canManageCatalog={isSuperAdmin}
             />
           )}
         </TabsContent>
 
         <TabsContent value="ziyarat" className="mt-0">
           {activeTab === "ziyarat" && (
-            <ZiyaratClient initialPlaces={ziyaratPlaces} />
+            <ZiyaratClient
+              initialPlaces={ziyaratPlaces}
+              canManageCatalog={isSuperAdmin}
+            />
           )}
         </TabsContent>
 
@@ -497,13 +489,17 @@ export function CatalogHubClient({
             <FlightsClient
               initialAirlines={airlines}
               initialCities={departureCities}
+              canManageCatalog={isSuperAdmin}
             />
           )}
         </TabsContent>
 
         <TabsContent value="hajj" className="mt-0">
           {activeTab === "hajj" && (
-            <HajjClient initialPackages={hajjPackages} />
+            <HajjClient
+              initialPackages={hajjPackages}
+              canManageCatalog={isSuperAdmin}
+            />
           )}
         </TabsContent>
 
@@ -542,12 +538,6 @@ export function CatalogHubClient({
               initialSubTab={resolvedTab.cmsSubTab ?? "slides"}
               canManageCms={canManageCms}
             />
-          )}
-        </TabsContent>
-
-        <TabsContent value="messages" className="mt-0">
-          {activeTab === "messages" && (
-            <MessagesClient initialMessages={contactMessages} />
           )}
         </TabsContent>
       </div>

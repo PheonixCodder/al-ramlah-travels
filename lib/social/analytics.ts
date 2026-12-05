@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm"
+import { desc, eq, inArray } from "drizzle-orm"
 import { db } from "@/db"
 import {
   scheduledPosts,
@@ -127,7 +127,8 @@ export interface SyncSocialPostAnalyticsResult {
  * - Evaluates Reactive Engagement Auto-Plugs ONLY when `syncedTargets > 0` (live verified metrics).
  */
 export async function syncSocialPostAnalytics(
-  postId: string
+  postId: string,
+  options?: { syncedGbpIntegrations?: Set<string> }
 ): Promise<SyncSocialPostAnalyticsResult> {
   const rows = await db
     .select({
@@ -159,6 +160,25 @@ export async function syncSocialPostAnalytics(
     }
 
     const provider = integration.provider as SocialProviderId
+
+    // GBP Performance v1 returns location-wide 30-day metrics rather than per-post counts.
+    // Within a batch sweep (ordered newest-first), only the newest published GBP post per
+    // location receives the location rollup so totals are never multiplied N× (`AUD-25`).
+    if (
+      provider === "gmb" &&
+      options?.syncedGbpIntegrations?.has(integration.id)
+    ) {
+      if (target.analyticsData !== null) {
+        await db
+          .update(scheduledPostTargets)
+          .set({
+            analyticsData: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(scheduledPostTargets.id, target.id))
+      }
+      continue
+    }
 
     if (!target.externalPostId) {
       unavailableCount += 1
@@ -273,6 +293,10 @@ export async function syncSocialPostAnalytics(
       continue
     }
 
+    if (provider === "gmb") {
+      options?.syncedGbpIntegrations?.add(integration.id)
+    }
+
     const existingAnalytics = target.analyticsData ?? null
     const mergedAnalytics: SocialPostAnalyticsData = {
       ...(existingAnalytics ?? {}),
@@ -380,6 +404,7 @@ export async function syncAllPublishedPostsAnalytics(
       status: scheduledPosts.status,
     })
     .from(scheduledPosts)
+    .where(inArray(scheduledPosts.status, ["completed", "partially_failed"]))
     .orderBy(desc(scheduledPosts.scheduledFor))
     .limit(Math.max(1, Math.min(limit, 100)))
 
@@ -387,9 +412,12 @@ export async function syncAllPublishedPostsAnalytics(
   let syncedTargetsCount = 0
   let unavailableTargetsCount = 0
   const allTargetSnapshots: PostTargetAnalyticsSnapshot[] = []
+  const syncedGbpIntegrations = new Set<string>()
 
   for (const post of recentPosts) {
-    const syncRes = await syncSocialPostAnalytics(post.id)
+    const syncRes = await syncSocialPostAnalytics(post.id, {
+      syncedGbpIntegrations,
+    })
     if (syncRes.syncedTargets > 0) {
       syncedPostsCount += 1
       syncedTargetsCount += syncRes.syncedTargets

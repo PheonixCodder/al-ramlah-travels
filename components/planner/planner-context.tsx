@@ -337,7 +337,10 @@ export interface PlannerContextValue {
 
   // Mutators
   setPresetMode: (mode: PlannerPresetMode) => void
-  togglePillar: (pillar: keyof ServicePillars) => void
+  togglePillar: (
+    pillar: keyof ServicePillars,
+    options?: { goToAddedStep?: boolean }
+  ) => void
   setArrivalDate: (date: string) => void
   setDepartureDate: (date: string) => void
   setTravellers: (counts: {
@@ -519,22 +522,59 @@ const urlCitySequenceSchema = z.enum([
 const urlZiyaratScopeSchema = z.enum(["both", "makkah_only", "madinah_only"])
 const urlHotelUuidSchema = z.string().uuid()
 
+export type PlannerGatewayCode =
+  | "LHE"
+  | "KHI"
+  | "ISB"
+  | "MUX"
+  | "SKT"
+  | "PEW"
+  | "UET"
+  | "LYP"
+
 export interface PlannerUrlPrefill {
   preset?: z.infer<typeof urlPresetSchema>
-  departureCity?: "LHE" | "KHI" | "ISB"
+  departureCity?: PlannerGatewayCode
   citySequence?: CitySequence
   hotelId?: string
   ziyaratCity?: "both" | "makkah_only" | "madinah_only"
+  arrivalDate?: string
+  departureDate?: string
+  nights?: number
+  adults?: number
+  children?: number
+  infants?: number
+  includeZiyarat?: boolean
   hasAnyOverride: boolean
 }
 
-function normalizeGatewayCode(raw: string | null): "LHE" | "KHI" | "ISB" | undefined {
+function normalizeGatewayCode(
+  raw: string | null
+): PlannerGatewayCode | undefined {
   if (!raw) return undefined
   const cleaned = raw.trim().toUpperCase()
   if (cleaned === "LHE" || cleaned === "LAHORE") return "LHE"
   if (cleaned === "KHI" || cleaned === "KARACHI") return "KHI"
   if (cleaned === "ISB" || cleaned === "ISLAMABAD") return "ISB"
+  if (cleaned === "MUX" || cleaned === "MULTAN") return "MUX"
+  if (cleaned === "SKT" || cleaned === "SIALKOT") return "SKT"
+  if (cleaned === "PEW" || cleaned === "PESHAWAR") return "PEW"
+  if (cleaned === "UET" || cleaned === "QUETTA") return "UET"
+  if (cleaned === "LYP" || cleaned === "FAISALABAD") return "LYP"
   return undefined
+}
+
+function parseBoundedUrlInt(
+  raw: string | null,
+  min: number,
+  max: number
+): number | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return undefined
+  const num = Number(trimmed)
+  if (!Number.isInteger(num) || num < min || num > max) return undefined
+  return num
 }
 
 /**
@@ -564,12 +604,55 @@ export function parsePlannerUrlPrefill(
     params.get("ziyaratCity")?.trim().toLowerCase()
   )
 
+  const arrivalRaw = params.get("arrivalDate")?.trim()
+  const departureRaw = params.get("departureDate")?.trim()
+  const parsedNights = parseBoundedUrlInt(params.get("nights"), 1, 89)
+  const parsedArrivalDate =
+    arrivalRaw && isStrictIsoCalendarDate(arrivalRaw) ? arrivalRaw : undefined
+  const explicitDepartureDate =
+    departureRaw && isStrictIsoCalendarDate(departureRaw)
+      ? departureRaw
+      : undefined
+
+  let parsedDepartureDate: string | undefined
+  if (explicitDepartureDate) {
+    if (
+      !parsedArrivalDate ||
+      getDaysBetween(parsedArrivalDate, explicitDepartureDate) >= 1
+    ) {
+      parsedDepartureDate = explicitDepartureDate
+    }
+  } else if (parsedArrivalDate && parsedNights !== undefined) {
+    parsedDepartureDate = addDaysToDateString(parsedArrivalDate, parsedNights)
+  }
+
+  const parsedAdults = parseBoundedUrlInt(params.get("adults"), 1, 30)
+  const parsedChildren = parseBoundedUrlInt(params.get("children"), 0, 20)
+  const rawInfants = parseBoundedUrlInt(params.get("infants"), 0, 10)
+  const parsedInfants =
+    rawInfants !== undefined && parsedAdults !== undefined
+      ? Math.min(rawInfants, parsedAdults)
+      : rawInfants
+
+  const rawIncludeZiyarat = params.get("includeZiyarat")?.trim().toLowerCase()
+  const parsedIncludeZiyarat =
+    rawIncludeZiyarat === "1" || rawIncludeZiyarat === "true"
+      ? true
+      : undefined
+
   const result: PlannerUrlPrefill = {
     preset: presetParsed.success ? presetParsed.data : undefined,
     departureCity,
     citySequence: seqParsed.success ? seqParsed.data : undefined,
     hotelId: hotelParsed.success ? hotelParsed.data : undefined,
     ziyaratCity: ziyaratParsed.success ? ziyaratParsed.data : undefined,
+    arrivalDate: parsedArrivalDate,
+    departureDate: parsedDepartureDate,
+    nights: parsedNights,
+    adults: parsedAdults,
+    children: parsedChildren,
+    infants: parsedInfants,
+    includeZiyarat: parsedIncludeZiyarat,
     hasAnyOverride: false,
   }
 
@@ -578,7 +661,14 @@ export function parsePlannerUrlPrefill(
       result.departureCity ||
       result.citySequence ||
       result.hotelId ||
-      result.ziyaratCity
+      result.ziyaratCity ||
+      result.arrivalDate ||
+      result.departureDate ||
+      result.nights !== undefined ||
+      result.adults !== undefined ||
+      result.children !== undefined ||
+      result.infants !== undefined ||
+      result.includeZiyarat
   )
 
   return result
@@ -804,10 +894,15 @@ export interface ResolvablePlannerState {
   activeStepId: WizardStepId
 }
 
-const CITY_DISPLAY_BY_CODE: Record<"LHE" | "KHI" | "ISB", string> = {
+const CITY_DISPLAY_BY_CODE: Record<PlannerGatewayCode, string> = {
   LHE: "Lahore",
   KHI: "Karachi",
   ISB: "Islamabad",
+  MUX: "Multan",
+  SKT: "Sialkot",
+  PEW: "Peshawar",
+  UET: "Quetta",
+  LYP: "Faisalabad",
 }
 
 /**
@@ -829,10 +924,23 @@ export function resolvePlannerPrefillState(
   }
 
   const todayPkt = getTodayPktIso()
-  const arrivalDate =
-    isStrictIsoCalendarDate(base.arrivalDate) && base.arrivalDate >= todayPkt
+  const hasValidUrlArrival = Boolean(
+    prefill.arrivalDate &&
+      isStrictIsoCalendarDate(prefill.arrivalDate) &&
+      prefill.arrivalDate >= todayPkt
+  )
+  const arrivalDate = hasValidUrlArrival
+    ? prefill.arrivalDate!
+    : isStrictIsoCalendarDate(base.arrivalDate) && base.arrivalDate >= todayPkt
       ? base.arrivalDate
       : addDaysToDateString(todayPkt, 14)
+
+  const hasValidUrlDeparture = Boolean(
+    prefill.departureDate &&
+      isStrictIsoCalendarDate(prefill.departureDate) &&
+      getDaysBetween(arrivalDate, prefill.departureDate) >= 1 &&
+      (!prefill.arrivalDate || hasValidUrlArrival)
+  )
 
   let presetMode = base.presetMode
   let pillars = { ...base.pillars }
@@ -842,16 +950,43 @@ export function resolvePlannerPrefillState(
   let citySequence = base.citySequence
   let entryAirport = base.entryAirport
   let exitAirport = base.exitAirport
-  let stays = base.stays.map((s) => ({ ...s }))
-  let departureDate =
-    isStrictIsoCalendarDate(base.departureDate) &&
-    getDaysBetween(arrivalDate, base.departureDate) >= 1
-      ? base.departureDate
-      : addDaysToDateString(arrivalDate, 14)
+  let departureDate = hasValidUrlDeparture
+    ? prefill.departureDate!
+    : prefill.nights !== undefined
+      ? addDaysToDateString(arrivalDate, prefill.nights)
+      : isStrictIsoCalendarDate(base.departureDate) &&
+          getDaysBetween(arrivalDate, base.departureDate) >= 1
+        ? base.departureDate
+        : addDaysToDateString(arrivalDate, 14)
+  const requestedTotalNights =
+    prefill.nights !== undefined &&
+    (!prefill.departureDate || (prefill.arrivalDate && !hasValidUrlArrival))
+      ? prefill.nights
+      : hasValidUrlDeparture
+        ? getDaysBetween(arrivalDate, prefill.departureDate!)
+        : prefill.nights
   let ziyaratScope = base.ziyaratScope
   let selectedPlaceIds = [...base.selectedPlaceIds]
 
-  const bedCount = Math.max(1, base.adults + base.children)
+  const nextAdults = prefill.adults ?? base.adults
+  const nextChildren = prefill.children ?? base.children
+  const nextInfants = Math.min(nextAdults, prefill.infants ?? base.infants)
+  const baseBedCount = Math.max(1, base.adults + base.children)
+  const bedCount = Math.max(1, nextAdults + nextChildren)
+
+  let stays = base.stays.map((s) => {
+    if (bedCount === baseBedCount) return { ...s }
+    const hotel = catalog.hotels.find((h) => h.id === s.hotelId)
+    const split = calculatePrivateRoomSplits(
+      bedCount,
+      hotel?.availableRoomTypes
+    ).primaryAllocation
+    return {
+      ...s,
+      roomCategory: bedCount === 1 ? "private" : s.roomCategory,
+      privateRoomAllocation: split,
+    }
+  })
 
   // 1. Preset override
   if (prefill.preset) {
@@ -868,7 +1003,7 @@ export function resolvePlannerPrefillState(
     }
   }
 
-  // 2. Departure city override (`LHE`, `KHI`, `ISB`)
+  // 2. Departure city override (`LHE`, `KHI`, `ISB`, `MUX`, `SKT`, `PEW`, `UET`, `LYP`)
   if (prefill.departureCity) {
     const matchedCity = catalog.departureCities.find(
       (c) => c.airportCode.toUpperCase() === prefill.departureCity
@@ -913,10 +1048,31 @@ export function resolvePlannerPrefillState(
   // 5. Chain stays & lock airports (`JED` lock for Makkah-first)
   const hasLegs = computeHasCityLegs(pillars, presetMode)
   if (hasLegs || prefill.citySequence || matchedHotel) {
+    let candidateStays = stays
+    if (requestedTotalNights !== undefined) {
+      const seedBuilt = buildChainedStaysForSequence(
+        citySequence,
+        arrivalDate,
+        stays,
+        bedCount,
+        catalog.hotels
+      )
+      const stayCount = seedBuilt.stays.length
+      if (stayCount > 0) {
+        const targetNights = Math.max(stayCount, requestedTotalNights)
+        const baseNights = Math.max(1, Math.floor(targetNights / stayCount))
+        const remainder = targetNights - baseNights * stayCount
+        candidateStays = seedBuilt.stays.map((s, idx) => ({
+          ...s,
+          nights: baseNights + (idx < remainder ? 1 : 0),
+        }))
+      }
+    }
+
     const built = buildChainedStaysForSequence(
       citySequence,
       arrivalDate,
-      stays,
+      candidateStays,
       bedCount,
       catalog.hotels
     )
@@ -960,13 +1116,13 @@ export function resolvePlannerPrefillState(
     }
   }
 
-  // 7. Ziyarat scope override
-  if (prefill.ziyaratCity) {
+  // 7. Ziyarat scope & includeZiyarat override
+  if (prefill.ziyaratCity || prefill.includeZiyarat) {
     if (!prefill.preset && !pillars.ziyarat) {
       pillars.ziyarat = true
       presetMode = inferPresetModeFromPillars(pillars)
     }
-    let effectiveScope = prefill.ziyaratCity
+    let effectiveScope = prefill.ziyaratCity ?? ziyaratScope
     if (computeHasCityLegs(pillars, presetMode)) {
       if (citySequence === "makkah_only") {
         effectiveScope = "makkah_only"
@@ -984,7 +1140,7 @@ export function resolvePlannerPrefillState(
     const scopedPlaces = catalog.ziyaratPlaces
       .filter((p) => activeCities.includes(p.city))
       .map((p) => p.id)
-    if (scopedPlaces.length > 0) {
+    if (scopedPlaces.length > 0 && (prefill.ziyaratCity || selectedPlaceIds.length === 0)) {
       selectedPlaceIds = scopedPlaces
     }
   }
@@ -994,9 +1150,9 @@ export function resolvePlannerPrefillState(
     pillars,
     arrivalDate,
     departureDate,
-    adults: base.adults,
-    children: base.children,
-    infants: base.infants,
+    adults: nextAdults,
+    children: nextChildren,
+    infants: nextInfants,
     citySequence,
     entryAirport,
     exitAirport,
@@ -2027,15 +2183,25 @@ export function PlannerProvider({
 
   const setDepartureDate = useCallback(
     (newDepDate: string) => {
-      setDepartureDateState(newDepDate)
-
-      if (!hasCityLegs) return
-      if (stays.length === 0) return
+      if (!isStrictIsoCalendarDate(newDepDate)) {
+        return
+      }
 
       const totalStayDays = getDaysBetween(arrivalDate, newDepDate)
+      if (totalStayDays < 1) {
+        return
+      }
+
+      if (!hasCityLegs || stays.length === 0) {
+        setDepartureDateState(newDepDate)
+        return
+      }
+
       if (totalStayDays < stays.length) {
         return
       }
+
+      setDepartureDateState(newDepDate)
 
       const lastStay = stays[stays.length - 1]!
       if (getDaysBetween(lastStay.checkInDate, newDepDate) >= 1) {
@@ -2214,7 +2380,10 @@ export function PlannerProvider({
   )
 
   const togglePillar = useCallback(
-    (pillar: keyof ServicePillars) => {
+    (
+      pillar: keyof ServicePillars,
+      options?: { goToAddedStep?: boolean }
+    ) => {
       const nextVal = !pillars[pillar]
       if (!nextVal) {
         const otherActive = (
@@ -2232,6 +2401,13 @@ export function PlannerProvider({
       setPresetModeState(nextMode)
       if (!nextVal && activeStepIdState === pillar) {
         setActiveStepIdState("setup")
+      } else if (nextVal && options?.goToAddedStep && pillar !== "visa") {
+        setActiveStepIdState(pillar)
+        if (typeof window !== "undefined") {
+          document
+            .getElementById("custom-journey")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
       }
       syncDatesForModeAndPillars(nextMode, next)
     },
@@ -2822,6 +2998,7 @@ export function PlannerProvider({
         {
           withMasar: pillars.hotels,
           sarToPkrRate: pillars.hotels ? catalog.sarToPkrRate : undefined,
+          allowOverMaxDays: true,
         }
       ),
     [

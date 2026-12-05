@@ -5,6 +5,7 @@ export const QUOTE_PAYMENT_STATUSES = [
   "deposit_paid",
   "partially_paid",
   "paid_in_full",
+  "refund_pending",
   "refunded",
 ] as const
 
@@ -12,18 +13,13 @@ export type QuotePaymentStatus = (typeof QUOTE_PAYMENT_STATUSES)[number]
 
 export const quotePaymentStatusSchema = z.enum(QUOTE_PAYMENT_STATUSES)
 
-type LegacyDrizzlePaymentStatus = "unpaid" | "partially_paid" | "paid_in_full"
-
 /**
- * Runtime-validates all 5 canonical `QuotePaymentStatus` values (`unpaid`, `deposit_paid`,
- * `partially_paid`, `paid_in_full`, `refunded`) while preserving TypeScript assignability
- * with Drizzle's `paymentStatusEnum` column type (`T-050`, `OD-12`).
+ * Runtime-validates all 6 canonical `QuotePaymentStatus` values (`unpaid`, `deposit_paid`,
+ * `partially_paid`, `paid_in_full`, `refund_pending`, `refunded`) matching Drizzle's
+ * `paymentStatusEnum` column type (`T-050`, `OD-12`, `Spec 0035`).
  */
-export const drizzleCompatiblePaymentStatusField = z
-  .enum(QUOTE_PAYMENT_STATUSES)
-  .default("unpaid") as unknown as z.ZodDefault<
-  z.ZodType<LegacyDrizzlePaymentStatus, QuotePaymentStatus | undefined>
->
+export const drizzleCompatiblePaymentStatusField =
+  quotePaymentStatusSchema.default("unpaid")
 
 export const APPLICATION_PIPELINE_STATUSES = [
   "pending_quote",
@@ -37,19 +33,7 @@ export const APPLICATION_PIPELINE_STATUSES = [
 export type ApplicationPipelineStatus =
   (typeof APPLICATION_PIPELINE_STATUSES)[number]
 
-type LegacyDrizzleApplicationStatus =
-  | "pending_quote"
-  | "quoted"
-  | "approved"
-  | "rejected"
-  | "cancelled"
-
-const drizzleCompatibleAppStatusField = z.enum(
-  APPLICATION_PIPELINE_STATUSES
-) as unknown as z.ZodType<
-  LegacyDrizzleApplicationStatus,
-  ApplicationPipelineStatus
->
+const drizzleCompatibleAppStatusField = z.enum(APPLICATION_PIPELINE_STATUSES)
 
 const MAX_DIRECT_BOOKING_PKR = 500_000_000
 

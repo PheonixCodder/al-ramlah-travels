@@ -69,8 +69,9 @@ export function buildTargetSocialPostPayload(
       : post.firstComment?.trim() || null
 
   const effectiveFormat: SocialPostFormat =
-    (post.postFormat as SocialPostFormat) ||
-    (post.postType === "story" ? "STORY" : "FEED")
+    post.postType === "story"
+      ? "STORY"
+      : (post.postFormat as SocialPostFormat) || "FEED"
 
   const payload: SocialPostPayload = {
     id: post.id,
@@ -102,6 +103,14 @@ export async function dispatchPostToIntegration(params: {
   idempotencyKey: string
 }): Promise<{ publishResult: SocialPublishResult; activeAccessToken: string }> {
   const { integration, postPayload, idempotencyKey } = params
+  if (integration.isActive !== true || integration.status === "EXPIRED") {
+    throw Object.assign(
+      new Error(
+        `Social integration "${integration.name}" (${integration.provider}) is inactive or expired; reconnect this channel before publishing.`
+      ),
+      { statusCode: 403 }
+    )
+  }
   const decryptedToken = decryptToken(integration.encryptedAccessToken)
 
   const metaRecord =
@@ -185,8 +194,9 @@ export async function tryPublishFirstCommentForTarget(params: {
   )?.trim()
 
   const effectiveFormat: SocialPostFormat =
-    (post.postFormat as SocialPostFormat) ||
-    (post.postType === "story" ? "STORY" : "FEED")
+    post.postType === "story"
+      ? "STORY"
+      : (post.postFormat as SocialPostFormat) || "FEED"
 
   if (!commentText || effectiveFormat === "STORY") {
     return {
@@ -324,6 +334,24 @@ export async function executeScheduledPostNowInternal(params: {
 
       if (target.status === "published") {
         completedTargets++
+        continue
+      }
+
+      if (target.status === "skipped") {
+        continue
+      }
+
+      if (integration.isActive !== true || integration.status === "EXPIRED") {
+        const inactiveMsg = `Social integration "${integration.name}" (${integration.provider}) is inactive or expired; reconnect this channel before publishing.`
+        await db
+          .update(scheduledPostTargets)
+          .set({
+            status: "failed",
+            errorMessage: inactiveMsg,
+            updatedAt: new Date(),
+          })
+          .where(eq(scheduledPostTargets.id, target.id))
+        failedTargets++
         continue
       }
 

@@ -231,7 +231,7 @@ describe("Spec 0028: Admin 4-Hub Operate Surface & Shell Alignment", () => {
     expect(topbarSource).toContain("ssr: false")
     expect(topbarSource).toContain("CommandPalette")
     expect(topbarSource).not.toContain("<h1")
-    expect(topbarSource).toContain("/admin/catalog?tab=messages")
+    expect(topbarSource).toContain("/admin/desk?tab=inquiries")
 
     const shellFrameSource = readWebFile(
       "components/admin/shell/admin-shell-frame.tsx"

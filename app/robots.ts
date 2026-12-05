@@ -7,6 +7,7 @@ const DISALLOWED_PRIVATE_PATHS = [
   "/voucher/",
   "/quote/",
   "/documents/",
+  "/track",
 ]
 
 export default function robots(): MetadataRoute.Robots {

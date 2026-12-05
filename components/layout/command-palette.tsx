@@ -61,6 +61,7 @@ export function isCommandPaletteShortcut(
 export interface CommandPaletteProps {
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  userRole?: string | null
 }
 
 function LookupSearchParamBridge({
@@ -113,7 +114,13 @@ function tierPriceForItem(
   }
 }
 
-const QUICK_HUB_ROUTES = [
+const QUICK_HUB_ROUTES: ReadonlyArray<{
+  label: string
+  href: string
+  shortcut: string
+  icon: React.ComponentType<{ className?: string }>
+  superAdminOnly?: boolean
+}> = [
   {
     label: "Executive Dashboard",
     href: "/admin",
@@ -149,13 +156,23 @@ const QUICK_HUB_ROUTES = [
     href: "/admin/settings",
     shortcut: "G ,",
     icon: Settings,
+    superAdminOnly: true,
   },
-] as const
+]
 
 export function CommandPalette({
   open: controlledOpen,
   onOpenChange,
+  userRole,
 }: CommandPaletteProps) {
+  const isSuperAdmin = userRole === "super_admin"
+  const visibleHubRoutes = React.useMemo(
+    () =>
+      QUICK_HUB_ROUTES.filter(
+        (route) => !route.superAdminOnly || isSuperAdmin
+      ),
+    [isSuperAdmin]
+  )
   const router = useRouter()
   const queryClient = useSafeQueryClient()
   const [internalOpen, setInternalOpen] = React.useState(false)
@@ -281,8 +298,18 @@ export function CommandPalette({
 
   const handleCopyDetails = (item: CommandLookupItem) => {
     const isTicket = item.sourceKind === "group_ticket"
+    const ticketAdultRate =
+      (item.adultPricePkr ?? 0) > 0
+        ? (item.adultPricePkr ?? 0)
+        : item.retailSharingPkr
+    const rawTicketChildRate =
+      (item.childPricePkr ?? 0) > 0
+        ? (item.childPricePkr ?? 0)
+        : item.retailTriplePkr
+    const ticketChildRate =
+      rawTicketChildRate > 0 ? rawTicketChildRate : ticketAdultRate
     const msg = isTicket
-      ? `*AL RAMLAH TRAVELS — CONFIRMED GROUP TICKET*\n📌 *Code:* ${item.postCode}\n✈️ *Carrier:* ${item.airlineName} (${item.outboundRoute})\n🗓 *Outbound:* ${item.outboundFlightNo} · ${item.outboundDateLabel}\n🔄 *Return:* ${item.returnFlightNo} · ${item.returnDateLabel}\n🧳 *Baggage:* ${item.makkahDistanceLabel} (${item.madinahHotelName})\n\n💰 *Adult:* PKR ${item.retailSharingPkr.toLocaleString()}\n💰 *Child:* PKR ${(item.retailTriplePkr > 0 ? item.retailTriplePkr : item.retailSharingPkr).toLocaleString()}\n💰 *Infant:* PKR ${(item.infantPricePkr ?? 0).toLocaleString()}\n\n📞 Call / WhatsApp: 03274029701`
+      ? `*AL RAMLAH TRAVELS — CONFIRMED GROUP TICKET*\n📌 *Code:* ${item.postCode}\n✈️ *Carrier:* ${item.airlineName} (${item.outboundRoute})\n🗓 *Outbound:* ${item.outboundFlightNo} · ${item.outboundDateLabel}\n🔄 *Return:* ${item.returnFlightNo} · ${item.returnDateLabel}\n🧳 *Baggage:* ${item.makkahDistanceLabel} (${item.madinahHotelName})\n\n💰 *Adult:* PKR ${ticketAdultRate.toLocaleString()}\n💰 *Child:* PKR ${ticketChildRate.toLocaleString()}\n💰 *Infant:* PKR ${(item.infantPricePkr ?? 0).toLocaleString()}\n\n📞 Call / WhatsApp: 03274029701`
       : `*AL RAMLAH TRAVELS — ${item.durationDays} DAYS UMRAH*\n📌 *Ref:* ${item.postCode}\n✈️ *Airline:* ${item.airlineName} (${item.outboundRoute})\n🗓 *Dates:* ${item.outboundDateLabel} — ${item.returnDateLabel}\n🕋 *Makkah (${item.makkahNights}):* ${item.makkahHotelName} (${item.makkahDistanceLabel})\n🕌 *Madinah (${item.madinahNights}):* ${item.madinahHotelName} (${item.madinahDistanceLabel})\n\n💰 *Sharing:* ${item.retailSharingPkr > 0 ? `PKR ${item.retailSharingPkr.toLocaleString()}` : "On Request"}\n💰 *Quint:* ${(item.quintPricePkr ?? 0) > 0 ? `PKR ${(item.quintPricePkr ?? 0).toLocaleString()}` : "On Request"}\n💰 *Quad:* ${item.retailQuadPkr > 0 ? `PKR ${item.retailQuadPkr.toLocaleString()}` : "On Request"}\n💰 *Triple:* ${item.retailTriplePkr > 0 ? `PKR ${item.retailTriplePkr.toLocaleString()}` : "On Request"}\n💰 *Double:* ${item.retailDoublePkr > 0 ? `PKR ${item.retailDoublePkr.toLocaleString()}` : "On Request"}\n\n📞 Call / WhatsApp: 03274029701`
     navigator.clipboard.writeText(msg)
     setCopiedCode(item.postCode)
@@ -336,15 +363,34 @@ export function CommandPalette({
     }
   }
 
-  const bedAndSeatCount = Math.max(1, adults) + Math.max(0, childrenCount)
-  const totalPassportCount = bedAndSeatCount + Math.max(0, infantsCount)
+  const safeAdults = Math.max(1, adults)
+  const safeChildren = Math.max(0, childrenCount)
+  const safeInfants = Math.max(0, infantsCount)
+  const bedAndSeatCount = safeAdults + safeChildren
+  const totalPassportCount = bedAndSeatCount + safeInfants
   const selectedTierRate = selectedItem
     ? tierPriceForItem(selectedItem, roomType)
     : 0
-  const estimatedInfantRate = selectedItem?.infantPricePkr ?? 65000
-  const estimatedGrandTotalPkr =
-    bedAndSeatCount * Math.max(0, selectedTierRate) +
-    Math.max(0, infantsCount) * estimatedInfantRate
+  const isSelectedGroupTicket = selectedItem?.sourceKind === "group_ticket"
+  const ticketAdultPrice =
+    (selectedItem?.adultPricePkr ?? 0) > 0
+      ? (selectedItem?.adultPricePkr ?? 0)
+      : (selectedItem?.retailSharingPkr ?? 0)
+  const rawTicketChildPrice =
+    (selectedItem?.childPricePkr ?? 0) > 0
+      ? (selectedItem?.childPricePkr ?? 0)
+      : (selectedItem?.retailTriplePkr ?? 0)
+  const ticketChildPrice =
+    rawTicketChildPrice > 0 ? rawTicketChildPrice : ticketAdultPrice
+  const estimatedInfantRate = isSelectedGroupTicket
+    ? Math.max(0, selectedItem?.infantPricePkr ?? 0)
+    : Math.max(0, selectedItem?.infantPricePkr ?? 65000)
+  const estimatedGrandTotalPkr = isSelectedGroupTicket
+    ? safeAdults * ticketAdultPrice +
+      safeChildren * ticketChildPrice +
+      safeInfants * estimatedInfantRate
+    : bedAndSeatCount * Math.max(0, selectedTierRate) +
+      safeInfants * estimatedInfantRate
 
   return (
     <>
@@ -467,7 +513,7 @@ export function CommandPalette({
               <CommandSeparator />
 
               <CommandGroup heading="Quick Hub Navigation">
-                {QUICK_HUB_ROUTES.map((route) => (
+                {visibleHubRoutes.map((route) => (
                   <CommandItem
                     key={route.href}
                     value={`nav-${route.label}`}
@@ -496,12 +542,14 @@ export function CommandPalette({
                           <Badge className="bg-primary font-mono text-xs text-primary-foreground tabular-nums">
                             {selectedItem.postCode}
                           </Badge>
-                          <Badge
-                            variant="outline"
-                            className="border-gold-border/60 bg-accent/60 text-[11px] font-semibold text-foreground"
-                          >
-                            {selectedItem.supplierName}
-                          </Badge>
+                          {isSuperAdmin && (
+                            <Badge
+                              variant="outline"
+                              className="border-gold-border/60 bg-accent/60 text-[11px] font-semibold text-foreground"
+                            >
+                              {selectedItem.supplierName}
+                            </Badge>
+                          )}
                           {selectedItem.availableSeats !== undefined &&
                             selectedItem.availableSeats !== null && (
                               <Badge
@@ -595,8 +643,8 @@ export function CommandPalette({
                             Adult
                           </div>
                           <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
-                            {selectedItem.retailSharingPkr > 0
-                              ? selectedItem.retailSharingPkr.toLocaleString()
+                            {ticketAdultPrice > 0
+                              ? ticketAdultPrice.toLocaleString()
                               : "N/A"}
                           </div>
                         </div>
@@ -605,10 +653,9 @@ export function CommandPalette({
                             Child
                           </div>
                           <div className="mt-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
-                            {(selectedItem.retailTriplePkr > 0
-                              ? selectedItem.retailTriplePkr
-                              : selectedItem.retailSharingPkr
-                            ).toLocaleString()}
+                            {ticketChildPrice > 0
+                              ? ticketChildPrice.toLocaleString()
+                              : "N/A"}
                           </div>
                         </div>
                         <div className="rounded-xl border border-border bg-card p-2 text-center">

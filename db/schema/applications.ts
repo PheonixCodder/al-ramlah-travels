@@ -28,7 +28,12 @@ import {
   vehicles,
   visaTierEnum,
 } from "./catalog"
-import { groupDepartures, groupPackages, groupTickets } from "./packages"
+import {
+  groupDepartures,
+  groupPackages,
+  groupTickets,
+  hajjPackages,
+} from "./packages"
 import { suppliers } from "./suppliers"
 
 // ==========================================
@@ -45,20 +50,17 @@ export const applicationSourceEnum = pgEnum("application_source", [
 export const applicationStatusEnum = pgEnum("application_status", [
   "pending_quote",
   "quoted",
+  "revision_requested",
   "approved",
   "rejected",
   "cancelled",
 ])
 
-/**
- * Extended status value already provisioned in PostgreSQL `application_status` enum
- * (`0002_production_hardening_foundation.sql`) for pilgrim quote-revision flows (`T-017`).
- */
 export type ExtendedApplicationStatus =
-  (typeof applicationStatusEnum.enumValues)[number] | "revision_requested"
+  (typeof applicationStatusEnum.enumValues)[number]
 
-export const REVISION_REQUESTED_STATUS =
-  "revision_requested" as unknown as (typeof applicationStatusEnum.enumValues)[number]
+export const REVISION_REQUESTED_STATUS: ExtendedApplicationStatus =
+  "revision_requested"
 
 export const builderPresetModeEnum = pgEnum("builder_preset_mode", [
   "complete_umrah",
@@ -101,15 +103,22 @@ export const ziyaratScopeEnum = pgEnum("ziyarat_scope", [
 
 export const paymentStatusEnum = pgEnum("payment_status", [
   "unpaid",
+  "deposit_paid",
   "partially_paid",
   "paid_in_full",
+  "refund_pending",
+  "refunded",
 ])
 
 export type ExtendedPaymentStatus =
-  (typeof paymentStatusEnum.enumValues)[number] | "deposit_paid"
+  (typeof paymentStatusEnum.enumValues)[number]
 
-export const DEPOSIT_PAID_PAYMENT_STATUS =
-  "deposit_paid" as unknown as (typeof paymentStatusEnum.enumValues)[number]
+export const DEPOSIT_PAID_PAYMENT_STATUS: ExtendedPaymentStatus = "deposit_paid"
+
+export const paymentEntryTypeEnum = pgEnum("payment_entry_type", [
+  "payment",
+  "refund",
+])
 
 export const paymentMethodEnum = pgEnum("payment_method", [
   "bank_transfer",
@@ -233,6 +242,9 @@ export const applications = pgTable(
     selectedHotelOptionCode: varchar("selected_hotel_option_code", {
       length: 64,
     }),
+    hajjPackageId: uuid("hajj_package_id").references(() => hajjPackages.id, {
+      onDelete: "restrict",
+    }),
     hajjConsultationType: text("hajj_consultation_type"),
     hajjInquiryJson: jsonb("hajj_inquiry_json").$type<Record<
       string,
@@ -241,7 +253,7 @@ export const applications = pgTable(
 
     // B2B Supplier Attribution
     supplierId: uuid("supplier_id").references(() => suppliers.id, {
-      onDelete: "set null",
+      onDelete: "restrict",
     }),
 
     // Direct Booking Financials & Payment Rollups (`OD-12`)
@@ -308,6 +320,7 @@ export const applications = pgTable(
     index("idx_app_assigned_staff").on(table.assignedStaffUserId),
     index("idx_app_payment_status").on(table.paymentStatus),
     index("idx_app_group_ticket").on(table.groupTicketId),
+    index("idx_app_hajj_package").on(table.hajjPackageId),
     index("idx_applications_utm_source_campaign").on(
       table.utmSource,
       table.utmCampaign
@@ -319,6 +332,10 @@ export const applications = pgTable(
     check(
       "chk_applications_financials_non_negative",
       sql`${table.agreedTotalPkr} >= 0 AND ${table.depositRequiredPkr} >= 0 AND ${table.amountPaidPkr} >= 0 AND ${table.supplierNetCostPkr} >= 0 AND ${table.commissionPkr} >= 0`
+    ),
+    check(
+      "chk_applications_single_inventory_target",
+      sql`${table.groupDepartureId} IS NULL OR ${table.groupTicketId} IS NULL`
     ),
   ]
 )
@@ -422,6 +439,7 @@ export const applicationPayments = pgTable(
     applicationId: uuid("application_id")
       .notNull()
       .references(() => applications.id, { onDelete: "restrict" }),
+    entryType: paymentEntryTypeEnum("entry_type").notNull().default("payment"),
     amountPkr: bigint("amount_pkr", { mode: "number" }).notNull(),
     paymentMethod: paymentMethodEnum("payment_method")
       .notNull()
@@ -436,6 +454,11 @@ export const applicationPayments = pgTable(
       onDelete: "set null",
     }),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    voidedById: text("voided_by_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidReason: text("void_reason"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -445,6 +468,10 @@ export const applicationPayments = pgTable(
     check(
       "chk_application_payments_positive_amount",
       sql`${table.amountPkr} > 0`
+    ),
+    check(
+      "chk_app_payments_void_reason",
+      sql`${table.voidedAt} IS NULL OR (${table.voidReason} IS NOT NULL AND length(btrim(${table.voidReason})) >= 5)`
     ),
   ]
 )
@@ -501,6 +528,11 @@ export const applicationTravellers = pgTable(
       "chk_app_traveller_override_reason",
       sql`${table.expiryOverrideByStaff} = false OR (${table.expiryOverrideReason} IS NOT NULL AND length(btrim(${table.expiryOverrideReason})) > 0)`
     ),
+    uniqueIndex("uq_app_travellers_passport_per_booking")
+      .on(table.applicationId, sql`upper(btrim(${table.passportNumber}))`)
+      .where(
+        sql`${table.passportNumber} IS NOT NULL AND length(btrim(${table.passportNumber})) > 0`
+      ),
   ]
 )
 
@@ -553,6 +585,10 @@ export const applicationDocuments = pgTable(
       "chk_app_doc_visa_photo_mime",
       sql`${table.docType} != 'visa_photo' OR ${table.mimeType} IS NULL OR ${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp')`
     ),
+    check(
+      "chk_app_doc_uploaded_storage_key",
+      sql`${table.status} NOT IN ('uploaded', 'approved') OR (${table.storageKey} IS NOT NULL AND length(btrim(${table.storageKey})) > 0)`
+    ),
   ]
 )
 
@@ -585,6 +621,10 @@ export const applicationsRelations = relations(
     groupTicket: one(groupTickets, {
       fields: [applications.groupTicketId],
       references: [groupTickets.id],
+    }),
+    hajjPackage: one(hajjPackages, {
+      fields: [applications.hajjPackageId],
+      references: [hajjPackages.id],
     }),
     ziyaratVehicle: one(vehicles, {
       fields: [applications.ziyaratVehicleId],
@@ -683,6 +723,11 @@ export const applicationPaymentsRelations = relations(
       fields: [applicationPayments.verifiedById],
       references: [user.id],
       relationName: "paymentVerifiedBy",
+    }),
+    voidedBy: one(user, {
+      fields: [applicationPayments.voidedById],
+      references: [user.id],
+      relationName: "paymentVoidedBy",
     }),
   })
 )

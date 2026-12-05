@@ -13,15 +13,41 @@ export const TRIGGER_WORKER_REQUIRED_ENV_KEYS = [
   "R2_PUBLIC_URL",
 ] as const
 
+export const TRIGGER_WORKER_OPTIONAL_ENV_KEYS = [
+  "R2_PRIVATE_BUCKET_NAME",
+  "RESEND_API_KEY",
+] as const
+
 export type TriggerWorkerEnvValidationResult =
   | { ok: true; missing: [] }
   | { ok: false; missing: string[] }
+
+const TRIGGER_PLACEHOLDER_PATTERNS = [
+  /^replace[-_]me$/i,
+  /^replace-with-/i,
+  /^build_placeholder/i,
+  /^audit_local_dummy/i,
+  /^changeme/i,
+  /^your[-_]/i,
+  /^placeholder/i,
+  /^re_audit_/i,
+  /^re_test_placeholder/i,
+  /^re_your_/i,
+]
+
+function isPlaceholderSecretValue(value: string): boolean {
+  const trimmed = value.trim()
+  if (TRIGGER_PLACEHOLDER_PATTERNS.some((re) => re.test(trimmed))) {
+    return true
+  }
+  return trimmed.length >= 8 && new Set(trimmed.split("")).size <= 2
+}
 
 function isNonEmptySecret(value: string | undefined): boolean {
   if (!value) return false
   const trimmed = value.trim()
   if (trimmed.length === 0) return false
-  return trimmed !== "replace_me" && trimmed !== "changeme"
+  return !isPlaceholderSecretValue(trimmed)
 }
 
 /**
@@ -44,6 +70,15 @@ export function validateTriggerWorkerEnv(
   for (const key of TRIGGER_WORKER_REQUIRED_ENV_KEYS) {
     if (!isNonEmptySecret(env[key])) {
       missing.push(key)
+    }
+  }
+
+  for (const key of TRIGGER_WORKER_OPTIONAL_ENV_KEYS) {
+    const raw = env[key]
+    if (typeof raw === "string" && raw.trim().length > 0) {
+      if (isPlaceholderSecretValue(raw)) {
+        missing.push(key)
+      }
     }
   }
 

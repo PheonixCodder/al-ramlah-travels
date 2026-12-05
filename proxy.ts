@@ -141,9 +141,10 @@ export function proxy(request: NextRequest) {
   if (isAdminRoute) {
     if (isLoginRoute) {
       const isSessionExpired = searchParams.get("session_expired") === "1"
+      const isPasswordChange = searchParams.get("change_password") === "1"
       // Never delete session cookies on GET /admin/login?session_expired=1 (prevents cross-site forced-logout gadget T-047).
-      // When session_expired=1 is set by server auth-guard, render the login page directly without looping back to /admin.
-      if (sessionCookie && !isSessionExpired) {
+      // When session_expired=1 or change_password=1 is set, render the login/rotation page directly without looping back to /admin.
+      if (sessionCookie && !isSessionExpired && !isPasswordChange) {
         return applySecurityHeaders(
           NextResponse.redirect(new URL("/admin", request.url)),
           pathname,

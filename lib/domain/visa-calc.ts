@@ -23,6 +23,8 @@ export interface VisaCalculationOptions {
   sarToPkrRate?: number
   /** Optional explicit hotel stay nights override (`totalKsaDays = stayNights + 1`) */
   stayNights?: number
+  /** Interactive UI preview escape hatch so client date pickers can render a >90d cap warning without throwing */
+  allowOverMaxDays?: boolean
 }
 
 export type VisaBracketCode =
@@ -122,6 +124,12 @@ export function calculateVisaTierAndCost(
     isValidDateRange = false
   }
 
+  if (totalKsaDays > 90 && !options?.allowOverMaxDays) {
+    throw new RangeError(
+      "Umrah visa duration cannot exceed 90 inclusive KSA calendar days."
+    )
+  }
+
   const passportCount = Math.max(
     1,
     Number.isFinite(totalPassports) ? Math.round(totalPassports) : 1
@@ -133,6 +141,26 @@ export function calculateVisaTierAndCost(
     options.sarToPkrRate > 0
       ? options.sarToPkrRate
       : null
+
+  if (totalKsaDays > 90) {
+    return {
+      totalKsaDays,
+      stayNights,
+      tier: "long_term",
+      bracketCode: "long_term_90d",
+      bracketMaxDays: 90,
+      pricingMode: "fixed_pkr",
+      withMasar: useMasar,
+      sarToPkrRateUsed: null,
+      pricePerPassportSar: 0,
+      totalVisaCostSar: 0,
+      pricePerPassportPkr: 0,
+      totalVisaCostPkr: 0,
+      bracketLabel: "Exceeds 90-Day Visa Cap",
+      passportCount,
+      isValidDateRange,
+    }
+  }
 
   const tier: "short_term" | "long_term" =
     totalKsaDays <= 30 ? "short_term" : "long_term"

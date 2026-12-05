@@ -5,6 +5,10 @@ import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { DEPOSIT_PAID_PAYMENT_STATUS } from "@/db/schema/applications"
 import { getCompanyInfo, type CompanyInfo } from "@/lib/company-info"
+import {
+  resolveGroupBookingItineraryWithSync,
+  type ResolvedGroupBookingItinerary,
+} from "@/lib/domain/voucher-itinerary"
 
 export interface QrMatrixSvgSpec {
   viewBoxSize: number
@@ -102,6 +106,9 @@ export type PublicVoucherResolution =
         airlineLabel: string | null
         groupPackageTitle: string | null
         groupDepartureCode: string | null
+        selectedRoomType: "sharing" | "quint" | "double" | "triple" | "quad" | null
+        selectedHotelOptionCode: string | null
+        groupItinerary: ResolvedGroupBookingItinerary
         groupTicket: {
           ticketCode: string
           sector: string
@@ -113,6 +120,8 @@ export type PublicVoucherResolution =
           returnDate: string | null
           returnTime: string | null
           baggageAllowance: string | null
+          mealIncluded: boolean
+          isRoundTrip: boolean
         } | null
         hotelStays: Array<{
           stayOrder: number
@@ -144,9 +153,9 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/
 /**
  * Resolves and strictly gates a public capability-signed confirmation voucher (`T-017`, `OD-04`, `OD-12`).
  * - Returns `404` when `token` is malformed, unknown, or fails constant-time comparison.
- * - Returns `403` when `application.status !== "approved"` OR direct `application.paymentStatus`
- *   is neither `"deposit_paid"` nor `"paid_in_full"`.
- * - Returns `200` with sanitized pilgrim confirmation data + inline QR matrix when unlocked.
+ * - Returns `403` when `application.status !== "approved"`, `verifiedLedgerPaid <= 0`, OR
+ *   `application.paymentStatus` is neither `"deposit_paid"` nor `"paid_in_full"`.
+ * - Never inflates `recordedPaid` with `depositRequiredPkr` and hydrates Group Package hotels/flights cleanly.
  */
 export async function resolvePublicVoucherByToken(
   rawToken: string
@@ -175,8 +184,18 @@ export async function resolvePublicVoucherByToken(
         },
         departureCity: true,
         preferredAirline: true,
-        groupPackage: true,
-        groupDeparture: true,
+        groupPackage: {
+          with: {
+            makkahHotel: true,
+            madinahHotel: true,
+            airline: true,
+          },
+        },
+        groupDeparture: {
+          with: {
+            departureCity: true,
+          },
+        },
         groupTicket: true,
       },
     }),
@@ -223,10 +242,15 @@ export async function resolvePublicVoucherByToken(
   const grandTotalPkr = Math.max(0, Math.floor(Number(app.agreedTotalPkr ?? 0)))
 
   const paymentStatusRaw = String(app.paymentStatus ?? "unpaid")
-  const isPaidInFull = paymentStatusRaw === "paid_in_full"
-  const isDepositPaid = paymentStatusRaw === String(DEPOSIT_PAID_PAYMENT_STATUS)
+  const isPaidInFullFlag = paymentStatusRaw === "paid_in_full"
+  const isDepositPaidFlag = paymentStatusRaw === String(DEPOSIT_PAID_PAYMENT_STATUS)
 
-  if (grandTotalPkr <= 0 || (!isPaidInFull && !isDepositPaid)) {
+  // AUD-04 / CONST-DOM-08: Never unlock public vouchers without positive verified ledger payments
+  if (
+    grandTotalPkr <= 0 ||
+    verifiedLedgerPaid <= 0 ||
+    (!isPaidInFullFlag && !isDepositPaidFlag)
+  ) {
     return {
       allowed: false,
       httpStatus: 403,
@@ -236,14 +260,28 @@ export async function resolvePublicVoucherByToken(
     }
   }
 
-  let ziyaratPlaceNames: string[] = []
-  if (app.includeZiyarat && app.selectedZiyaratPlaceIds?.length) {
-    const allPlaces = await db.select().from(schema.ziyaratPlaces)
-    const selectedSet = new Set(app.selectedZiyaratPlaceIds)
-    ziyaratPlaceNames = allPlaces
-      .filter((p) => selectedSet.has(p.id))
-      .map((p) => `${p.name} (${p.city === "makkah" ? "Makkah" : "Madinah"})`)
-  }
+  const [ziyaratPlaceNames, groupItinerary] = await Promise.all([
+    (async () => {
+      if (!app.includeZiyarat || !app.selectedZiyaratPlaceIds?.length) {
+        return []
+      }
+      const allPlaces = await db.select().from(schema.ziyaratPlaces)
+      const selectedSet = new Set(app.selectedZiyaratPlaceIds)
+      return allPlaces
+        .filter((p) => selectedSet.has(p.id))
+        .map((p) => `${p.name} (${p.city === "makkah" ? "Makkah" : "Madinah"})`)
+    })(),
+    resolveGroupBookingItineraryWithSync({
+      groupPackage: app.groupPackage,
+      selectedHotelOptionCode: app.selectedHotelOptionCode,
+      selectedRoomType: app.selectedRoomType,
+      groupDeparture: app.groupDeparture,
+      groupTicket: app.groupTicket,
+      customerPriceNotes: app.customerPriceNotes,
+      departureCity: app.departureCity,
+      preferredAirline: app.preferredAirline,
+    }),
+  ])
 
   const appBaseUrl = (
     process.env.NEXT_PUBLIC_APP_URL || "https://alramlahtravels.com"
@@ -251,28 +289,21 @@ export async function resolvePublicVoucherByToken(
   const verificationUrl = `${appBaseUrl}/voucher/${encodeURIComponent(token)}`
   const qrSpec = buildQrSvgPath(verificationUrl)
 
-  const recordedPaid = Math.max(
-    verifiedLedgerPaid,
-    Math.max(0, Math.floor(Number(app.amountPaidPkr ?? 0))),
-    Math.max(0, Math.floor(Number(app.depositRequiredPkr ?? 0)))
-  )
-  const amountPaidPkr = isPaidInFull
-    ? grandTotalPkr
-    : Math.min(grandTotalPkr, recordedPaid)
-  const balanceDuePkr = isPaidInFull
-    ? 0
-    : Math.max(0, grandTotalPkr - amountPaidPkr)
+  const recordedPaid = verifiedLedgerPaid
+  const amountPaidPkr = Math.min(grandTotalPkr, recordedPaid)
+  const balanceDuePkr = Math.max(0, grandTotalPkr - amountPaidPkr)
+  const settledInFull = isPaidInFullFlag && balanceDuePkr === 0
 
   return {
     allowed: true,
     httpStatus: 200,
-    paymentBanner: isPaidInFull
+    paymentBanner: settledInFull
       ? "PAID IN FULL"
       : "DEPOSIT VERIFIED — BALANCE DUE",
     balanceDuePkr,
     amountPaidPkr,
     grandTotalPkr,
-    paymentStatus: isPaidInFull ? "paid_in_full" : "deposit_paid",
+    paymentStatus: settledInFull ? "paid_in_full" : "deposit_paid",
     qrSpec,
     verificationUrl,
     companyInfo,
@@ -298,8 +329,10 @@ export async function resolvePublicVoucherByToken(
       includeHotels: app.includeHotels,
       includeTransport: app.includeTransport,
       includeZiyarat: app.includeZiyarat,
-      ksaArrivalDate: app.ksaArrivalDate,
-      ksaDepartureDate: app.ksaDepartureDate,
+      ksaArrivalDate:
+        app.ksaArrivalDate ?? groupItinerary.flight?.departureDate ?? null,
+      ksaDepartureDate:
+        app.ksaDepartureDate ?? groupItinerary.flight?.returnDate ?? null,
       entryAirport:
         app.entryAirport === "JED" || app.entryAirport === "MED"
           ? app.entryAirport
@@ -312,12 +345,17 @@ export async function resolvePublicVoucherByToken(
       decisionAt: app.decisionAt,
       departureCityLabel: app.departureCity
         ? `${app.departureCity.cityName} (${app.departureCity.airportCode})`
-        : null,
+        : groupItinerary.flight?.departureCityLabel ?? null,
       airlineLabel: app.preferredAirline
         ? `${app.preferredAirline.name} (${app.preferredAirline.iataCode})`
-        : app.groupTicket?.airlineNameSnapshot ?? null,
+        : app.groupTicket?.airlineNameSnapshot ??
+          groupItinerary.flight?.airlineLabel ??
+          null,
       groupPackageTitle: app.groupPackage?.title ?? null,
       groupDepartureCode: app.groupDeparture?.batchCode ?? null,
+      selectedRoomType: groupItinerary.selectedRoomType,
+      selectedHotelOptionCode: app.selectedHotelOptionCode ?? null,
+      groupItinerary,
       groupTicket: app.groupTicket
         ? {
             ticketCode: app.groupTicket.ticketCode,
@@ -330,6 +368,8 @@ export async function resolvePublicVoucherByToken(
             returnDate: app.groupTicket.returnDate,
             returnTime: app.groupTicket.returnTime,
             baggageAllowance: app.groupTicket.baggageAllowance,
+            mealIncluded: app.groupTicket.mealIncluded,
+            isRoundTrip: app.groupTicket.isRoundTrip,
           }
         : null,
       hotelStays: app.hotelStays.map((s) => ({

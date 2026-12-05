@@ -486,7 +486,7 @@ function PhoneVerificationGate({
               </a>
 
               <Link
-                href="/#track-status"
+                href={`/track?trackRef=${encodeURIComponent(resolution.referenceNumber)}`}
                 className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-3 py-2 font-semibold text-primary transition-colors hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 whitespace-nowrap"
               >
                 <ArrowLeft className="size-3.5" aria-hidden="true" />
@@ -616,7 +616,7 @@ function AuthenticatedDocumentPortal({
             </div>
 
             <Link
-              href="/#track-status"
+              href={`/track?trackRef=${encodeURIComponent(application.referenceNumber)}`}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gold/40 bg-sidebar-accent px-3 py-1.5 text-xs font-semibold text-sidebar-foreground transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 whitespace-nowrap"
             >
               <ArrowLeft className="size-3.5 text-gold" aria-hidden="true" />

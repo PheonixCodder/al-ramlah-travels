@@ -22,7 +22,10 @@ import {
   Trash2,
   X,
 } from "lucide-react"
-import { upsertGroupPackageWithBatches } from "@/app/actions/groups"
+import {
+  getStudioPackageMultiHotelOptionsAction,
+  upsertGroupPackageWithBatches,
+} from "@/app/actions/groups"
 import type { PackageWithRelations } from "@/components/admin/catalog/groups-client"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -53,10 +56,17 @@ export interface StudioHotelOption {
   accessType?: "walking" | "shuttle"
 }
 
+export type StudioBuilderPackage = PackageWithRelations & {
+  optionsCount?: number
+  multiOptionsDbCount?: number
+  isCuratedInStudio?: boolean
+  hasCustomMarkup?: boolean
+}
+
 export interface PackageBuilderSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  pkg?: PackageWithRelations | null
+  pkg?: StudioBuilderPackage | null
   airlines: { id: string; name: string; iataCode: string }[]
   hotels: StudioHotelOption[]
   departureCities: { id: string; cityName: string; airportCode: string }[]
@@ -85,6 +95,38 @@ interface MultiHotelOptionDraft {
   triplePricePkr: number
   doublePricePkr: number
   vendorExternalRef?: string
+  netSharingPkr?: number | null
+  netQuintPkr?: number | null
+  netQuadPkr?: number | null
+  netTriplePkr?: number | null
+  netDoublePkr?: number | null
+}
+
+function mapPackageMultiHotelOptionsToDraft(
+  options: NonNullable<PackageWithRelations["multiHotelOptions"]>
+): MultiHotelOptionDraft[] {
+  return options.map((opt, idx) => ({
+    clientKey: `opt-${idx}-${opt.pkgCode}`,
+    pkgCode: opt.pkgCode,
+    label: opt.label,
+    makkahHotelName: opt.makkahHotelName,
+    makkahDistance: opt.makkahDistance,
+    makkahShuttle: Boolean(opt.makkahShuttle),
+    madinahHotelName: opt.madinahHotelName,
+    madinahDistance: opt.madinahDistance,
+    madinahShuttle: Boolean(opt.madinahShuttle),
+    sharingPricePkr: opt.sharingPricePkr,
+    quintPricePkr: opt.quintPricePkr ?? 0,
+    quadPricePkr: opt.quadPricePkr,
+    triplePricePkr: opt.triplePricePkr,
+    doublePricePkr: opt.doublePricePkr,
+    vendorExternalRef: opt.vendorExternalRef,
+    netSharingPkr: opt.netSharingPkr,
+    netQuintPkr: opt.netQuintPkr,
+    netQuadPkr: opt.netQuadPkr,
+    netTriplePkr: opt.netTriplePkr,
+    netDoublePkr: opt.netDoublePkr,
+  }))
 }
 
 interface BatchDraftRow {
@@ -196,6 +238,7 @@ function parseOptionalInt(raw: string): number | null {
 }
 
 function PackageBuilderFormBody({
+  open,
   pkg,
   airlines,
   hotels,
@@ -204,7 +247,8 @@ function PackageBuilderFormBody({
   onCancel,
   onSaved,
 }: {
-  pkg?: PackageWithRelations | null
+  open: boolean
+  pkg?: StudioBuilderPackage | null
   airlines: { id: string; name: string; iataCode: string }[]
   hotels: StudioHotelOption[]
   departureCities: { id: string; cityName: string; airportCode: string }[]
@@ -328,30 +372,90 @@ function PackageBuilderFormBody({
   )
   const [highlightInput, setHighlightInput] = React.useState("")
 
+  const initialMultiOptions = pkg?.multiHotelOptions ?? []
+  const needsInitialHotelHydration = Boolean(
+    open &&
+    pkg?.id &&
+    (pkg.multiOptionsDbCount ?? 0) > 0 &&
+    initialMultiOptions.length === 0
+  )
+
   const [multiHotelOptions, setMultiHotelOptions] = React.useState<
     MultiHotelOptionDraft[]
-  >(() =>
-    (pkg?.multiHotelOptions ?? []).map((opt, idx) => ({
-      clientKey: `opt-${idx}-${opt.pkgCode}`,
-      pkgCode: opt.pkgCode,
-      label: opt.label,
-      makkahHotelName: opt.makkahHotelName,
-      makkahDistance: opt.makkahDistance,
-      makkahShuttle: Boolean(opt.makkahShuttle),
-      madinahHotelName: opt.madinahHotelName,
-      madinahDistance: opt.madinahDistance,
-      madinahShuttle: Boolean(opt.madinahShuttle),
-      sharingPricePkr: opt.sharingPricePkr,
-      quintPricePkr: opt.quintPricePkr ?? 0,
-      quadPricePkr: opt.quadPricePkr,
-      triplePricePkr: opt.triplePricePkr,
-      doublePricePkr: opt.doublePricePkr,
-      vendorExternalRef: opt.vendorExternalRef,
-    }))
-  )
+  >(() => mapPackageMultiHotelOptionsToDraft(initialMultiOptions))
   const [showUpgradeTiers, setShowUpgradeTiers] = React.useState(
-    () => (pkg?.multiHotelOptions?.length ?? 0) > 0
+    () => initialMultiOptions.length > 0 || (pkg?.multiOptionsDbCount ?? 0) > 0
   )
+  const [isHydratingHotelOptions, setIsHydratingHotelOptions] = React.useState(
+    needsInitialHotelHydration
+  )
+  const [hydrationError, setHydrationError] = React.useState<string | null>(
+    null
+  )
+  const [hotelOptionsHydrated, setHotelOptionsHydrated] = React.useState(
+    !needsInitialHotelHydration
+  )
+  const [hadHotelOptionsInitially] = React.useState(
+    () => initialMultiOptions.length > 0 || (pkg?.multiOptionsDbCount ?? 0) > 0
+  )
+  const [userRemovedAllHotelOptions, setUserRemovedAllHotelOptions] =
+    React.useState(false)
+  const [hydrationAttempt, setHydrationAttempt] = React.useState(0)
+
+  React.useEffect(() => {
+    if (!open || !pkg?.id) return
+    const needsFetch =
+      (pkg.multiOptionsDbCount ?? 0) > 0 &&
+      (pkg.multiHotelOptions ?? []).length === 0
+    if (!needsFetch) {
+      return
+    }
+
+    let cancelled = false
+
+    void getStudioPackageMultiHotelOptionsAction(pkg.id)
+      .then((res) => {
+        if (cancelled) return
+        if (!res.success) {
+          setHydrationError(
+            res.error ||
+              "Failed to load saved hotel upgrade tiers. Retry before saving."
+          )
+          setIsHydratingHotelOptions(false)
+          setHotelOptionsHydrated(false)
+          return
+        }
+        const mapped = mapPackageMultiHotelOptionsToDraft(
+          res.multiHotelOptions ?? []
+        )
+        setMultiHotelOptions(mapped)
+        if (mapped.length > 0) {
+          setShowUpgradeTiers(true)
+        }
+        setIsHydratingHotelOptions(false)
+        setHotelOptionsHydrated(true)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setHydrationError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load saved hotel upgrade tiers. Retry before saving."
+        )
+        setIsHydratingHotelOptions(false)
+        setHotelOptionsHydrated(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [
+    open,
+    pkg?.id,
+    pkg?.multiOptionsDbCount,
+    pkg?.multiHotelOptions,
+    hydrationAttempt,
+  ])
 
   // Step 3: Multi-City Departure Batches
   const cityById = React.useMemo(
@@ -724,6 +828,16 @@ function PackageBuilderFormBody({
 
   async function handleSaveAll(e: React.FormEvent) {
     e.preventDefault()
+    if (isHydratingHotelOptions) {
+      setError(
+        "Please wait while saved hotel upgrade tiers finish loading before saving."
+      )
+      return
+    }
+    if (hydrationError) {
+      setError(hydrationError)
+      return
+    }
     if (step < 3) {
       setStep((prev) => (prev === 1 ? 2 : 3))
       return
@@ -765,6 +879,48 @@ function PackageBuilderFormBody({
       }
     }
 
+    const cleanedMultiHotelOptions = multiHotelOptions
+      .filter((opt) => opt.pkgCode.trim() && opt.label.trim())
+      .map((opt) => ({
+        pkgCode: opt.pkgCode.trim(),
+        label: opt.label.trim(),
+        makkahHotelName: opt.makkahHotelName.trim() || "Makkah Hotel",
+        makkahDistance: opt.makkahDistance.trim() || "Near Haram",
+        makkahShuttle: opt.makkahShuttle,
+        madinahHotelName: opt.madinahHotelName.trim() || "Madinah Hotel",
+        madinahDistance: opt.madinahDistance.trim() || "Near Masjid",
+        madinahShuttle: opt.madinahShuttle,
+        sharingPricePkr: opt.sharingPricePkr,
+        quintPricePkr: opt.quintPricePkr,
+        quadPricePkr: opt.quadPricePkr,
+        triplePricePkr: opt.triplePricePkr,
+        doublePricePkr: opt.doublePricePkr,
+        ...(opt.vendorExternalRef
+          ? { vendorExternalRef: opt.vendorExternalRef }
+          : {}),
+        ...(opt.netSharingPkr !== undefined
+          ? { netSharingPkr: opt.netSharingPkr }
+          : {}),
+        ...(opt.netQuintPkr !== undefined
+          ? { netQuintPkr: opt.netQuintPkr }
+          : {}),
+        ...(opt.netQuadPkr !== undefined ? { netQuadPkr: opt.netQuadPkr } : {}),
+        ...(opt.netTriplePkr !== undefined
+          ? { netTriplePkr: opt.netTriplePkr }
+          : {}),
+        ...(opt.netDoublePkr !== undefined
+          ? { netDoublePkr: opt.netDoublePkr }
+          : {}),
+      }))
+
+    const shouldClearMultiHotelOptions = Boolean(
+      pkg?.id &&
+      hadHotelOptionsInitially &&
+      hotelOptionsHydrated &&
+      userRemovedAllHotelOptions &&
+      cleanedMultiHotelOptions.length === 0
+    )
+
     setSaving(true)
     try {
       const res = await upsertGroupPackageWithBatches({
@@ -798,26 +954,10 @@ function PackageBuilderFormBody({
           infantPricePkr,
           giftedInclusions,
           highlights,
-          multiHotelOptions: multiHotelOptions
-            .filter((opt) => opt.pkgCode.trim() && opt.label.trim())
-            .map((opt) => ({
-              pkgCode: opt.pkgCode.trim(),
-              label: opt.label.trim(),
-              makkahHotelName: opt.makkahHotelName.trim() || "Makkah Hotel",
-              makkahDistance: opt.makkahDistance.trim() || "Near Haram",
-              makkahShuttle: opt.makkahShuttle,
-              madinahHotelName: opt.madinahHotelName.trim() || "Madinah Hotel",
-              madinahDistance: opt.madinahDistance.trim() || "Near Masjid",
-              madinahShuttle: opt.madinahShuttle,
-              sharingPricePkr: opt.sharingPricePkr,
-              quintPricePkr: opt.quintPricePkr,
-              quadPricePkr: opt.quadPricePkr,
-              triplePricePkr: opt.triplePricePkr,
-              doublePricePkr: opt.doublePricePkr,
-              ...(opt.vendorExternalRef
-                ? { vendorExternalRef: opt.vendorExternalRef }
-                : {}),
-            })),
+          multiHotelOptions: cleanedMultiHotelOptions,
+          ...(shouldClearMultiHotelOptions
+            ? { clearMultiHotelOptions: true }
+            : {}),
           isFeatured,
           isActive,
           sortOrder,
@@ -859,7 +999,7 @@ function PackageBuilderFormBody({
 
       const savedRow = res.data
       const savedBatches = res.batches ?? []
-      const hydratedPkg: PackageWithRelations = {
+      const hydratedPkg: StudioBuilderPackage = {
         id: savedRow.id,
         title: savedRow.title,
         slug: savedRow.slug,
@@ -891,6 +1031,9 @@ function PackageBuilderFormBody({
         infantPricePkr: savedRow.infantPricePkr,
         giftedInclusions: savedRow.giftedInclusions ?? [],
         multiHotelOptions: savedRow.multiHotelOptions ?? [],
+        multiOptionsDbCount: (savedRow.multiHotelOptions ?? []).length,
+        isCuratedInStudio: Boolean(savedRow.isCuratedInStudio ?? true),
+        hasCustomMarkup: Boolean(savedRow.hasCustomMarkup),
         highlights: savedRow.highlights ?? [],
         isFeatured: savedRow.isFeatured,
         isActive: savedRow.isActive,
@@ -1027,6 +1170,55 @@ function PackageBuilderFormBody({
 
       {/* Main Step Content */}
       <div className="flex flex-1 flex-col gap-6 px-6 py-5">
+        {isHydratingHotelOptions && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5 text-xs text-muted-foreground"
+          >
+            <Loader2
+              className="size-3.5 shrink-0 animate-spin text-gold-text motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            <span>
+              Loading{" "}
+              <span className="font-mono font-semibold text-foreground tabular-nums">
+                {pkg?.multiOptionsDbCount ?? 0}
+              </span>{" "}
+              saved hotel upgrade tier(s)… Save is paused until loading
+              completes.
+            </span>
+          </div>
+        )}
+
+        {hydrationError && (
+          <Alert
+            variant="destructive"
+            className="rounded-xl border-status-danger-border bg-status-danger-bg p-3 text-xs font-medium text-status-danger"
+          >
+            <AlertTriangle
+              className="size-4 shrink-0 text-status-danger"
+              aria-hidden="true"
+            />
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs text-current">
+              <span>{hydrationError}</span>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  setIsHydratingHotelOptions(true)
+                  setHydrationError(null)
+                  setHotelOptionsHydrated(false)
+                  setHydrationAttempt((prev) => prev + 1)
+                }}
+                className="cursor-pointer border-status-danger-border bg-card text-[11px] font-semibold text-status-danger hover:bg-status-danger-bg"
+              >
+                Retry Loading Tiers
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
         {error && (
           <Alert
             variant="destructive"
@@ -1911,32 +2103,47 @@ function PackageBuilderFormBody({
             {/* Alternative Hotel Upgrade Tiers */}
             <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  aria-expanded={showUpgradeTiers}
-                  onClick={() => setShowUpgradeTiers((prev) => !prev)}
-                  className="flex cursor-pointer items-center gap-2 text-left text-xs font-semibold whitespace-nowrap text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  {showUpgradeTiers ? (
-                    <ChevronUp className="size-4" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="size-4" aria-hidden="true" />
-                  )}
-                  <span>
-                    Hotel Upgrade Tiers (
-                    <span className="font-mono tabular-nums">
-                      {multiHotelOptions.length}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={showUpgradeTiers}
+                    onClick={() => setShowUpgradeTiers((prev) => !prev)}
+                    className="flex cursor-pointer items-center gap-2 text-left text-xs font-semibold whitespace-nowrap text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {showUpgradeTiers ? (
+                      <ChevronUp className="size-4" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="size-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      Hotel Upgrade Tiers (
+                      <span className="font-mono tabular-nums">
+                        {isHydratingHotelOptions
+                          ? (pkg?.multiOptionsDbCount ?? 0)
+                          : multiHotelOptions.length}
+                      </span>
+                      )
                     </span>
-                    )
-                  </span>
-                </button>
+                  </button>
+                  {isHydratingHotelOptions && (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-gold-text">
+                      <Loader2
+                        className="size-3 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span>Loading</span>
+                    </span>
+                  )}
+                </div>
 
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
+                  disabled={isHydratingHotelOptions || Boolean(hydrationError)}
                   onClick={() => {
                     setShowUpgradeTiers(true)
+                    setUserRemovedAllHotelOptions(false)
                     setMultiHotelOptions((prev) => [
                       ...prev,
                       {
@@ -1969,7 +2176,17 @@ function PackageBuilderFormBody({
 
               {showUpgradeTiers && (
                 <div className="flex flex-col gap-3 border-t border-border pt-3">
-                  {multiHotelOptions.length === 0 ? (
+                  {isHydratingHotelOptions ? (
+                    <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+                      <Loader2
+                        className="size-3.5 animate-spin text-gold-text motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Loading saved hotel upgrade tiers from database…
+                      </span>
+                    </div>
+                  ) : multiHotelOptions.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
                       No alternative hotel upgrade tiers configured. Pilgrims
                       book the primary Makkah and Madinah properties from Step
@@ -1990,11 +2207,19 @@ function PackageBuilderFormBody({
                             size="xs"
                             variant="ghost"
                             onClick={() =>
-                              setMultiHotelOptions((prev) =>
-                                prev.filter(
+                              setMultiHotelOptions((prev) => {
+                                const next = prev.filter(
                                   (item) => item.clientKey !== opt.clientKey
                                 )
-                              )
+                                if (
+                                  next.length === 0 &&
+                                  hadHotelOptionsInitially &&
+                                  hotelOptionsHydrated
+                                ) {
+                                  setUserRemovedAllHotelOptions(true)
+                                }
+                                return next
+                              })
                             }
                             className="cursor-pointer gap-1 text-status-danger hover:bg-status-danger-bg"
                           >
@@ -2753,8 +2978,10 @@ function PackageBuilderFormBody({
               key="pb-submit-package-btn"
               type="submit"
               size="sm"
-              disabled={saving}
-              className="cursor-pointer gap-1.5 bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
+              disabled={
+                saving || isHydratingHotelOptions || Boolean(hydrationError)
+              }
+              className="cursor-pointer gap-1.5 bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? (
                 <Loader2
@@ -2790,11 +3017,15 @@ export function PackageBuilderSheet({
   onSaved,
 }: PackageBuilderSheetProps) {
   const [sessionNonce, setSessionNonce] = React.useState(0)
-
-  function handleOpenChange(nextOpen: boolean) {
-    if (nextOpen) {
+  const [prevOpen, setPrevOpen] = React.useState(open)
+  if (prevOpen !== open) {
+    setPrevOpen(open)
+    if (open) {
       setSessionNonce((prev) => prev + 1)
     }
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
     onOpenChange(nextOpen)
   }
 
@@ -2806,6 +3037,7 @@ export function PackageBuilderSheet({
       >
         <PackageBuilderFormBody
           key={`${pkg?.id ?? "new"}-${sessionNonce}`}
+          open={open}
           pkg={pkg}
           airlines={airlines}
           hotels={hotels}

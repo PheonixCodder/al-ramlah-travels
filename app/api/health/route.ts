@@ -56,8 +56,22 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   let hasSuperAdminSession = false
   if (!hasValidBearer) {
-    const adminSession = await getAuthenticatedAdminOrNull(request.headers)
-    hasSuperAdminSession = adminSession?.user?.role === "super_admin"
+    try {
+      const adminSession = await getAuthenticatedAdminOrNull(request.headers)
+      hasSuperAdminSession = adminSession?.user?.role === "super_admin"
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Forbidden"
+      if (msg.toLowerCase().includes("forbidden")) {
+        return NextResponse.json(
+          {
+            status: "forbidden",
+            error: msg,
+          },
+          { status: 403, headers: NO_STORE_HEADERS }
+        )
+      }
+      hasSuperAdminSession = false
+    }
   }
 
   if (!hasValidBearer && !hasSuperAdminSession) {

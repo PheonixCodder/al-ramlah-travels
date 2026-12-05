@@ -59,7 +59,7 @@ function cleanHttpUrl(val: string | null | undefined): string | null {
   const cleaned = cleanOptionalText(val)
   if (!cleaned) return null
   if (cleaned.startsWith("https://") || cleaned.startsWith("http://")) {
-    return cleaned
+    return cleaned.replace(/^(https?:\/\/)www\./i, "$1")
   }
   return null
 }

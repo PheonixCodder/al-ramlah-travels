@@ -341,9 +341,23 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
       { id: "catalog.ts:toggleUserActive", fn: catalogActions.toggleUserActive as GenericActionFn },
       { id: "catalog.ts:updateUserRole", fn: catalogActions.updateUserRole as GenericActionFn },
       { id: "catalog.ts:resetStaffPassword", fn: catalogActions.resetStaffPassword as GenericActionFn },
+      { id: "catalog.ts:getSystemConfigHealthAction", fn: catalogActions.getSystemConfigHealthAction as GenericActionFn },
+      { id: "groups.ts:upsertGroupPackage", fn: groupsActions.upsertGroupPackage as GenericActionFn },
+      { id: "groups.ts:upsertGroupPackageWithBatches", fn: groupsActions.upsertGroupPackageWithBatches as GenericActionFn },
+      { id: "groups.ts:toggleGroupPackageActive", fn: groupsActions.toggleGroupPackageActive as GenericActionFn },
+      { id: "groups.ts:deleteGroupPackage", fn: groupsActions.deleteGroupPackage as GenericActionFn },
+      { id: "groups.ts:upsertGroupDeparture", fn: groupsActions.upsertGroupDeparture as GenericActionFn },
+      { id: "groups.ts:cloneGroupDepartureBatch", fn: groupsActions.cloneGroupDepartureBatch as GenericActionFn },
+      { id: "groups.ts:deleteGroupDeparture", fn: groupsActions.deleteGroupDeparture as GenericActionFn },
+      { id: "groups.ts:upsertGroupTicket", fn: groupsActions.upsertGroupTicket as GenericActionFn },
+      { id: "groups.ts:toggleGroupTicketActive", fn: groupsActions.toggleGroupTicketActive as GenericActionFn },
+      { id: "groups.ts:deleteGroupTicket", fn: groupsActions.deleteGroupTicket as GenericActionFn },
       { id: "cms.ts:upsertHeroSlide", fn: cmsActions.upsertHeroSlide as GenericActionFn },
       { id: "cms.ts:deleteUnreferencedHeroMediaAction", fn: cmsActions.deleteUnreferencedHeroMediaAction as GenericActionFn },
       { id: "cms.ts:deleteContactMessage", fn: cmsActions.deleteContactMessage as GenericActionFn },
+      { id: "quotes.ts:verifyApplicationPaymentAction", fn: quotesActions.verifyApplicationPaymentAction as GenericActionFn },
+      { id: "quotes.ts:voidApplicationPaymentAction", fn: quotesActions.voidApplicationPaymentAction as GenericActionFn },
+      { id: "quotes.ts:recordApplicationRefundAction", fn: quotesActions.recordApplicationRefundAction as GenericActionFn },
       { id: "quotes.ts:exportApplicationsCsvAction", fn: quotesActions.exportApplicationsCsvAction as GenericActionFn },
       { id: "social-scheduler.ts:saveManualSocialIntegrationAction", fn: socialSchedulerActions.saveManualSocialIntegrationAction as GenericActionFn },
       { id: "social-scheduler.ts:deleteSocialIntegrationAction", fn: socialSchedulerActions.deleteSocialIntegrationAction as GenericActionFn },
@@ -364,6 +378,21 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
         /Forbidden|Super Admin/i
       )
     }
+
+    // Slice D (`Spec 0036`) `requireAdmin` actions: active staff passes authZ gate and hits Zod input validation (never auth rejection)
+    const staffAllowedRes1 = (await runServerActionAs(activeStaffCookie, () =>
+      groupsActions.getStudioPackageMultiHotelOptionsAction("not-a-uuid")
+    )) as { success: boolean; error?: string }
+    expect(staffAllowedRes1.success).toBe(false)
+    expect(staffAllowedRes1.error ?? "").not.toMatch(AUTH_REJECTION_PATTERN)
+
+    const staffAllowedRes2 = (await runServerActionAs(activeStaffCookie, () =>
+      cmsActions.convertContactMessageToApplicationAction({
+        messageId: "not-a-uuid",
+      })
+    )) as { success: boolean; error?: string }
+    expect(staffAllowedRes2.success).toBe(false)
+    expect(staffAllowedRes2.error ?? "").not.toMatch(AUTH_REJECTION_PATTERN)
   })
 
   it("enforces auth, bearer token, and MIME/extension security gates on /api/auth, /api/health, /api/uploads/*, /api/media/*, and /api/admin/vendor-sync", async () => {

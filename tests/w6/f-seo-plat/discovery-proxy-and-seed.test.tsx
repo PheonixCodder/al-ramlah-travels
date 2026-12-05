@@ -60,6 +60,7 @@ describe("W6A F-SEO-PLAT: Discovery (robots/sitemap/llms.txt), Edge X-Robots-Tag
       "/voucher/",
       "/quote/",
       "/documents/",
+      "/track",
     ])
     expect(
       rules.some(

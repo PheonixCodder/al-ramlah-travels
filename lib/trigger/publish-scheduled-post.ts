@@ -1,20 +1,17 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import {
   scheduledPosts,
   scheduledPostTargets,
   socialIntegrations,
   type ScheduledPost,
-  type ScheduledPostTarget,
-  type SocialPostAnalyticsData,
 } from "@/db/schema/social-scheduler"
-import { publishViaComposio } from "@/lib/social/composio"
-import { decryptToken, encryptToken } from "@/lib/social/crypto"
-import { getSocialProvider } from "@/lib/social/providers"
+import {
+  buildTargetSocialPostPayload,
+  dispatchPostToIntegration,
+  tryPublishFirstCommentForTarget,
+} from "@/lib/social/publish-executor"
 import type {
-  PlatformCaptionsMap,
-  SocialMediaItem,
-  SocialPostFormat,
   SocialPostPayload,
   SocialProviderId,
   SocialPublishResult,
@@ -34,9 +31,9 @@ export interface WorkerPublishScheduledPostResult {
 }
 
 /**
- * Atomic compare-and-set PostgreSQL claim lock (`T-037`):
+ * Atomic compare-and-set PostgreSQL claim lock (`T-037`, `AUD-24`):
  *
- * `UPDATE scheduled_posts SET status = 'publishing', updated_at = NOW()
+ * `UPDATE scheduled_posts SET status = 'publishing', claimed_at = NOW(), updated_at = NOW()
  *  WHERE id = $1 AND status = 'scheduled' RETURNING *`
  *
  * Guarantees that if `wait.until()` and the overdue sweeper cron (or duplicate runs) wake up
@@ -47,11 +44,13 @@ export interface WorkerPublishScheduledPostResult {
 export async function claimScheduledPostForPublishing(
   scheduledPostId: string
 ): Promise<ScheduledPost | null> {
+  const now = new Date()
   const claimed = await db
     .update(scheduledPosts)
     .set({
       status: "publishing",
-      updatedAt: new Date(),
+      claimedAt: now,
+      updatedAt: now,
     })
     .where(
       and(
@@ -64,188 +63,6 @@ export async function claimScheduledPostForPublishing(
   return claimed[0] ?? null
 }
 
-async function dispatchPostToIntegrationWorker(params: {
-  integration: typeof socialIntegrations.$inferSelect
-  postPayload: SocialPostPayload
-  idempotencyKey: string
-}): Promise<{ publishResult: SocialPublishResult; activeAccessToken: string }> {
-  const { integration, postPayload, idempotencyKey } = params
-  const decryptedToken = decryptToken(integration.encryptedAccessToken)
-
-  const metaRecord =
-    (integration.metadata as Record<string, unknown> | null) ?? {}
-  const isComposioConnection =
-    metaRecord.authSource === "composio" ||
-    decryptedToken.startsWith("composio:")
-
-  if (
-    isComposioConnection &&
-    (integration.provider === "instagram" ||
-      integration.provider === "facebook")
-  ) {
-    const connectedAccountId =
-      typeof metaRecord.composioConnectedAccountId === "string"
-        ? metaRecord.composioConnectedAccountId
-        : decryptedToken.startsWith("composio:")
-          ? decryptedToken.slice("composio:".length)
-          : undefined
-
-    const publishResult = await publishViaComposio(integration.provider, {
-      externalAccountId: integration.internalAccountId,
-      connectedAccountId,
-      handle: integration.handle,
-      payload: postPayload,
-    })
-
-    return {
-      publishResult,
-      activeAccessToken: decryptedToken,
-    }
-  }
-
-  const adapter = getSocialProvider(integration.provider as SocialProviderId)
-  let activeAccessToken = decryptedToken
-
-  const isExpiredOrNearExpiry =
-    integration.tokenExpiresAt &&
-    integration.tokenExpiresAt.getTime() - Date.now() < 5 * 60 * 1000
-
-  if (
-    isExpiredOrNearExpiry &&
-    integration.encryptedRefreshToken &&
-    adapter.refreshAccessToken
-  ) {
-    const decryptedRefreshToken = decryptToken(
-      integration.encryptedRefreshToken
-    )
-    const refreshed = await adapter.refreshAccessToken(decryptedRefreshToken)
-
-    activeAccessToken = refreshed.accessToken
-    const newEncryptedAccess = encryptToken(refreshed.accessToken)
-    const newEncryptedRefresh = refreshed.refreshToken
-      ? encryptToken(refreshed.refreshToken)
-      : integration.encryptedRefreshToken
-    const newExpiresAt = refreshed.expiresIn
-      ? new Date(Date.now() + refreshed.expiresIn * 1000)
-      : integration.tokenExpiresAt
-
-    await db
-      .update(socialIntegrations)
-      .set({
-        encryptedAccessToken: newEncryptedAccess,
-        encryptedRefreshToken: newEncryptedRefresh,
-        tokenExpiresAt: newExpiresAt,
-        status: "ACTIVE",
-        lastSyncedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(socialIntegrations.id, integration.id))
-  }
-
-  const publishResult = await adapter.publishPost({
-    account: {
-      internalAccountId: integration.internalAccountId,
-      accessToken: activeAccessToken,
-      metadata: integration.metadata,
-    },
-    post: postPayload,
-    idempotencyKey,
-  })
-
-  return {
-    publishResult,
-    activeAccessToken,
-  }
-}
-
-async function tryPublishFirstCommentWorker(params: {
-  post: ScheduledPost
-  target: ScheduledPostTarget
-  integration: typeof socialIntegrations.$inferSelect
-  externalPostId: string
-  accessToken: string
-  customFirstComment?: string | null
-}): Promise<{
-  firstCommentExternalId: string | null
-  firstCommentPostedAt: Date | null
-  analyticsData: SocialPostAnalyticsData | null
-}> {
-  const {
-    post,
-    target,
-    integration,
-    externalPostId,
-    accessToken,
-    customFirstComment,
-  } = params
-  const commentText = (
-    customFirstComment !== undefined ? customFirstComment : post.firstComment
-  )?.trim()
-  const effectiveFormat: SocialPostFormat =
-    (post.postFormat as SocialPostFormat) ||
-    (post.postType === "story" ? "STORY" : "FEED")
-
-  if (!commentText || effectiveFormat === "STORY") {
-    return {
-      firstCommentExternalId: target.firstCommentExternalId ?? null,
-      firstCommentPostedAt: target.firstCommentPostedAt ?? null,
-      analyticsData: target.analyticsData ?? null,
-    }
-  }
-
-  const adapter = getSocialProvider(integration.provider as SocialProviderId)
-  if (!adapter.publishComment) {
-    return {
-      firstCommentExternalId: target.firstCommentExternalId ?? null,
-      firstCommentPostedAt: target.firstCommentPostedAt ?? null,
-      analyticsData: target.analyticsData ?? null,
-    }
-  }
-
-  const baseAnalytics: SocialPostAnalyticsData = target.analyticsData ?? {
-    impressions: 0,
-    likes: 0,
-    comments: 0,
-    shares: 0,
-    clicks: 0,
-    lastSyncedAt: new Date().toISOString(),
-  }
-
-  try {
-    const commentRes = await adapter.publishComment({
-      accessToken,
-      externalPostId,
-      commentText,
-      accountId: integration.internalAccountId,
-      metadata: integration.metadata,
-    })
-
-    const postedAt = new Date()
-    return {
-      firstCommentExternalId: commentRes.commentId,
-      firstCommentPostedAt: postedAt,
-      analyticsData: {
-        ...baseAnalytics,
-        firstCommentId: commentRes.commentId,
-        firstCommentPostedAt: postedAt.toISOString(),
-      },
-    }
-  } catch (commentErr: unknown) {
-    const errMsg =
-      commentErr instanceof Error
-        ? commentErr.message
-        : "Failed to publish first comment"
-    return {
-      firstCommentExternalId: null,
-      firstCommentPostedAt: null,
-      analyticsData: {
-        ...baseAnalytics,
-        firstCommentError: errMsg,
-      },
-    }
-  }
-}
-
 export interface TargetPublisherFn {
   (params: {
     integration: typeof socialIntegrations.$inferSelect
@@ -255,21 +72,29 @@ export interface TargetPublisherFn {
 }
 
 /**
- * Pure worker-safe scheduled post publisher (`T-037`, `T-090`).
+ * Pure worker-safe scheduled post publisher (`T-037`, `T-090`, `AUD-12`, `AUD-24`).
  *
  * - Contains ZERO `next/cache` (`revalidatePath`) or `"use server"` imports (`A18-013`).
- * - Acquires an atomic compare-and-set lock (`status = 'scheduled' -> 'publishing'`) before
- *   publishing so concurrent `wait.until()` and sweeper runs never double-publish (`A16-006`).
+ * - Delegates payload reconstruction, token refresh, and first-comment plugs directly to
+ *   the unified `@/lib/social/publish-executor` helpers (`AUD-12`).
+ * - Acquires an atomic compare-and-set lock (`status = 'scheduled' -> 'publishing'`) with
+ *   `claimedAt` before publishing so concurrent `wait.until()` and sweeper runs never double-publish.
+ * - Enforces `integration.isActive === true && integration.status !== "EXPIRED"` before dispatching.
  * - Separates transient (`429/5xx`/network) vs permanent (`400/401/403/422`) target failures:
- *   when transient errors occur, resets `scheduled_posts.status` back to `'scheduled'` so
- *   Trigger.dev's retry attempt can re-claim the post and retry ONLY the remaining targets
- *   (already-published targets have `target.status === 'published'` and are skipped).
+ *   when transient errors occur on `attemptNumber < maxAttempts`, increments `retryCount` and
+ *   resets `scheduled_posts.status` back to `'scheduled'` (`claimedAt: null`) so Trigger.dev
+ *   retries cleanly; when `attemptNumber >= maxAttempts`, finalizes `status` as `'failed'` or
+ *   `'partially_failed'` (`claimedAt: null`) so dead posts never stay `'scheduled'` forever.
  */
 export async function executeClaimedScheduledPostPublish(params: {
   scheduledPostId: string
   publisherOverride?: TargetPublisherFn
+  attemptNumber?: number
+  maxAttempts?: number
 }): Promise<WorkerPublishScheduledPostResult> {
   const { scheduledPostId, publisherOverride } = params
+  const attemptNumber = Math.max(1, Math.trunc(params.attemptNumber ?? 1))
+  const maxAttempts = Math.max(1, Math.trunc(params.maxAttempts ?? 3))
 
   const post = await claimScheduledPostForPublishing(scheduledPostId)
   if (!post) {
@@ -326,32 +151,39 @@ export async function executeClaimedScheduledPostPublish(params: {
   const transientErrors: unknown[] = []
   const permanentErrors: unknown[] = []
 
-  const mediaSources =
-    post.socialJpegUrls && post.socialJpegUrls.length > 0
-      ? post.socialJpegUrls
-      : post.mediaUrls || []
-
-  const mediaItems: SocialMediaItem[] = mediaSources.map((url: string) => ({
-    url,
-    type: url.toLowerCase().endsWith(".mp4") ? "video" : "image",
-  }))
-
-  const basePostPayload: SocialPostPayload = {
-    id: post.id,
-    caption: post.caption,
-    media: mediaItems,
-    postType: post.postType,
-    postFormat: (post.postFormat as SocialPostFormat) || "FEED",
-    firstComment: post.firstComment,
-  }
-
-  const publishFn = publisherOverride ?? dispatchPostToIntegrationWorker
+  const publishFn = publisherOverride ?? dispatchPostToIntegration
 
   for (const item of targets) {
     const { target, integration } = item
 
     if (target.status === "published") {
       completedTargets++
+      continue
+    }
+
+    if (target.status === "skipped") {
+      continue
+    }
+
+    if (integration.isActive !== true || integration.status === "EXPIRED") {
+      const inactiveErr = Object.assign(
+        new Error(
+          `Social integration "${integration.name}" (${integration.provider}) is inactive or expired; reconnect this channel before publishing.`
+        ),
+        { statusCode: 403 }
+      )
+      permanentErrors.push(inactiveErr)
+
+      await db
+        .update(scheduledPostTargets)
+        .set({
+          status: "failed",
+          errorMessage: inactiveErr.message,
+          updatedAt: new Date(),
+        })
+        .where(eq(scheduledPostTargets.id, target.id))
+
+      failedTargets++
       continue
     }
 
@@ -366,20 +198,8 @@ export async function executeClaimedScheduledPostPublish(params: {
       .where(eq(scheduledPostTargets.id, target.id))
 
     const provider = integration.provider as SocialProviderId
-    const platformOverride = (
-      post.platformCaptions as PlatformCaptionsMap | null
-    )?.[provider]
-    const effectiveCaption = platformOverride?.caption?.trim() || post.caption
-    const effectiveFirstComment =
-      platformOverride?.firstComment !== undefined
-        ? platformOverride.firstComment?.trim()
-        : post.firstComment
-
-    const targetPostPayload: SocialPostPayload = {
-      ...basePostPayload,
-      caption: effectiveCaption,
-      firstComment: effectiveFirstComment,
-    }
+    const { payload: targetPostPayload, effectiveFirstComment } =
+      buildTargetSocialPostPayload(post, provider)
 
     try {
       const { publishResult, activeAccessToken } = await publishFn({
@@ -394,7 +214,7 @@ export async function executeClaimedScheduledPostPublish(params: {
             firstCommentPostedAt: target.firstCommentPostedAt ?? null,
             analyticsData: target.analyticsData ?? null,
           }
-        : await tryPublishFirstCommentWorker({
+        : await tryPublishFirstCommentForTarget({
             post,
             target,
             integration,
@@ -445,14 +265,66 @@ export async function executeClaimedScheduledPostPublish(params: {
     }
   }
 
-  // If transient errors occurred on any target, release the post back to 'scheduled' so
-  // Trigger.dev's exponential-backoff retry can atomically re-claim it and retry ONLY failed targets.
+  // If transient errors occurred on any target:
+  // - On attempts before maxAttempts, increment retryCount and release back to 'scheduled' so Trigger retries.
+  // - On attempt >= maxAttempts, finalize as 'failed' / 'partially_failed' so dead posts never stay 'scheduled'.
   if (transientErrors.length > 0) {
+    const now = new Date()
+    if (attemptNumber < maxAttempts) {
+      await db
+        .update(scheduledPosts)
+        .set({
+          status: "scheduled",
+          claimedAt: null,
+          retryCount: sql`${scheduledPosts.retryCount} + 1`,
+          updatedAt: now,
+        })
+        .where(eq(scheduledPosts.id, scheduledPostId))
+
+      return {
+        success: false,
+        claimed: true,
+        skipped: false,
+        postStatus: "scheduled",
+        completedTargets,
+        failedTargets,
+        transientErrors,
+        permanentErrors,
+        error:
+          transientErrors[0] instanceof Error
+            ? transientErrors[0].message
+            : "Transient provider error during social post publication",
+      }
+    }
+
+    const exhaustedStatus: "partially_failed" | "failed" =
+      completedTargets > 0 ? "partially_failed" : "failed"
+    const exhaustedErrMsg =
+      transientErrors[0] instanceof Error
+        ? transientErrors[0].message
+        : "Social post publication failed after maximum retry attempts"
+
+    await db
+      .update(scheduledPostTargets)
+      .set({
+        status: "failed",
+        errorMessage: exhaustedErrMsg,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(scheduledPostTargets.scheduledPostId, scheduledPostId),
+          inArray(scheduledPostTargets.status, ["pending", "publishing"])
+        )
+      )
+
     await db
       .update(scheduledPosts)
       .set({
-        status: "scheduled",
-        updatedAt: new Date(),
+        status: exhaustedStatus,
+        claimedAt: null,
+        retryCount: sql`${scheduledPosts.retryCount} + 1`,
+        updatedAt: now,
       })
       .where(eq(scheduledPosts.id, scheduledPostId))
 
@@ -460,15 +332,12 @@ export async function executeClaimedScheduledPostPublish(params: {
       success: false,
       claimed: true,
       skipped: false,
-      postStatus: "scheduled",
+      postStatus: exhaustedStatus,
       completedTargets,
       failedTargets,
       transientErrors,
       permanentErrors,
-      error:
-        transientErrors[0] instanceof Error
-          ? transientErrors[0].message
-          : "Transient provider error during social post publication",
+      error: exhaustedErrMsg,
     }
   }
 
@@ -485,6 +354,7 @@ export async function executeClaimedScheduledPostPublish(params: {
     .update(scheduledPosts)
     .set({
       status: finalStatus,
+      claimedAt: null,
       updatedAt: new Date(),
     })
     .where(eq(scheduledPosts.id, scheduledPostId))

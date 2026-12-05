@@ -1005,6 +1005,7 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       vendorExternalRef: "saer-opt-002",
       bookedSeats: 4,
       totalSeats: 20,
+      vendorReportedSeats: 16,
       status: "open" as const,
     }
 

@@ -412,7 +412,7 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
     })
     expect(updatedAppRow?.agreedTotalPkr).toBe(90000)
 
-    // 4. Pilgrim accepts revised quote online (`Accept Official Quotation`)
+    // 4. Pilgrim confirms revised quote online (`Accept Official Quotation`) without self-approving (`Spec 0034 AC-1`)
     await pilgrimPage.goto("/#track-status")
     await pilgrimPage.locator("#tracker-ref").fill(refCode)
     await pilgrimPage.locator("#tracker-phone").fill("0345 1122334")
@@ -422,18 +422,33 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
     await pilgrimPage
       .getByRole("button", { name: /Accept Official Quotation/i })
       .click()
-    await expect(pilgrimPage.getByText("Application Approved")).toBeVisible({
+    await expect(
+      pilgrimPage.getByText(/Quotation Confirmed by Pilgrim/i)
+    ).toBeVisible({
       timeout: 15_000,
     })
 
-    // Still unpaid -> voucher remains locked (`403`)
+    // Still unapproved & unpaid -> voucher remains locked (`403`)
     await pilgrimPage.goto(`/voucher/${signedVoucherToken}`)
     await expect(
       pilgrimPage.locator('[data-voucher-status="403"]')
     ).toBeVisible()
 
-    // 5. Admin records verified manual payment receipt (`Record & Verify Payment`)
+    // 5. Admin approves booking (`approved`) and records verified manual payment receipt (`Record & Verify Payment`)
     await adminPage.reload()
+    await adminPage.locator("#booking-target-status").selectOption("approved")
+    await adminPage
+      .getByRole("button", { name: /Save Pricing & Stage/i })
+      .click()
+    await expect(
+      adminPage.getByText(/Saved PKR 90,000 \(approved\)/i).first()
+    ).toBeVisible({
+      timeout: 15_000,
+    })
+
+    await adminPage
+      .locator("#payment-method-select")
+      .selectOption("cash_lahore_hq")
     await adminPage.locator("#payment-amount-pkr").fill("50000")
     await adminPage.locator("#payment-bank-ref").fill("RAAST-E2E-998877")
     await adminPage

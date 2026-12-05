@@ -37,7 +37,8 @@ import {
 } from "lucide-react"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
-import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { formatPkr } from "@/components/public/public-utils"
+import { useTrackedWaMeUrl } from "@/components/seo/utm-tracker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -252,6 +253,22 @@ interface HydratedUrlFilters {
   category?: CategoryFilterKey
   trip?: TripTypeFilterKey
   date?: string
+  adults?: number
+  children?: number
+  infants?: number
+}
+
+function parseBoundedIntParam(
+  raw: string | null,
+  min: number,
+  max: number
+): number | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return undefined
+  const num = Number(trimmed)
+  if (!Number.isInteger(num) || num < min || num > max) return undefined
+  return num
 }
 
 function normalizeCategoryParam(
@@ -295,6 +312,13 @@ function GroupTicketsUrlHydrator({
     const originRaw = params.get("origin")?.trim().toUpperCase()
     const destRaw = params.get("dest")?.trim().toUpperCase()
     const dateRaw = params.get("date")?.trim()
+    const parsedAdults = parseBoundedIntParam(params.get("adults"), 1, 30)
+    const parsedChildren = parseBoundedIntParam(params.get("children"), 0, 20)
+    const rawInfants = parseBoundedIntParam(params.get("infants"), 0, 10)
+    const parsedInfants =
+      rawInfants !== undefined && parsedAdults !== undefined
+        ? Math.min(rawInfants, parsedAdults)
+        : rawInfants
 
     onHydrate({
       origin: originRaw && /^[A-Z]{3}$/.test(originRaw) ? originRaw : undefined,
@@ -303,6 +327,9 @@ function GroupTicketsUrlHydrator({
       trip: normalizeTripParam(params.get("trip")),
       date:
         dateRaw && /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : undefined,
+      adults: parsedAdults,
+      children: parsedChildren,
+      infants: parsedInfants,
     })
   }, [onHydrate, serialized])
 
@@ -380,6 +407,15 @@ export function GroupTicketsExplorer({
   const [selectedTicket, setSelectedTicket] =
     useState<PublicGroupTicketDto | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+  const [requestedPassengers, setRequestedPassengers] = useState<{
+    adults: number
+    children: number
+    infants: number
+    hasUrlOverride: boolean
+  }>({ adults: 1, children: 0, infants: 0, hasUrlOverride: false })
+
+  const requestedSeatCount =
+    requestedPassengers.adults + requestedPassengers.children
 
   const selectedDateObj = useMemo(
     () => (selectedDate ? parseIsoCalendarDate(selectedDate) : undefined),
@@ -402,6 +438,21 @@ export function GroupTicketsExplorer({
       }
       if (hydrated.date) {
         setSelectedDate(hydrated.date)
+      }
+      if (
+        hydrated.adults !== undefined ||
+        hydrated.children !== undefined ||
+        hydrated.infants !== undefined
+      ) {
+        const nextAdults = hydrated.adults ?? 1
+        const nextChildren = hydrated.children ?? 0
+        const nextInfants = Math.min(nextAdults, hydrated.infants ?? 0)
+        setRequestedPassengers({
+          adults: nextAdults,
+          children: nextChildren,
+          infants: nextInfants,
+          hasUrlOverride: true,
+        })
       }
       setVisibleLimit(PAGE_BATCH_SIZE)
     },
@@ -772,6 +823,13 @@ export function GroupTicketsExplorer({
       if (mealOnly && !ticket.mealIncluded) {
         return false
       }
+      if (
+        requestedPassengers.hasUrlOverride &&
+        requestedSeatCount > 1 &&
+        ticket.seatsRemaining < requestedSeatCount
+      ) {
+        return false
+      }
       if (normalizedQuery) {
         const carrierName = ticket.airline?.name ?? ticket.airlineNameSnapshot
         const hay = [
@@ -825,6 +883,8 @@ export function GroupTicketsExplorer({
     selectedAirlines,
     baggageOnly,
     mealOnly,
+    requestedPassengers.hasUrlOverride,
+    requestedSeatCount,
     sortBy,
   ])
 
@@ -868,6 +928,9 @@ export function GroupTicketsExplorer({
     if (selectedAirlines.length > 0) count += 1
     if (baggageOnly) count += 1
     if (mealOnly) count += 1
+    if (requestedPassengers.hasUrlOverride && requestedSeatCount > 1) {
+      count += 1
+    }
     return count
   }, [
     categoryFilter,
@@ -881,6 +944,8 @@ export function GroupTicketsExplorer({
     selectedAirlines,
     baggageOnly,
     mealOnly,
+    requestedPassengers.hasUrlOverride,
+    requestedSeatCount,
   ])
 
   const hasActiveFilters = activeFiltersCount > 0 || sortBy !== "lowest_fare"
@@ -896,6 +961,12 @@ export function GroupTicketsExplorer({
     setSelectedAirlines([])
     setBaggageOnly(false)
     setMealOnly(false)
+    setRequestedPassengers({
+      adults: 1,
+      children: 0,
+      infants: 0,
+      hasUrlOverride: false,
+    })
     setSortBy("lowest_fare")
     setVisibleLimit(PAGE_BATCH_SIZE)
   }
@@ -925,9 +996,11 @@ export function GroupTicketsExplorer({
     filteredTickets.length - visibleCards.length
   )
 
-  const waUrl = toWaMeUrl(
+  const waUrl = useTrackedWaMeUrl(
     agencyWhatsapp,
-    "Assalam-o-Alaikum Al Ramlah Travels, please share today's confirmed group air ticket inventory and PKR seat fares."
+    requestedPassengers.hasUrlOverride
+      ? `Assalam-o-Alaikum Al Ramlah Travels, please share confirmed group air ticket fares for ${requestedPassengers.adults} Adults${requestedPassengers.children > 0 ? `, ${requestedPassengers.children} Children` : ""}${requestedPassengers.infants > 0 ? `, ${requestedPassengers.infants} Infants` : ""}.`
+      : "Assalam-o-Alaikum Al Ramlah Travels, please share today's confirmed group air ticket inventory and PKR seat fares."
   )
 
   const renderSidebarFilters = (idPrefix: string) => (
@@ -1276,6 +1349,26 @@ export function GroupTicketsExplorer({
                   aria-hidden="true"
                 />
                 <span>{formatFlightDate(selectedDate)}</span>
+              </Badge>
+            ) : null}
+            {requestedPassengers.hasUrlOverride ? (
+              <Badge
+                variant="outline"
+                className="border-gold-border bg-secondary/75 text-xs font-semibold text-primary tabular-nums"
+              >
+                <span>
+                  {requestedPassengers.adults} Adult
+                  {requestedPassengers.adults > 1 ? "s" : ""}
+                  {requestedPassengers.children > 0
+                    ? `, ${requestedPassengers.children} Child${requestedPassengers.children > 1 ? "ren" : ""}`
+                    : ""}
+                  {requestedPassengers.infants > 0
+                    ? `, ${requestedPassengers.infants} Infant${requestedPassengers.infants > 1 ? "s" : ""}`
+                    : ""}
+                  {requestedSeatCount > 1
+                    ? ` · ${requestedSeatCount} seats`
+                    : ""}
+                </span>
               </Badge>
             ) : null}
           </div>
@@ -2014,6 +2107,16 @@ export function GroupTicketsExplorer({
                     ticket.originCode,
                     ticket.destinationCode
                   )
+                  const estimatedGroupTotalPkr =
+                    requestedPassengers.hasUrlOverride &&
+                    ticket.adultPricePkr > 0
+                      ? ticket.adultPricePkr * requestedPassengers.adults +
+                        childRate * requestedPassengers.children +
+                        (ticket.infantPricePkr > 0
+                          ? ticket.infantPricePkr
+                          : 0) *
+                          requestedPassengers.infants
+                      : 0
 
                   return (
                     <article
@@ -2152,6 +2255,11 @@ export function GroupTicketsExplorer({
                             <span className="text-xs text-muted-foreground">
                               Total per adult
                             </span>
+                            {estimatedGroupTotalPkr > 0 ? (
+                              <span className="text-xs font-semibold text-gold-text tabular-nums">
+                                Est. {formatPkr(estimatedGroupTotalPkr)} total
+                              </span>
+                            ) : null}
                           </div>
 
                           <Button
@@ -2565,6 +2673,11 @@ export function GroupTicketsExplorer({
         <LazyGroupTicketBookingModal
           key={selectedTicket.id}
           ticket={selectedTicket}
+          initialPassengers={{
+            adults: requestedPassengers.adults,
+            children: requestedPassengers.children,
+            infants: requestedPassengers.infants,
+          }}
           agencyWhatsapp={agencyWhatsapp}
           open={modalOpen}
           onOpenChange={setModalOpen}

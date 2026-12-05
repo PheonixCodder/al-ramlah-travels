@@ -34,7 +34,8 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 
 - **Voucher Access Gate (`OD-03`/`OD-04`)**: `/voucher/[token]` runs `resolvePublicVoucherByToken()` ([voucher-loader.ts](../../components/public/voucher-loader.ts)) with constant-time hash comparison — returns `404` `notFound()` on invalid token and HTTP `403` `forbidden()` until `approved` plus verified deposit or full payment.
 - **Route Parameter Locks**: `/umrah-packages/from-[city]` and `/hotels/[city]` enforce `dynamicParams = false`; Next.js 16 `params` and `searchParams` must be awaited as `Promise`s.
-- **Preview Crawl Block & Revalidation**: [robots.ts](../robots.ts) blocks everything when `VERCEL_ENV !== "production"`, plus `/admin/`, `/api/`, `/voucher/`, `/quote/`, `/documents/`, `CCBot`, and `Bytespider`. Catalog/CMS mutations must call `revalidatePublicSeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)).
+- **Preview Crawl Block & Revalidation**: [robots.ts](../robots.ts) blocks everything when `VERCEL_ENV !== "production"`, plus `/admin/`, `/api/`, `/voucher/`, `/quote/`, `/documents/`, `/track`, `CCBot`, and `Bytespider`. Catalog/CMS mutations must call `revalidatePublicSeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)).
+- **Online Checkout & `/track` Confirmation (`Spec 0034`)**: Instant package/ticket bookings leave `documentPortalToken*` un-minted while unpaid `quoted` and route to `/track?trackRef=...`; pilgrim `"Accept Quotation"` on `/track` records confirmation (`decisionAt`) without locking airline seats until Admin approves.
 
 ## Agent skills
 
@@ -52,5 +53,6 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 - [Spec 0030 · Hybrid Hero Video and Admin Media Uploader](../../docs/specs/0030-hybrid-hero-video-and-uploader/index.md)
 - [Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign](../../docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/index.md)
 - [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)
+- [Spec 0034 · Slice B Public Funnel, Portals, Vouchers & SEO/Attribution Integrity](../../docs/specs/0034-slice-b-public-funnel-portals-and-vouchers.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

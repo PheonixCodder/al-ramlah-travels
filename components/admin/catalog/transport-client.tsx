@@ -89,12 +89,14 @@ interface TransportClientProps {
   initialVehicles: VehicleData[]
   initialSectors: SectorData[]
   initialRates?: TransportRateData[]
+  canManageCatalog?: boolean
 }
 
 export function TransportClient({
   initialVehicles,
   initialSectors,
   initialRates = [],
+  canManageCatalog = false,
 }: TransportClientProps) {
   const router = useRouter()
   const [activeTab, setActiveTab] = useState<"vehicles" | "sectors" | "matrix">(
@@ -393,11 +395,12 @@ export function TransportClient({
           </p>
         </div>
         <div>
-          {activeTab === "vehicles" ? (
-            <VehicleDialog />
-          ) : activeTab === "sectors" ? (
-            <SectorDialog />
-          ) : null}
+          {canManageCatalog &&
+            (activeTab === "vehicles" ? (
+              <VehicleDialog />
+            ) : activeTab === "sectors" ? (
+              <SectorDialog />
+            ) : null)}
         </div>
       </div>
 
@@ -437,13 +440,15 @@ export function TransportClient({
           <span>Transit Sectors ({sectors.length})</span>
         </TabsTrigger>
 
-        <TabsTrigger
-          value="matrix"
-          className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
-        >
-          <TableIcon className="size-4" aria-hidden="true" />
-          <span>Route × Vehicle Matrix</span>
-        </TabsTrigger>
+        {canManageCatalog && (
+          <TabsTrigger
+            value="matrix"
+            className="flex h-auto flex-none cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap data-active:bg-primary data-active:text-primary-foreground data-active:shadow-xs data-active:after:opacity-0"
+          >
+            <TableIcon className="size-4" aria-hidden="true" />
+            <span>Route × Vehicle Matrix</span>
+          </TabsTrigger>
+        )}
       </TabsList>
 
       {/* Vehicles Tab Content */}
@@ -525,97 +530,125 @@ export function TransportClient({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-secondary/50 p-2 text-xs">
-                    <div className="flex items-center gap-1 font-semibold text-gold-text">
-                      <Coins className="size-3.5" aria-hidden="true" />
-                      <span>Default:</span>
-                      <span className="font-mono font-bold text-foreground tabular-nums">
-                        SAR {v.defaultRateSar ?? 250}
-                      </span>
+                  {canManageCatalog && (
+                    <div className="flex items-center justify-between gap-2 rounded-lg bg-secondary/50 p-2 text-xs">
+                      <div className="flex items-center gap-1 font-semibold text-gold-text">
+                        <Coins className="size-3.5" aria-hidden="true" />
+                        <span>Default:</span>
+                        <span className="font-mono font-bold text-foreground tabular-nums">
+                          SAR {v.defaultRateSar ?? 250}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] text-muted-foreground">
+                          Ziyarat:
+                        </span>
+                        <span className="font-mono font-bold text-foreground tabular-nums">
+                          SAR {v.ziyaratRateSar ?? 200}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[11px] text-muted-foreground">
-                        Ziyarat:
-                      </span>
-                      <span className="font-mono font-bold text-foreground tabular-nums">
-                        SAR {v.ziyaratRateSar ?? 200}
-                      </span>
-                    </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
               <div className="flex items-center justify-between border-t border-border/80 bg-muted/10 px-4 py-2.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => v.id && handleVehicleToggle(v.id, v.isActive)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-                >
-                  {v.isActive ? (
-                    <>
-                      <CheckCircle2
-                        className="size-4 text-status-success"
-                        aria-hidden="true"
-                      />
-                      <span className="font-semibold text-status-success">
-                        Active Fleet
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle
-                        className="size-4 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <span className="text-muted-foreground">Inactive</span>
-                    </>
-                  )}
-                </button>
+                {canManageCatalog ? (
+                  <button
+                    type="button"
+                    onClick={() => v.id && handleVehicleToggle(v.id, v.isActive)}
+                    className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                  >
+                    {v.isActive ? (
+                      <>
+                        <CheckCircle2
+                          className="size-4 text-status-success"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-status-success">
+                          Active Fleet
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="text-muted-foreground">Inactive</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-medium">
+                    {v.isActive ? (
+                      <>
+                        <CheckCircle2
+                          className="size-4 text-status-success"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-status-success">
+                          Active Fleet
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="text-muted-foreground">Inactive</span>
+                      </>
+                    )}
+                  </div>
+                )}
 
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === 0}
-                    onClick={() => handleVehicleMove(idx, -1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Up"
-                  >
-                    <ArrowUp className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === vehicles.length - 1}
-                    onClick={() => handleVehicleMove(idx, 1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Down"
-                  >
-                    <ArrowDown className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <VehicleDialog
-                    vehicle={v}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Edit Vehicle"
-                      >
-                        <Edit2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => v.id && requestVehicleDelete(v.id, v.name)}
-                    className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Delete Vehicle"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
+                {canManageCatalog && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === 0}
+                      onClick={() => handleVehicleMove(idx, -1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Up"
+                    >
+                      <ArrowUp className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === vehicles.length - 1}
+                      onClick={() => handleVehicleMove(idx, 1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Down"
+                    >
+                      <ArrowDown className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <VehicleDialog
+                      vehicle={v}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Edit Vehicle"
+                        >
+                          <Edit2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      }
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => v.id && requestVehicleDelete(v.id, v.name)}
+                      className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Delete Vehicle"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -680,16 +713,22 @@ export function TransportClient({
                       <Bus className="size-3" aria-hidden="true" /> Shared Bus:
                     </span>
                     {s.isSharedBusEligible ? (
-                      <span className="font-mono font-bold text-status-success tabular-nums">
-                        SAR {s.sharedBusRateSarPerPax ?? 20} / pax
-                      </span>
+                      canManageCatalog ? (
+                        <span className="font-mono font-bold text-status-success tabular-nums">
+                          SAR {s.sharedBusRateSarPerPax ?? 20} / pax
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-status-success">
+                          Eligible
+                        </span>
+                      )
                     ) : (
                       <span className="text-[10px] text-muted-foreground">
                         Not eligible
                       </span>
                     )}
                   </div>
-                  {s.terminalParkingFeeSar ? (
+                  {canManageCatalog && s.terminalParkingFeeSar ? (
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-muted-foreground">
                         Terminal Parking:
@@ -703,63 +742,77 @@ export function TransportClient({
               </div>
 
               <div className="mt-3 flex items-center justify-between border-t border-border/80 pt-3 text-xs">
-                <button
-                  type="button"
-                  onClick={() => s.id && handleSectorToggle(s.id, s.isActive)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-                >
-                  {s.isActive ? (
-                    <span className="font-semibold text-status-success">
-                      Active Sector
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">Disabled</span>
-                  )}
-                </button>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === 0}
-                    onClick={() => handleSectorMove(idx, -1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Up"
+                {canManageCatalog ? (
+                  <button
+                    type="button"
+                    onClick={() => s.id && handleSectorToggle(s.id, s.isActive)}
+                    className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                   >
-                    <ArrowUp className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === sectors.length - 1}
-                    onClick={() => handleSectorMove(idx, 1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Down"
-                  >
-                    <ArrowDown className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <SectorDialog
-                    sector={s}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Edit Sector"
-                      >
-                        <Edit2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => s.id && requestSectorDelete(s.id, s.code)}
-                    className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Delete Sector"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
+                    {s.isActive ? (
+                      <span className="font-semibold text-status-success">
+                        Active Sector
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Disabled</span>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-medium">
+                    {s.isActive ? (
+                      <span className="font-semibold text-status-success">
+                        Active Sector
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Disabled</span>
+                    )}
+                  </div>
+                )}
+                {canManageCatalog && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === 0}
+                      onClick={() => handleSectorMove(idx, -1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Up"
+                    >
+                      <ArrowUp className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === sectors.length - 1}
+                      onClick={() => handleSectorMove(idx, 1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Down"
+                    >
+                      <ArrowDown className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <SectorDialog
+                      sector={s}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Edit Sector"
+                        >
+                          <Edit2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      }
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => s.id && requestSectorDelete(s.id, s.code)}
+                      className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Delete Sector"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -768,8 +821,9 @@ export function TransportClient({
       </TabsContent>
 
       {/* 3rd Tab: Route × Vehicle Rate Matrix */}
-      <TabsContent value="matrix" className="mt-0">
-      {activeTab === "matrix" && (
+      {canManageCatalog && (
+        <TabsContent value="matrix" className="mt-0">
+          {activeTab === "matrix" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
             <div className="mb-3 flex items-center justify-between">
@@ -877,10 +931,11 @@ export function TransportClient({
           </div>
         </div>
       )}
-      </TabsContent>
+        </TabsContent>
+      )}
 
       {/* Edit Cell Modal */}
-      {editingCell && (
+      {canManageCatalog && editingCell && (
         <Dialog
           open={Boolean(editingCell)}
           onOpenChange={(o) => !o && setEditingCell(null)}
@@ -962,40 +1017,44 @@ export function TransportClient({
         </Dialog>
       )}
 
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) setDeleteTarget(null)
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
-              <Trash2 className="size-5" aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle>
-              Delete {deleteTarget?.kind === "vehicle" ? "vehicle" : "transit sector"}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes{" "}
-              <span className="font-semibold text-foreground">
-                &ldquo;{deleteTarget?.label}&rdquo;
-              </span>
-              . Referenced records are safely deactivated instead of hard-deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={isDeleting}
-              onClick={confirmDeleteTarget}
-            >
-              {isDeleting ? "Deleting…" : "Delete"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canManageCatalog && (
+        <AlertDialog
+          open={Boolean(deleteTarget)}
+          onOpenChange={(open) => {
+            if (!open && !isDeleting) setDeleteTarget(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>
+                Delete{" "}
+                {deleteTarget?.kind === "vehicle" ? "vehicle" : "transit sector"}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes{" "}
+                <span className="font-semibold text-foreground">
+                  &ldquo;{deleteTarget?.label}&rdquo;
+                </span>
+                . Referenced records are safely deactivated instead of
+                hard-deleted.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={confirmDeleteTarget}
+              >
+                {isDeleting ? "Deleting…" : "Delete"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </Tabs>
   )
 }

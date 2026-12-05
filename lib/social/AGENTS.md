@@ -38,5 +38,6 @@ Native Core 5 multi-channel OAuth, media SSRF safety, PKT slot reservation, AI c
 - [Spec 0010 — Native Postiz Social & Trigger Cloud](../../docs/specs/0010-native-postiz-social-and-trigger-cloud.md)
 - [Spec 0014 — OAuth Selector, Reels, Comments & Analytics](../../docs/specs/0014-postiz-phase2-oauth-selector-reels-comments-analytics.md)
 - [Spec 0020 — Calendar Slots, AI Composer & Providers](../../docs/specs/0020-postiz-phase3-calendar-slots-ai-composer-and-providers.md)
+- [Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs](../../docs/specs/0036-slice-d-studio-vendor-sync-desk-and-jobs.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

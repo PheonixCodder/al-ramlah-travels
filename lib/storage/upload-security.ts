@@ -3,7 +3,13 @@ import {
   requireAdmin,
   requireSuperAdmin,
 } from "@/lib/auth-guard"
-import { extractStorageKeyFromUrlOrKey } from "@/lib/storage/r2"
+import { isAuditLocalE2eMode } from "@/lib/env"
+import {
+  deleteR2Objects,
+  extractStorageKeyFromUrlOrKey,
+  hasR2CredentialsConfigured,
+  readR2ObjectHeaderBytes,
+} from "@/lib/storage/r2"
 import {
   hasBlockedActiveContentExtension,
   MAX_PILGRIM_DOCUMENT_BYTES,
@@ -216,14 +222,34 @@ export const HERO_SLIDE_IMAGE_MIMES = new Set([
   "image/webp",
 ])
 
-export function isHeroSlidesUploadFolder(rawOrSanitizedFolder: string): boolean {
+export const CATALOG_IMAGE_ALLOWED_MIMES = HERO_SLIDE_IMAGE_MIMES
+
+export const RECEIPT_ALLOWED_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+])
+
+export const SOCIAL_MEDIA_ALLOWED_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "video/mp4",
+  "video/quicktime",
+])
+
+export function isHeroSlidesUploadFolder(
+  rawOrSanitizedFolder: string
+): boolean {
   const normalized = rawOrSanitizedFolder
     .replace(/\\/g, "/")
     .replace(/^\/+|\/+$/g, "")
     .trim()
     .toLowerCase()
   return (
-    normalized === "cms/hero-slides" || normalized.startsWith("cms/hero-slides/")
+    normalized === "cms/hero-slides" ||
+    normalized.startsWith("cms/hero-slides/")
   )
 }
 
@@ -273,8 +299,7 @@ export function validateHeroSlideFolderAndMime(params: {
       return {
         ok: false,
         status: 400,
-        error:
-          "Hero slide poster images must be JPEG, PNG, or WebP up to 25MB",
+        error: "Hero slide poster images must be JPEG, PNG, or WebP up to 25MB",
       }
     }
     return { ok: true }
@@ -316,17 +341,21 @@ function isManagedR2Hostname(hostname: string): boolean {
 }
 
 /**
- * Resolves a storage key strictly when `rawInput` belongs to our managed Cloudflare R2
- * or `/uploads/r2-local/` origins AND resides under `"cms/hero-slides/"`.
+ * Resolves a storage key strictly when `rawInput` belongs to our managed Cloudflare R2,
+ * `/uploads/r2-local/`, or `/api/media/` origins (or is a bare storage key when permitted).
  * External third-party URLs (e.g. Unsplash or external CDNs) always return `null`.
  */
-export function extractManagedHeroSlidesKey(
-  rawInput: string | null | undefined
+export function extractManagedR2Key(
+  rawInput: string | null | undefined,
+  options?: { allowBareKey?: boolean; allowMediaProxy?: boolean }
 ): string | null {
   const trimmed = rawInput?.trim()
   if (!trimmed) {
     return null
   }
+
+  const allowBareKey = options?.allowBareKey ?? true
+  const allowMediaProxy = options?.allowMediaProxy ?? true
 
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
     const configuredR2Base = (process.env.R2_PUBLIC_URL?.trim() ?? "").replace(
@@ -351,18 +380,134 @@ export function extractManagedHeroSlidesKey(
     }
   } else if (trimmed.startsWith("/")) {
     const cleanPath = trimmed.split("?")[0]?.split("#")[0] ?? ""
-    if (!cleanPath.startsWith("/uploads/r2-local/")) {
+    const isManagedLocal = cleanPath.startsWith("/uploads/r2-local/")
+    const isManagedProxy =
+      allowMediaProxy && cleanPath.startsWith("/api/media/")
+    if (!isManagedLocal && !isManagedProxy) {
       return null
     }
-  } else if (!trimmed.toLowerCase().startsWith("cms/hero-slides/")) {
+  } else if (!allowBareKey) {
     return null
   }
 
-  const key = extractStorageKeyFromUrlOrKey(trimmed)
-  if (!key || !key.startsWith("cms/hero-slides/")) {
+  return extractStorageKeyFromUrlOrKey(trimmed)
+}
+
+/**
+ * Resolves a storage key strictly when `rawInput` belongs to our managed Cloudflare R2
+ * or `/uploads/r2-local/` origins AND resides under `"cms/hero-slides/"`.
+ * External third-party URLs (e.g. Unsplash or external CDNs) always return `null`.
+ */
+export function extractManagedHeroSlidesKey(
+  rawInput: string | null | undefined
+): string | null {
+  const key = extractManagedR2Key(rawInput, {
+    allowBareKey: true,
+    allowMediaProxy: false,
+  })
+  if (!key || !key.toLowerCase().startsWith("cms/hero-slides/")) {
     return null
   }
   return key
+}
+
+export interface VerifyManagedR2AssetIntegrityOptions {
+  allowedMimes: ReadonlySet<string> | readonly string[]
+  maxBytes: number
+  requiredPrefix?: string
+  allowMissingWhenR2Unconfigured?: boolean
+  assetLabel?: string
+}
+
+export type VerifyManagedR2AssetIntegrityResult =
+  | { ok: true; key: string | null }
+  | {
+      ok: false
+      reason: "prefix" | "missing" | "size" | "mime"
+      key: string | null
+      error: string
+    }
+
+/**
+ * Verifies post-upload integrity for managed R2 / local fallback objects (`AUD-40b` / `CONST-SEC-07`):
+ * - Ignores external third-party URLs (e.g. Unsplash) unless `requiredPrefix` is set.
+ * - Enforces optional `requiredPrefix` (e.g. `"receipts/"`) to block cross-prefix key confusion.
+ * - Reads up to 512 header bytes via `readR2ObjectHeaderBytes`, checks `totalSizeBytes <= maxBytes`,
+ *   and validates `sniffAllowedBinaryMagicBytes` against `allowedMimes`.
+ * - Deletes invalid/polyglot/oversized uploaded objects before returning `{ ok: false, error }`.
+ */
+export async function verifyManagedR2AssetIntegrity(
+  rawUrlOrKey: string | null | undefined,
+  options: VerifyManagedR2AssetIntegrityOptions
+): Promise<VerifyManagedR2AssetIntegrityResult> {
+  const trimmed = rawUrlOrKey?.trim()
+  if (!trimmed) {
+    return { ok: true, key: null }
+  }
+
+  const label = options.assetLabel?.trim() || "Uploaded asset"
+  const managedKey = extractManagedR2Key(trimmed)
+
+  if (options.requiredPrefix) {
+    const normalizedPrefix = options.requiredPrefix.toLowerCase()
+    if (!managedKey || !managedKey.toLowerCase().startsWith(normalizedPrefix)) {
+      return {
+        ok: false,
+        reason: "prefix",
+        key: managedKey,
+        error: `${label} key must reside under the private '${options.requiredPrefix}' R2 prefix.`,
+      }
+    }
+  } else if (!managedKey) {
+    return { ok: true, key: null }
+  }
+
+  const head = await readR2ObjectHeaderBytes(managedKey, 512)
+  if (!head) {
+    const canBypassMissingInLocalDev =
+      options.allowMissingWhenR2Unconfigured === true &&
+      !hasR2CredentialsConfigured() &&
+      (process.env.NODE_ENV !== "production" || isAuditLocalE2eMode())
+
+    if (canBypassMissingInLocalDev) {
+      return { ok: true, key: managedKey }
+    }
+
+    return {
+      ok: false,
+      reason: "missing",
+      key: managedKey,
+      error: `${label} could not be verified in object storage.`,
+    }
+  }
+
+  if (head.totalSizeBytes <= 0 || head.totalSizeBytes > options.maxBytes) {
+    await deleteR2Objects([managedKey]).catch(() => undefined)
+    const maxMb = Math.max(1, Math.round(options.maxBytes / (1024 * 1024)))
+    return {
+      ok: false,
+      reason: "size",
+      key: managedKey,
+      error: `${label} is empty or exceeds the ${maxMb} MB maximum allowed size.`,
+    }
+  }
+
+  const allowedSet =
+    options.allowedMimes instanceof Set
+      ? options.allowedMimes
+      : new Set(options.allowedMimes)
+  const sniffed = sniffAllowedBinaryMagicBytes(head.headerBytes)
+  if (!sniffed || !allowedSet.has(sniffed.mimeType)) {
+    await deleteR2Objects([managedKey]).catch(() => undefined)
+    return {
+      ok: false,
+      reason: "mime",
+      key: managedKey,
+      error: `${label} failed binary magic-byte verification (allowed: ${Array.from(allowedSet).join(", ")}).`,
+    }
+  }
+
+  return { ok: true, key: managedKey }
 }
 
 export type RouteAdminAuthDecision =

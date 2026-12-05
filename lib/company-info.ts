@@ -1,4 +1,5 @@
 import { BRAND_SOCIAL_URLS } from "@/lib/constants/brand"
+import { formatWhatsAppPhone } from "./phone"
 
 export interface AgencySettingsInput {
   agencyName?: string | null
@@ -82,32 +83,7 @@ export const DEFAULT_WHATSAPP_INQUIRY_MESSAGE =
   "Assalam o Alaikum, I would like to inquire about Al Ramlah Travels pilgrimage packages."
 
 export function normalizeWhatsappNumber(phone: string): string {
-  let digits = (phone || "").replace(/\D/g, "")
-  if (!digits) {
-    return ""
-  }
-
-  if (digits.startsWith("00") && digits.length > 4) {
-    digits = digits.slice(2)
-  }
-
-  if (digits.startsWith("920") && digits.length === 13) {
-    return `92${digits.slice(3)}`
-  }
-
-  if (digits.startsWith("03") && digits.length === 11) {
-    return `92${digits.slice(1)}`
-  }
-
-  if (digits.startsWith("0") && digits.length >= 10 && digits.length <= 11) {
-    return `92${digits.slice(1)}`
-  }
-
-  if (digits.startsWith("3") && digits.length === 10) {
-    return `92${digits}`
-  }
-
-  return digits
+  return formatWhatsAppPhone(phone)
 }
 
 /**

@@ -5,9 +5,12 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   AlertTriangle,
+  Ban,
   Banknote,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   FolderCheck,
@@ -16,6 +19,7 @@ import {
   MessageCircle,
   Printer,
   Receipt,
+  RotateCcw,
   Save,
   Send,
   ShieldCheck,
@@ -26,12 +30,18 @@ import {
 import {
   issueApplicationVoucherTokenAction,
   recordApplicationPaymentAction,
+  recordApplicationRefundAction,
   saveDirectBookingPricingAction,
   sendBookingSummaryEmailAction,
   verifyApplicationPaymentAction,
+  voidApplicationPaymentAction,
 } from "@/app/actions/quotes"
 import { evaluateAdminVoucherGate } from "@/components/admin/applications/voucher-gate"
-import { StatusBadge, TabularPrice } from "@/components/layout/status-badge"
+import {
+  PaymentStatusBadge,
+  StatusBadge,
+  TabularPrice,
+} from "@/components/layout/status-badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -48,8 +58,15 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import {
+  computeDefaultDepositRequiredPkr,
+  computeDeterministicPaymentStatus,
+  computeOverpaidPkr,
+  summarizeLedgerEntries,
+} from "@/lib/domain/payment-ledger"
 import type { ApplicationRateHintsResult } from "@/lib/domain/quote-hints"
 import { formatWhatsAppPhone, toWaMeUrl } from "@/lib/phone"
+import { cn } from "@/lib/utils"
 
 export interface DirectBookingApplicationProps {
   id: string
@@ -84,6 +101,7 @@ export interface DirectBookingApplicationProps {
 
 export interface PaymentHistoryRow {
   id: string
+  entryType?: "payment" | "refund"
   amountPkr: number
   paymentMethod:
     | "bank_transfer"
@@ -93,8 +111,11 @@ export interface PaymentHistoryRow {
     | "other"
   bankReference: string | null
   receiptR2Key: string | null
+  receiptProxyUrl?: string | null
   notes: string | null
   verifiedAt: Date | string | null
+  voidedAt?: Date | string | null
+  voidReason?: string | null
   createdAt: Date | string
 }
 
@@ -108,7 +129,7 @@ interface BookingPricingAndPaymentCardProps {
   application: DirectBookingApplicationProps
   paymentsHistory: PaymentHistoryRow[]
   currentUserRole: string
-  rateHints: ApplicationRateHintsResult
+  rateHints: ApplicationRateHintsResult | null
   sarToPkrRate: number
   suppliers: SafeSupplierOption[]
   portalPath: string | null
@@ -123,35 +144,72 @@ const PAYMENT_METHOD_LABELS: Record<PaymentHistoryRow["paymentMethod"], string> 
     other: "Other Method",
   }
 
-function getPaymentStatusBadgeMeta(status: string): {
-  label: string
-  className: string
-} {
-  switch (status) {
-    case "paid_in_full":
-      return {
-        label: "Paid in Full",
-        className:
-          "border-status-success-border bg-status-success-bg text-status-success",
-      }
-    case "deposit_paid":
-      return {
-        label: "Deposit Verified",
-        className:
-          "border-status-info-border bg-status-info-bg text-status-info",
-      }
-    case "partially_paid":
-      return {
-        label: "Partial Payment",
-        className:
-          "border-status-warning-border bg-status-warning-bg text-status-warning",
-      }
-    default:
-      return {
-        label: "Unpaid",
-        className: "border-border bg-secondary text-muted-foreground",
-      }
+function toReceiptMediaProxyPath(rawKey: string): string | null {
+  const trimmed = rawKey.trim()
+  if (!trimmed || trimmed.includes("\0") || /^https?:\/\//i.test(trimmed)) {
+    return null
   }
+  if (trimmed.startsWith("/api/media/")) {
+    return trimmed
+  }
+  const segments = trimmed
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((segment) => segment.trim())
+    .filter(
+      (segment) => segment.length > 0 && segment !== "." && segment !== ".."
+    )
+    .map((segment) => segment.replace(/[^a-zA-Z0-9._-]/g, "_"))
+  if (segments.length === 0) {
+    return null
+  }
+  return `/api/media/${segments.map((s) => encodeURIComponent(s)).join("/")}`
+}
+
+async function uploadPrivateReceiptFile(file: File): Promise<string> {
+  const presignRes = await fetch("/api/uploads/presign", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: file.name,
+      contentType: file.type || "image/jpeg",
+      folder: "receipts",
+      sizeBytes: file.size,
+    }),
+  })
+  const presignJson = (await presignRes.json()) as {
+    success?: boolean
+    uploadUrl?: string
+    key?: string
+    contentType?: string
+    error?: string
+  }
+
+  if (
+    !presignRes.ok ||
+    !presignJson.success ||
+    !presignJson.uploadUrl ||
+    !presignJson.key
+  ) {
+    throw new Error(
+      presignJson.error || "Failed to obtain secure receipt upload URL."
+    )
+  }
+
+  const uploadRes = await fetch(presignJson.uploadUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type":
+        presignJson.contentType || file.type || "application/octet-stream",
+    },
+    body: file,
+  })
+
+  if (!uploadRes.ok) {
+    throw new Error("Receipt file upload failed.")
+  }
+
+  return presignJson.key
 }
 
 export function BookingPricingAndPaymentCard({
@@ -166,6 +224,7 @@ export function BookingPricingAndPaymentCard({
   const router = useRouter()
   const isSuperAdmin = currentUserRole === "super_admin"
 
+  const [explicitZeroDeposit, setExplicitZeroDeposit] = React.useState(false)
   const [agreedTotalInput, setAgreedTotalInput] = React.useState<string>(() =>
     String(application.agreedTotalPkr > 0 ? application.agreedTotalPkr : "")
   )
@@ -214,6 +273,26 @@ export function BookingPricingAndPaymentCard({
   const [verifyingPaymentId, setVerifyingPaymentId] = React.useState<
     string | null
   >(null)
+  const [voidingTargetId, setVoidingTargetId] = React.useState<string | null>(
+    null
+  )
+  const [voidReasonInput, setVoidReasonInput] = React.useState<string>("")
+  const [submittingVoidId, setSubmittingVoidId] = React.useState<string | null>(
+    null
+  )
+
+  const [refundPanelOpen, setRefundPanelOpen] = React.useState(false)
+  const [refundAmountInput, setRefundAmountInput] = React.useState<string>("")
+  const [refundMethod, setRefundMethod] =
+    React.useState<PaymentHistoryRow["paymentMethod"]>("bank_transfer")
+  const [refundBankReference, setRefundBankReference] =
+    React.useState<string>("")
+  const [refundReceiptR2Key, setRefundReceiptR2Key] = React.useState<string>("")
+  const [refundNotes, setRefundNotes] = React.useState<string>("")
+  const [uploadingRefundReceipt, setUploadingRefundReceipt] =
+    React.useState(false)
+  const [recordingRefund, setRecordingRefund] = React.useState(false)
+
   const [paymentFeedback, setPaymentFeedback] = React.useState<{
     tone: "success" | "error"
     message: string
@@ -251,31 +330,67 @@ export function BookingPricingAndPaymentCard({
   const isBelowNet =
     isSuperAdmin && parsedSupplierNet > 0 && parsedAgreedTotal < parsedSupplierNet
 
-  const verifiedLedgerSum = paymentsHistory.reduce(
-    (sum, p) => (p.verifiedAt ? sum + p.amountPkr : sum),
-    0
-  )
-  const effectivePaidPkr =
-    verifiedLedgerSum > 0 ? verifiedLedgerSum : application.amountPaidPkr
+  const ledgerSummary = summarizeLedgerEntries(paymentsHistory)
+  const hasLedgerRows = paymentsHistory.length > 0
+  const effectivePaidPkr = hasLedgerRows
+    ? ledgerSummary.netVerifiedPaidPkr
+    : Math.max(0, Math.floor(application.amountPaidPkr ?? 0))
   const currentTotalPkr = application.agreedTotalPkr
+  const effectivePaymentStatus = hasLedgerRows
+    ? computeDeterministicPaymentStatus({
+        agreedTotalPkr: currentTotalPkr,
+        depositRequiredPkr: application.depositRequiredPkr,
+        netVerifiedPaidPkr: ledgerSummary.netVerifiedPaidPkr,
+        verifiedRefundsPkr: ledgerSummary.verifiedRefundsPkr,
+        applicationStatus: application.status,
+      })
+    : application.paymentStatus
   const balanceDuePkr = Math.max(0, currentTotalPkr - effectivePaidPkr)
+  const overpaidPkr = computeOverpaidPkr({
+    agreedTotalPkr: currentTotalPkr,
+    netVerifiedPaidPkr: effectivePaidPkr,
+    applicationStatus: application.status,
+  })
 
   const voucherGate = evaluateAdminVoucherGate({
     applicationStatus: application.status,
     agreedTotalPkr: currentTotalPkr,
     depositRequiredPkr: application.depositRequiredPkr,
     amountPaidPkr: application.amountPaidPkr,
-    paymentStatus: application.paymentStatus,
-    verifiedPaymentsSumPkr: verifiedLedgerSum > 0 ? verifiedLedgerSum : null,
+    paymentStatus: effectivePaymentStatus,
+    verifiedPaymentsSumPkr: hasLedgerRows
+      ? ledgerSummary.netVerifiedPaidPkr
+      : application.amountPaidPkr > 0
+        ? null
+        : 0,
   })
 
-  const paymentBadge = getPaymentStatusBadgeMeta(application.paymentStatus)
+  const isClosedBooking =
+    application.status === "cancelled" || application.status === "rejected"
+  const requiresReceipt = paymentMethod !== "cash_lahore_hq"
+  const missingRequiredReceipt =
+    requiresReceipt && receiptR2Key.trim().length === 0
 
   const waTargetPhone = formatWhatsAppPhone(
     application.customerWhatsapp || application.customerPhone
   )
   const waMessage = `Assalam-o-Alaikum ${application.customerName}, regarding your Al Ramlah Travels booking (${application.referenceNumber}):\nAgreed Package Total: PKR ${currentTotalPkr.toLocaleString("en-PK")}\nVerified Paid: PKR ${effectivePaidPkr.toLocaleString("en-PK")}\nBalance Due: PKR ${balanceDuePkr.toLocaleString("en-PK")}`
   const waUrl = toWaMeUrl(waTargetPhone, waMessage)
+
+  const updateAgreedTotalWithDepositSuggestion = (nextValue: string) => {
+    setAgreedTotalInput(nextValue)
+    const nextNumeric = Math.max(0, Math.floor(Number(nextValue) || 0))
+    const trimmedDeposit = depositRequiredInput.trim()
+    if (
+      nextNumeric > 0 &&
+      !explicitZeroDeposit &&
+      (trimmedDeposit === "" || trimmedDeposit === "0")
+    ) {
+      setDepositRequiredInput(
+        String(computeDefaultDepositRequiredPkr(nextNumeric))
+      )
+    }
+  }
 
   const handleSavePricing = async (overrideStatus?: DirectBookingApplicationProps["status"]) => {
     setPricingFeedback(null)
@@ -287,6 +402,9 @@ export function BookingPricingAndPaymentCard({
         applicationId: application.id,
         agreedTotalPkr: parsedAgreedTotal,
         depositRequiredPkr: parsedDepositRequired,
+        ...(parsedDepositRequired === 0 && explicitZeroDeposit
+          ? { allowZeroDeposit: true }
+          : {}),
         customerPriceNotes: customerPriceNotes.trim() || null,
         targetStatus: statusToSubmit,
         ...(isSuperAdmin
@@ -314,9 +432,14 @@ export function BookingPricingAndPaymentCard({
       }
 
       setTargetStatus(res.status)
-      if (res.voucherToken) {
-        setIssuedVoucherUrl(`/voucher/${encodeURIComponent(res.voucherToken)}`)
-      }
+      setDepositRequiredInput(
+        res.depositRequiredPkr > 0 ? String(res.depositRequiredPkr) : ""
+      )
+      setIssuedVoucherUrl(
+        res.voucherToken
+          ? `/voucher/${encodeURIComponent(res.voucherToken)}`
+          : null
+      )
       const message = `Saved PKR ${res.agreedTotalPkr.toLocaleString("en-PK")} (${res.status.replace(/_/g, " ")}).`
       setPricingFeedback({
         tone: "success",
@@ -356,44 +479,9 @@ export function BookingPricingAndPaymentCard({
     setUploadingReceipt(true)
 
     try {
-      const presignRes = await fetch("/api/uploads/presign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type || "image/jpeg",
-          folder: "receipts",
-          sizeBytes: file.size,
-        }),
-      })
-      const presignJson = (await presignRes.json()) as {
-        success?: boolean
-        uploadUrl?: string
-        key?: string
-        contentType?: string
-        error?: string
-      }
-
-      if (!presignRes.ok || !presignJson.success || !presignJson.uploadUrl || !presignJson.key) {
-        throw new Error(
-          presignJson.error || "Failed to obtain secure receipt upload URL."
-        )
-      }
-
-      const uploadRes = await fetch(presignJson.uploadUrl, {
-        method: "PUT",
-        headers: {
-          "Content-Type": presignJson.contentType || file.type || "application/octet-stream",
-        },
-        body: file,
-      })
-
-      if (!uploadRes.ok) {
-        throw new Error("Receipt file upload failed.")
-      }
-
-      setReceiptR2Key(presignJson.key)
-      const message = `Uploaded receipt to private R2: ${presignJson.key}`
+      const key = await uploadPrivateReceiptFile(file)
+      setReceiptR2Key(key)
+      const message = `Uploaded receipt to private R2: ${key}`
       setPaymentFeedback({
         tone: "success",
         message,
@@ -421,6 +509,47 @@ export function BookingPricingAndPaymentCard({
     }
   }
 
+  const handleRefundReceiptUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setPaymentFeedback(null)
+    setUploadingRefundReceipt(true)
+
+    try {
+      const key = await uploadPrivateReceiptFile(file)
+      setRefundReceiptR2Key(key)
+      const message = `Uploaded refund proof to private R2: ${key}`
+      setPaymentFeedback({
+        tone: "success",
+        message,
+      })
+      toast.add({
+        title: "Refund receipt uploaded",
+        description: message,
+        type: "success",
+      })
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to upload refund receipt file."
+      setPaymentFeedback({
+        tone: "error",
+        message,
+      })
+      toast.add({
+        title: "Refund upload failed",
+        description: message,
+        type: "error",
+      })
+    } finally {
+      setUploadingRefundReceipt(false)
+      event.target.value = ""
+    }
+  }
+
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault()
     const amountPkr = Math.max(0, Math.floor(Number(paymentAmountInput) || 0))
@@ -432,6 +561,21 @@ export function BookingPricingAndPaymentCard({
       })
       toast.add({
         title: "Invalid payment amount",
+        description: message,
+        type: "error",
+      })
+      return
+    }
+
+    if (requiresReceipt && !receiptR2Key.trim()) {
+      const message =
+        "Upload a bank transfer, cheque, or online receipt proof before submitting."
+      setPaymentFeedback({
+        tone: "error",
+        message,
+      })
+      toast.add({
+        title: "Receipt required",
         description: message,
         type: "error",
       })
@@ -468,16 +612,20 @@ export function BookingPricingAndPaymentCard({
       setBankReference("")
       setReceiptR2Key("")
       setPaymentNotes("")
-      if (res.voucherToken) {
-        setIssuedVoucherUrl(`/voucher/${encodeURIComponent(res.voucherToken)}`)
-      }
-      const message = `Payment recorded. Verified paid total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`
+      setIssuedVoucherUrl(
+        res.voucherToken
+          ? `/voucher/${encodeURIComponent(res.voucherToken)}`
+          : null
+      )
+      const message = res.verified
+        ? `Payment recorded and verified. Verified paid total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`
+        : "Payment receipt submitted and awaiting Super Admin verification."
       setPaymentFeedback({
         tone: "success",
         message,
       })
       toast.add({
-        title: "Payment recorded",
+        title: res.verified ? "Payment recorded" : "Submitted for verification",
         description: message,
         type: "success",
       })
@@ -520,9 +668,11 @@ export function BookingPricingAndPaymentCard({
         })
         return
       }
-      if (res.voucherToken) {
-        setIssuedVoucherUrl(`/voucher/${encodeURIComponent(res.voucherToken)}`)
-      }
+      setIssuedVoucherUrl(
+        res.voucherToken
+          ? `/voucher/${encodeURIComponent(res.voucherToken)}`
+          : null
+      )
       const message = `Payment verified. Updated settled total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`
       setPaymentFeedback({
         tone: "success",
@@ -548,6 +698,146 @@ export function BookingPricingAndPaymentCard({
       })
     } finally {
       setVerifyingPaymentId(null)
+    }
+  }
+
+  const handleVoidPayment = async (paymentId: string) => {
+    const reason = voidReasonInput.trim()
+    if (reason.length < 5) {
+      const message = "Enter a void reason of at least 5 characters."
+      setPaymentFeedback({ tone: "error", message })
+      toast.add({
+        title: "Void reason required",
+        description: message,
+        type: "error",
+      })
+      return
+    }
+
+    setPaymentFeedback(null)
+    setSubmittingVoidId(paymentId)
+    try {
+      const res = await voidApplicationPaymentAction({
+        applicationId: application.id,
+        paymentId,
+        reason,
+      })
+      if (!res.success) {
+        const message = res.error || "Unable to void ledger entry."
+        setPaymentFeedback({ tone: "error", message })
+        toast.add({
+          title: "Void failed",
+          description: message,
+          type: "error",
+        })
+        return
+      }
+
+      setVoidingTargetId(null)
+      setVoidReasonInput("")
+      setIssuedVoucherUrl(
+        res.voucherToken
+          ? `/voucher/${encodeURIComponent(res.voucherToken)}`
+          : null
+      )
+      const message = `Entry voided. Verified paid total: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`
+      setPaymentFeedback({ tone: "success", message })
+      toast.add({
+        title: "Ledger entry voided",
+        description: message,
+        type: "success",
+      })
+      router.refresh()
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to void ledger entry."
+      setPaymentFeedback({ tone: "error", message })
+      toast.add({
+        title: "Void failed",
+        description: message,
+        type: "error",
+      })
+    } finally {
+      setSubmittingVoidId(null)
+    }
+  }
+
+  const handleRecordRefund = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const amountPkr = Math.max(0, Math.floor(Number(refundAmountInput) || 0))
+    if (amountPkr <= 0) {
+      const message = "Enter a positive refund amount in PKR."
+      setPaymentFeedback({ tone: "error", message })
+      toast.add({
+        title: "Invalid refund amount",
+        description: message,
+        type: "error",
+      })
+      return
+    }
+    if (refundNotes.trim().length < 5) {
+      const message = "Enter refund notes of at least 5 characters."
+      setPaymentFeedback({ tone: "error", message })
+      toast.add({
+        title: "Refund notes required",
+        description: message,
+        type: "error",
+      })
+      return
+    }
+
+    setPaymentFeedback(null)
+    setRecordingRefund(true)
+    try {
+      const res = await recordApplicationRefundAction({
+        applicationId: application.id,
+        amountPkr,
+        paymentMethod: refundMethod,
+        bankReference: refundBankReference.trim() || undefined,
+        receiptR2Key: refundReceiptR2Key.trim() || undefined,
+        notes: refundNotes.trim(),
+      })
+
+      if (!res.success) {
+        const message = res.error || "Unable to record refund."
+        setPaymentFeedback({ tone: "error", message })
+        toast.add({
+          title: "Refund failed",
+          description: message,
+          type: "error",
+        })
+        return
+      }
+
+      setRefundAmountInput("")
+      setRefundBankReference("")
+      setRefundReceiptR2Key("")
+      setRefundNotes("")
+      setRefundPanelOpen(false)
+      setIssuedVoucherUrl(
+        res.voucherToken
+          ? `/voucher/${encodeURIComponent(res.voucherToken)}`
+          : null
+      )
+      const message = `Refund recorded. Remaining net paid: PKR ${res.amountPaidPkr.toLocaleString("en-PK")}.`
+      setPaymentFeedback({ tone: "success", message })
+      toast.add({
+        title: "Refund recorded",
+        description: message,
+        type: "success",
+      })
+      router.refresh()
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to record refund."
+      setPaymentFeedback({ tone: "error", message })
+      toast.add({
+        title: "Refund failed",
+        description: message,
+        type: "error",
+      })
+    } finally {
+      setRecordingRefund(false)
     }
   }
 
@@ -685,12 +975,10 @@ export function BookingPricingAndPaymentCard({
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusBadge status={application.status} showSlaWarning={false} />
-              <Badge
-                variant="outline"
-                className={`text-[11px] font-semibold ${paymentBadge.className}`}
-              >
-                {paymentBadge.label}
-              </Badge>
+              <PaymentStatusBadge
+                status={effectivePaymentStatus}
+                className="text-[11px] font-semibold"
+              />
             </div>
           </div>
         </CardHeader>
@@ -727,8 +1015,41 @@ export function BookingPricingAndPaymentCard({
             </div>
           </div>
 
+          {ledgerSummary.pendingUnverifiedPkr > 0 && (
+            <div className="flex items-center justify-between rounded-lg border border-status-warning-border bg-status-warning-bg/70 px-3 py-2 text-xs text-status-warning">
+              <span className="font-semibold">
+                Pending Super Admin Verification
+              </span>
+              <TabularPrice
+                amount={ledgerSummary.pendingUnverifiedPkr}
+                className="text-xs font-bold text-status-warning"
+              />
+            </div>
+          )}
+
+          {overpaidPkr > 0 && (
+            <Alert className="border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger">
+              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              <AlertDescription className="text-xs text-status-danger">
+                <strong className="font-bold">Overpayment / Refund Due: </strong>
+                <TabularPrice
+                  amount={overpaidPkr}
+                  className="text-xs font-bold text-status-danger"
+                />
+                <span>
+                  {" "}
+                  {isClosedBooking
+                    ? "is held on a closed booking and awaits refund."
+                    : "exceeds the current agreed booking total."}
+                </span>
+              </AlertDescription>
+            </Alert>
+          )}
+
           {/* Live Catalog Reference Strip */}
-          {rateHints.estimatedGrandTotalPkr > 0 && (
+          {isSuperAdmin &&
+            rateHints &&
+            rateHints.estimatedGrandTotalPkr > 0 && (
             <div className="flex flex-col gap-2 rounded-xl border border-gold-border/60 bg-accent/40 p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 font-semibold text-gold-text">
@@ -747,7 +1068,7 @@ export function BookingPricingAndPaymentCard({
                     size="xs"
                     variant="outline"
                     onClick={() =>
-                      setAgreedTotalInput(
+                      updateAgreedTotalWithDepositSuggestion(
                         String(rateHints.estimatedGrandTotalPkr)
                       )
                     }
@@ -809,27 +1130,50 @@ export function BookingPricingAndPaymentCard({
                 min={0}
                 step={500}
                 value={agreedTotalInput}
-                onChange={(e) => setAgreedTotalInput(e.target.value)}
+                onChange={(e) =>
+                  updateAgreedTotalWithDepositSuggestion(e.target.value)
+                }
                 placeholder="e.g. 320000"
                 className="font-mono tabular-nums"
               />
             </Field>
 
             <Field className="gap-1.5">
-              <FieldLabel
-                htmlFor="booking-deposit-required-pkr"
-                className="text-xs font-semibold text-foreground"
-              >
-                Required Deposit (PKR)
-              </FieldLabel>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel
+                  htmlFor="booking-deposit-required-pkr"
+                  className="text-xs font-semibold text-foreground"
+                >
+                  Required Deposit (PKR)
+                </FieldLabel>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={parsedAgreedTotal <= 0}
+                  onClick={() => {
+                    setExplicitZeroDeposit(false)
+                    setDepositRequiredInput(
+                      String(computeDefaultDepositRequiredPkr(parsedAgreedTotal))
+                    )
+                  }}
+                  className="h-6 border-gold-border bg-card px-2 text-[11px] font-semibold text-gold-text hover:bg-secondary"
+                >
+                  Set 25% Deposit
+                </Button>
+              </div>
               <Input
                 id="booking-deposit-required-pkr"
                 type="number"
                 min={0}
                 step={500}
                 value={depositRequiredInput}
-                onChange={(e) => setDepositRequiredInput(e.target.value)}
-                placeholder="0 = any verified deposit unlocks voucher"
+                onChange={(e) => {
+                  const val = e.target.value
+                  setDepositRequiredInput(val)
+                  setExplicitZeroDeposit(val.trim() === "0")
+                }}
+                placeholder="0 = requires 100% full payment before voucher unlock"
                 className="font-mono tabular-nums"
               />
             </Field>
@@ -1065,59 +1409,206 @@ export function BookingPricingAndPaymentCard({
         <CardContent className="flex flex-col gap-4 pt-4">
           {paymentsHistory.length > 0 ? (
             <div className="flex flex-col gap-2">
-              {paymentsHistory.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <TabularPrice
-                      amount={p.amountPkr}
-                      className="text-sm font-bold text-foreground"
-                    />
-                    {p.verifiedAt ? (
-                      <Badge
-                        variant="outline"
-                        className="border-status-success-border bg-status-success-bg text-[11px] font-semibold text-status-success"
-                      >
-                        Verified
-                      </Badge>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="xs"
-                        disabled={verifyingPaymentId === p.id}
-                        onClick={() => handleVerifyPayment(p.id)}
-                        className="bg-status-info-bg text-status-info border border-status-info-border hover:bg-status-info-bg/80 text-[11px] font-semibold"
-                      >
-                        <CheckCircle2 className="size-3" aria-hidden="true" />
-                        <span>
-                          {verifyingPaymentId === p.id
-                            ? "Verifying..."
-                            : "Verify Receipt"}
-                        </span>
-                      </Button>
-                    )}
-                  </div>
+              {paymentsHistory.map((p) => {
+                const isVoided =
+                  p.voidedAt !== null && p.voidedAt !== undefined
+                const isRefund = p.entryType === "refund"
+                const receiptUrl =
+                  p.receiptProxyUrl ??
+                  (p.receiptR2Key
+                    ? toReceiptMediaProxyPath(p.receiptR2Key)
+                    : null)
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    <span>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</span>
-                    {p.bankReference && (
-                      <span className="font-mono text-foreground">
-                        Ref: {p.bankReference}
-                      </span>
+                return (
+                  <div
+                    key={p.id}
+                    className={cn(
+                      "flex flex-col gap-2 rounded-lg border p-3 text-xs",
+                      isVoided
+                        ? "border-border bg-secondary/40 opacity-75"
+                        : isRefund
+                          ? "border-status-warning-border bg-status-warning-bg/30"
+                          : "border-border bg-background"
                     )}
-                    {p.receiptR2Key && (
-                      <span className="font-mono text-primary truncate max-w-[220px]">
-                        R2: {p.receiptR2Key}
-                      </span>
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {isRefund && (
+                          <span
+                            className={cn(
+                              "font-mono text-sm font-bold",
+                              isVoided
+                                ? "text-muted-foreground line-through"
+                                : "text-status-danger"
+                            )}
+                          >
+                            -
+                          </span>
+                        )}
+                        <TabularPrice
+                          amount={p.amountPkr}
+                          className={cn(
+                            "text-sm font-bold",
+                            isVoided
+                              ? "text-muted-foreground line-through"
+                              : isRefund
+                                ? "text-status-danger"
+                                : "text-foreground"
+                          )}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isVoided ? (
+                          <Badge
+                            variant="outline"
+                            className="border-border bg-secondary text-[11px] font-semibold text-muted-foreground"
+                          >
+                            Voided
+                          </Badge>
+                        ) : isRefund ? (
+                          <Badge
+                            variant="outline"
+                            className="border-status-warning-border bg-status-warning-bg text-[11px] font-semibold text-status-warning"
+                          >
+                            Refund
+                          </Badge>
+                        ) : p.verifiedAt ? (
+                          <Badge
+                            variant="outline"
+                            className="border-status-success-border bg-status-success-bg text-[11px] font-semibold text-status-success"
+                          >
+                            Verified
+                          </Badge>
+                        ) : (
+                          <>
+                            <Badge
+                              variant="outline"
+                              className="border-status-warning-border bg-status-warning-bg text-[11px] font-semibold text-status-warning"
+                            >
+                              Pending Verification
+                            </Badge>
+                            {isSuperAdmin && (
+                              <Button
+                                type="button"
+                                size="xs"
+                                disabled={verifyingPaymentId === p.id}
+                                onClick={() => handleVerifyPayment(p.id)}
+                                className="border border-status-info-border bg-status-info-bg text-[11px] font-semibold text-status-info hover:bg-status-info-bg/80"
+                              >
+                                <CheckCircle2
+                                  className="size-3"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {verifyingPaymentId === p.id
+                                    ? "Verifying..."
+                                    : "Verify Receipt"}
+                                </span>
+                              </Button>
+                            )}
+                          </>
+                        )}
+
+                        {!isVoided && isSuperAdmin && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() => {
+                              setVoidingTargetId(
+                                voidingTargetId === p.id ? null : p.id
+                              )
+                              setVoidReasonInput("")
+                            }}
+                            className="border-status-danger-border bg-card text-[11px] font-semibold text-status-danger hover:bg-status-danger-bg"
+                          >
+                            <Ban className="size-3" aria-hidden="true" />
+                            <span>Void</span>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                      <span>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</span>
+                      {p.bankReference && (
+                        <span className="font-mono text-foreground">
+                          Ref: {p.bankReference}
+                        </span>
+                      )}
+                      {receiptUrl && (
+                        <a
+                          href={receiptUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded font-semibold text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          <span>View Receipt</span>
+                          <ExternalLink
+                            className="size-3"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      )}
+                    </div>
+                    {p.notes && (
+                      <p className="text-[11px] text-muted-foreground">
+                        {p.notes}
+                      </p>
+                    )}
+                    {isVoided && p.voidReason && (
+                      <p className="text-[11px] font-medium text-status-danger">
+                        Void reason: {p.voidReason}
+                      </p>
+                    )}
+
+                    {isSuperAdmin && !isVoided && voidingTargetId === p.id && (
+                      <div className="mt-1 flex flex-col gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg/50 p-2.5">
+                        <label
+                          htmlFor={`void-reason-${p.id}`}
+                          className="text-[11px] font-semibold text-status-danger"
+                        >
+                          Void Reason (Required, min 5 characters)
+                        </label>
+                        <Input
+                          id={`void-reason-${p.id}`}
+                          type="text"
+                          value={voidReasonInput}
+                          onChange={(e) => setVoidReasonInput(e.target.value)}
+                          placeholder="e.g. Duplicate bank reference entered in error"
+                          className="h-8 bg-background text-xs"
+                        />
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="xs"
+                            disabled={submittingVoidId === p.id}
+                            onClick={() => handleVoidPayment(p.id)}
+                            className="bg-status-danger text-[11px] font-semibold text-primary-foreground hover:bg-status-danger/90"
+                          >
+                            {submittingVoidId === p.id
+                              ? "Voiding..."
+                              : "Confirm Void"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() => {
+                              setVoidingTargetId(null)
+                              setVoidReasonInput("")
+                            }}
+                            className="bg-card text-[11px]"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
                     )}
                   </div>
-                  {p.notes && (
-                    <p className="text-[11px] text-muted-foreground">{p.notes}</p>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </div>
           ) : (
             <div className="rounded-lg border border-dashed border-border bg-background p-4 text-center text-xs text-muted-foreground">
@@ -1130,9 +1621,22 @@ export function BookingPricingAndPaymentCard({
             onSubmit={handleRecordPayment}
             className="flex flex-col gap-3 rounded-xl border border-border bg-secondary/35 p-3.5"
           >
-            <span className="text-xs font-bold text-foreground">
-              Record New Payment Receipt
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-foreground">
+                Record New Payment Receipt
+              </span>
+              {!isSuperAdmin && (
+                <span className="text-[11px] font-medium text-status-warning">
+                  Requires Super Admin verification
+                </span>
+              )}
+            </div>
+
+            {isClosedBooking && (
+              <p className="rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-1.5 text-[11px] font-medium text-status-warning">
+                Payments cannot be recorded on cancelled or rejected bookings.
+              </p>
+            )}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="flex flex-col gap-1">
@@ -1213,7 +1717,9 @@ export function BookingPricingAndPaymentCard({
                   htmlFor="payment-receipt-upload"
                   className="text-[11px] font-semibold text-foreground"
                 >
-                  Upload Receipt Proof (Private R2)
+                  {requiresReceipt
+                    ? "Upload Receipt Proof (Required) *"
+                    : "Upload Receipt Proof (Optional for Cash)"}
                 </label>
                 <label
                   htmlFor="payment-receipt-upload"
@@ -1295,17 +1801,199 @@ export function BookingPricingAndPaymentCard({
 
             <Button
               type="submit"
-              disabled={recordingPayment || currentTotalPkr <= 0}
+              disabled={
+                recordingPayment ||
+                uploadingReceipt ||
+                isClosedBooking ||
+                currentTotalPkr <= 0 ||
+                missingRequiredReceipt
+              }
               className="bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90"
             >
               <Receipt className="size-3.5" aria-hidden="true" />
               <span>
                 {recordingPayment
                   ? "Recording..."
-                  : "Record & Verify Payment"}
+                  : isSuperAdmin
+                    ? "Record & Verify Payment"
+                    : "Submit Payment for Verification"}
               </span>
             </Button>
           </form>
+
+          {/* Collapsible Super Admin Refund Panel */}
+          {isSuperAdmin && ledgerSummary.netVerifiedPaidPkr > 0 && (
+            <div className="flex flex-col gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg/35 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                  <RotateCcw
+                    className="size-3.5 text-status-warning"
+                    aria-hidden="true"
+                  />
+                  <span>Customer Refund Entry (Super Admin Only)</span>
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setRefundPanelOpen((open) => !open)}
+                  className="border-status-warning-border bg-card text-[11px] font-semibold text-status-warning hover:bg-secondary"
+                >
+                  <span>Record Refund</span>
+                  {refundPanelOpen ? (
+                    <ChevronUp className="size-3" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="size-3" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
+
+              {refundPanelOpen && (
+                <form
+                  onSubmit={handleRecordRefund}
+                  className="flex flex-col gap-2.5 border-t border-status-warning-border/60 pt-2.5"
+                >
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="refund-amount-pkr"
+                        className="text-[11px] font-semibold text-foreground"
+                      >
+                        Refund Amount (PKR) *
+                      </label>
+                      <Input
+                        id="refund-amount-pkr"
+                        type="number"
+                        min={1}
+                        max={ledgerSummary.netVerifiedPaidPkr}
+                        step={500}
+                        value={refundAmountInput}
+                        onChange={(e) => setRefundAmountInput(e.target.value)}
+                        placeholder={`Max ${ledgerSummary.netVerifiedPaidPkr.toLocaleString("en-PK")}`}
+                        className="bg-background font-mono text-xs tabular-nums"
+                      />
+                    </div>
+
+                    <Field className="gap-1">
+                      <FieldLabel
+                        htmlFor="refund-method-select"
+                        className="text-[11px] font-semibold text-foreground"
+                      >
+                        Refund Channel
+                      </FieldLabel>
+                      <NativeSelect
+                        id="refund-method-select"
+                        value={refundMethod}
+                        onChange={(e) =>
+                          setRefundMethod(
+                            e.target.value as PaymentHistoryRow["paymentMethod"]
+                          )
+                        }
+                        className="w-full [&_select]:h-9 [&_select]:bg-background [&_select]:text-xs"
+                      >
+                        <NativeSelectOption value="bank_transfer">
+                          Bank Transfer (IBFT / Meezan)
+                        </NativeSelectOption>
+                        <NativeSelectOption value="cash_lahore_hq">
+                          Cash at Lahore HQ
+                        </NativeSelectOption>
+                        <NativeSelectOption value="cheque_pay_order">
+                          Cheque / Pay Order
+                        </NativeSelectOption>
+                        <NativeSelectOption value="online_gateway">
+                          Online Gateway
+                        </NativeSelectOption>
+                        <NativeSelectOption value="other">
+                          Other Method
+                        </NativeSelectOption>
+                      </NativeSelect>
+                    </Field>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="refund-bank-ref"
+                        className="text-[11px] font-semibold text-foreground"
+                      >
+                        Refund Bank Ref / Cheque #
+                      </label>
+                      <Input
+                        id="refund-bank-ref"
+                        type="text"
+                        value={refundBankReference}
+                        onChange={(e) => setRefundBankReference(e.target.value)}
+                        placeholder="e.g. MZN-REF-1029"
+                        className="bg-background font-mono text-xs"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="refund-receipt-upload"
+                        className="text-[11px] font-semibold text-foreground"
+                      >
+                        Refund Proof (Optional Private R2)
+                      </label>
+                      <label
+                        htmlFor="refund-receipt-upload"
+                        className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground hover:bg-secondary"
+                      >
+                        <Upload
+                          className="size-3.5 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {uploadingRefundReceipt
+                            ? "Uploading..."
+                            : refundReceiptR2Key
+                              ? "Refund Proof Attached"
+                              : "Select JPG/PNG/PDF"}
+                        </span>
+                      </label>
+                      <input
+                        id="refund-receipt-upload"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={handleRefundReceiptUpload}
+                        className="sr-only"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="refund-notes"
+                      className="text-[11px] font-semibold text-foreground"
+                    >
+                      Refund Notes (Required, min 5 characters) *
+                    </label>
+                    <Input
+                      id="refund-notes"
+                      type="text"
+                      value={refundNotes}
+                      onChange={(e) => setRefundNotes(e.target.value)}
+                      placeholder="e.g. Full refund disbursed after cancellation via IBFT"
+                      className="bg-background text-xs"
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={recordingRefund || uploadingRefundReceipt}
+                    className="bg-status-warning text-xs font-semibold text-foreground hover:bg-status-warning/90"
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                    <span>
+                      {recordingRefund
+                        ? "Recording Refund..."
+                        : "Submit Refund Entry"}
+                    </span>
+                  </Button>
+                </form>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 

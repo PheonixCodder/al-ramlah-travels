@@ -7,40 +7,31 @@ import { exportApplicationsCsvAction } from "@/app/actions/quotes"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import {
-  buildSanitizedCsv,
-  formatPktDateTimeLabel,
-  sanitizeCsvCell,
-} from "./overview-metrics"
+import { buildSanitizedCsv, sanitizeCsvCell } from "./overview-metrics"
 
 export { sanitizeCsvCell, buildSanitizedCsv }
 
-export interface ExportRecord {
-  referenceNumber: string
-  customerName: string
-  customerPhone: string
-  customerCity: string
-  source: string
-  status: string
-  travelDates: string
-  passports: number
-  grandTotalPkr: number
-  createdAt: string
+export type ExportCsvStatus =
+  | "pending_quote"
+  | "quoted"
+  | "revision_requested"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+
+export interface ExportCsvFilters {
+  fromDate?: string
+  toDate?: string
+  status?: ExportCsvStatus
 }
 
 export interface ExportCsvButtonProps {
-  data?: ExportRecord[]
   filename?: string
   canExport?: boolean
+  filters?: ExportCsvFilters
   fromDate?: string
   toDate?: string
-  status?:
-    | "pending_quote"
-    | "quoted"
-    | "revision_requested"
-    | "approved"
-    | "rejected"
-    | "cancelled"
+  status?: ExportCsvStatus
 }
 
 function triggerBrowserCsvDownload(csvContent: string, downloadFilename: string) {
@@ -58,9 +49,9 @@ function triggerBrowserCsvDownload(csvContent: string, downloadFilename: string)
 }
 
 export function ExportCsvButton({
-  data,
   filename = "al-ramlah-applications-export.csv",
   canExport = true,
+  filters,
   fromDate,
   toDate,
   status,
@@ -74,47 +65,12 @@ export function ExportCsvButton({
 
   const handleDownloadCsv = async () => {
     setExportError(null)
-
-    if (data && data.length > 0) {
-      const headers = [
-        "Reference Number",
-        "Customer Name",
-        "Customer Phone",
-        "City",
-        "Intake Source",
-        "Status",
-        "Travel Dates",
-        "Total Pilgrims",
-        "Grand Total (PKR)",
-        "Submission Date (PKT)",
-      ]
-      const rows = data.map((item) => [
-        item.referenceNumber,
-        item.customerName,
-        item.customerPhone,
-        item.customerCity,
-        item.source,
-        item.status,
-        item.travelDates,
-        item.passports,
-        item.grandTotalPkr,
-        formatPktDateTimeLabel(item.createdAt) || item.createdAt,
-      ])
-      triggerBrowserCsvDownload(buildSanitizedCsv(headers, rows), filename)
-      toast.add({
-        title: "CSV report exported",
-        description: `${rows.length} record(s) downloaded safely.`,
-        type: "success",
-      })
-      return
-    }
-
     setIsExporting(true)
     try {
       const res = await exportApplicationsCsvAction({
-        fromDate,
-        toDate,
-        status,
+        fromDate: filters?.fromDate ?? fromDate,
+        toDate: filters?.toDate ?? toDate,
+        status: filters?.status ?? status,
       })
       if (!res.success) {
         const msg = res.error || "Failed to export CSV."

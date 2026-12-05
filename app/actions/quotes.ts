@@ -12,20 +12,30 @@ import {
 import { db, withTransaction, type DbOrTx } from "@/db"
 import * as schema from "@/db/schema"
 import {
-  DEPOSIT_PAID_PAYMENT_STATUS,
   type ExtendedApplicationStatus,
-  type ExtendedPaymentStatus,
 } from "@/db/schema/applications"
 import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
 import { getCompanyInfo } from "@/lib/company-info"
-import { logger } from "@/lib/logger"
+import { getPktTodayIso } from "@/lib/domain/date-chaining"
 import {
-  sendPilgrimDocumentPortalEmail,
-  sendQuotationEmail,
-} from "@/lib/security/mailer"
+  computeDefaultDepositRequiredPkr,
+  computeDeterministicPaymentStatus,
+  computeOverpaidPkr,
+  isVoucherPaymentUnlocked,
+  summarizeLedgerEntries,
+  type CanonicalPaymentStatus,
+  type PaymentLedgerSummary,
+} from "@/lib/domain/payment-ledger"
+import { computeInventorySeatStatus } from "@/lib/domain/seat-status"
+import { logger } from "@/lib/logger"
+import * as mailer from "@/lib/security/mailer"
 import { getCanonicalSiteUrl } from "@/lib/seo/metadata"
-import { extractStorageKeyFromUrlOrKey } from "@/lib/storage/r2"
+import {
+  MAX_IMAGE_OR_DOC_UPLOAD_BYTES,
+  RECEIPT_ALLOWED_MIMES,
+  verifyManagedR2AssetIntegrity,
+} from "@/lib/storage/upload-security"
 import {
   APPLICATION_PIPELINE_STATUSES,
   applicationStatusUpdateSchema,
@@ -37,9 +47,70 @@ import {
 
 export type SaveDirectBookingPricingInput = SaveDirectBookingPricingInputRaw
 
-type DrizzleAppStatusInsert = typeof schema.applications.$inferInsert["status"]
-type DrizzlePaymentStatusInsert =
-  typeof schema.applications.$inferInsert["paymentStatus"]
+type DrizzleAppStatusInsert =
+  (typeof schema.applications.$inferInsert)["status"]
+
+const MAX_DIRECT_BOOKING_PKR = 500_000_000
+
+const PAYMENT_METHODS_TUPLE = [
+  "bank_transfer",
+  "cash_lahore_hq",
+  "cheque_pay_order",
+  "online_gateway",
+  "other",
+] as const
+
+const voidApplicationPaymentSchema = z.object({
+  applicationId: z.string().uuid("Invalid application ID"),
+  paymentId: z.string().uuid("Invalid payment ID"),
+  reason: z
+    .string()
+    .trim()
+    .min(5, "Void reason must be at least 5 characters")
+    .max(500, "Void reason cannot exceed 500 characters"),
+})
+
+const recordApplicationRefundSchema = z.object({
+  applicationId: z.string().uuid("Invalid application ID"),
+  amountPkr: z
+    .number()
+    .int()
+    .positive("Refund amount must be greater than PKR 0")
+    .max(MAX_DIRECT_BOOKING_PKR),
+  paymentMethod: z.enum(PAYMENT_METHODS_TUPLE).default("bank_transfer"),
+  bankReference: z.string().trim().max(128).optional().nullable(),
+  receiptR2Key: z.string().trim().max(500).optional().nullable(),
+  notes: z
+    .string()
+    .trim()
+    .min(5, "Refund notes must be at least 5 characters")
+    .max(1000, "Refund notes cannot exceed 1000 characters"),
+})
+
+const swapApprovedApplicationInventorySchema = z
+  .object({
+    applicationId: z.string().uuid("Invalid application ID"),
+    targetDepartureId: z.string().uuid().optional().nullable(),
+    targetTicketId: z.string().uuid().optional().nullable(),
+    updatedAgreedTotalPkr: z
+      .number()
+      .int()
+      .positive("Updated agreed total must be greater than PKR 0")
+      .max(MAX_DIRECT_BOOKING_PKR)
+      .optional()
+      .nullable(),
+  })
+  .superRefine((data, ctx) => {
+    const hasDep = Boolean(data.targetDepartureId)
+    const hasTicket = Boolean(data.targetTicketId)
+    if (hasDep === hasTicket) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["targetDepartureId"],
+        message: "Provide exactly one of targetDepartureId or targetTicketId.",
+      })
+    }
+  })
 
 const issueVoucherTokenSchema = z.object({
   applicationId: z.string().uuid("Invalid application ID"),
@@ -108,59 +179,93 @@ function canTransitionStatus(
   return allowed ? allowed.has(toStatus) : false
 }
 
-function computeDeterministicPaymentStatus(params: {
-  amountPaidPkr: number
+function resolveLedgerDerivedApplicationState(params: {
+  applicationStatus: ExtendedApplicationStatus | string
   agreedTotalPkr: number
   depositRequiredPkr: number
-}): ExtendedPaymentStatus {
-  const paid = Math.max(0, Math.floor(params.amountPaidPkr))
-  const total = Math.max(0, Math.floor(params.agreedTotalPkr))
-  const deposit = Math.max(0, Math.floor(params.depositRequiredPkr))
-
-  if (paid <= 0 || total <= 0) {
-    return "unpaid"
+  ledger: PaymentLedgerSummary
+  existingVoucherToken: string | null
+}): {
+  amountPaidPkr: number
+  paymentStatus: CanonicalPaymentStatus
+  voucherUnlocked: boolean
+  voucherToken: string | null
+  overpaidPkr: number
+} {
+  const paymentStatus = computeDeterministicPaymentStatus({
+    agreedTotalPkr: params.agreedTotalPkr,
+    depositRequiredPkr: params.depositRequiredPkr,
+    netVerifiedPaidPkr: params.ledger.netVerifiedPaidPkr,
+    verifiedRefundsPkr: params.ledger.verifiedRefundsPkr,
+    applicationStatus: params.applicationStatus,
+  })
+  const voucherUnlocked = isVoucherPaymentUnlocked({
+    applicationStatus: params.applicationStatus,
+    agreedTotalPkr: params.agreedTotalPkr,
+    netVerifiedPaidPkr: params.ledger.netVerifiedPaidPkr,
+    paymentStatus,
+  })
+  const voucherToken = voucherUnlocked
+    ? params.existingVoucherToken || crypto.randomBytes(24).toString("base64url")
+    : null
+  const overpaidPkr = computeOverpaidPkr({
+    agreedTotalPkr: params.agreedTotalPkr,
+    netVerifiedPaidPkr: params.ledger.netVerifiedPaidPkr,
+    applicationStatus: params.applicationStatus,
+  })
+  return {
+    amountPaidPkr: params.ledger.netVerifiedPaidPkr,
+    paymentStatus,
+    voucherUnlocked,
+    voucherToken,
+    overpaidPkr,
   }
-  if (paid >= total) {
-    return "paid_in_full"
-  }
-  if (deposit > 0 && paid < deposit) {
-    return "partially_paid"
-  }
-  return DEPOSIT_PAID_PAYMENT_STATUS as unknown as ExtendedPaymentStatus
 }
 
-function isVoucherEligible(
-  status: string,
-  paymentStatus: string,
-  amountPaidPkr: number,
-  agreedTotalPkr: number
-): boolean {
-  if (status !== "approved" || agreedTotalPkr <= 0 || amountPaidPkr <= 0) {
-    return false
+async function verifyOptionalReceiptKey(
+  rawReceiptKey: string | null | undefined,
+  assetLabel: string
+): Promise<
+  | { ok: true; key: string | null }
+  | {
+      ok: false
+      code: "INVALID_RECEIPT_BINARY" | "INVALID_RECEIPT_KEY"
+      error: string
+    }
+> {
+  if (!rawReceiptKey || rawReceiptKey.trim().length === 0) {
+    return { ok: true, key: null }
   }
-  return (
-    paymentStatus === "paid_in_full" ||
-    paymentStatus === String(DEPOSIT_PAID_PAYMENT_STATUS)
-  )
+  const integrity = await verifyManagedR2AssetIntegrity(rawReceiptKey, {
+    requiredPrefix: "receipts/",
+    allowedMimes: RECEIPT_ALLOWED_MIMES,
+    maxBytes: MAX_IMAGE_OR_DOC_UPLOAD_BYTES,
+    allowMissingWhenR2Unconfigured: true,
+    assetLabel,
+  })
+  if (!integrity.ok || !integrity.key) {
+    return {
+      ok: false,
+      code:
+        !integrity.ok && integrity.reason !== "prefix"
+          ? "INVALID_RECEIPT_BINARY"
+          : "INVALID_RECEIPT_KEY",
+      error: !integrity.ok
+        ? integrity.error
+        : `${assetLabel} key must reside under the private 'receipts/' R2 prefix.`,
+    }
+  }
+  return { ok: true, key: integrity.key }
 }
 
-function computeInventoryBatchStatus(
-  bookedSeats: number,
-  totalSeats: number,
-  currentStatus: "open" | "filling_fast" | "sold_out" | "closed",
-  preserveClosed: boolean
-): "open" | "filling_fast" | "sold_out" | "closed" {
-  if (preserveClosed && currentStatus === "closed") {
-    return "closed"
-  }
-  const remaining = totalSeats - bookedSeats
-  if (totalSeats <= 0 || remaining <= 0) {
-    return "sold_out"
-  }
-  if (remaining <= 5) {
-    return "filling_fast"
-  }
-  return "open"
+const DISABLED_PORTAL_UNLOCK: EnsureDocumentPortalTokenResult = {
+  unlocked: false,
+  newlyMinted: false,
+  reason: "awaiting_deposit",
+  portalPath: null,
+  customerEmail: null,
+  customerName: "",
+  referenceNumber: "",
 }
 
 function revalidateDeskAndApplicationPaths(
@@ -200,10 +305,17 @@ async function dispatchPortalUnlockedEmailNonFatal(
   }
 
   try {
+    const sendPortalEmailFn =
+      typeof mailer.sendPilgrimDocumentPortalEmail === "function"
+        ? mailer.sendPilgrimDocumentPortalEmail
+        : undefined
+    if (!sendPortalEmailFn) {
+      return
+    }
     const [settingsRow] = await db.select().from(schema.agencySettings).limit(1)
     const companyInfo = getCompanyInfo(settingsRow ?? null)
     const portalUrl = `${getCanonicalSiteUrl().origin}${portalUnlock.portalPath}`
-    await sendPilgrimDocumentPortalEmail({
+    await sendPortalEmailFn({
       to: portalUnlock.customerEmail,
       customerName: portalUnlock.customerName,
       referenceNumber: portalUnlock.referenceNumber,
@@ -215,6 +327,83 @@ async function dispatchPortalUnlockedEmailNonFatal(
     logger.warn("Non-fatal document portal unlock email warning", {
       referenceNumber: portalUnlock.referenceNumber,
       error: mailErr,
+    })
+  }
+}
+
+async function dispatchBookingLifecycleEmailNonFatal(params: {
+  customerEmail: string | null | undefined
+  customerName: string | null | undefined
+  referenceNumber: string | null | undefined
+  event: "quoted" | "approved" | "voucher_unlocked" | "cancelled"
+  agreedTotalPkr?: number
+  amountPaidPkr?: number
+  voucherToken?: string | null
+  reason?: string | null
+}): Promise<void> {
+  const to = params.customerEmail?.trim()
+  const referenceNumber = params.referenceNumber?.trim()
+  if (!to || !referenceNumber) {
+    return
+  }
+
+  try {
+    const baseUrl = getCanonicalSiteUrl().origin
+    const statusUrl = `${baseUrl}/track?trackRef=${encodeURIComponent(referenceNumber)}`
+    const customerName = params.customerName?.trim() || "Respected Pilgrim"
+
+    if (params.event === "quoted") {
+      if (!params.agreedTotalPkr || params.agreedTotalPkr <= 0) {
+        return
+      }
+      const sendQuoteFn =
+        typeof mailer.sendQuotationEmail === "function"
+          ? mailer.sendQuotationEmail
+          : undefined
+      if (!sendQuoteFn) {
+        return
+      }
+      await sendQuoteFn({
+        to,
+        customerName,
+        referenceNumber,
+        grandTotalPkr: params.agreedTotalPkr,
+        portalUrl: statusUrl,
+      })
+      return
+    }
+
+    const sendLifecycleFn =
+      typeof mailer.sendBookingLifecycleEmail === "function"
+        ? mailer.sendBookingLifecycleEmail
+        : undefined
+    if (!sendLifecycleFn) {
+      return
+    }
+
+    const [settingsRow] = await db.select().from(schema.agencySettings).limit(1)
+    const companyInfo = getCompanyInfo(settingsRow ?? null)
+    const voucherUrl = params.voucherToken
+      ? `${baseUrl}/voucher/${encodeURIComponent(params.voucherToken)}`
+      : null
+
+    await sendLifecycleFn({
+      to,
+      customerName,
+      referenceNumber,
+      event: params.event,
+      agreedTotalPkr: params.agreedTotalPkr,
+      amountPaidPkr: params.amountPaidPkr,
+      statusUrl,
+      voucherUrl,
+      reason: params.reason ?? null,
+      companyInfo,
+    })
+  } catch (mailErr: unknown) {
+    logger.warn("Non-fatal booking lifecycle email warning", {
+      event: params.event,
+      referenceNumber,
+      error: mailErr instanceof Error ? mailErr.message : String(mailErr),
     })
   }
 }
@@ -255,22 +444,21 @@ function formatPktTimestamp(dateInput: Date | string): string {
   return `${formatted} PKT`
 }
 
-async function queryVerifiedPaidSumPkr(
+async function queryApplicationLedgerSummaryTx(
   tx: DbOrTx,
   applicationId: string
-): Promise<number> {
-  const [paidSumRow] = await tx
+): Promise<PaymentLedgerSummary> {
+  const rows = await tx
     .select({
-      verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+      amountPkr: schema.applicationPayments.amountPkr,
+      entryType: schema.applicationPayments.entryType,
+      verifiedAt: schema.applicationPayments.verifiedAt,
+      voidedAt: schema.applicationPayments.voidedAt,
     })
     .from(schema.applicationPayments)
-    .where(
-      and(
-        eq(schema.applicationPayments.applicationId, applicationId),
-        sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-      )
-    )
-  return Math.max(0, Math.floor(Number(paidSumRow?.verifiedTotal ?? 0)))
+    .where(eq(schema.applicationPayments.applicationId, applicationId))
+
+  return summarizeLedgerEntries(rows)
 }
 
 type SeatInventoryOutcome =
@@ -278,11 +466,15 @@ type SeatInventoryOutcome =
   | {
       ok: false
       code:
+        | "INVALID_INVENTORY_TARGET"
+        | "PACKAGE_BATCH_MISMATCH"
         | "PACKAGE_INACTIVE"
         | "BATCH_NOT_FOUND"
+        | "BATCH_EXPIRED"
         | "BATCH_CLOSED"
         | "TICKET_NOT_FOUND"
         | "TICKET_INACTIVE"
+        | "TICKET_EXPIRED"
         | "TICKET_CLOSED"
         | "INSUFFICIENT_SEATS"
       error: string
@@ -320,29 +512,27 @@ async function adjustSeatInventoryOnTransitionTx(
     (nextStatus === "cancelled" || nextStatus === "rejected") &&
     seatsCount > 0
 
-  if (groupDepartureId && isReserving) {
-    if (groupPackageId) {
-      const [pkgCheck] = await tx
-        .select({ isActive: schema.groupPackages.isActive })
-        .from(schema.groupPackages)
-        .where(eq(schema.groupPackages.id, groupPackageId))
-        .limit(1)
-      if (!pkgCheck || !pkgCheck.isActive) {
-        return {
-          ok: false,
-          code: "PACKAGE_INACTIVE",
-          error: "Cannot approve booking: parent group package is inactive.",
-        }
-      }
+  if (isReserving && groupDepartureId && groupTicketId) {
+    return {
+      ok: false,
+      code: "INVALID_INVENTORY_TARGET",
+      error:
+        "Booking cannot simultaneously target both a group departure batch and a group ticket allocation.",
     }
+  }
 
+  const todayPkt = getPktTodayIso(now)
+
+  if (groupDepartureId && isReserving) {
     const depLockRes = await tx.execute(
-      sql`SELECT id, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${groupDepartureId} FOR UPDATE`
+      sql`SELECT id, package_id, departure_date::text AS departure_date, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${groupDepartureId} FOR UPDATE`
     )
     const depRow = (
       depLockRes as unknown as {
         rows?: Array<{
           id: string
+          package_id: string
+          departure_date: string
           total_seats: number
           booked_seats: number
           status: "open" | "filling_fast" | "sold_out" | "closed"
@@ -355,6 +545,37 @@ async function adjustSeatInventoryOnTransitionTx(
         ok: false,
         code: "BATCH_NOT_FOUND",
         error: "Group departure batch not found.",
+      }
+    }
+    if (groupPackageId && depRow.package_id !== groupPackageId) {
+      return {
+        ok: false,
+        code: "PACKAGE_BATCH_MISMATCH",
+        error:
+          "Departure batch does not belong to the application's group package.",
+      }
+    }
+
+    const effectivePkgId = groupPackageId ?? depRow.package_id
+    const [pkgCheck] = await tx
+      .select({ isActive: schema.groupPackages.isActive })
+      .from(schema.groupPackages)
+      .where(eq(schema.groupPackages.id, effectivePkgId))
+      .limit(1)
+    if (!pkgCheck || !pkgCheck.isActive) {
+      return {
+        ok: false,
+        code: "PACKAGE_INACTIVE",
+        error: "Cannot approve booking: parent group package is inactive.",
+      }
+    }
+
+    if (depRow.departure_date < todayPkt) {
+      return {
+        ok: false,
+        code: "BATCH_EXPIRED",
+        error:
+          "Cannot approve booking: departure batch date has already passed.",
       }
     }
     if (depRow.status === "closed") {
@@ -374,12 +595,12 @@ async function adjustSeatInventoryOnTransitionTx(
     }
 
     const newBooked = depRow.booked_seats + seatsCount
-    const newBatchStatus = computeInventoryBatchStatus(
-      newBooked,
-      depRow.total_seats,
-      depRow.status,
-      false
-    )
+    const newBatchStatus = computeInventorySeatStatus({
+      totalSeats: depRow.total_seats,
+      bookedSeats: newBooked,
+      currentStatus: depRow.status,
+      preserveClosed: false,
+    })
     await tx
       .update(schema.groupDepartures)
       .set({
@@ -405,12 +626,12 @@ async function adjustSeatInventoryOnTransitionTx(
 
     if (depRow) {
       const newBooked = Math.max(0, depRow.booked_seats - seatsCount)
-      const newBatchStatus = computeInventoryBatchStatus(
-        newBooked,
-        depRow.total_seats,
-        depRow.status,
-        true
-      )
+      const newBatchStatus = computeInventorySeatStatus({
+        totalSeats: depRow.total_seats,
+        bookedSeats: newBooked,
+        currentStatus: depRow.status,
+        preserveClosed: true,
+      })
       await tx
         .update(schema.groupDepartures)
         .set({
@@ -424,13 +645,14 @@ async function adjustSeatInventoryOnTransitionTx(
 
   if (groupTicketId && isReserving) {
     const ticketLockRes = await tx.execute(
-      sql`SELECT id, is_active, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${groupTicketId} FOR UPDATE`
+      sql`SELECT id, is_active, outbound_date::text AS outbound_date, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${groupTicketId} FOR UPDATE`
     )
     const ticketRow = (
       ticketLockRes as unknown as {
         rows?: Array<{
           id: string
           is_active: boolean
+          outbound_date: string
           total_seats: number
           booked_seats: number
           status: "open" | "filling_fast" | "sold_out" | "closed"
@@ -450,6 +672,14 @@ async function adjustSeatInventoryOnTransitionTx(
         ok: false,
         code: "TICKET_INACTIVE",
         error: "Cannot approve booking: group ticket batch is inactive.",
+      }
+    }
+    if (ticketRow.outbound_date < todayPkt) {
+      return {
+        ok: false,
+        code: "TICKET_EXPIRED",
+        error:
+          "Cannot approve booking: group ticket outbound date has already passed.",
       }
     }
     if (ticketRow.status === "closed") {
@@ -472,12 +702,12 @@ async function adjustSeatInventoryOnTransitionTx(
     }
 
     const newBooked = ticketRow.booked_seats + seatsCount
-    const newTicketStatus = computeInventoryBatchStatus(
-      newBooked,
-      ticketRow.total_seats,
-      ticketRow.status,
-      false
-    )
+    const newTicketStatus = computeInventorySeatStatus({
+      totalSeats: ticketRow.total_seats,
+      bookedSeats: newBooked,
+      currentStatus: ticketRow.status,
+      preserveClosed: false,
+    })
     await tx
       .update(schema.groupTickets)
       .set({
@@ -503,12 +733,12 @@ async function adjustSeatInventoryOnTransitionTx(
 
     if (ticketRow) {
       const newBooked = Math.max(0, ticketRow.booked_seats - seatsCount)
-      const newTicketStatus = computeInventoryBatchStatus(
-        newBooked,
-        ticketRow.total_seats,
-        ticketRow.status,
-        true
-      )
+      const newTicketStatus = computeInventorySeatStatus({
+        totalSeats: ticketRow.total_seats,
+        bookedSeats: newBooked,
+        currentStatus: ticketRow.status,
+        preserveClosed: true,
+      })
       await tx
         .update(schema.groupTickets)
         .set({
@@ -554,20 +784,24 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
   }
 
   const input = parsed.data
+  const allowZeroDeposit =
+    "allowZeroDeposit" in rawInput &&
+    (rawInput as { allowZeroDeposit?: unknown }).allowZeroDeposit === true
   const requestedTargetStatus = input.targetStatus as
-    | ExtendedApplicationStatus
-    | undefined
+    ExtendedApplicationStatus | undefined
 
   try {
     const txOutcome = await withTransaction(async (tx) => {
       const lockedAppResult = await tx.execute(
-        sql`SELECT id, reference_number, source::text AS source, status::text AS status, adults, children, infants, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, supplier_id, supplier_net_cost_pkr, commission_pkr, customer_price_notes, internal_admin_notes, group_package_id, group_departure_id, group_ticket_id, quote_sent_at, approved_at, voucher_token FROM applications WHERE id = ${input.applicationId} FOR UPDATE`
+        sql`SELECT id, reference_number, customer_name, customer_email, source::text AS source, status::text AS status, adults, children, infants, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, supplier_id, supplier_net_cost_pkr, commission_pkr, customer_price_notes, internal_admin_notes, group_package_id, group_departure_id, group_ticket_id, quote_sent_at, approved_at, voucher_token FROM applications WHERE id = ${input.applicationId} FOR UPDATE`
       )
       const appRow = (
         lockedAppResult as unknown as {
           rows?: Array<{
             id: string
             reference_number: string
+            customer_name: string
+            customer_email: string | null
             source: string
             status: ExtendedApplicationStatus
             adults: number
@@ -600,11 +834,36 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
         }
       }
 
+      const prevAgreedTotalPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+      )
       const agreedTotalPkr = Math.max(0, Math.floor(input.agreedTotalPkr))
-      const depositRequiredPkr = Math.max(
+      const rawDepositRequired = Math.max(
         0,
         Math.floor(input.depositRequiredPkr ?? 0)
       )
+      const depositRequiredPkr =
+        agreedTotalPkr > 0 &&
+        prevAgreedTotalPkr === 0 &&
+        rawDepositRequired === 0 &&
+        !allowZeroDeposit
+          ? computeDefaultDepositRequiredPkr(agreedTotalPkr)
+          : rawDepositRequired
+
+      const ledger = await queryApplicationLedgerSummaryTx(
+        tx,
+        input.applicationId
+      )
+
+      if (agreedTotalPkr < ledger.netVerifiedPaidPkr && !isSuperAdmin) {
+        return {
+          success: false as const,
+          code: "OVERPAID_REPRICING_FORBIDDEN" as const,
+          error:
+            "Super Admin approval is required to lower the agreed total below verified payments.",
+        }
+      }
 
       const effectiveSupplierId = isSuperAdmin
         ? input.supplierId?.trim() || null
@@ -626,21 +885,6 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
           }
         }
       }
-
-      const commissionPkr =
-        effectiveNetCostPkr > 0
-          ? Math.max(0, agreedTotalPkr - effectiveNetCostPkr)
-          : 0
-
-      const verifiedPaidPkr = await queryVerifiedPaidSumPkr(
-        tx,
-        input.applicationId
-      )
-      const effectivePaymentStatus = computeDeterministicPaymentStatus({
-        amountPaidPkr: verifiedPaidPkr,
-        agreedTotalPkr,
-        depositRequiredPkr,
-      })
 
       const prevStatus = appRow.status
       const nextStatus: ExtendedApplicationStatus =
@@ -664,6 +908,32 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
           error: `Cannot mark application as "${nextStatus}" with PKR 0 agreed total.`,
         }
       }
+
+      if (
+        (nextStatus === "cancelled" || nextStatus === "rejected") &&
+        ledger.netVerifiedPaidPkr > 0 &&
+        !isSuperAdmin
+      ) {
+        return {
+          success: false as const,
+          code: "PAID_CANCELLATION_REQUIRES_SUPER_ADMIN" as const,
+          error:
+            "Super Admin approval is required to cancel or reject a booking with verified payments.",
+        }
+      }
+
+      const commissionPkr =
+        effectiveNetCostPkr > 0
+          ? Math.max(0, agreedTotalPkr - effectiveNetCostPkr)
+          : 0
+
+      const derivedState = resolveLedgerDerivedApplicationState({
+        applicationStatus: nextStatus,
+        agreedTotalPkr,
+        depositRequiredPkr,
+        ledger,
+        existingVoucherToken: appRow.voucher_token,
+      })
 
       const now = new Date()
       const seatsCount = Math.max(
@@ -689,21 +959,6 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
         }
       }
 
-      let nextVoucherToken = appRow.voucher_token
-      if (nextStatus === "cancelled" || nextStatus === "rejected") {
-        nextVoucherToken = null
-      } else if (
-        isVoucherEligible(
-          nextStatus,
-          effectivePaymentStatus,
-          verifiedPaidPkr,
-          agreedTotalPkr
-        ) &&
-        !nextVoucherToken
-      ) {
-        nextVoucherToken = crypto.randomBytes(24).toString("base64url")
-      }
-
       const cleanCustomerNotes = (input.customerPriceNotes ?? "").trim() || null
 
       await tx
@@ -711,18 +966,21 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
         .set({
           agreedTotalPkr,
           depositRequiredPkr,
-          amountPaidPkr: verifiedPaidPkr,
-          paymentStatus:
-            effectivePaymentStatus as unknown as DrizzlePaymentStatusInsert,
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
           supplierId: effectiveSupplierId,
           supplierNetCostPkr: effectiveNetCostPkr,
           commissionPkr,
           customerPriceNotes: cleanCustomerNotes,
           internalAdminNotes: effectiveInternalNotes,
           status: nextStatus as unknown as DrizzleAppStatusInsert,
-          voucherToken: nextVoucherToken,
+          voucherToken: derivedState.voucherToken,
           ...(nextStatus === "quoted" || nextStatus === "approved"
-            ? { quoteSentAt: appRow.quote_sent_at ? new Date(appRow.quote_sent_at) : now }
+            ? {
+                quoteSentAt: appRow.quote_sent_at
+                  ? new Date(appRow.quote_sent_at)
+                  : now,
+              }
             : {}),
           ...(nextStatus === "approved" && prevStatus !== "approved"
             ? { approvedAt: now }
@@ -731,6 +989,9 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
           nextStatus === "rejected" ||
           nextStatus === "cancelled"
             ? { decisionAt: now }
+            : {}),
+          ...(nextStatus === "pending_quote"
+            ? { decisionAt: null, approvedAt: null }
             : {}),
           updatedAt: now,
         })
@@ -757,8 +1018,8 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
             status: nextStatus,
             agreedTotalPkr,
             depositRequiredPkr,
-            amountPaidPkr: verifiedPaidPkr,
-            paymentStatus: effectivePaymentStatus,
+            amountPaidPkr: derivedState.amountPaidPkr,
+            paymentStatus: derivedState.paymentStatus,
             supplierId: effectiveSupplierId,
             supplierNetCostPkr: effectiveNetCostPkr,
             commissionPkr,
@@ -776,8 +1037,9 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
         success: true as const,
         agreedTotalPkr,
         depositRequiredPkr,
-        amountPaidPkr: verifiedPaidPkr,
-        paymentStatus: effectivePaymentStatus,
+        amountPaidPkr: derivedState.amountPaidPkr,
+        overpaidPkr: derivedState.overpaidPkr,
+        paymentStatus: derivedState.paymentStatus,
         status: nextStatus,
         ...(isSuperAdmin
           ? {
@@ -786,15 +1048,17 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
               commissionPkr,
             }
           : {}),
-        voucherToken: isVoucherEligible(
-          nextStatus,
-          effectivePaymentStatus,
-          verifiedPaidPkr,
-          agreedTotalPkr
-        )
-          ? nextVoucherToken
+        voucherToken: derivedState.voucherUnlocked
+          ? derivedState.voucherToken
           : null,
         portalUnlock,
+        emailContext: {
+          prevStatus,
+          prevVoucherToken: appRow.voucher_token ?? null,
+          referenceNumber: appRow.reference_number,
+          customerName: appRow.customer_name,
+          customerEmail: appRow.customer_email,
+        },
       }
     })
 
@@ -803,12 +1067,72 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
     }
 
     await dispatchPortalUnlockedEmailNonFatal(txOutcome.portalUnlock)
+
+    const {
+      prevStatus,
+      prevVoucherToken,
+      referenceNumber,
+      customerName,
+      customerEmail,
+    } = txOutcome.emailContext
+
+    if (
+      prevStatus !== "quoted" &&
+      txOutcome.status === "quoted" &&
+      txOutcome.agreedTotalPkr > 0
+    ) {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "quoted",
+        agreedTotalPkr: txOutcome.agreedTotalPkr,
+      })
+    }
+
+    if (prevStatus !== "approved" && txOutcome.status === "approved") {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "approved",
+        agreedTotalPkr: txOutcome.agreedTotalPkr,
+        amountPaidPkr: txOutcome.amountPaidPkr,
+      })
+    }
+
+    if (!prevVoucherToken && txOutcome.voucherToken) {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "voucher_unlocked",
+        agreedTotalPkr: txOutcome.agreedTotalPkr,
+        amountPaidPkr: txOutcome.amountPaidPkr,
+        voucherToken: txOutcome.voucherToken,
+      })
+    }
+
+    if (prevStatus !== "cancelled" && txOutcome.status === "cancelled") {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "cancelled",
+      })
+    }
+
     revalidateDeskAndApplicationPaths(
       input.applicationId,
       txOutcome.portalUnlock.portalPath
     )
-    const { portalUnlock: _unusedPortalUnlock, ...result } = txOutcome
+    const {
+      portalUnlock: _unusedPortalUnlock,
+      emailContext: _unusedEmailContext,
+      ...result
+    } = txOutcome
     void _unusedPortalUnlock
+    void _unusedEmailContext
     return result
   } catch (err: unknown) {
     return {
@@ -849,17 +1173,21 @@ export async function updateApplicationStatus(rawInput: unknown) {
       : undefined
 
   const { applicationId, assignedStaffUserId } = parsed.data
-  const targetStatus = parsed.data.status as unknown as ExtendedApplicationStatus
+  const targetStatus = parsed.data
+    .status as unknown as ExtendedApplicationStatus
 
   try {
     const txRes = await withTransaction(async (tx) => {
       const lockedAppResult = await tx.execute(
-        sql`SELECT id, status::text AS status, adults, children, infants, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, group_package_id, group_departure_id, group_ticket_id, quote_sent_at, approved_at, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+        sql`SELECT id, reference_number, customer_name, customer_email, status::text AS status, adults, children, infants, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, group_package_id, group_departure_id, group_ticket_id, quote_sent_at, approved_at, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
       )
       const appRow = (
         lockedAppResult as unknown as {
           rows?: Array<{
             id: string
+            reference_number: string
+            customer_name: string
+            customer_email: string | null
             status: ExtendedApplicationStatus
             adults: number
             children: number
@@ -917,6 +1245,21 @@ export async function updateApplicationStatus(rawInput: unknown) {
         }
       }
 
+      const ledger = await queryApplicationLedgerSummaryTx(tx, applicationId)
+
+      if (
+        (targetStatus === "cancelled" || targetStatus === "rejected") &&
+        ledger.netVerifiedPaidPkr > 0 &&
+        session.user.role !== "super_admin"
+      ) {
+        return {
+          success: false as const,
+          code: "PAID_CANCELLATION_REQUIRES_SUPER_ADMIN" as const,
+          error:
+            "Super Admin approval is required to cancel or reject a booking with verified payments.",
+        }
+      }
+
       const now = new Date()
       const seatsCount = Math.max(
         0,
@@ -941,45 +1284,30 @@ export async function updateApplicationStatus(rawInput: unknown) {
         }
       }
 
-      const verifiedPaidPkr = await queryVerifiedPaidSumPkr(tx, applicationId)
-      const effectivePaidPkr = Math.max(
-        verifiedPaidPkr,
-        Math.max(0, Math.floor(Number(appRow.amount_paid_pkr ?? 0)))
-      )
-      const effectivePaymentStatus =
-        verifiedPaidPkr > 0
-          ? computeDeterministicPaymentStatus({
-              amountPaidPkr: verifiedPaidPkr,
-              agreedTotalPkr,
-              depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
-            })
-          : appRow.payment_status
-
-      let nextVoucherToken = appRow.voucher_token
-      if (targetStatus === "cancelled" || targetStatus === "rejected") {
-        nextVoucherToken = null
-      } else if (
-        isVoucherEligible(
-          targetStatus,
-          effectivePaymentStatus,
-          effectivePaidPkr,
-          agreedTotalPkr
-        ) &&
-        !nextVoucherToken
-      ) {
-        nextVoucherToken = crypto.randomBytes(24).toString("base64url")
-      }
+      const derivedState = resolveLedgerDerivedApplicationState({
+        applicationStatus: targetStatus,
+        agreedTotalPkr,
+        depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+        ledger,
+        existingVoucherToken: appRow.voucher_token,
+      })
 
       await tx
         .update(schema.applications)
         .set({
           status: targetStatus as unknown as DrizzleAppStatusInsert,
-          voucherToken: nextVoucherToken,
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
+          voucherToken: derivedState.voucherToken,
           ...(assignedStaffUserId !== undefined
             ? { assignedStaffUserId: assignedStaffUserId || null }
             : {}),
           ...(targetStatus === "quoted"
-            ? { quoteSentAt: appRow.quote_sent_at ? new Date(appRow.quote_sent_at) : now }
+            ? {
+                quoteSentAt: appRow.quote_sent_at
+                  ? new Date(appRow.quote_sent_at)
+                  : now,
+              }
             : {}),
           ...(targetStatus === "approved" && prevStatus !== "approved"
             ? { approvedAt: now }
@@ -988,6 +1316,9 @@ export async function updateApplicationStatus(rawInput: unknown) {
           targetStatus === "rejected" ||
           targetStatus === "cancelled"
             ? { decisionAt: now }
+            : {}),
+          ...(targetStatus === "pending_quote"
+            ? { decisionAt: null, approvedAt: null }
             : {}),
           updatedAt: now,
         })
@@ -1000,9 +1331,15 @@ export async function updateApplicationStatus(rawInput: unknown) {
           action: "application.status.update",
           entityType: "application",
           entityId: applicationId,
-          before: { status: prevStatus },
+          before: {
+            status: prevStatus,
+            amountPaidPkr: Number(appRow.amount_paid_pkr ?? 0),
+            paymentStatus: appRow.payment_status,
+          },
           after: {
             status: targetStatus,
+            amountPaidPkr: derivedState.amountPaidPkr,
+            paymentStatus: derivedState.paymentStatus,
             reason: reason ?? null,
           },
         },
@@ -1017,7 +1354,20 @@ export async function updateApplicationStatus(rawInput: unknown) {
       return {
         success: true as const,
         status: targetStatus,
+        amountPaidPkr: derivedState.amountPaidPkr,
+        paymentStatus: derivedState.paymentStatus,
         portalUnlock,
+        emailContext: {
+          prevStatus,
+          prevVoucherToken: appRow.voucher_token ?? null,
+          voucherToken: derivedState.voucherUnlocked
+            ? derivedState.voucherToken
+            : null,
+          agreedTotalPkr,
+          referenceNumber: appRow.reference_number,
+          customerName: appRow.customer_name,
+          customerEmail: appRow.customer_email,
+        },
       }
     })
 
@@ -1026,6 +1376,64 @@ export async function updateApplicationStatus(rawInput: unknown) {
     }
 
     await dispatchPortalUnlockedEmailNonFatal(txRes.portalUnlock)
+
+    const {
+      prevStatus,
+      prevVoucherToken,
+      voucherToken,
+      agreedTotalPkr,
+      referenceNumber,
+      customerName,
+      customerEmail,
+    } = txRes.emailContext
+
+    if (
+      prevStatus !== "quoted" &&
+      txRes.status === "quoted" &&
+      agreedTotalPkr > 0
+    ) {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "quoted",
+        agreedTotalPkr,
+      })
+    }
+
+    if (prevStatus !== "approved" && txRes.status === "approved") {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "approved",
+        agreedTotalPkr,
+        amountPaidPkr: txRes.amountPaidPkr,
+      })
+    }
+
+    if (!prevVoucherToken && voucherToken) {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "voucher_unlocked",
+        agreedTotalPkr,
+        amountPaidPkr: txRes.amountPaidPkr,
+        voucherToken,
+      })
+    }
+
+    if (prevStatus !== "cancelled" && txRes.status === "cancelled") {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail,
+        customerName,
+        referenceNumber,
+        event: "cancelled",
+        reason: reason ?? null,
+      })
+    }
+
     revalidateDeskAndApplicationPaths(
       applicationId,
       txRes.portalUnlock.portalPath
@@ -1081,29 +1489,44 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
     notes,
   } = parsed.data
 
-  let normalizedReceiptKey: string | null = null
-  if (rawReceiptKey && rawReceiptKey.trim().length > 0) {
-    const extracted = extractStorageKeyFromUrlOrKey(rawReceiptKey)
-    if (!extracted || !extracted.startsWith("receipts/")) {
-      return {
-        success: false as const,
-        code: "INVALID_RECEIPT_KEY" as const,
-        error:
-          "Payment proof receipt key must reside under the private 'receipts/' R2 prefix.",
-      }
+  if (
+    paymentMethod !== "cash_lahore_hq" &&
+    (!rawReceiptKey || rawReceiptKey.trim().length === 0)
+  ) {
+    return {
+      success: false as const,
+      code: "RECEIPT_REQUIRED_FOR_NON_CASH" as const,
+      error:
+        "Payment proof receipt upload is required for all non-cash payment methods.",
     }
-    normalizedReceiptKey = extracted
   }
+
+  const receiptCheck = await verifyOptionalReceiptKey(
+    rawReceiptKey,
+    "Payment proof receipt"
+  )
+  if (!receiptCheck.ok) {
+    return {
+      success: false as const,
+      code: receiptCheck.code,
+      error: receiptCheck.error,
+    }
+  }
+  const normalizedReceiptKey = receiptCheck.key
+  const autoVerify = session.user.role === "super_admin"
 
   try {
     const txRes = await withTransaction(async (tx) => {
       const lockedAppResult = await tx.execute(
-        sql`SELECT id, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+        sql`SELECT id, reference_number, customer_name, customer_email, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
       )
       const appRow = (
         lockedAppResult as unknown as {
           rows?: Array<{
             id: string
+            reference_number: string
+            customer_name: string
+            customer_email: string | null
             status: ExtendedApplicationStatus
             agreed_total_pkr: number
             deposit_required_pkr: number
@@ -1122,6 +1545,15 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
         }
       }
 
+      if (appRow.status === "cancelled" || appRow.status === "rejected") {
+        return {
+          success: false as const,
+          code: "PAYMENT_ON_CLOSED_BOOKING_FORBIDDEN" as const,
+          error:
+            "Payments cannot be recorded on cancelled or rejected bookings.",
+        }
+      }
+
       const agreedTotalPkr = Math.max(
         0,
         Math.floor(Number(appRow.agreed_total_pkr ?? 0))
@@ -1135,11 +1567,22 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
         }
       }
 
-      const verifiedSumPkr = await queryVerifiedPaidSumPkr(tx, applicationId)
-      const nextTotalPaid = verifiedSumPkr + amountPkr
-
-      if (nextTotalPaid > agreedTotalPkr) {
-        const remaining = Math.max(0, agreedTotalPkr - verifiedSumPkr)
+      const ledgerBefore = await queryApplicationLedgerSummaryTx(
+        tx,
+        applicationId
+      )
+      if (
+        ledgerBefore.netVerifiedPaidPkr +
+          ledgerBefore.pendingUnverifiedPkr +
+          amountPkr >
+        agreedTotalPkr
+      ) {
+        const remaining = Math.max(
+          0,
+          agreedTotalPkr -
+            ledgerBefore.netVerifiedPaidPkr -
+            ledgerBefore.pendingUnverifiedPkr
+        )
         return {
           success: false as const,
           code: "OVERPAYMENT_REJECTED" as const,
@@ -1152,44 +1595,37 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
         .insert(schema.applicationPayments)
         .values({
           applicationId,
+          entryType: "payment",
           amountPkr,
           paymentMethod,
           bankReference: bankReference || null,
           receiptR2Key: normalizedReceiptKey,
           notes: notes || null,
           recordedById: session.user.id,
-          verifiedById: session.user.id,
-          verifiedAt: now,
+          verifiedById: autoVerify ? session.user.id : null,
+          verifiedAt: autoVerify ? now : null,
           createdAt: now,
         })
         .returning({ id: schema.applicationPayments.id })
 
-      const nextPaymentStatus = computeDeterministicPaymentStatus({
-        amountPaidPkr: nextTotalPaid,
+      const ledgerAfter = await queryApplicationLedgerSummaryTx(
+        tx,
+        applicationId
+      )
+      const derivedState = resolveLedgerDerivedApplicationState({
+        applicationStatus: appRow.status,
         agreedTotalPkr,
         depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+        ledger: ledgerAfter,
+        existingVoucherToken: appRow.voucher_token,
       })
-
-      let nextVoucherToken = appRow.voucher_token
-      if (
-        isVoucherEligible(
-          appRow.status,
-          nextPaymentStatus,
-          nextTotalPaid,
-          agreedTotalPkr
-        ) &&
-        !nextVoucherToken
-      ) {
-        nextVoucherToken = crypto.randomBytes(24).toString("base64url")
-      }
 
       await tx
         .update(schema.applications)
         .set({
-          amountPaidPkr: nextTotalPaid,
-          paymentStatus:
-            nextPaymentStatus as unknown as DrizzlePaymentStatusInsert,
-          voucherToken: nextVoucherToken,
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
+          voucherToken: derivedState.voucherToken,
           updatedAt: now,
         })
         .where(eq(schema.applications.id, applicationId))
@@ -1208,8 +1644,9 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
           after: {
             applicationId,
             paymentAmountPkr: amountPkr,
-            amountPaidPkr: nextTotalPaid,
-            paymentStatus: nextPaymentStatus,
+            verified: autoVerify,
+            amountPaidPkr: derivedState.amountPaidPkr,
+            paymentStatus: derivedState.paymentStatus,
             paymentMethod,
             receiptR2Key: normalizedReceiptKey,
           },
@@ -1217,26 +1654,29 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
         tx
       )
 
-      const portalUnlock = await ensureApplicationDocumentPortalUnlockedTx(
-        tx,
-        applicationId
-      )
+      const portalUnlock = autoVerify
+        ? await ensureApplicationDocumentPortalUnlockedTx(tx, applicationId)
+        : DISABLED_PORTAL_UNLOCK
 
       return {
         success: true as const,
         paymentId: insertedPayment.id,
-        amountPaidPkr: nextTotalPaid,
-        balanceDuePkr: Math.max(0, agreedTotalPkr - nextTotalPaid),
-        paymentStatus: nextPaymentStatus,
-        voucherToken: isVoucherEligible(
-          appRow.status,
-          nextPaymentStatus,
-          nextTotalPaid,
-          agreedTotalPkr
-        )
-          ? nextVoucherToken
+        verified: autoVerify,
+        amountPaidPkr: derivedState.amountPaidPkr,
+        balanceDuePkr: Math.max(0, agreedTotalPkr - derivedState.amountPaidPkr),
+        overpaidPkr: derivedState.overpaidPkr,
+        paymentStatus: derivedState.paymentStatus,
+        voucherToken: derivedState.voucherUnlocked
+          ? derivedState.voucherToken
           : null,
         portalUnlock,
+        emailContext: {
+          prevVoucherToken: appRow.voucher_token ?? null,
+          agreedTotalPkr,
+          referenceNumber: appRow.reference_number,
+          customerName: appRow.customer_name,
+          customerEmail: appRow.customer_email,
+        },
       }
     })
 
@@ -1245,12 +1685,29 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
     }
 
     await dispatchPortalUnlockedEmailNonFatal(txRes.portalUnlock)
+    if (!txRes.emailContext.prevVoucherToken && txRes.voucherToken) {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail: txRes.emailContext.customerEmail,
+        customerName: txRes.emailContext.customerName,
+        referenceNumber: txRes.emailContext.referenceNumber,
+        event: "voucher_unlocked",
+        agreedTotalPkr: txRes.emailContext.agreedTotalPkr,
+        amountPaidPkr: txRes.amountPaidPkr,
+        voucherToken: txRes.voucherToken,
+      })
+    }
+
     revalidateDeskAndApplicationPaths(
       applicationId,
       txRes.portalUnlock.portalPath
     )
-    const { portalUnlock: _unusedPortalUnlock, ...paymentResult } = txRes
+    const {
+      portalUnlock: _unusedPortalUnlock,
+      emailContext: _unusedEmailContext,
+      ...paymentResult
+    } = txRes
     void _unusedPortalUnlock
+    void _unusedEmailContext
     return paymentResult
   } catch (err: unknown) {
     return {
@@ -1269,7 +1726,7 @@ export async function recordApplicationPaymentAction(rawInput: unknown) {
  * the application's cumulative `amountPaidPkr` and `paymentStatus` (`OD-12`).
  */
 export async function verifyApplicationPaymentAction(rawInput: unknown) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const parsed = verifyApplicationPaymentSchema.safeParse(rawInput)
   if (!parsed.success) {
@@ -1287,12 +1744,15 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
   try {
     const txRes = await withTransaction(async (tx) => {
       const lockedAppResult = await tx.execute(
-        sql`SELECT id, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+        sql`SELECT id, reference_number, customer_name, customer_email, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
       )
       const appRow = (
         lockedAppResult as unknown as {
           rows?: Array<{
             id: string
+            reference_number: string
+            customer_name: string
+            customer_email: string | null
             status: ExtendedApplicationStatus
             agreed_total_pkr: number
             deposit_required_pkr: number
@@ -1330,6 +1790,22 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
         }
       }
 
+      if (paymentRow.voidedAt !== null) {
+        return {
+          success: false as const,
+          code: "PAYMENT_VOIDED" as const,
+          error: "Cannot verify a voided payment entry.",
+        }
+      }
+
+      if (paymentRow.entryType !== "payment") {
+        return {
+          success: false as const,
+          code: "INVALID_ENTRY_TYPE" as const,
+          error: "Only payment entries can be verified with this action.",
+        }
+      }
+
       const agreedTotalPkr = Math.max(
         0,
         Math.floor(Number(appRow.agreed_total_pkr ?? 0))
@@ -1344,16 +1820,19 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
       }
 
       const now = new Date()
-      const existingVerifiedSum = await queryVerifiedPaidSumPkr(
+      const ledgerBefore = await queryApplicationLedgerSummaryTx(
         tx,
         applicationId
       )
 
-      let verifiedSumAfter = existingVerifiedSum
       if (!paymentRow.verifiedAt) {
-        const candidateSum = existingVerifiedSum + paymentRow.amountPkr
+        const candidateSum =
+          ledgerBefore.netVerifiedPaidPkr + paymentRow.amountPkr
         if (candidateSum > agreedTotalPkr) {
-          const remaining = Math.max(0, agreedTotalPkr - existingVerifiedSum)
+          const remaining = Math.max(
+            0,
+            agreedTotalPkr - ledgerBefore.netVerifiedPaidPkr
+          )
           return {
             success: false as const,
             code: "OVERPAYMENT_REJECTED" as const,
@@ -1368,36 +1847,26 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
             verifiedAt: now,
           })
           .where(eq(schema.applicationPayments.id, paymentRow.id))
-
-        verifiedSumAfter = candidateSum
       }
 
-      const nextPaymentStatus = computeDeterministicPaymentStatus({
-        amountPaidPkr: verifiedSumAfter,
+      const ledgerAfter = await queryApplicationLedgerSummaryTx(
+        tx,
+        applicationId
+      )
+      const derivedState = resolveLedgerDerivedApplicationState({
+        applicationStatus: appRow.status,
         agreedTotalPkr,
         depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+        ledger: ledgerAfter,
+        existingVoucherToken: appRow.voucher_token,
       })
-
-      let nextVoucherToken = appRow.voucher_token
-      if (
-        isVoucherEligible(
-          appRow.status,
-          nextPaymentStatus,
-          verifiedSumAfter,
-          agreedTotalPkr
-        ) &&
-        !nextVoucherToken
-      ) {
-        nextVoucherToken = crypto.randomBytes(24).toString("base64url")
-      }
 
       await tx
         .update(schema.applications)
         .set({
-          amountPaidPkr: verifiedSumAfter,
-          paymentStatus:
-            nextPaymentStatus as unknown as DrizzlePaymentStatusInsert,
-          voucherToken: nextVoucherToken,
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
+          voucherToken: derivedState.voucherToken,
           updatedAt: now,
         })
         .where(eq(schema.applications.id, applicationId))
@@ -1419,8 +1888,8 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
           after: {
             applicationId,
             verifiedAt: (paymentRow.verifiedAt ?? now).toISOString(),
-            amountPaidPkr: verifiedSumAfter,
-            paymentStatus: nextPaymentStatus,
+            amountPaidPkr: derivedState.amountPaidPkr,
+            paymentStatus: derivedState.paymentStatus,
           },
         },
         tx
@@ -1434,16 +1903,906 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
       return {
         success: true as const,
         paymentId: paymentRow.id,
-        amountPaidPkr: verifiedSumAfter,
-        balanceDuePkr: Math.max(0, agreedTotalPkr - verifiedSumAfter),
-        paymentStatus: nextPaymentStatus,
-        voucherToken: isVoucherEligible(
-          appRow.status,
-          nextPaymentStatus,
-          verifiedSumAfter,
-          agreedTotalPkr
+        amountPaidPkr: derivedState.amountPaidPkr,
+        balanceDuePkr: Math.max(0, agreedTotalPkr - derivedState.amountPaidPkr),
+        overpaidPkr: derivedState.overpaidPkr,
+        paymentStatus: derivedState.paymentStatus,
+        voucherToken: derivedState.voucherUnlocked
+          ? derivedState.voucherToken
+          : null,
+        portalUnlock,
+        emailContext: {
+          prevVoucherToken: appRow.voucher_token ?? null,
+          agreedTotalPkr,
+          referenceNumber: appRow.reference_number,
+          customerName: appRow.customer_name,
+          customerEmail: appRow.customer_email,
+        },
+      }
+    })
+
+    if (!txRes.success) {
+      return txRes
+    }
+
+    await dispatchPortalUnlockedEmailNonFatal(txRes.portalUnlock)
+    if (!txRes.emailContext.prevVoucherToken && txRes.voucherToken) {
+      await dispatchBookingLifecycleEmailNonFatal({
+        customerEmail: txRes.emailContext.customerEmail,
+        customerName: txRes.emailContext.customerName,
+        referenceNumber: txRes.emailContext.referenceNumber,
+        event: "voucher_unlocked",
+        agreedTotalPkr: txRes.emailContext.agreedTotalPkr,
+        amountPaidPkr: txRes.amountPaidPkr,
+        voucherToken: txRes.voucherToken,
+      })
+    }
+
+    revalidateDeskAndApplicationPaths(
+      applicationId,
+      txRes.portalUnlock.portalPath
+    )
+    const {
+      portalUnlock: _unusedPortalUnlock,
+      emailContext: _unusedEmailContext,
+      ...verifyResult
+    } = txRes
+    void _unusedPortalUnlock
+    void _unusedEmailContext
+    return verifyResult
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      code: "INTERNAL_ERROR" as const,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to verify application payment.",
+    }
+  }
+}
+
+/**
+ * Voids an erroneous `application_payments` row (`super_admin` only), enforces mandatory
+ * void reason, protects against negative net verified balance when refunds exist,
+ * recomputes `amountPaidPkr` & `paymentStatus`, revokes `voucherToken` if ineligible,
+ * and writes an immutable `audit_logs` record (`AUD-04`, `CONST-DOM-08`).
+ */
+export async function voidApplicationPaymentAction(rawInput: unknown) {
+  const session = await requireSuperAdmin()
+
+  const parsed = voidApplicationPaymentSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      code: "VALIDATION_ERROR" as const,
+      error:
+        parsed.error.issues[0]?.message || "Invalid payment void payload.",
+    }
+  }
+
+  const { applicationId, paymentId, reason } = parsed.data
+
+  try {
+    const txRes = await withTransaction(async (tx) => {
+      const lockedAppResult = await tx.execute(
+        sql`SELECT id, reference_number, customer_name, customer_email, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      )
+      const appRow = (
+        lockedAppResult as unknown as {
+          rows?: Array<{
+            id: string
+            reference_number: string
+            customer_name: string
+            customer_email: string | null
+            status: ExtendedApplicationStatus
+            agreed_total_pkr: number
+            deposit_required_pkr: number
+            amount_paid_pkr: number
+            payment_status: string
+            voucher_token: string | null
+          }>
+        }
+      ).rows?.[0]
+
+      if (!appRow) {
+        return {
+          success: false as const,
+          code: "NOT_FOUND" as const,
+          error: "Application not found.",
+        }
+      }
+
+      const [paymentRow] = await tx
+        .select()
+        .from(schema.applicationPayments)
+        .where(
+          and(
+            eq(schema.applicationPayments.id, paymentId),
+            eq(schema.applicationPayments.applicationId, applicationId)
+          )
         )
-          ? nextVoucherToken
+        .limit(1)
+
+      if (!paymentRow) {
+        return {
+          success: false as const,
+          code: "PAYMENT_NOT_FOUND" as const,
+          error: "Payment ledger entry was not found for this application.",
+        }
+      }
+
+      if (paymentRow.voidedAt !== null) {
+        return {
+          success: false as const,
+          code: "ALREADY_VOIDED" as const,
+          error: "This ledger entry has already been voided.",
+        }
+      }
+
+      const ledgerBefore = await queryApplicationLedgerSummaryTx(
+        tx,
+        applicationId
+      )
+      if (paymentRow.entryType === "payment" && paymentRow.verifiedAt !== null) {
+        const remainingVerifiedPayments =
+          ledgerBefore.verifiedPaymentsPkr - paymentRow.amountPkr
+        if (remainingVerifiedPayments - ledgerBefore.verifiedRefundsPkr < 0) {
+          return {
+            success: false as const,
+            code: "REFUNDS_EXCEED_REMAINING_PAYMENTS" as const,
+            error:
+              "Refunds exceed remaining verified payments; void the refund entry first.",
+          }
+        }
+      }
+
+      const now = new Date()
+      await tx
+        .update(schema.applicationPayments)
+        .set({
+          voidedAt: now,
+          voidedById: session.user.id,
+          voidReason: reason,
+        })
+        .where(eq(schema.applicationPayments.id, paymentRow.id))
+
+      const ledgerAfter = await queryApplicationLedgerSummaryTx(
+        tx,
+        applicationId
+      )
+      const agreedTotalPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+      )
+      const derivedState = resolveLedgerDerivedApplicationState({
+        applicationStatus: appRow.status,
+        agreedTotalPkr,
+        depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+        ledger: ledgerAfter,
+        existingVoucherToken: appRow.voucher_token,
+      })
+
+      await tx
+        .update(schema.applications)
+        .set({
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
+          voucherToken: derivedState.voucherToken,
+          updatedAt: now,
+        })
+        .where(eq(schema.applications.id, applicationId))
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "application.payment.voided",
+          entityType: "application_payment",
+          entityId: paymentRow.id,
+          before: {
+            amountPaidPkr: Number(appRow.amount_paid_pkr ?? 0),
+            paymentStatus: appRow.payment_status,
+            voidedAt: null,
+          },
+          after: {
+            applicationId,
+            entryType: paymentRow.entryType,
+            amountPkr: paymentRow.amountPkr,
+            voidReason: reason,
+            amountPaidPkr: derivedState.amountPaidPkr,
+            paymentStatus: derivedState.paymentStatus,
+          },
+        },
+        tx
+      )
+
+      return {
+        success: true as const,
+        paymentId: paymentRow.id,
+        amountPaidPkr: derivedState.amountPaidPkr,
+        balanceDuePkr: Math.max(0, agreedTotalPkr - derivedState.amountPaidPkr),
+        overpaidPkr: derivedState.overpaidPkr,
+        paymentStatus: derivedState.paymentStatus,
+        voucherToken: derivedState.voucherUnlocked
+          ? derivedState.voucherToken
+          : null,
+      }
+    })
+
+    if (txRes.success) {
+      revalidateDeskAndApplicationPaths(applicationId)
+    }
+    return txRes
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      code: "INTERNAL_ERROR" as const,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to void application payment entry.",
+    }
+  }
+}
+
+/**
+ * Records an immutable refund entry (`entryType: "refund"`, `super_admin` only)
+ * up to `netVerifiedPaidPkr`, transitions cancelled/settled bookings to `"refund_pending"`
+ * or `"refunded"`, revokes `voucherToken` if ineligible, and writes `audit_logs` (`AUD-04`).
+ */
+export async function recordApplicationRefundAction(rawInput: unknown) {
+  const session = await requireSuperAdmin()
+
+  const parsed = recordApplicationRefundSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      code: "VALIDATION_ERROR" as const,
+      error:
+        parsed.error.issues[0]?.message || "Invalid refund recording payload.",
+    }
+  }
+
+  const {
+    applicationId,
+    amountPkr,
+    paymentMethod,
+    bankReference,
+    receiptR2Key: rawReceiptKey,
+    notes,
+  } = parsed.data
+
+  const receiptCheck = await verifyOptionalReceiptKey(
+    rawReceiptKey,
+    "Refund proof receipt"
+  )
+  if (!receiptCheck.ok) {
+    return {
+      success: false as const,
+      code: receiptCheck.code,
+      error: receiptCheck.error,
+    }
+  }
+  const normalizedReceiptKey = receiptCheck.key
+
+  try {
+    const txRes = await withTransaction(async (tx) => {
+      const lockedAppResult = await tx.execute(
+        sql`SELECT id, reference_number, customer_name, customer_email, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      )
+      const appRow = (
+        lockedAppResult as unknown as {
+          rows?: Array<{
+            id: string
+            reference_number: string
+            customer_name: string
+            customer_email: string | null
+            status: ExtendedApplicationStatus
+            agreed_total_pkr: number
+            deposit_required_pkr: number
+            amount_paid_pkr: number
+            payment_status: string
+            voucher_token: string | null
+          }>
+        }
+      ).rows?.[0]
+
+      if (!appRow) {
+        return {
+          success: false as const,
+          code: "NOT_FOUND" as const,
+          error: "Application not found.",
+        }
+      }
+
+      const ledgerBefore = await queryApplicationLedgerSummaryTx(
+        tx,
+        applicationId
+      )
+      if (amountPkr > ledgerBefore.netVerifiedPaidPkr) {
+        return {
+          success: false as const,
+          code: "REFUND_EXCEEDS_PAID" as const,
+          error: `Refund amount (PKR ${amountPkr.toLocaleString()}) exceeds net verified paid balance (PKR ${ledgerBefore.netVerifiedPaidPkr.toLocaleString()}).`,
+        }
+      }
+
+      const now = new Date()
+      const [insertedRefund] = await tx
+        .insert(schema.applicationPayments)
+        .values({
+          applicationId,
+          entryType: "refund",
+          amountPkr,
+          paymentMethod,
+          bankReference: bankReference?.trim() || null,
+          receiptR2Key: normalizedReceiptKey,
+          notes,
+          recordedById: session.user.id,
+          verifiedById: session.user.id,
+          verifiedAt: now,
+          createdAt: now,
+        })
+        .returning({ id: schema.applicationPayments.id })
+
+      const ledgerAfter = await queryApplicationLedgerSummaryTx(
+        tx,
+        applicationId
+      )
+      const agreedTotalPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+      )
+      const derivedState = resolveLedgerDerivedApplicationState({
+        applicationStatus: appRow.status,
+        agreedTotalPkr,
+        depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+        ledger: ledgerAfter,
+        existingVoucherToken: appRow.voucher_token,
+      })
+
+      await tx
+        .update(schema.applications)
+        .set({
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
+          voucherToken: derivedState.voucherToken,
+          updatedAt: now,
+        })
+        .where(eq(schema.applications.id, applicationId))
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "application.payment.refunded",
+          entityType: "application_payment",
+          entityId: insertedRefund.id,
+          before: {
+            amountPaidPkr: Number(appRow.amount_paid_pkr ?? 0),
+            paymentStatus: appRow.payment_status,
+          },
+          after: {
+            applicationId,
+            refundAmountPkr: amountPkr,
+            paymentMethod,
+            receiptR2Key: normalizedReceiptKey,
+            amountPaidPkr: derivedState.amountPaidPkr,
+            paymentStatus: derivedState.paymentStatus,
+          },
+        },
+        tx
+      )
+
+      return {
+        success: true as const,
+        refundId: insertedRefund.id,
+        amountPaidPkr: derivedState.amountPaidPkr,
+        balanceDuePkr: Math.max(0, agreedTotalPkr - derivedState.amountPaidPkr),
+        overpaidPkr: derivedState.overpaidPkr,
+        paymentStatus: derivedState.paymentStatus,
+        voucherToken: derivedState.voucherUnlocked
+          ? derivedState.voucherToken
+          : null,
+      }
+    })
+
+    if (txRes.success) {
+      revalidateDeskAndApplicationPaths(applicationId)
+    }
+    return txRes
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      code: "INTERNAL_ERROR" as const,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to record application refund.",
+    }
+  }
+}
+
+/**
+ * Atomically transfers an already-approved booking's `bedAndSeatCount` seats from its
+ * current departure batch or group ticket allocation to a target active future batch/ticket
+ * under deterministic UUID-sorted `SELECT ... FOR UPDATE` locks (`AUD-34c`, `CONST-DOM-07`).
+ */
+export async function swapApprovedApplicationInventoryAction(rawInput: unknown) {
+  const session = await requireAdmin()
+
+  const parsed = swapApprovedApplicationInventorySchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      code: "VALIDATION_ERROR" as const,
+      error:
+        parsed.error.issues[0]?.message ||
+        "Invalid approved inventory swap payload.",
+    }
+  }
+
+  const {
+    applicationId,
+    targetDepartureId,
+    targetTicketId,
+    updatedAgreedTotalPkr,
+  } = parsed.data
+
+  try {
+    const txRes = await withTransaction(async (tx) => {
+      const lockedAppResult = await tx.execute(
+        sql`SELECT id, status::text AS status, bed_and_seat_count, adults, children, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, supplier_net_cost_pkr, group_package_id, group_departure_id, group_ticket_id, ksa_arrival_date::text AS ksa_arrival_date, ksa_departure_date::text AS ksa_departure_date, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      )
+      const appRow = (
+        lockedAppResult as unknown as {
+          rows?: Array<{
+            id: string
+            status: ExtendedApplicationStatus
+            bed_and_seat_count: number
+            adults: number
+            children: number
+            agreed_total_pkr: number
+            deposit_required_pkr: number
+            amount_paid_pkr: number
+            payment_status: string
+            supplier_net_cost_pkr: number
+            group_package_id: string | null
+            group_departure_id: string | null
+            group_ticket_id: string | null
+            ksa_arrival_date: string | null
+            ksa_departure_date: string | null
+            voucher_token: string | null
+          }>
+        }
+      ).rows?.[0]
+
+      if (!appRow) {
+        return {
+          success: false as const,
+          code: "NOT_FOUND" as const,
+          error: "Application not found.",
+        }
+      }
+
+      if (appRow.status !== "approved") {
+        return {
+          success: false as const,
+          code: "SWAP_REQUIRES_APPROVED_STATUS" as const,
+          error:
+            "Inventory swaps are only supported for bookings currently in Approved status.",
+        }
+      }
+
+      const ledger = await queryApplicationLedgerSummaryTx(tx, applicationId)
+      const prevAgreedTotalPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.agreed_total_pkr ?? 0))
+      )
+      const nextAgreedTotalPkr =
+        updatedAgreedTotalPkr !== undefined && updatedAgreedTotalPkr !== null
+          ? Math.max(0, Math.floor(updatedAgreedTotalPkr))
+          : prevAgreedTotalPkr
+
+      if (
+        updatedAgreedTotalPkr !== undefined &&
+        updatedAgreedTotalPkr !== null &&
+        nextAgreedTotalPkr < ledger.netVerifiedPaidPkr &&
+        session.user.role !== "super_admin"
+      ) {
+        return {
+          success: false as const,
+          code: "OVERPAID_REPRICING_FORBIDDEN" as const,
+          error:
+            "Super Admin approval is required to lower the agreed total below verified payments.",
+        }
+      }
+
+      const seatsCount = Math.max(
+        0,
+        Math.floor(
+          Number(appRow.bed_and_seat_count ?? appRow.adults + appRow.children)
+        )
+      )
+      const now = new Date()
+      const todayPkt = getPktTodayIso(now)
+
+      let nextGroupDepartureId = appRow.group_departure_id
+      let nextGroupPackageId = appRow.group_package_id
+      let nextGroupTicketId = appRow.group_ticket_id
+      let nextKsaArrivalDate = appRow.ksa_arrival_date
+      let nextKsaDepartureDate = appRow.ksa_departure_date
+
+      if (targetDepartureId) {
+        if (appRow.group_ticket_id) {
+          return {
+            success: false as const,
+            code: "INVALID_INVENTORY_TARGET" as const,
+            error:
+              "Cannot swap a standalone group ticket booking onto a group package departure batch.",
+          }
+        }
+        if (appRow.group_departure_id === targetDepartureId) {
+          return {
+            success: false as const,
+            code: "SAME_INVENTORY_TARGET" as const,
+            error: "Booking is already assigned to this departure batch.",
+          }
+        }
+
+        const idsToLock = appRow.group_departure_id
+          ? Array.from(
+              new Set([appRow.group_departure_id, targetDepartureId])
+            ).sort()
+          : [targetDepartureId]
+
+        const lockedDeps = new Map<
+          string,
+          {
+            id: string
+            package_id: string
+            departure_date: string
+            return_date: string
+            total_seats: number
+            booked_seats: number
+            status: "open" | "filling_fast" | "sold_out" | "closed"
+          }
+        >()
+
+        for (const depId of idsToLock) {
+          const depRes = await tx.execute(
+            sql`SELECT id, package_id, departure_date::text AS departure_date, return_date::text AS return_date, total_seats, booked_seats, status::text AS status FROM group_departures WHERE id = ${depId} FOR UPDATE`
+          )
+          const row = (
+            depRes as unknown as {
+              rows?: Array<{
+                id: string
+                package_id: string
+                departure_date: string
+                return_date: string
+                total_seats: number
+                booked_seats: number
+                status: "open" | "filling_fast" | "sold_out" | "closed"
+              }>
+            }
+          ).rows?.[0]
+          if (row) {
+            lockedDeps.set(depId, row)
+          }
+        }
+
+        const targetDep = lockedDeps.get(targetDepartureId)
+        if (!targetDep) {
+          return {
+            success: false as const,
+            code: "BATCH_NOT_FOUND" as const,
+            error: "Target group departure batch not found.",
+          }
+        }
+
+        const [targetPkg] = await tx
+          .select({ isActive: schema.groupPackages.isActive })
+          .from(schema.groupPackages)
+          .where(eq(schema.groupPackages.id, targetDep.package_id))
+          .limit(1)
+
+        if (!targetPkg || !targetPkg.isActive) {
+          return {
+            success: false as const,
+            code: "PACKAGE_INACTIVE" as const,
+            error: "Target departure batch belongs to an inactive group package.",
+          }
+        }
+        if (targetDep.status === "closed") {
+          return {
+            success: false as const,
+            code: "BATCH_CLOSED" as const,
+            error: "Target departure batch is closed.",
+          }
+        }
+        if (targetDep.departure_date < todayPkt) {
+          return {
+            success: false as const,
+            code: "BATCH_EXPIRED" as const,
+            error: "Target departure batch date has already passed.",
+          }
+        }
+        if (targetDep.total_seats - targetDep.booked_seats < seatsCount) {
+          const remaining = Math.max(
+            0,
+            targetDep.total_seats - targetDep.booked_seats
+          )
+          return {
+            success: false as const,
+            code: "INSUFFICIENT_SEATS" as const,
+            error: `Target departure batch only has ${remaining} seats left (${seatsCount} required).`,
+          }
+        }
+
+        const oldDep = appRow.group_departure_id
+          ? lockedDeps.get(appRow.group_departure_id)
+          : undefined
+        if (oldDep && seatsCount > 0) {
+          const oldBooked = Math.max(0, oldDep.booked_seats - seatsCount)
+          const oldStatus = computeInventorySeatStatus({
+            totalSeats: oldDep.total_seats,
+            bookedSeats: oldBooked,
+            currentStatus: oldDep.status,
+            preserveClosed: true,
+          })
+          await tx
+            .update(schema.groupDepartures)
+            .set({
+              bookedSeats: oldBooked,
+              status: oldStatus,
+              updatedAt: now,
+            })
+            .where(eq(schema.groupDepartures.id, oldDep.id))
+        }
+
+        const targetBooked = targetDep.booked_seats + seatsCount
+        const targetStatus = computeInventorySeatStatus({
+          totalSeats: targetDep.total_seats,
+          bookedSeats: targetBooked,
+          currentStatus: targetDep.status,
+          preserveClosed: false,
+        })
+        await tx
+          .update(schema.groupDepartures)
+          .set({
+            bookedSeats: targetBooked,
+            status: targetStatus,
+            updatedAt: now,
+          })
+          .where(eq(schema.groupDepartures.id, targetDep.id))
+
+        nextGroupDepartureId = targetDep.id
+        nextGroupPackageId = targetDep.package_id
+        nextGroupTicketId = null
+        nextKsaArrivalDate = targetDep.departure_date
+        nextKsaDepartureDate = targetDep.return_date
+      } else if (targetTicketId) {
+        if (appRow.group_departure_id) {
+          return {
+            success: false as const,
+            code: "INVALID_INVENTORY_TARGET" as const,
+            error:
+              "Cannot swap a group package departure booking onto a standalone group ticket.",
+          }
+        }
+        if (appRow.group_ticket_id === targetTicketId) {
+          return {
+            success: false as const,
+            code: "SAME_INVENTORY_TARGET" as const,
+            error: "Booking is already assigned to this group ticket.",
+          }
+        }
+
+        const idsToLock = appRow.group_ticket_id
+          ? Array.from(
+              new Set([appRow.group_ticket_id, targetTicketId])
+            ).sort()
+          : [targetTicketId]
+
+        const lockedTickets = new Map<
+          string,
+          {
+            id: string
+            is_active: boolean
+            outbound_date: string
+            total_seats: number
+            booked_seats: number
+            status: "open" | "filling_fast" | "sold_out" | "closed"
+          }
+        >()
+
+        for (const ticketId of idsToLock) {
+          const ticketRes = await tx.execute(
+            sql`SELECT id, is_active, outbound_date::text AS outbound_date, total_seats, booked_seats, status::text AS status FROM group_tickets WHERE id = ${ticketId} FOR UPDATE`
+          )
+          const row = (
+            ticketRes as unknown as {
+              rows?: Array<{
+                id: string
+                is_active: boolean
+                outbound_date: string
+                total_seats: number
+                booked_seats: number
+                status: "open" | "filling_fast" | "sold_out" | "closed"
+              }>
+            }
+          ).rows?.[0]
+          if (row) {
+            lockedTickets.set(ticketId, row)
+          }
+        }
+
+        const targetTicket = lockedTickets.get(targetTicketId)
+        if (!targetTicket) {
+          return {
+            success: false as const,
+            code: "TICKET_NOT_FOUND" as const,
+            error: "Target group ticket allocation not found.",
+          }
+        }
+        if (!targetTicket.is_active) {
+          return {
+            success: false as const,
+            code: "TICKET_INACTIVE" as const,
+            error: "Target group ticket allocation is inactive.",
+          }
+        }
+        if (targetTicket.status === "closed") {
+          return {
+            success: false as const,
+            code: "TICKET_CLOSED" as const,
+            error: "Target group ticket allocation is closed.",
+          }
+        }
+        if (targetTicket.outbound_date < todayPkt) {
+          return {
+            success: false as const,
+            code: "TICKET_EXPIRED" as const,
+            error: "Target group ticket outbound date has already passed.",
+          }
+        }
+        if (targetTicket.total_seats - targetTicket.booked_seats < seatsCount) {
+          const remaining = Math.max(
+            0,
+            targetTicket.total_seats - targetTicket.booked_seats
+          )
+          return {
+            success: false as const,
+            code: "INSUFFICIENT_SEATS" as const,
+            error: `Target group ticket only has ${remaining} seats left (${seatsCount} required).`,
+          }
+        }
+
+        const oldTicket = appRow.group_ticket_id
+          ? lockedTickets.get(appRow.group_ticket_id)
+          : undefined
+        if (oldTicket && seatsCount > 0) {
+          const oldBooked = Math.max(0, oldTicket.booked_seats - seatsCount)
+          const oldStatus = computeInventorySeatStatus({
+            totalSeats: oldTicket.total_seats,
+            bookedSeats: oldBooked,
+            currentStatus: oldTicket.status,
+            preserveClosed: true,
+          })
+          await tx
+            .update(schema.groupTickets)
+            .set({
+              bookedSeats: oldBooked,
+              status: oldStatus,
+              updatedAt: now,
+            })
+            .where(eq(schema.groupTickets.id, oldTicket.id))
+        }
+
+        const targetBooked = targetTicket.booked_seats + seatsCount
+        const targetStatus = computeInventorySeatStatus({
+          totalSeats: targetTicket.total_seats,
+          bookedSeats: targetBooked,
+          currentStatus: targetTicket.status,
+          preserveClosed: false,
+        })
+        await tx
+          .update(schema.groupTickets)
+          .set({
+            bookedSeats: targetBooked,
+            status: targetStatus,
+            updatedAt: now,
+          })
+          .where(eq(schema.groupTickets.id, targetTicket.id))
+
+        nextGroupTicketId = targetTicket.id
+        nextGroupDepartureId = null
+      }
+
+      const depositRequiredPkr = Math.max(
+        0,
+        Math.floor(Number(appRow.deposit_required_pkr ?? 0))
+      )
+      const supplierNet = Math.max(
+        0,
+        Math.floor(Number(appRow.supplier_net_cost_pkr ?? 0))
+      )
+      const nextCommissionPkr =
+        supplierNet > 0 ? Math.max(0, nextAgreedTotalPkr - supplierNet) : 0
+
+      const derivedState = resolveLedgerDerivedApplicationState({
+        applicationStatus: "approved",
+        agreedTotalPkr: nextAgreedTotalPkr,
+        depositRequiredPkr,
+        ledger,
+        existingVoucherToken: appRow.voucher_token,
+      })
+
+      await tx
+        .update(schema.applications)
+        .set({
+          groupDepartureId: nextGroupDepartureId,
+          groupPackageId: nextGroupPackageId,
+          groupTicketId: nextGroupTicketId,
+          ksaArrivalDate: nextKsaArrivalDate,
+          ksaDepartureDate: nextKsaDepartureDate,
+          agreedTotalPkr: nextAgreedTotalPkr,
+          commissionPkr: nextCommissionPkr,
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
+          voucherToken: derivedState.voucherToken,
+          updatedAt: now,
+        })
+        .where(eq(schema.applications.id, applicationId))
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "application.inventory.swapped",
+          entityType: "application",
+          entityId: applicationId,
+          before: {
+            groupDepartureId: appRow.group_departure_id,
+            groupPackageId: appRow.group_package_id,
+            groupTicketId: appRow.group_ticket_id,
+            ksaArrivalDate: appRow.ksa_arrival_date,
+            ksaDepartureDate: appRow.ksa_departure_date,
+            agreedTotalPkr: prevAgreedTotalPkr,
+            paymentStatus: appRow.payment_status,
+          },
+          after: {
+            groupDepartureId: nextGroupDepartureId,
+            groupPackageId: nextGroupPackageId,
+            groupTicketId: nextGroupTicketId,
+            ksaArrivalDate: nextKsaArrivalDate,
+            ksaDepartureDate: nextKsaDepartureDate,
+            agreedTotalPkr: nextAgreedTotalPkr,
+            amountPaidPkr: derivedState.amountPaidPkr,
+            paymentStatus: derivedState.paymentStatus,
+          },
+        },
+        tx
+      )
+
+      const portalUnlock = await ensureApplicationDocumentPortalUnlockedTx(
+        tx,
+        applicationId
+      )
+
+      return {
+        success: true as const,
+        status: "approved" as const,
+        groupDepartureId: nextGroupDepartureId,
+        groupPackageId: nextGroupPackageId,
+        groupTicketId: nextGroupTicketId,
+        agreedTotalPkr: nextAgreedTotalPkr,
+        amountPaidPkr: derivedState.amountPaidPkr,
+        overpaidPkr: derivedState.overpaidPkr,
+        paymentStatus: derivedState.paymentStatus,
+        voucherToken: derivedState.voucherUnlocked
+          ? derivedState.voucherToken
           : null,
         portalUnlock,
       }
@@ -1458,9 +2817,9 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
       applicationId,
       txRes.portalUnlock.portalPath
     )
-    const { portalUnlock: _unusedPortalUnlock, ...verifyResult } = txRes
+    const { portalUnlock: _unusedPortalUnlock, ...swapResult } = txRes
     void _unusedPortalUnlock
-    return verifyResult
+    return swapResult
   } catch (err: unknown) {
     return {
       success: false as const,
@@ -1468,7 +2827,7 @@ export async function verifyApplicationPaymentAction(rawInput: unknown) {
       error:
         err instanceof Error
           ? err.message
-          : "Failed to verify application payment.",
+          : "Failed to swap approved application inventory.",
     }
   }
 }
@@ -1495,12 +2854,15 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
 
   const txRes = await withTransaction(async (tx) => {
     const lockedAppResult = await tx.execute(
-      sql`SELECT id, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
+      sql`SELECT id, reference_number, customer_name, customer_email, status::text AS status, agreed_total_pkr, deposit_required_pkr, amount_paid_pkr, payment_status::text AS payment_status, voucher_token FROM applications WHERE id = ${applicationId} FOR UPDATE`
     )
     const appRow = (
       lockedAppResult as unknown as {
         rows?: Array<{
           id: string
+          reference_number: string
+          customer_name: string
+          customer_email: string | null
           status: ExtendedApplicationStatus
           agreed_total_pkr: number
           deposit_required_pkr: number
@@ -1540,28 +2902,16 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
       }
     }
 
-    const verifiedLedgerSum = await queryVerifiedPaidSumPkr(tx, applicationId)
-    const effectivePaid =
-      verifiedLedgerSum > 0
-        ? verifiedLedgerSum
-        : Math.max(0, Math.floor(Number(appRow.amount_paid_pkr ?? 0)))
-    const effectivePaymentStatus =
-      verifiedLedgerSum > 0
-        ? computeDeterministicPaymentStatus({
-            amountPaidPkr: verifiedLedgerSum,
-            agreedTotalPkr,
-            depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
-          })
-        : appRow.payment_status
+    const ledger = await queryApplicationLedgerSummaryTx(tx, applicationId)
+    const derivedState = resolveLedgerDerivedApplicationState({
+      applicationStatus: appRow.status,
+      agreedTotalPkr,
+      depositRequiredPkr: Number(appRow.deposit_required_pkr ?? 0),
+      ledger,
+      existingVoucherToken: appRow.voucher_token,
+    })
 
-    if (
-      !isVoucherEligible(
-        appRow.status,
-        effectivePaymentStatus,
-        effectivePaid,
-        agreedTotalPkr
-      )
-    ) {
+    if (!derivedState.voucherUnlocked) {
       return {
         success: false as const,
         code: "VOUCHER_LOCKED_UNPAID" as const,
@@ -1570,21 +2920,19 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
       }
     }
 
-    let voucherToken = appRow.voucher_token
+    const voucherToken = derivedState.voucherToken!
     const shouldSyncAppPayment =
-      verifiedLedgerSum > 0 &&
-      (verifiedLedgerSum !== Number(appRow.amount_paid_pkr ?? 0) ||
-        effectivePaymentStatus !== appRow.payment_status)
+      !appRow.voucher_token ||
+      derivedState.amountPaidPkr !== Number(appRow.amount_paid_pkr ?? 0) ||
+      derivedState.paymentStatus !== appRow.payment_status
 
-    if (!voucherToken || shouldSyncAppPayment) {
-      voucherToken = voucherToken || crypto.randomBytes(24).toString("base64url")
+    if (shouldSyncAppPayment) {
       await tx
         .update(schema.applications)
         .set({
           voucherToken,
-          amountPaidPkr: effectivePaid,
-          paymentStatus:
-            effectivePaymentStatus as unknown as DrizzlePaymentStatusInsert,
+          amountPaidPkr: derivedState.amountPaidPkr,
+          paymentStatus: derivedState.paymentStatus,
           updatedAt: new Date(),
         })
         .where(eq(schema.applications.id, applicationId))
@@ -1597,17 +2945,17 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
           entityType: "application",
           entityId: applicationId,
           after: {
-            paymentStatus: effectivePaymentStatus,
-            amountPaidPkr: effectivePaid,
+            paymentStatus: derivedState.paymentStatus,
+            amountPaidPkr: derivedState.amountPaidPkr,
           },
         },
         tx
       )
     }
 
-    const balanceDuePkr = Math.max(0, agreedTotalPkr - effectivePaid)
+    const balanceDuePkr = Math.max(0, agreedTotalPkr - derivedState.amountPaidPkr)
     const paymentBanner =
-      effectivePaymentStatus === "paid_in_full" && balanceDuePkr === 0
+      derivedState.paymentStatus === "paid_in_full" && balanceDuePkr === 0
         ? ("PAID IN FULL" as const)
         : ("DEPOSIT VERIFIED — BALANCE DUE" as const)
 
@@ -1616,15 +2964,38 @@ export async function issueApplicationVoucherTokenAction(rawInput: unknown) {
       voucherToken,
       voucherUrl: `/voucher/${encodeURIComponent(voucherToken)}`,
       paymentBanner,
-      amountPaidPkr: effectivePaid,
+      amountPaidPkr: derivedState.amountPaidPkr,
       balanceDuePkr,
+      emailContext: {
+        newlyMintedVoucher: !appRow.voucher_token,
+        agreedTotalPkr,
+        referenceNumber: appRow.reference_number,
+        customerName: appRow.customer_name,
+        customerEmail: appRow.customer_email,
+      },
     }
   })
 
-  if (txRes.success) {
-    revalidateDeskAndApplicationPaths(applicationId)
+  if (!txRes.success) {
+    return txRes
   }
-  return txRes
+
+  if (txRes.emailContext.newlyMintedVoucher) {
+    await dispatchBookingLifecycleEmailNonFatal({
+      customerEmail: txRes.emailContext.customerEmail,
+      customerName: txRes.emailContext.customerName,
+      referenceNumber: txRes.emailContext.referenceNumber,
+      event: "voucher_unlocked",
+      agreedTotalPkr: txRes.emailContext.agreedTotalPkr,
+      amountPaidPkr: txRes.amountPaidPkr,
+      voucherToken: txRes.voucherToken,
+    })
+  }
+
+  revalidateDeskAndApplicationPaths(applicationId)
+  const { emailContext: _unusedEmailContext, ...voucherResult } = txRes
+  void _unusedEmailContext
+  return voucherResult
 }
 
 /**
@@ -1663,11 +3034,22 @@ export async function sendBookingSummaryEmailAction(rawInput: unknown) {
     }
   }
 
-  const targetEmail = (
-    parsed.data.recipientEmail ||
-    app.customerEmail ||
-    ""
-  ).trim()
+  const registeredEmail = (app.customerEmail || "").trim()
+  const requestedEmail = parsed.data.recipientEmail?.trim() ?? ""
+  if (
+    requestedEmail &&
+    (!registeredEmail ||
+      requestedEmail.toLowerCase() !== registeredEmail.toLowerCase())
+  ) {
+    return {
+      success: false as const,
+      code: "RECIPIENT_MISMATCH" as const,
+      error:
+        "Quotation email can only be sent to the booking's registered customer email.",
+    }
+  }
+
+  const targetEmail = registeredEmail
   if (!targetEmail) {
     return {
       success: false as const,
@@ -1689,15 +3071,39 @@ export async function sendBookingSummaryEmailAction(rawInput: unknown) {
   }
 
   const baseAppUrl = getCanonicalSiteUrl().origin
-  const portalUrl = `${baseAppUrl}/?trackRef=${encodeURIComponent(app.referenceNumber)}#track-status`
+  const portalUrl = `${baseAppUrl}/track?trackRef=${encodeURIComponent(app.referenceNumber)}`
 
-  const mailRes = await sendQuotationEmail({
-    to: targetEmail,
-    customerName: app.customerName,
-    referenceNumber: app.referenceNumber,
-    grandTotalPkr: agreedTotalPkr,
-    portalUrl,
-  })
+  let mailRes: mailer.TransactionalEmailResult
+  try {
+    const sendQuoteFn =
+      typeof mailer.sendQuotationEmail === "function"
+        ? mailer.sendQuotationEmail
+        : undefined
+    if (!sendQuoteFn) {
+      throw new Error("Quotation email service is unavailable.")
+    }
+    mailRes = await sendQuoteFn({
+      to: targetEmail,
+      customerName: app.customerName,
+      referenceNumber: app.referenceNumber,
+      grandTotalPkr: agreedTotalPkr,
+      portalUrl,
+    })
+  } catch (mailErr: unknown) {
+    const error =
+      mailErr instanceof Error
+        ? mailErr.message
+        : "Failed to deliver quotation email."
+    logger.warn("sendBookingSummaryEmailAction delivery failed", {
+      applicationId: app.id,
+      error,
+    })
+    return {
+      success: false as const,
+      code: "EMAIL_DELIVERY_FAILED" as const,
+      error,
+    }
+  }
 
   await recordAuditLog({
     actorId: session.user.id,
@@ -1745,7 +3151,9 @@ export async function exportApplicationsCsvAction(rawInput?: unknown) {
   const conditions = []
 
   if (filters?.status) {
-    conditions.push(sql`${schema.applications.status}::text = ${filters.status}`)
+    conditions.push(
+      sql`${schema.applications.status}::text = ${filters.status}`
+    )
   }
   if (filters?.fromDate) {
     conditions.push(
@@ -1776,7 +3184,6 @@ export async function exportApplicationsCsvAction(rawInput?: unknown) {
       ksaDepartureDate: schema.applications.ksaDepartureDate,
       totalPassportCount: schema.applications.totalPassportCount,
       agreedTotalPkr: schema.applications.agreedTotalPkr,
-      calculatedVisaTotalPkr: schema.applications.calculatedVisaTotalPkr,
       amountPaidPkr: schema.applications.amountPaidPkr,
       paymentStatus: schema.applications.paymentStatus,
       createdAt: schema.applications.createdAt,
@@ -1824,10 +3231,7 @@ export async function exportApplicationsCsvAction(rawInput?: unknown) {
       app.ksaArrivalDate && app.ksaDepartureDate
         ? `${app.ksaArrivalDate} to ${app.ksaDepartureDate}`
         : "Flexible"
-    const grandTotal =
-      app.agreedTotalPkr > 0
-        ? app.agreedTotalPkr
-        : (app.calculatedVisaTotalPkr ?? 0)
+    const grandTotal = app.agreedTotalPkr ?? 0
     const amountPaid = app.amountPaidPkr ?? 0
     const paymentStatus = app.paymentStatus ?? "unpaid"
 

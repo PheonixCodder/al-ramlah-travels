@@ -48,11 +48,13 @@ import {
 interface FlightsClientProps {
   initialAirlines: AirlineData[]
   initialCities: DepartureCityData[]
+  canManageCatalog?: boolean
 }
 
 export function FlightsClient({
   initialAirlines,
   initialCities,
+  canManageCatalog = false,
 }: FlightsClientProps) {
   const router = useRouter()
   const [activeTab, setActiveTab] = useState<"airlines" | "cities">("airlines")
@@ -276,11 +278,12 @@ export function FlightsClient({
           </p>
         </div>
         <div>
-          {activeTab === "airlines" ? (
-            <AirlineDialog />
-          ) : (
-            <DepartureCityDialog />
-          )}
+          {canManageCatalog &&
+            (activeTab === "airlines" ? (
+              <AirlineDialog />
+            ) : (
+              <DepartureCityDialog />
+            ))}
         </div>
       </div>
 
@@ -383,64 +386,78 @@ export function FlightsClient({
               </div>
 
               <div className="mt-3 flex items-center justify-between border-t border-border/80 pt-3 text-xs">
-                <button
-                  type="button"
-                  onClick={() => a.id && handleAirlineToggle(a.id, a.isActive)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-                >
-                  {a.isActive ? (
-                    <span className="font-semibold text-status-success">
-                      Active
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">Inactive</span>
-                  )}
-                </button>
+                {canManageCatalog ? (
+                  <button
+                    type="button"
+                    onClick={() => a.id && handleAirlineToggle(a.id, a.isActive)}
+                    className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                  >
+                    {a.isActive ? (
+                      <span className="font-semibold text-status-success">
+                        Active
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Inactive</span>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-medium">
+                    {a.isActive ? (
+                      <span className="font-semibold text-status-success">
+                        Active
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Inactive</span>
+                    )}
+                  </div>
+                )}
 
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === 0}
-                    onClick={() => handleAirlineMove(idx, -1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Up"
-                  >
-                    <ArrowUp className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === airlines.length - 1}
-                    onClick={() => handleAirlineMove(idx, 1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Down"
-                  >
-                    <ArrowDown className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <AirlineDialog
-                    airline={a}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Edit Airline"
-                      >
-                        <Edit2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => a.id && requestAirlineDelete(a.id, a.name)}
-                    className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Delete Airline"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
+                {canManageCatalog && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === 0}
+                      onClick={() => handleAirlineMove(idx, -1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Up"
+                    >
+                      <ArrowUp className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === airlines.length - 1}
+                      onClick={() => handleAirlineMove(idx, 1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Down"
+                    >
+                      <ArrowDown className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <AirlineDialog
+                      airline={a}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Edit Airline"
+                        >
+                          <Edit2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      }
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => a.id && requestAirlineDelete(a.id, a.name)}
+                      className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Delete Airline"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -496,64 +513,78 @@ export function FlightsClient({
               </div>
 
               <div className="mt-3 flex items-center justify-between border-t border-border/80 pt-3 text-xs">
-                <button
-                  type="button"
-                  onClick={() => c.id && handleCityToggle(c.id, c.isActive)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-                >
-                  {c.isActive ? (
-                    <span className="font-semibold text-status-success">
-                      Enabled
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">Disabled</span>
-                  )}
-                </button>
+                {canManageCatalog ? (
+                  <button
+                    type="button"
+                    onClick={() => c.id && handleCityToggle(c.id, c.isActive)}
+                    className="flex cursor-pointer items-center gap-1.5 rounded font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                  >
+                    {c.isActive ? (
+                      <span className="font-semibold text-status-success">
+                        Enabled
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Disabled</span>
+                    )}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-medium">
+                    {c.isActive ? (
+                      <span className="font-semibold text-status-success">
+                        Enabled
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Disabled</span>
+                    )}
+                  </div>
+                )}
 
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === 0}
-                    onClick={() => handleCityMove(idx, -1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Up"
-                  >
-                    <ArrowUp className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={idx === cities.length - 1}
-                    onClick={() => handleCityMove(idx, 1)}
-                    className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Move Down"
-                  >
-                    <ArrowDown className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <DepartureCityDialog
-                    city={c}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title="Edit Gateway"
-                      >
-                        <Edit2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => c.id && requestCityDelete(c.id, c.cityName)}
-                    className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Delete Gateway"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
+                {canManageCatalog && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === 0}
+                      onClick={() => handleCityMove(idx, -1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Up"
+                    >
+                      <ArrowUp className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={idx === cities.length - 1}
+                      onClick={() => handleCityMove(idx, 1)}
+                      className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Move Down"
+                    >
+                      <ArrowDown className="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <DepartureCityDialog
+                      city={c}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-7 cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          title="Edit Gateway"
+                        >
+                          <Edit2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      }
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => c.id && requestCityDelete(c.id, c.cityName)}
+                      className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Delete Gateway"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -562,40 +593,47 @@ export function FlightsClient({
       )}
       </TabsContent>
 
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) setDeleteTarget(null)
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
-              <Trash2 className="size-5" aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle>
-              Delete {deleteTarget?.kind === "airline" ? "airline" : "departure gateway"}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes{" "}
-              <span className="font-semibold text-foreground">
-                &ldquo;{deleteTarget?.name}&rdquo;
-              </span>
-              . Referenced records are safely deactivated instead of hard-deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={isDeleting}
-              onClick={confirmDelete}
-            >
-              {isDeleting ? "Deleting…" : "Delete"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canManageCatalog && (
+        <AlertDialog
+          open={Boolean(deleteTarget)}
+          onOpenChange={(open) => {
+            if (!open && !isDeleting) setDeleteTarget(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>
+                Delete{" "}
+                {deleteTarget?.kind === "airline"
+                  ? "airline"
+                  : "departure gateway"}
+                ?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes{" "}
+                <span className="font-semibold text-foreground">
+                  &ldquo;{deleteTarget?.name}&rdquo;
+                </span>
+                . Referenced records are safely deactivated instead of
+                hard-deleted.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={confirmDelete}
+              >
+                {isDeleting ? "Deleting…" : "Delete"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </Tabs>
   )
 }

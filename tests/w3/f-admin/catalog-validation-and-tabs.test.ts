@@ -342,9 +342,10 @@ describe("F-ADMIN T-091: Zod UUID/URL Validation, 23505 Unique Collision Handlin
     assert.equal(resolveSettingsTab("agency"), "agency")
     assert.equal(resolveSettingsTab("unknown-tab"), "connections")
 
-    // Catalog `?tab=` alias map
-    assert.deepEqual(resolveCatalogTab("messages"), { tab: "messages" })
-    assert.deepEqual(resolveCatalogTab("inquiries"), { tab: "messages" })
+    // Catalog `?tab=` alias map (messages/inquiries moved to /admin/desk?tab=inquiries per AUD-29;
+    // catalog/page.tsx redirects ?tab=messages|inquiries|inbox before rendering CatalogHubClient)
+    assert.deepEqual(resolveCatalogTab("messages"), { tab: "hotels" })
+    assert.deepEqual(resolveCatalogTab("inquiries"), { tab: "hotels" })
     assert.deepEqual(resolveCatalogTab("hajj"), { tab: "hajj" })
     assert.deepEqual(resolveCatalogTab("hajj-2027"), { tab: "hajj" })
     assert.deepEqual(resolveCatalogTab("content"), { tab: "cms" })

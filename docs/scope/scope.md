@@ -70,6 +70,10 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 54 | Spec 0030 · Hybrid Hero Video and Admin Media Uploader | Slice 50 | done |
 | 55 | Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign | Slice 51 | done |
 | 56 | Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync | Slice 52 | done |
+| 57 | Spec 0033 · Slice A Security, Dual RBAC, R2 Isolation & Guardrails | Slice 53 | done |
+| 58 | Spec 0034 · Slice B Public Funnel, Portals, Vouchers & SEO Integrity | Slice 54 | done |
+| 59 | Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle | Slice 55 | done |
+| 60 | Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs | Slice 56 | done |
 
 ## Foundations
 
@@ -852,6 +856,74 @@ spec [0032](docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md
   - [x] Milestone 4 (`W6` — Hermetic Unit/Contract/SEO Test Suites, E2E Typecheck, `ui:lint` & Standalone Production Build)
 - [x] Verify it: `/check verify Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync` ([verify.md](docs/specs/0032-platform-simplification-and-vendor-mcp-sync/verify.md))
 - [x] Test it: `/test Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync` ([vendor-sync-engine.test.ts](tests/unit/vendor-sync-engine.test.ts) · [image-free-packages-and-tickets.test.tsx](tests/unit/image-free-packages-and-tickets.test.tsx) · [dead-code-and-bloat-purge.test.ts](tests/unit/dead-code-and-bloat-purge.test.ts))
+
+## Slice 53: Slice A Security, Dual RBAC, R2 Isolation & Guardrails
+
+### 57. Slice 53 · Spec 0033 · Slice A Security, Dual RBAC, R2 Isolation & Guardrails · done · Beta
+
+Harden production origins, Vercel proxy IP extraction, server-enforced mandatory password rotation, `super_admin` Studio/Settings gates, deep `staff` wholesale/IBAN redaction, `R2_PRIVATE_BUCKET_NAME` PII isolation + magic-byte upload verification, and hermetic CLI/seed/Drizzle target guards.
+**Done when:** all 12 Slice A audit findings (`AUD-10`, `AUD-11`, `AUD-17`, `AUD-20`, `AUD-21`, `AUD-22`, `AUD-27`, `AUD-30d`, `AUD-38d`, `AUD-40a/b`, `AUD-44`) are closed and verified by `slice-a-security-hardening.test.ts`, `cdd:check`, `typecheck`, `lint`, `test`, and `next build`.
+spec [0033](docs/specs/0033-slice-a-security-rbac-and-guardrails.md) · code in `lib/`, `proxy.ts`, `next.config.ts`, `app/admin/`, `components/admin/`, `app/actions/`, `app/api/`, `scripts/`
+
+- [x] Design it (spec): `/architect Slice A Security, Dual RBAC, R2 Isolation & Guardrails` ([0033](docs/specs/0033-slice-a-security-rbac-and-guardrails.md))
+- [x] Build it: `/develop Slice A Security, Dual RBAC, R2 Isolation & Guardrails`
+  - [x] Milestone 1 (`M1` Secrets, Trusted Proxy IP, Production Origins & Hermetic Script Guards)
+  - [x] Milestone 2 (`M2` Server-Enforced Mandatory Password Rotation & Proxy Redirect Fix)
+  - [x] Milestone 3 (`M3` Dual RBAC on Settings/Studio & Deep Wholesale/IBAN Redaction)
+  - [x] Milestone 4 (`M4` R2 Private Bucket Split, Private Media Headers & Upload Magic-Byte Sniffing)
+- [x] Verify it: `/check verify Slice A Security, Dual RBAC, R2 Isolation & Guardrails`
+- [x] Test it: `/test Slice A Security, Dual RBAC, R2 Isolation & Guardrails` ([slice-a-security-hardening.test.ts](tests/unit/slice-a-security-hardening.test.ts))
+
+## Slice 54: Slice B Public Funnel, Portals, Vouchers & SEO Integrity
+
+### 58. Slice 54 · Spec 0034 · Slice B Public Funnel, Portals, Vouchers & SEO Integrity · done · Beta
+
+Close unpaid `/track` seat-locking self-approval, stop pre-minting `/documents/[token]` on unpaid quotes, fix `/status` & `#track-status` links, enforce private-room minimum occupancy, add `childrenWithoutBed` & infant retail markup, wire multi-batch matrix selection & ISR `[slug]`, hydrate Group Package hotels/flights onto vouchers, and harden Custom Builder, URL prefills, `wa.me` UTMs, Hajj closed-season pause, and Gate B SEO parity.
+**Done when:** all 16 Slice B audit & SEO items are closed and verified by `slice-b-public-funnel-and-vouchers.test.tsx`, `gate-b-seo-invariants.test.ts`, `cdd:check`, `typecheck`, `lint`, and `next build`.
+spec [0034](docs/specs/0034-slice-b-public-funnel-portals-and-vouchers.md) · code in `app/(public)/`, `app/actions/`, `components/public/`, `components/planner/`, `components/seo/`, `lib/umrah/`, `lib/domain/`
+
+- [x] Design it (spec): `/architect Slice B Public Funnel, Portals, Vouchers & SEO Integrity` ([0034](docs/specs/0034-slice-b-public-funnel-portals-and-vouchers.md))
+- [x] Build it: `/develop Slice B Public Funnel, Portals, Vouchers & SEO Integrity`
+  - [x] Milestone 1 (`M1` Checkout State, `/track` Confirmation, Document Token Lifecycle & Track/Email Links)
+  - [x] Milestone 2 (`M2` Multi-Batch Matrix Sync, ISR `[slug]`, Room Occupancy, Infant Markup & `childrenWithoutBed`)
+  - [x] Milestone 3 (`M3` Public & Admin Group Vouchers, Ledger Paid Gate & `/track` Breakdown)
+  - [x] Milestone 4 (`M4` Custom Builder Guards, Spoke URL Prefills, `wa.me` UTMs, Hajj Pause & Gate B SEO)
+- [x] Verify it: `/check verify Slice B Public Funnel, Portals, Vouchers & SEO Integrity`
+- [x] Test it: `/test Slice B Public Funnel, Portals, Vouchers & SEO Integrity` ([slice-b-public-funnel-and-vouchers.test.tsx](tests/unit/slice-b-public-funnel-and-vouchers.test.tsx))
+
+## Slice 55: Slice C Financial Ledger, Schema Sync & Inventory Lifecycle
+
+### 59. Slice 55 · Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle · done · Beta
+
+Add Migration `0009` (`refund_pending`/`refunded` enums, `application_payments` void/refund columns, `hajj_package_id` FK, `ON DELETE RESTRICT` on `supplier_id`, SQL `CHECK`s & unique passport index), enforce 25% default deposits & strict zero-deposit `paid_in_full` gate, implement dual-role payment verification + voids/refunds + signed receipt links, auto-reprice passenger amendments, add atomic approved batch swaps, unify `filling_fast` math, and align `quote-hints.ts`, `visa-calc.ts`, and `company-info.ts` phone SSOT.
+**Done when:** all 12 Slice C audit items are closed and verified by `slice-c-ledger-schema-and-inventory.test.tsx`, `cdd:check`, `typecheck`, `lint`, and `next build`.
+spec [0035](docs/specs/0035-slice-c-financial-ledger-schema-and-inventory.md) · code in `db/schema/`, `drizzle/0009_financial_ledger_and_schema_hardening.sql`, `lib/domain/`, `app/actions/`, `components/admin/applications/`
+
+- [x] Design it (spec): `/architect Slice C Financial Ledger, Schema Sync & Inventory Lifecycle` ([0035](docs/specs/0035-slice-c-financial-ledger-schema-and-inventory.md))
+- [x] Build it: `/develop Slice C Financial Ledger, Schema Sync & Inventory Lifecycle`
+  - [x] Milestone 1 (`M1` Migration `0009`, Drizzle Enum/Snapshot Sync & Supplier `RESTRICT` Guards)
+  - [x] Milestone 2 (`M2` 25% Default Deposit, Dual-Role Verification, Voids/Refunds & Receipt Links)
+  - [x] Milestone 3 (`M3` Traveller-Count Repricing, Approved Batch Swap & Unified `filling_fast`)
+  - [x] Milestone 4 (`M4` Rate-Hint Room/Visa Math, CSV Strict Total, Non-KSA Dates & Phone SSOT)
+- [x] Verify it: `/check verify Slice C Financial Ledger, Schema Sync & Inventory Lifecycle`
+- [x] Test it: `/test Slice C Financial Ledger, Schema Sync & Inventory Lifecycle` ([slice-c-ledger-schema-and-inventory.test.tsx](tests/unit/slice-c-ledger-schema-and-inventory.test.tsx))
+
+## Slice 56: Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs
+
+### 60. Slice 56 · Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs · done · Beta
+
+Add Migration `0010` (`is_curated_in_studio`, `has_custom_markup`, `vendor_reported_seats`, `scheduled_posts.claimed_at`/`retry_count`), preserve `multiHotelOptions` & curated packages across Studio and MCP sync, apply upstream delta seat math, eliminate Desk `LIMIT 200` active truncation & consolidate Contact Messages into `/admin/desk?tab=inquiries` with 1-click lead conversion, unify `publish-scheduled-post.ts` with `publish-executor.ts` + sweeper finality, and harden nightly PII retention, SLA monitoring, and automated Resend lifecycle emails.
+**Done when:** all 16 Slice D audit items (`44/44` total audit findings across Slices A–D) are closed and verified by `slice-d-studio-vendor-desk-and-jobs.test.tsx`, `cdd:check`, `typecheck`, `lint`, and `next build`.
+spec [0036](docs/specs/0036-slice-d-studio-vendor-sync-desk-and-jobs.md) · code in `db/schema/`, `drizzle/0010_studio_curation_vendor_seats_and_social_locks.sql`, `lib/domain/vendor-sync.ts`, `app/admin/`, `components/admin/`, `app/actions/`, `lib/social/`, `trigger/`
+
+- [x] Design it (spec): `/architect Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs` ([0036](docs/specs/0036-slice-d-studio-vendor-sync-desk-and-jobs.md))
+- [x] Build it: `/develop Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs`
+  - [x] Milestone 1 (`M1` Migration `0010`, Studio `multiHotelOptions` Lazy-Load & Vendor Sync Delta Seats/Markups)
+  - [x] Milestone 2 (`M2` Desk Active Queries, Contact Messages Consolidation, `Cmd+K` & Dashboard Cohort KPIs)
+  - [x] Milestone 3 (`M3` Unified `publish-executor.ts` Worker, Sweeper Finality, Filtered Analytics & Sharp Normalizer)
+  - [x] Milestone 4 (`M4` Nightly PII Delete-Before-Scrub, `150d` Null-Return Guard, SLA Monitor & Lifecycle Emails)
+- [x] Verify it: `/check verify Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs`
+- [x] Test it: `/test Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs` ([slice-d-studio-vendor-desk-and-jobs.test.tsx](tests/unit/slice-d-studio-vendor-desk-and-jobs.test.tsx))
 
 ## Deferred
 

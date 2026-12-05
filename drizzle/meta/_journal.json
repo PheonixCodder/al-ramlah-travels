@@ -64,6 +64,20 @@
       "when": 1795958122557,
       "tag": "0008_neon_hot_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796409900000,
+      "tag": "0009_financial_ledger_and_schema_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796413500000,
+      "tag": "0010_studio_curation_vendor_seats_and_social_locks",
+      "breakpoints": true
     }
   ]
 }

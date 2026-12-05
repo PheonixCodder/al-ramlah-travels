@@ -939,8 +939,8 @@ export function HajjInquirySection({
       return
     }
     const targetUrl = refCode
-      ? `/?trackRef=${encodeURIComponent(refCode)}#track-status`
-      : "/#track-status"
+      ? `/track?trackRef=${encodeURIComponent(refCode)}`
+      : "/track"
     if (typeof window !== "undefined") {
       window.location.assign(targetUrl)
     }

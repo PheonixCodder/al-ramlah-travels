@@ -4,7 +4,7 @@ import crypto from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { hashPassword } from "better-auth/crypto"
-import { and, count, eq, ne, sql } from "drizzle-orm"
+import { and, count, eq, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db, withTransaction } from "@/db"
 import {
@@ -13,6 +13,8 @@ import {
   airlines,
   applications,
   departureCities,
+  groupPackages,
+  groupTickets,
   hajjPackages,
   hotels,
   session,
@@ -22,14 +24,20 @@ import {
   transportSectors,
   user,
   vehicles,
+  vendorSyncItems,
   visaRates,
   ziyaratPlaces,
 } from "@/db/schema"
 import { recordAuditLog } from "@/lib/audit-log"
 import { provisionStaffAccountInternal } from "@/lib/auth"
-import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
+import { requireSuperAdmin } from "@/lib/auth-guard"
 import { parsePhoneE164 } from "@/lib/phone"
 import { extractClientIp } from "@/lib/rate-limit"
+import {
+  CATALOG_IMAGE_ALLOWED_MIMES,
+  MAX_IMAGE_OR_DOC_UPLOAD_BYTES,
+  verifyManagedR2AssetIntegrity,
+} from "@/lib/storage/upload-security"
 import {
   airlineSchema,
   departureCitySchema,
@@ -282,6 +290,24 @@ const hardenedHotelSchema = hotelSchema.safeExtend({
     .default([]),
 })
 
+async function verifyCatalogImageUrls(
+  urls: ReadonlyArray<string | null | undefined>,
+  assetLabel: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  for (const url of urls) {
+    if (!url || url.trim().length === 0) continue
+    const check = await verifyManagedR2AssetIntegrity(url, {
+      allowedMimes: CATALOG_IMAGE_ALLOWED_MIMES,
+      maxBytes: MAX_IMAGE_OR_DOC_UPLOAD_BYTES,
+      assetLabel,
+    })
+    if (!check.ok) {
+      return { ok: false, error: check.error }
+    }
+  }
+  return { ok: true }
+}
+
 export async function upsertHotel(rawInput: unknown) {
   const adminSession = await requireSuperAdmin()
   const parsed = hardenedHotelSchema.safeParse(rawInput)
@@ -290,6 +316,17 @@ export async function upsertHotel(rawInput: unknown) {
     return { success: false as const, ...formatted }
   }
   const validated = parsed.data
+  const mediaCheck = await verifyCatalogImageUrls(
+    [validated.imageUrl, ...validated.galleryUrls],
+    "Hotel image"
+  )
+  if (!mediaCheck.ok) {
+    return {
+      success: false as const,
+      code: "INVALID_MEDIA_BINARY" as const,
+      error: mediaCheck.error,
+    }
+  }
   const clientIp = await resolveAuditClientIp()
 
   try {
@@ -461,6 +498,18 @@ export async function updateHotelGalleryUrls(rawInput: unknown) {
     new Set(parsed.data.galleryUrls.map((u) => u.trim()).filter(Boolean))
   )
 
+  const mediaCheck = await verifyCatalogImageUrls(
+    [parsed.data.imageUrl, ...dedupedUrls],
+    "Hotel gallery image"
+  )
+  if (!mediaCheck.ok) {
+    return {
+      success: false as const,
+      code: "INVALID_MEDIA_BINARY" as const,
+      error: mediaCheck.error,
+    }
+  }
+
   const [updated] = await db
     .update(hotels)
     .set({
@@ -602,6 +651,17 @@ export async function upsertVehicle(rawInput: unknown) {
     return { success: false as const, ...formatted }
   }
   const validated = parsed.data
+  const mediaCheck = await verifyCatalogImageUrls(
+    [validated.imageUrl],
+    "Vehicle image"
+  )
+  if (!mediaCheck.ok) {
+    return {
+      success: false as const,
+      code: "INVALID_MEDIA_BINARY" as const,
+      error: mediaCheck.error,
+    }
+  }
   const clientIp = await resolveAuditClientIp()
 
   try {
@@ -1134,6 +1194,17 @@ export async function upsertZiyaratPlace(rawInput: unknown) {
     return { success: false as const, ...formatted }
   }
   const validated = parsed.data
+  const mediaCheck = await verifyCatalogImageUrls(
+    [validated.imageUrl],
+    "Ziyarat landmark image"
+  )
+  if (!mediaCheck.ok) {
+    return {
+      success: false as const,
+      code: "INVALID_MEDIA_BINARY" as const,
+      error: mediaCheck.error,
+    }
+  }
   const clientIp = await resolveAuditClientIp()
 
   try {
@@ -1944,10 +2015,13 @@ export async function deleteHajjPackage(id: string) {
       .select({ id: applications.id })
       .from(applications)
       .where(
-        sql`${applications.hajjInquiryJson} IS NOT NULL AND (
-          ${applications.hajjInquiryJson}->>'hajjPackageId' = ${existingPkg.id}
-          OR ${applications.hajjInquiryJson}->>'packageSlug' = ${existingPkg.slug}
-        )`
+        or(
+          eq(applications.hajjPackageId, existingPkg.id),
+          sql`${applications.hajjInquiryJson} IS NOT NULL AND (
+            ${applications.hajjInquiryJson}->>'hajjPackageId' = ${existingPkg.id}
+            OR ${applications.hajjInquiryJson}->>'packageSlug' = ${existingPkg.slug}
+          )`
+        )
       )
       .limit(1)
 
@@ -2532,7 +2606,7 @@ export async function getSystemConfigHealthAction(): Promise<{
   success: true
   data: ConfigHealthSnapshot
 }> {
-  await requireAdmin()
+  await requireSuperAdmin()
   const [vendorRow] = await db
     .select({ value: count() })
     .from(suppliers)
@@ -2642,6 +2716,37 @@ export async function upsertSupplier(rawInput: unknown) {
   }
 }
 
+async function softDeactivateSupplier(params: {
+  supplierId: string
+  actorId: string
+  actorRole: string
+  ipAddress: string | null
+  afterMeta?: Record<string, unknown>
+}) {
+  await db
+    .update(suppliers)
+    .set({ isActive: false, updatedAt: new Date() })
+    .where(eq(suppliers.id, params.supplierId))
+
+  await recordAuditLog({
+    actorId: params.actorId,
+    actorRole: params.actorRole,
+    action: "supplier.deactivated",
+    entityType: "supplier",
+    entityId: params.supplierId,
+    after: { isActive: false, ...(params.afterMeta ?? {}) },
+    ipAddress: params.ipAddress,
+  })
+
+  safeRevalidatePaths(["/admin/catalog", "/admin/studio", "/admin/settings"])
+  return {
+    success: false as const,
+    softDeleted: true as const,
+    error:
+      "This supplier is referenced by existing inventory and was deactivated instead.",
+  }
+}
+
 export async function deleteSupplier(id: string) {
   const adminSession = await requireSuperAdmin()
   const parsedId = uuidIdSchema.safeParse(id)
@@ -2655,6 +2760,44 @@ export async function deleteSupplier(id: string) {
 
   const clientIp = await resolveAuditClientIp()
   try {
+    const [[vsiRef], [pkgRef], [tktRef], [appRef]] = await Promise.all([
+      db
+        .select({ value: count() })
+        .from(vendorSyncItems)
+        .where(eq(vendorSyncItems.supplierId, parsedId.data)),
+      db
+        .select({ value: count() })
+        .from(groupPackages)
+        .where(eq(groupPackages.supplierId, parsedId.data)),
+      db
+        .select({ value: count() })
+        .from(groupTickets)
+        .where(eq(groupTickets.supplierId, parsedId.data)),
+      db
+        .select({ value: count() })
+        .from(applications)
+        .where(eq(applications.supplierId, parsedId.data)),
+    ])
+
+    const totalRefs =
+      Number(vsiRef?.value ?? 0) +
+      Number(pkgRef?.value ?? 0) +
+      Number(tktRef?.value ?? 0) +
+      Number(appRef?.value ?? 0)
+
+    if (totalRefs > 0) {
+      return await softDeactivateSupplier({
+        supplierId: parsedId.data,
+        actorId: adminSession.user.id,
+        actorRole: adminSession.user.role,
+        ipAddress: clientIp,
+        afterMeta: {
+          reason: "referenced_by_inventory_or_bookings",
+          referencesCount: totalRefs,
+        },
+      })
+    }
+
     await db.delete(suppliers).where(eq(suppliers.id, parsedId.data))
 
     await recordAuditLog({
@@ -2670,33 +2813,12 @@ export async function deleteSupplier(id: string) {
     return { success: true as const, softDeleted: false as const }
   } catch (err: unknown) {
     if (isForeignKeyError(err)) {
-      await db
-        .update(suppliers)
-        .set({ isActive: false, updatedAt: new Date() })
-        .where(eq(suppliers.id, parsedId.data))
-
-      await recordAuditLog({
+      return await softDeactivateSupplier({
+        supplierId: parsedId.data,
         actorId: adminSession.user.id,
         actorRole: adminSession.user.role,
-        action: "supplier.deactivated",
-        entityType: "supplier",
-        entityId: parsedId.data,
-        after: { isActive: false },
         ipAddress: clientIp,
       })
-
-      safeRevalidatePaths([
-        "/admin/catalog",
-        "/admin/studio",
-        "/admin/settings",
-      ])
-      const msg =
-        "This supplier is referenced by existing inventory and was deactivated instead."
-      return {
-        success: false as const,
-        softDeleted: true as const,
-        error: msg,
-      }
     }
 
     return {

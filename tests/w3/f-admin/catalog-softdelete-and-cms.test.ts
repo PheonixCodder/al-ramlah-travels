@@ -627,8 +627,8 @@ describe("F-ADMIN T-076: Drizzle 23503 Soft-Deactivation, Public Contact Rate-Li
     }
   })
 
-  it("T-076c: verifies all 10 legacy /admin/* redirect stubs (including /admin/messages -> /admin/catalog?tab=messages) and Visa/Forex editors", async () => {
-    assert.equal(extractRedirectTarget(() => LegacyMessagesPage()), "/admin/catalog?tab=messages")
+  it("T-076c: verifies all 10 legacy /admin/* redirect stubs (including /admin/messages -> /admin/desk?tab=inquiries) and Visa/Forex editors", async () => {
+    assert.equal(extractRedirectTarget(() => LegacyMessagesPage()), "/admin/desk?tab=inquiries")
     assert.equal(extractRedirectTarget(() => LegacyContentPage()), "/admin/catalog?tab=cms")
     assert.equal(extractRedirectTarget(() => LegacyHotelsPage()), "/admin/catalog?tab=hotels")
     assert.equal(extractRedirectTarget(() => LegacyVisaPage()), "/admin/catalog?tab=visa")

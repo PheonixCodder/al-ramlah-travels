@@ -107,27 +107,54 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
       revAuditRows.some((r) => r.action === "pilgrim.quote.revision_requested")
     )
 
-    // 3. Accept Quote transitions status to 'approved' and mints voucherToken,
-    //    but keeps voucher gated ('awaiting_deposit') while paymentStatus === 'unpaid' (OD-04)
+    // 3. Accept Quote confirms pilgrim acceptance (Spec 0034 AC-1) while keeping
+    //    status='quoted' with zero voucherToken or seat locks until Admin approves dossier & verifies payment
+    const badTotalRes = await respondToApplicationQuoteAction({
+      referenceNumber: ref,
+      customerPhone: "03214445566",
+      decision: "accept",
+      expectedAgreedTotalPkr: 950000,
+      _testIp: "198.51.100.43",
+    })
+    assert.equal(badTotalRes.success, false)
+
     const acceptRes = await respondToApplicationQuoteAction({
       referenceNumber: ref,
       customerPhone: "03214445566",
       decision: "accept",
+      expectedAgreedTotalPkr: 1000000,
       _testIp: "198.51.100.43",
     })
     assert.equal(acceptRes.success, true, acceptRes.error)
-    assert.equal(acceptRes.status, "approved")
+    assert.equal(acceptRes.status, "quoted")
+    assert.equal(acceptRes.quoteAcceptedByCustomer, true)
     assert.equal(acceptRes.voucherUrl, null)
-    assert.equal(acceptRes.voucherGateState, "awaiting_deposit")
+    assert.equal(acceptRes.voucherGateState, "unapproved")
 
-    const approvedApp = await db.query.applications.findFirst({
+    const acceptedApp = await db.query.applications.findFirst({
       where: eq(schema.applications.id, app.id),
     })
-    assert.equal(approvedApp?.status, "approved")
-    assert.ok(approvedApp?.voucherToken && approvedApp.voucherToken.length >= 24)
-    const mintedToken = approvedApp.voucherToken
+    assert.equal(acceptedApp?.status, "quoted")
+    assert.equal(acceptedApp?.voucherToken ?? null, null)
+    const acceptAuditRows = await db
+      .select()
+      .from(schema.auditLogs)
+      .where(eq(schema.auditLogs.entityId, app.id))
+    assert.ok(
+      acceptAuditRows.some((r) => r.action === "pilgrim.quote.accepted")
+    )
 
-    // 4. Direct capability URL resolution while unpaid returns 403 awaiting_deposit (NOT 200!)
+    // 4. Admin approves booking & mints capability token, while unpaid voucher stays locked 403 awaiting_deposit (OD-04)
+    const mintedToken = crypto.randomBytes(24).toString("base64url")
+    await db
+      .update(schema.applications)
+      .set({
+        status: "approved",
+        approvedAt: new Date(),
+        voucherToken: mintedToken,
+      })
+      .where(eq(schema.applications.id, app.id))
+
     const unpaidVoucher = await resolvePublicVoucherByToken(mintedToken)
     assert.equal(unpaidVoucher.allowed, false)
     assert.equal(unpaidVoucher.httpStatus, 403)
@@ -141,7 +168,13 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
     assert.equal(invalidRes.allowed, false)
     assert.equal(invalidRes.httpStatus, 404)
 
-    // 6. Admin verifies deposit (paymentStatus = 'deposit_paid', amountPaidPkr = 350000) -> unlocks voucher with balance banner!
+    // 6. Verified deposit payment row in application_payments + deposit_paid unlocks voucher cleanly (Spec 0034 AC-4)
+    await db.insert(schema.applicationPayments).values({
+      applicationId: app.id,
+      amountPkr: 350000,
+      paymentMethod: "bank_transfer",
+      verifiedAt: new Date(),
+    })
     await db
       .update(schema.applications)
       .set({
@@ -177,7 +210,13 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
     )
     assert.equal(statusUnlocked.application?.voucherGateState, "unlocked")
 
-    // 7. Full settlement ('paid_in_full', amountPaidPkr = 1000000) -> 'PAID IN FULL' with 0 balance due
+    // 7. Full settlement in application_payments ('paid_in_full', sum = 1000000) -> 'PAID IN FULL' with 0 balance due
+    await db.insert(schema.applicationPayments).values({
+      applicationId: app.id,
+      amountPkr: 650000,
+      paymentMethod: "bank_transfer",
+      verifiedAt: new Date(),
+    })
     await db
       .update(schema.applications)
       .set({

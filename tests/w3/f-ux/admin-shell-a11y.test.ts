@@ -158,7 +158,7 @@ describe("F-UX T-092: Admin Shell Landmarks, Skip Link, Boundaries, Locked Light
     assert.match(html, /Haramain Light Surface/)
   })
 
-  it("lazy-loads CommandPalette via next/dynamic (ssr: false), demotes duplicate topbar <h1>, and links web messages to /admin/catalog?tab=messages", () => {
+  it("lazy-loads CommandPalette via next/dynamic (ssr: false), demotes duplicate topbar <h1>, and links web messages to /admin/desk?tab=inquiries", () => {
     const topbarSource = fs.readFileSync(
       path.join(WT_ROOT, "components/layout/admin-topbar.tsx"),
       "utf8"
@@ -180,8 +180,8 @@ describe("F-UX T-092: Admin Shell Landmarks, Skip Link, Boundaries, Locked Light
     )
     assert.match(
       topbarSource,
-      /\/admin\/catalog\?tab=messages/,
-      "AdminTopbar unread web messages link must point to /admin/catalog?tab=messages"
+      /\/admin\/desk\?tab=inquiries/,
+      "AdminTopbar unread web messages link must point to /admin/desk?tab=inquiries"
     )
     assert.ok(
       !/<h1\b/.test(topbarSource),

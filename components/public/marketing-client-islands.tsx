@@ -354,7 +354,7 @@ export function ZiyaratShowcaseClient({
             </Button>
             <Button
               nativeButton={false}
-              render={<Link href="/#journey-builder" />}
+              render={<Link href="/custom-umrah" />}
               className="min-h-10 gap-2 bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 active:scale-[0.99]"
             >
               <span>Include Ziyarat in Planner</span>

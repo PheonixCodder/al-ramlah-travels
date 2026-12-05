@@ -28,6 +28,25 @@ export const GBP_BUSINESS_INFO_V1_BASE =
 export const GBP_PERFORMANCE_V1_BASE =
   "https://businessprofileperformance.googleapis.com/v1"
 
+export class SocialProviderError extends Error {
+  readonly provider: string
+  readonly statusCode: number
+  readonly responseSnippet?: string
+
+  constructor(params: {
+    provider: string
+    statusCode: number
+    message: string
+    responseSnippet?: string
+  }) {
+    super(params.message)
+    this.name = "SocialProviderError"
+    this.provider = params.provider
+    this.statusCode = params.statusCode
+    this.responseSnippet = params.responseSnippet
+  }
+}
+
 /**
  * Readiness flag for Google Business Profile API Basic Access approval (`OD-11`, `T-035`).
  */
@@ -455,13 +474,30 @@ export const gmbProvider: SocialProviderAdapter = {
       }
     )
 
-    const data = (await res.json()) as GmbLocalPostResponse
+    const rawText = await res.text()
+    let data: GmbLocalPostResponse | null = null
+    if (rawText.trim().length > 0) {
+      try {
+        data = JSON.parse(rawText) as GmbLocalPostResponse
+      } catch {
+        const snippet = rawText.replace(/\s+/g, " ").trim().slice(0, 200)
+        throw new SocialProviderError({
+          provider: "gmb",
+          statusCode: res.status || 502,
+          message: `Google Business Profile v1 returned non-JSON response (HTTP ${res.status}): ${snippet || res.statusText || "Empty body"}`,
+          responseSnippet: snippet,
+        })
+      }
+    }
 
-    if (!res.ok || data.state === "REJECTED" || !data.name) {
-      throw new Error(
-        data.error?.message ||
-          `Google Business Profile v1 post rejected (HTTP ${res.status})`
-      )
+    if (!res.ok || !data || data.state === "REJECTED" || !data.name) {
+      throw new SocialProviderError({
+        provider: "gmb",
+        statusCode: res.status || 400,
+        message:
+          data?.error?.message ||
+          `Google Business Profile v1 post rejected (HTTP ${res.status})`,
+      })
     }
 
     const postId = data.name
@@ -534,12 +570,26 @@ export const gmbProvider: SocialProviderAdapter = {
     )
 
     if (!res.ok) {
-      throw new Error(
-        `Google Business Profile Performance API v1 failed (${res.status})`
-      )
+      throw new SocialProviderError({
+        provider: "gmb",
+        statusCode: res.status,
+        message: `Google Business Profile Performance API v1 failed (${res.status})`,
+      })
     }
 
-    const data = (await res.json()) as GbpPerformanceMultiDailyResponse
+    const rawPerfText = await res.text()
+    let data: GbpPerformanceMultiDailyResponse
+    try {
+      data = JSON.parse(rawPerfText) as GbpPerformanceMultiDailyResponse
+    } catch {
+      const snippet = rawPerfText.replace(/\s+/g, " ").trim().slice(0, 200)
+      throw new SocialProviderError({
+        provider: "gmb",
+        statusCode: res.status || 502,
+        message: `Google Business Profile Performance API v1 returned non-JSON response (HTTP ${res.status}): ${snippet || res.statusText || "Empty body"}`,
+        responseSnippet: snippet,
+      })
+    }
     let impressions = 0
     let clicks = 0
 

@@ -2,7 +2,10 @@ import crypto from "node:crypto"
 import { lt, sql } from "drizzle-orm"
 import { db, type Database } from "@/db"
 import { rateLimitBuckets } from "@/db/schema/audit-logs"
+import { isAuditLocalE2eMode } from "./env"
 import { logger } from "./logger"
+
+export type TrustedProxyMode = "vercel" | "cloudflare" | "nginx" | "none"
 
 export interface RateLimitOptions {
   max?: number
@@ -53,43 +56,48 @@ export function hashIp(ip: string): string {
     .slice(0, 32)
 }
 
-export function extractClientIp(
-  headers?:
-    | Headers
-    | Record<string, string | string[] | undefined>
-    | null
+const VALID_TRUSTED_PROXY_MODES = new Set<TrustedProxyMode>([
+  "vercel",
+  "cloudflare",
+  "nginx",
+  "none",
+])
+
+export function resolveTrustedProxyMode(
+  env: NodeJS.ProcessEnv = process.env
+): TrustedProxyMode {
+  const explicit = env.TRUSTED_PROXY_MODE?.trim().toLowerCase()
+  if (explicit && VALID_TRUSTED_PROXY_MODES.has(explicit as TrustedProxyMode)) {
+    return explicit as TrustedProxyMode
+  }
+  if (env.CLOUDFLARE_PROXY === "true") {
+    return "cloudflare"
+  }
+  if (env.VERCEL === "1") {
+    return "vercel"
+  }
+  return "none"
+}
+
+export function getTrustedProxyIpHeaders(
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  const mode = resolveTrustedProxyMode(env)
+  switch (mode) {
+    case "cloudflare":
+      return ["cf-connecting-ip"]
+    case "vercel":
+      return ["x-vercel-forwarded-for"]
+    case "nginx":
+      return ["x-real-ip"]
+    case "none":
+      return []
+  }
+}
+
+function extractRightmostRealOrForwardedIp(
+  readHeader: (name: string) => string | undefined
 ): string {
-  if (!headers) {
-    return "127.0.0.1"
-  }
-
-  const readHeader = (name: string): string | undefined => {
-    if (headers instanceof Headers) {
-      return headers.get(name) ?? undefined
-    }
-    const direct = headers[name] ?? headers[name.toLowerCase()]
-    if (Array.isArray(direct)) {
-      return direct[0]
-    }
-    return direct
-  }
-
-  if (process.env.CLOUDFLARE_PROXY === "true") {
-    const cfIp = readHeader("cf-connecting-ip")?.trim()
-    if (cfIp) {
-      return cfIp
-    }
-  }
-
-  if (process.env.VERCEL === "1") {
-    const vercelForwarded = readHeader("x-vercel-forwarded-for")
-      ?.split(",")[0]
-      ?.trim()
-    if (vercelForwarded) {
-      return vercelForwarded
-    }
-  }
-
   const realIp = readHeader("x-real-ip")?.trim()
   if (realIp) {
     return realIp
@@ -108,6 +116,63 @@ export function extractClientIp(
   }
 
   return "127.0.0.1"
+}
+
+export function extractClientIp(
+  headers?:
+    | Headers
+    | Record<string, string | string[] | undefined>
+    | null,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  if (!headers) {
+    return "127.0.0.1"
+  }
+
+  const readHeader = (name: string): string | undefined => {
+    if (headers instanceof Headers) {
+      return headers.get(name) ?? undefined
+    }
+    const lower = name.toLowerCase()
+    let raw = headers[name] ?? headers[lower]
+    if (raw === undefined) {
+      for (const [k, v] of Object.entries(headers)) {
+        if (k.toLowerCase() === lower) {
+          raw = v
+          break
+        }
+      }
+    }
+    if (Array.isArray(raw)) {
+      return raw[0]
+    }
+    return raw
+  }
+
+  const mode = resolveTrustedProxyMode(env)
+  switch (mode) {
+    case "cloudflare": {
+      const cfIp = readHeader("cf-connecting-ip")?.trim()
+      return cfIp || "127.0.0.1"
+    }
+    case "vercel": {
+      const vercelForwarded = readHeader("x-vercel-forwarded-for")
+        ?.split(",")[0]
+        ?.trim()
+      return vercelForwarded || "127.0.0.1"
+    }
+    case "nginx": {
+      return extractRightmostRealOrForwardedIp(readHeader)
+    }
+    case "none": {
+      const isStrictProduction =
+        env.NODE_ENV === "production" && !isAuditLocalE2eMode(env)
+      if (isStrictProduction) {
+        return "127.0.0.1"
+      }
+      return extractRightmostRealOrForwardedIp(readHeader)
+    }
+  }
 }
 
 function enforceMemoryRateLimit(

@@ -2,14 +2,17 @@ import crypto from "node:crypto"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { eq, or, sql } from "drizzle-orm"
-import { closeDatabasePool, db } from "./index"
 import * as schema from "./schema"
-import { provisionStaffAccountInternal } from "../lib/auth"
-import { resolveGuardedScriptDatabaseUrl } from "../scripts/_guard"
+import {
+  assertSafeScriptTarget,
+  loadSafeScriptEnv,
+  resolveGuardedScriptDatabaseUrl,
+} from "../scripts/_guard"
 
 export interface RunSeedOptions {
   closePool?: boolean
   argv?: readonly string[]
+  resetOperationalData?: boolean
 }
 
 function resolveBootstrapPassword(): string {
@@ -49,7 +52,16 @@ function addPktDaysIso(baseIso: string, daysOffset: number): string {
 }
 
 export async function runSeed(options?: RunSeedOptions): Promise<void> {
-  resolveGuardedScriptDatabaseUrl(options?.argv ?? process.argv)
+  const argv = options?.argv ?? process.argv
+  resolveGuardedScriptDatabaseUrl(argv)
+  const resetOperationalData =
+    options?.resetOperationalData ??
+    (argv.includes("--reset-audit-fixtures") ||
+      process.env.AUDIT_E2E_LOCAL === "1")
+
+  const [{ closeDatabasePool, db }, { provisionStaffAccountInternal }] =
+    await Promise.all([import("./index"), import("../lib/auth")])
+
   console.log("🌱 Starting Al Ramlah Travels database seed...")
   const todayPktIso = getTodayPktIso()
   const hotelValidFrom = addPktDaysIso(todayPktIso, -30)
@@ -152,41 +164,41 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
   // 3. DYNAMIC VISA RATES (T-007 excluded.* upsert)
   // ==========================================
   console.log("🛂 Seeding visa rates...")
-  await db
-    .insert(schema.visaRates)
-    .values([
-      {
-        tier: "short_term",
-        label: "Standard Tourist / Umrah Visa (30 Days or Fewer)",
-        maxDays: 30,
-        pricePkr: 42500,
-        priceSar: 470,
-        withoutMasarPriceSar: 470,
-        withMasar10DaysSar: 500,
-        withMasar15DaysSar: 515,
-        withMasar21DaysSar: 530,
-        withMasar28DaysSar: 545,
-        notes:
-          "Valid for single or multiple entry within 30 days of arrival. Includes mandatory Saudi health insurance.",
-        updatedByUserId: adminUserId,
-      },
-      {
-        tier: "long_term",
-        label: "Extended Tourist / Umrah Visa (Up to 90 Days)",
-        maxDays: 90,
-        pricePkr: 68000,
-        priceSar: 750,
-        withoutMasarPriceSar: 750,
-        withMasar10DaysSar: 750,
-        withMasar15DaysSar: 750,
-        withMasar21DaysSar: 750,
-        withMasar28DaysSar: 750,
-        notes:
-          "Valid for comprehensive pilgrimage and tourism stays up to 90 days. Includes full medical insurance coverage.",
-        updatedByUserId: adminUserId,
-      },
-    ])
-    .onConflictDoUpdate({
+  const visaRatesInsert = db.insert(schema.visaRates).values([
+    {
+      tier: "short_term",
+      label: "Standard Tourist / Umrah Visa (30 Days or Fewer)",
+      maxDays: 30,
+      pricePkr: 42500,
+      priceSar: 470,
+      withoutMasarPriceSar: 470,
+      withMasar10DaysSar: 500,
+      withMasar15DaysSar: 515,
+      withMasar21DaysSar: 530,
+      withMasar28DaysSar: 545,
+      notes:
+        "Valid for single or multiple entry within 30 days of arrival. Includes mandatory Saudi health insurance.",
+      updatedByUserId: adminUserId,
+    },
+    {
+      tier: "long_term",
+      label: "Extended Tourist / Umrah Visa (Up to 90 Days)",
+      maxDays: 90,
+      pricePkr: 68000,
+      priceSar: 750,
+      withoutMasarPriceSar: 750,
+      withMasar10DaysSar: 750,
+      withMasar15DaysSar: 750,
+      withMasar21DaysSar: 750,
+      withMasar28DaysSar: 750,
+      notes:
+        "Valid for comprehensive pilgrimage and tourism stays up to 90 days. Includes full medical insurance coverage.",
+      updatedByUserId: adminUserId,
+    },
+  ])
+
+  if (resetOperationalData) {
+    await visaRatesInsert.onConflictDoUpdate({
       target: schema.visaRates.tier,
       set: {
         label: sql`excluded.label`,
@@ -202,6 +214,11 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         updatedAt: new Date(),
       },
     })
+  } else {
+    await visaRatesInsert.onConflictDoNothing({
+      target: schema.visaRates.tier,
+    })
+  }
   console.log(
     "   ✅ Visa rates configured idempotently (Short: 30d / 470 SAR / PKR 42,500, Long: 90d / 750 SAR / PKR 68,000)."
   )
@@ -1670,16 +1687,15 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       const vehicleId = vehicleMap.get(vehicleName)
       if (!vehicleId) continue
 
-      await db
-        .insert(schema.transportRates)
-        .values({
-          sectorId,
-          vehicleId,
-          rateSar,
-          ratePkrOverride: null,
-          notes: `${def.sectorCode} rate for ${vehicleName}`,
-        })
-        .onConflictDoUpdate({
+      const transportRateInsert = db.insert(schema.transportRates).values({
+        sectorId,
+        vehicleId,
+        rateSar,
+        ratePkrOverride: null,
+        notes: `${def.sectorCode} rate for ${vehicleName}`,
+      })
+      if (resetOperationalData) {
+        await transportRateInsert.onConflictDoUpdate({
           target: [
             schema.transportRates.sectorId,
             schema.transportRates.vehicleId,
@@ -1689,6 +1705,14 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
             updatedAt: new Date(),
           },
         })
+      } else {
+        await transportRateInsert.onConflictDoNothing({
+          target: [
+            schema.transportRates.sectorId,
+            schema.transportRates.vehicleId,
+          ],
+        })
+      }
       rateMatrixCount++
     }
   }
@@ -2005,10 +2029,9 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
   ]
 
   for (const vendor of vendorsData) {
-    await db
-      .insert(schema.suppliers)
-      .values(vendor)
-      .onConflictDoUpdate({
+    const supplierInsert = db.insert(schema.suppliers).values(vendor)
+    if (resetOperationalData) {
+      await supplierInsert.onConflictDoUpdate({
         target: schema.suppliers.slug,
         set: {
           name: vendor.name,
@@ -2024,6 +2047,11 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           updatedAt: new Date(),
         },
       })
+    } else {
+      await supplierInsert.onConflictDoNothing({
+        target: schema.suppliers.slug,
+      })
+    }
   }
   console.log("   ✅ 3 MCP suppliers seeded (UpSky, SAER.PK, The Flight Centre).")
 
@@ -2567,10 +2595,9 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
   }
 
   for (const dep of rollingDepartures) {
-    await db
-      .insert(schema.groupDepartures)
-      .values(dep)
-      .onConflictDoUpdate({
+    const departureInsert = db.insert(schema.groupDepartures).values(dep)
+    if (resetOperationalData) {
+      await departureInsert.onConflictDoUpdate({
         target: schema.groupDepartures.batchCode,
         set: {
           packageId: dep.packageId,
@@ -2592,6 +2619,11 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           updatedAt: new Date(),
         },
       })
+    } else {
+      await departureInsert.onConflictDoNothing({
+        target: schema.groupDepartures.batchCode,
+      })
+    }
   }
   console.log("   ✅ 4 group packages and 12 rolling PKT departure batches seeded across LHE, KHI & ISB.")
 
@@ -2695,10 +2727,9 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
   ]
 
   for (const tkt of groupTicketsData) {
-    await db
-      .insert(schema.groupTickets)
-      .values(tkt)
-      .onConflictDoUpdate({
+    const ticketInsert = db.insert(schema.groupTickets).values(tkt)
+    if (resetOperationalData) {
+      await ticketInsert.onConflictDoUpdate({
         target: schema.groupTickets.ticketCode,
         set: {
           slug: tkt.slug,
@@ -2730,6 +2761,11 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           updatedAt: new Date(),
         },
       })
+    } else {
+      await ticketInsert.onConflictDoNothing({
+        target: schema.groupTickets.ticketCode,
+      })
+    }
   }
   console.log("   ✅ 3 standalone group tickets seeded (LHE-JED, KHI-MED, LHE-DXB).")
 
@@ -3111,7 +3147,12 @@ const isSeedEntrypoint =
   path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
 
 if (isSeedEntrypoint) {
-  runSeed({ closePool: true })
+  loadSafeScriptEnv()
+  const cliConnectionString =
+    process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL || ""
+  assertSafeScriptTarget(cliConnectionString, process.argv)
+
+  runSeed({ closePool: true, argv: process.argv })
     .then(() => {
       process.exit(0)
     })

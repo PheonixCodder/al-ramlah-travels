@@ -2,12 +2,22 @@
 
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db, withTransaction } from "@/db"
-import { contactMessages, faqs, heroSlides, testimonials } from "@/db/schema"
+import {
+  applicationDocuments,
+  applications,
+  applicationTravellers,
+  contactMessages,
+  faqs,
+  heroSlides,
+  testimonials,
+} from "@/db/schema"
 import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
+import { PILGRIM_DOCUMENT_TYPES } from "@/lib/domain/pilgrim-documents"
+import { normalizePhoneE164 } from "@/lib/phone"
 import { extractClientIp } from "@/lib/rate-limit"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
 import { deleteR2Objects, readR2ObjectHeaderBytes } from "@/lib/storage/r2"
@@ -22,7 +32,10 @@ import {
   heroSlideSchema,
   testimonialSchema,
 } from "@/lib/validations/cms"
-import { submitPublicContactInquiryAction } from "./applications"
+import {
+  generateApplicationReference,
+  submitPublicContactInquiryAction,
+} from "./applications"
 
 const uuidIdSchema = z.string().uuid("Invalid record ID format.")
 
@@ -884,7 +897,7 @@ export async function updateContactMessageStatus(rawInput: unknown) {
     ipAddress: await resolveRequestClientIp(),
   })
 
-  safeRevalidateCmsPaths(["/admin/messages"])
+  safeRevalidateCmsPaths(["/admin/desk", "/admin/messages"])
   return { success: true as const, data: updated }
 }
 
@@ -914,8 +927,190 @@ export async function deleteContactMessage(id: string) {
     ipAddress: await resolveRequestClientIp(),
   })
 
-  safeRevalidateCmsPaths(["/admin/messages"])
+  safeRevalidateCmsPaths(["/admin/desk", "/admin/messages"])
   return { success: true as const }
+}
+
+const convertContactMessageSchema = z.object({
+  messageId: z.string().uuid("Invalid inquiry message ID."),
+})
+
+function normalizePhoneOrFallback(
+  primary: string | null | undefined,
+  secondary?: string | null
+): string {
+  const e164Primary = normalizePhoneE164(primary)
+  if (e164Primary) return e164Primary
+  const e164Secondary = normalizePhoneE164(secondary)
+  if (e164Secondary) return e164Secondary
+  const raw = (primary ?? secondary ?? "").trim()
+  return raw.slice(0, 32) || "N/A"
+}
+
+export async function convertContactMessageToApplicationAction(
+  rawInput: unknown
+) {
+  const adminSession = await requireAdmin()
+  const parsed = convertContactMessageSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      statusCode: 422 as const,
+      error:
+        parsed.error.issues[0]?.message || "Invalid inquiry message ID.",
+    }
+  }
+
+  const clientIp = await resolveRequestClientIp()
+  const { messageId } = parsed.data
+
+  const txResult = await withTransaction(async (tx) => {
+    const lockedRes = await tx.execute(
+      sql`SELECT id, name, email, phone, whatsapp, subject, message, status::text AS status, utm_source, utm_medium, utm_campaign, utm_content, utm_term, landing_page, http_referrer FROM contact_messages WHERE id = ${messageId} FOR UPDATE`
+    )
+    const msg = (
+      lockedRes as unknown as {
+        rows?: Array<{
+          id: string
+          name: string
+          email: string | null
+          phone: string
+          whatsapp: string | null
+          subject: string
+          message: string
+          status: "unread" | "read" | "replied" | "archived"
+          utm_source: string | null
+          utm_medium: string | null
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_term: string | null
+          landing_page: string | null
+          http_referrer: string | null
+        }>
+      }
+    ).rows?.[0]
+
+    if (!msg) {
+      return {
+        success: false as const,
+        statusCode: 404 as const,
+        error: "Contact message not found.",
+      }
+    }
+
+    const referenceNumber = await generateApplicationReference()
+    const now = new Date()
+    const customerPhone = normalizePhoneOrFallback(msg.phone, msg.whatsapp)
+    const customerWhatsapp = normalizePhoneOrFallback(msg.whatsapp, msg.phone)
+    const specialRequests = [msg.subject, msg.message]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part))
+      .join(" — ")
+
+    const [insertedApp] = await tx
+      .insert(applications)
+      .values({
+        referenceNumber,
+        source: "custom_builder",
+        presetMode: "custom_mix",
+        status: "pending_quote",
+        customerName: msg.name,
+        customerPhone,
+        customerWhatsapp,
+        customerEmail: msg.email ? msg.email.trim().slice(0, 255) : null,
+        customerCity: "Lahore",
+        adults: 1,
+        children: 0,
+        infants: 0,
+        totalPassportCount: 1,
+        bedAndSeatCount: 1,
+        includeVisa: true,
+        includeFlights: false,
+        includeHotels: false,
+        includeTransport: false,
+        includeZiyarat: false,
+        specialRequests: specialRequests || null,
+        assignedStaffUserId: adminSession.user.id,
+        utmSource: msg.utm_source,
+        utmMedium: msg.utm_medium,
+        utmCampaign: msg.utm_campaign,
+        utmContent: msg.utm_content,
+        utmTerm: msg.utm_term,
+        landingPage: msg.landing_page,
+        httpReferrer: msg.http_referrer,
+      })
+      .returning({ id: applications.id })
+
+    if (!insertedApp) {
+      throw new Error("Failed to create application from contact message.")
+    }
+
+    const [insertedTraveller] = await tx
+      .insert(applicationTravellers)
+      .values({
+        applicationId: insertedApp.id,
+        slotIndex: 1,
+        category: "adult",
+        categoryOrdinal: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: applicationTravellers.id })
+
+    if (insertedTraveller) {
+      await tx
+        .insert(applicationDocuments)
+        .values(
+          PILGRIM_DOCUMENT_TYPES.map((docType) => ({
+            applicationId: insertedApp.id,
+            travellerId: insertedTraveller.id,
+            docType,
+            status: "missing" as const,
+            createdAt: now,
+            updatedAt: now,
+          }))
+        )
+        .onConflictDoNothing()
+    }
+
+    await tx
+      .update(contactMessages)
+      .set({
+        status: "replied",
+        updatedAt: now,
+      })
+      .where(eq(contactMessages.id, msg.id))
+
+    await recordAuditLog(
+      {
+        actorId: adminSession.user.id,
+        actorRole: adminSession.user.role,
+        action: "contact_message.converted_to_application",
+        entityType: "contact_message",
+        entityId: msg.id,
+        after: {
+          applicationId: insertedApp.id,
+          referenceNumber,
+          previousStatus: msg.status,
+        },
+        ipAddress: clientIp,
+      },
+      tx
+    )
+
+    return {
+      success: true as const,
+      applicationId: insertedApp.id,
+      referenceNumber,
+    }
+  })
+
+  if (!txResult.success) {
+    return txResult
+  }
+
+  safeRevalidateCmsPaths(["/admin/desk", "/admin/applications"])
+  return txResult
 }
 
 // ==========================================

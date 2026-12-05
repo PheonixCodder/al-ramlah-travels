@@ -49,6 +49,14 @@ function getPacificDateKey(now: Date = new Date()): string {
   return ptDateFormatter.format(now)
 }
 
+function pruneStaleQuotaEntries(currentDateKey: string): void {
+  for (const existingKey of youtubeDailyQuotaLedger.keys()) {
+    if (existingKey < currentDateKey) {
+      youtubeDailyQuotaLedger.delete(existingKey)
+    }
+  }
+}
+
 export function getYouTubeDailyQuotaUsage(now: Date = new Date()): {
   dateKey: string
   usedUnits: number
@@ -64,6 +72,7 @@ export function getYouTubeDailyQuotaUsage(now: Date = new Date()): {
       ? configuredLimit
       : YOUTUBE_DAILY_QUOTA_LIMIT
   const dateKey = getPacificDateKey(now)
+  pruneStaleQuotaEntries(dateKey)
   const usedUnits = youtubeDailyQuotaLedger.get(dateKey) ?? 0
   return {
     dateKey,
@@ -374,9 +383,6 @@ export const youtubeProvider: SocialProviderAdapter = {
     // Validate media URL via SSRF / R2 HTTPS allowlist guard BEFORE any network I/O (T-034)
     await assertSafeSocialMediaUrl(mediaItem.url)
 
-    // Enforce daily YouTube Data API v3 10,000-unit quota budget (videos.insert = 1,600 units, T-070)
-    reserveYouTubeQuotaUnits(YOUTUBE_VIDEO_INSERT_UNITS)
-
     const videoStream = await openSafeSocialMediaStream(mediaItem.url, {
       maxBytes: MAX_SOCIAL_VIDEO_BYTES,
       requireContentLength: true,
@@ -418,6 +424,10 @@ export const youtubeProvider: SocialProviderAdapter = {
     }
 
     try {
+      // Enforce daily YouTube Data API v3 10,000-unit quota budget ONLY after video stream opens
+      // cleanly so R2/stream failures never burn 1,600 quota units (T-070, AUD-25).
+      reserveYouTubeQuotaUnits(YOUTUBE_VIDEO_INSERT_UNITS)
+
       const initRes = await fetchWithTimeout(
         "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
         {

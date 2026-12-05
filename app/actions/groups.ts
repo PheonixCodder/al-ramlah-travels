@@ -2,13 +2,16 @@
 
 import crypto from "node:crypto"
 import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
 import { eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { db, withTransaction, type TransactionClient } from "@/db"
 import * as schema from "@/db/schema"
 import { recordAuditLog } from "@/lib/audit-log"
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
+import { computeInventorySeatStatus } from "@/lib/domain/seat-status"
+import { extractClientIp } from "@/lib/rate-limit"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
 import {
   cloneGroupDepartureBatchSchema,
@@ -27,6 +30,38 @@ import {
 } from "./applications"
 
 const uuidIdSchema = z.string().uuid("Invalid identifier")
+
+const studioPackageFlagsSchema = z.object({
+  clearMultiHotelOptions: z.boolean().optional(),
+  resetToSupplierMarkup: z.boolean().optional(),
+})
+
+const studioTicketFlagsSchema = z.object({
+  resetToSupplierMarkup: z.boolean().optional(),
+})
+
+type StudioPackageFlags = z.infer<typeof studioPackageFlagsSchema>
+
+function extractPackageFlagsFromRaw(raw: unknown): {
+  success: boolean
+  flags: StudioPackageFlags
+  error?: string
+} {
+  if (!raw || typeof raw !== "object") {
+    return { success: true, flags: {} }
+  }
+  const parsed = studioPackageFlagsSchema.safeParse(raw)
+  if (!parsed.success) {
+    return {
+      success: false,
+      flags: {},
+      error:
+        parsed.error.issues[0]?.message ||
+        "Invalid package curation flag parameters.",
+    }
+  }
+  return { success: true, flags: parsed.data }
+}
 
 class GroupTransactionAbortError extends Error {
   public readonly code?: string
@@ -153,8 +188,10 @@ function redactGroupPackageForRole(
     netInfantPkr: null,
     markupMode: null,
     markupValue: null,
+    hasCustomMarkup: false,
     multiHotelOptions: (row.multiHotelOptions ?? []).map((opt) => ({
       ...opt,
+      vendorExternalRef: undefined,
       netSharingPkr: null,
       netQuintPkr: null,
       netQuadPkr: null,
@@ -180,6 +217,7 @@ function redactGroupTicketForRole(
     netInfantPkr: null,
     markupMode: null,
     markupValue: null,
+    hasCustomMarkup: false,
   }
 }
 
@@ -187,16 +225,87 @@ function redactGroupTicketForRole(
 // 1. GROUP PACKAGES CRUD & SHARED TX HELPERS
 // ==========================================
 
+/**
+ * Lazy-loads `multiHotelOptions` for a single Group Package in Studio (`admin` / `super_admin`),
+ * redacting wholesale `net*Pkr` and `vendorExternalRef` fields for non-`super_admin` staff (`T-061`).
+ */
+export async function getStudioPackageMultiHotelOptionsAction(
+  packageId: string
+) {
+  const session = await requireAdmin()
+
+  const idCheck = uuidIdSchema.safeParse(packageId)
+  if (!idCheck.success) {
+    return {
+      success: false as const,
+      error: "Invalid group package ID.",
+    }
+  }
+
+  const [row] = await db
+    .select({
+      id: schema.groupPackages.id,
+      multiHotelOptions: schema.groupPackages.multiHotelOptions,
+    })
+    .from(schema.groupPackages)
+    .where(eq(schema.groupPackages.id, idCheck.data))
+    .limit(1)
+
+  if (!row) {
+    return {
+      success: false as const,
+      error: "Group package not found.",
+    }
+  }
+
+  const isSuperAdmin = session.user.role === "super_admin"
+  const rawOptions = Array.isArray(row.multiHotelOptions)
+    ? row.multiHotelOptions
+    : []
+
+  const safeOptions = isSuperAdmin
+    ? rawOptions
+    : rawOptions.map((opt) => ({
+        ...opt,
+        vendorExternalRef: undefined,
+        netSharingPkr: null,
+        netQuintPkr: null,
+        netQuadPkr: null,
+        netTriplePkr: null,
+        netDoublePkr: null,
+      }))
+
+  return {
+    success: true as const,
+    multiHotelOptions: safeOptions,
+  }
+}
+
 async function upsertGroupPackageInTx(
   tx: TransactionClient,
   session: { user: { id: string; role: string } },
-  validated: GroupPackageInput,
-  options?: { skipAuditLog?: boolean }
+  validated: GroupPackageInput & StudioPackageFlags,
+  options?: {
+    skipAuditLog?: boolean
+    clearMultiHotelOptions?: boolean
+    resetToSupplierMarkup?: boolean
+  }
 ): Promise<{
   previousSlug: string | null
   packageRow: typeof schema.groupPackages.$inferSelect
 }> {
   const isSuperAdmin = session.user.role === "super_admin"
+  const clearMultiHotelOptions = Boolean(
+    options?.clearMultiHotelOptions ?? validated.clearMultiHotelOptions
+  )
+  const resetToSupplierMarkup = Boolean(
+    options?.resetToSupplierMarkup ?? validated.resetToSupplierMarkup
+  )
+  const hasExplicitCustomMarkup =
+    validated.markupMode !== null &&
+    validated.markupMode !== undefined &&
+    validated.markupValue !== null &&
+    validated.markupValue !== undefined
 
   const sanitizedMultiHotelOptions = validated.multiHotelOptions.map((opt) =>
     isSuperAdmin
@@ -236,23 +345,53 @@ async function upsertGroupPackageInTx(
     const previousSlug = existingRow.slug
     const resolvedSlug = validated.slug || existingRow.slug
 
+    const existingMultiOptions = existingRow.multiHotelOptions ?? []
     const existingNetMap = new Map(
-      (existingRow.multiHotelOptions ?? []).map((opt) => [opt.pkgCode, opt])
+      existingMultiOptions.map((opt) => [opt.pkgCode, opt])
     )
-    const mergedMultiOptions = isSuperAdmin
-      ? sanitizedMultiHotelOptions
+    const shouldPreserveExistingMultiOptions =
+      existingMultiOptions.length > 0 &&
+      sanitizedMultiHotelOptions.length === 0 &&
+      !clearMultiHotelOptions
+
+    const mergedMultiOptions = shouldPreserveExistingMultiOptions
+      ? existingMultiOptions
       : sanitizedMultiHotelOptions.map((opt) => {
           const prev = existingNetMap.get(opt.pkgCode)
-          return prev
-            ? {
-                ...opt,
-                netSharingPkr: prev.netSharingPkr,
-                netQuintPkr: prev.netQuintPkr,
-                netQuadPkr: prev.netQuadPkr,
-                netTriplePkr: prev.netTriplePkr,
-                netDoublePkr: prev.netDoublePkr,
-              }
-            : opt
+          if (!isSuperAdmin) {
+            return prev
+              ? {
+                  ...opt,
+                  netSharingPkr: prev.netSharingPkr,
+                  netQuintPkr: prev.netQuintPkr,
+                  netQuadPkr: prev.netQuadPkr,
+                  netTriplePkr: prev.netTriplePkr,
+                  netDoublePkr: prev.netDoublePkr,
+                }
+              : opt
+          }
+          if (!prev) return opt
+          return {
+            ...opt,
+            netSharingPkr:
+              opt.netSharingPkr !== undefined
+                ? opt.netSharingPkr
+                : prev.netSharingPkr,
+            netQuintPkr:
+              opt.netQuintPkr !== undefined
+                ? opt.netQuintPkr
+                : prev.netQuintPkr,
+            netQuadPkr:
+              opt.netQuadPkr !== undefined ? opt.netQuadPkr : prev.netQuadPkr,
+            netTriplePkr:
+              opt.netTriplePkr !== undefined
+                ? opt.netTriplePkr
+                : prev.netTriplePkr,
+            netDoublePkr:
+              opt.netDoublePkr !== undefined
+                ? opt.netDoublePkr
+                : prev.netDoublePkr,
+          }
         })
 
     const wholesaleUpdates = isSuperAdmin
@@ -290,6 +429,11 @@ async function upsertGroupPackageInTx(
           ...(validated.markupValue !== undefined
             ? { markupValue: validated.markupValue }
             : {}),
+          ...(resetToSupplierMarkup
+            ? { hasCustomMarkup: false }
+            : hasExplicitCustomMarkup
+              ? { hasCustomMarkup: true }
+              : {}),
         }
       : {}
 
@@ -351,6 +495,7 @@ async function upsertGroupPackageInTx(
         giftedInclusions: validated.giftedInclusions,
         multiHotelOptions: mergedMultiOptions,
         highlights: validated.highlights,
+        isCuratedInStudio: true,
         isFeatured: validated.isFeatured,
         isActive: validated.isActive,
         sortOrder: validated.sortOrder,
@@ -444,8 +589,10 @@ async function upsertGroupPackageInTx(
             netInfantPkr: validated.netInfantPkr ?? null,
             markupMode: validated.markupMode ?? null,
             markupValue: validated.markupValue ?? null,
+            hasCustomMarkup: !resetToSupplierMarkup && hasExplicitCustomMarkup,
           }
         : {}),
+      isCuratedInStudio: true,
       giftedInclusions: validated.giftedInclusions,
       multiHotelOptions: sanitizedMultiHotelOptions,
       highlights: validated.highlights,
@@ -482,16 +629,22 @@ function computeEffectiveBatchStatus(
   bookedSeats: number,
   forceClosed: boolean
 ): "open" | "filling_fast" | "sold_out" | "closed" {
-  if (forceClosed || requestedStatus === "closed") {
-    return "closed"
+  return computeInventorySeatStatus({
+    totalSeats,
+    bookedSeats,
+    currentStatus: requestedStatus,
+    preserveClosed: true,
+    forceClosed: forceClosed || requestedStatus === "closed",
+  })
+}
+
+async function resolveClientIp(): Promise<string> {
+  try {
+    const reqHeaders = await headers()
+    return extractClientIp(reqHeaders)
+  } catch {
+    return "127.0.0.1"
   }
-  if (bookedSeats >= totalSeats) {
-    return "sold_out"
-  }
-  if (totalSeats > 0 && bookedSeats / totalSeats >= 0.75) {
-    return "filling_fast"
-  }
-  return "open"
 }
 
 async function upsertGroupDepartureInTx(
@@ -663,7 +816,7 @@ async function upsertGroupDepartureInTx(
 }
 
 export async function upsertGroupPackage(rawInput: unknown) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const parsed = groupPackageSchema.safeParse(rawInput)
   if (!parsed.success) {
@@ -673,11 +826,19 @@ export async function upsertGroupPackage(rawInput: unknown) {
     }
   }
 
+  const flagsCheck = extractPackageFlagsFromRaw(rawInput)
+  if (!flagsCheck.success) {
+    return {
+      success: false as const,
+      error: flagsCheck.error || "Invalid group package flags.",
+    }
+  }
+
   const validated = parsed.data
 
   try {
     const txResult = await withTransaction((tx) =>
-      upsertGroupPackageInTx(tx, session, validated)
+      upsertGroupPackageInTx(tx, session, { ...validated, ...flagsCheck.flags })
     )
     revalidateGroupInventoryPaths([
       txResult.previousSlug,
@@ -711,7 +872,7 @@ export async function upsertGroupPackage(rawInput: unknown) {
 }
 
 export async function upsertGroupPackageWithBatches(rawInput: unknown) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const parsed = upsertGroupPackageWithBatchesSchema.safeParse(rawInput)
   if (!parsed.success) {
@@ -721,6 +882,19 @@ export async function upsertGroupPackageWithBatches(rawInput: unknown) {
       code: "VALIDATION_ERROR" as const,
       error:
         firstIssue?.message || "Invalid group package or departure batch data.",
+    }
+  }
+
+  const rawPackage =
+    rawInput && typeof rawInput === "object" && "package" in rawInput
+      ? (rawInput as { package?: unknown }).package
+      : undefined
+  const flagsCheck = extractPackageFlagsFromRaw(rawPackage)
+  if (!flagsCheck.success) {
+    return {
+      success: false as const,
+      code: "VALIDATION_ERROR" as const,
+      error: flagsCheck.error || "Invalid group package curation flags.",
     }
   }
 
@@ -743,7 +917,7 @@ export async function upsertGroupPackageWithBatches(rawInput: unknown) {
       const { previousSlug, packageRow } = await upsertGroupPackageInTx(
         tx,
         session,
-        validated.package,
+        { ...validated.package, ...flagsCheck.flags },
         { skipAuditLog: true }
       )
 
@@ -833,7 +1007,7 @@ export async function upsertGroupPackageWithBatches(rawInput: unknown) {
 }
 
 export async function toggleGroupPackageActive(id: string, isActive: boolean) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const idCheck = uuidIdSchema.safeParse(id)
   const activeCheck = z.boolean().safeParse(isActive)
@@ -880,7 +1054,7 @@ export async function toggleGroupPackageActive(id: string, isActive: boolean) {
 }
 
 export async function deleteGroupPackage(id: string) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const idCheck = uuidIdSchema.safeParse(id)
   if (!idCheck.success) {
@@ -1067,7 +1241,7 @@ function buildCollisionSafeClonedBatchCode(
 }
 
 export async function upsertGroupDeparture(rawInput: unknown) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const parsed = groupDepartureSchema.safeParse(rawInput)
   if (!parsed.success) {
@@ -1129,7 +1303,7 @@ export async function upsertGroupDeparture(rawInput: unknown) {
 }
 
 export async function cloneGroupDepartureBatch(rawInput: unknown) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const parsed = cloneGroupDepartureBatchSchema.safeParse(rawInput)
   if (!parsed.success) {
@@ -1299,7 +1473,7 @@ export async function cloneGroupDepartureBatch(rawInput: unknown) {
 }
 
 export async function deleteGroupDeparture(id: string) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
 
   const idCheck = uuidIdSchema.safeParse(id)
   if (!idCheck.success) {
@@ -1382,7 +1556,7 @@ function buildGroupTicketSlug(validated: GroupTicketInput): string {
 }
 
 export async function upsertGroupTicket(rawInput: unknown) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
   const isSuperAdmin = session.user.role === "super_admin"
 
   const parsed = groupTicketSchema.safeParse(rawInput)
@@ -1395,7 +1569,28 @@ export async function upsertGroupTicket(rawInput: unknown) {
     }
   }
 
+  const ticketFlagsParsed = studioTicketFlagsSchema.safeParse(
+    rawInput && typeof rawInput === "object" ? rawInput : {}
+  )
+  if (!ticketFlagsParsed.success) {
+    return {
+      success: false as const,
+      code: "VALIDATION_ERROR" as const,
+      error:
+        ticketFlagsParsed.error.issues[0]?.message ||
+        "Invalid group ticket markup flags.",
+    }
+  }
+
+  const resetToSupplierMarkup = Boolean(
+    ticketFlagsParsed.data.resetToSupplierMarkup
+  )
   const validated = parsed.data
+  const hasExplicitCustomMarkup =
+    validated.markupMode !== null &&
+    validated.markupMode !== undefined &&
+    validated.markupValue !== null &&
+    validated.markupValue !== undefined
   const resolvedSlug = buildGroupTicketSlug(validated)
 
   try {
@@ -1429,7 +1624,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
           validated.status,
           validated.totalSeats,
           liveBooked,
-          false
+          !validated.isActive
         )
 
         const [updated] = await tx
@@ -1485,6 +1680,11 @@ export async function upsertGroupTicket(rawInput: unknown) {
                   ...(validated.markupValue !== undefined
                     ? { markupValue: validated.markupValue }
                     : {}),
+                  ...(resetToSupplierMarkup
+                    ? { hasCustomMarkup: false }
+                    : hasExplicitCustomMarkup
+                      ? { hasCustomMarkup: true }
+                      : {}),
                 }
               : {}),
             isFeatured: validated.isFeatured,
@@ -1528,7 +1728,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
         validated.status,
         validated.totalSeats,
         validated.bookedSeats,
-        false
+        !validated.isActive
       )
 
       const [inserted] = await tx
@@ -1572,6 +1772,8 @@ export async function upsertGroupTicket(rawInput: unknown) {
                 netInfantPkr: validated.netInfantPkr ?? null,
                 markupMode: validated.markupMode ?? null,
                 markupValue: validated.markupValue ?? null,
+                hasCustomMarkup:
+                  !resetToSupplierMarkup && hasExplicitCustomMarkup,
               }
             : {}),
           isFeatured: validated.isFeatured,
@@ -1637,7 +1839,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
 }
 
 export async function toggleGroupTicketActive(id: string, isActive: boolean) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
   const idCheck = uuidIdSchema.safeParse(id)
   const activeCheck = z.boolean().safeParse(isActive)
   if (!idCheck.success || !activeCheck.success) {
@@ -1647,34 +1849,84 @@ export async function toggleGroupTicketActive(id: string, isActive: boolean) {
     }
   }
 
-  const [updated] = await db
-    .update(schema.groupTickets)
-    .set({ isActive: activeCheck.data, updatedAt: new Date() })
-    .where(eq(schema.groupTickets.id, idCheck.data))
-    .returning({
-      id: schema.groupTickets.id,
-      ticketCode: schema.groupTickets.ticketCode,
-    })
+  const clientIp = await resolveClientIp()
 
-  if (!updated) {
+  const txResult = await withTransaction(async (tx) => {
+    const [existingTicket] = await tx
+      .select({
+        id: schema.groupTickets.id,
+        ticketCode: schema.groupTickets.ticketCode,
+        totalSeats: schema.groupTickets.totalSeats,
+        bookedSeats: schema.groupTickets.bookedSeats,
+        status: schema.groupTickets.status,
+        isActive: schema.groupTickets.isActive,
+      })
+      .from(schema.groupTickets)
+      .where(eq(schema.groupTickets.id, idCheck.data))
+      .limit(1)
+
+    if (!existingTicket) {
+      return null
+    }
+
+    const nextStatus = activeCheck.data
+      ? computeInventorySeatStatus({
+          totalSeats: existingTicket.totalSeats,
+          bookedSeats: existingTicket.bookedSeats,
+        })
+      : "closed"
+
+    const [updated] = await tx
+      .update(schema.groupTickets)
+      .set({
+        isActive: activeCheck.data,
+        status: nextStatus,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.groupTickets.id, idCheck.data))
+      .returning({
+        id: schema.groupTickets.id,
+        ticketCode: schema.groupTickets.ticketCode,
+        status: schema.groupTickets.status,
+      })
+
+    if (!updated) {
+      return null
+    }
+
+    await recordAuditLog(
+      {
+        actorId: session.user.id,
+        actorRole: session.user.role,
+        action: "group_ticket.toggle_active",
+        entityType: "group_ticket",
+        entityId: updated.id,
+        before: {
+          isActive: existingTicket.isActive,
+          status: existingTicket.status,
+        },
+        after: {
+          isActive: activeCheck.data,
+          status: updated.status,
+        },
+        ipAddress: clientIp,
+      },
+      tx
+    )
+
+    return updated
+  })
+
+  if (!txResult) {
     return { success: false as const, error: "Group ticket not found." }
   }
-
-  await recordAuditLog({
-    actorId: session.user.id,
-    actorRole: session.user.role,
-    action: "group_ticket.toggle_active",
-    entityType: "group_ticket",
-    entityId: updated.id,
-    after: { isActive: activeCheck.data },
-  })
 
   revalidateGroupInventoryPaths(["/group-tickets"])
   return { success: true as const }
 }
 
 export async function deleteGroupTicket(id: string) {
-  const session = await requireAdmin()
+  const session = await requireSuperAdmin()
   const idCheck = uuidIdSchema.safeParse(id)
   if (!idCheck.success) {
     return {

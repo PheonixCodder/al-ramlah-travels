@@ -288,7 +288,6 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
 
 export default async function UmrahPackageDetailPage({
   params,
-  searchParams,
 }: UmrahPackageDetailPageProps) {
   const { slug } = await params
   const normalizedSlug = (slug ?? "").trim().toLowerCase()
@@ -299,8 +298,7 @@ export default async function UmrahPackageDetailPage({
     if (!gateway) {
       notFound()
     }
-    const rawSearchParams = searchParams ? await searchParams : {}
-    const parsedFilters = parseUmrahBoardSearchParams(rawSearchParams)
+    const parsedFilters = parseUmrahBoardSearchParams({})
     const lockedFilters: UmrahBoardFilterInput = {
       ...parsedFilters,
       departureCities: [gateway.airportCode],
@@ -325,12 +323,6 @@ export default async function UmrahPackageDetailPage({
       />
     )
   }
-
-  const resolvedQuery = searchParams ? await searchParams : {}
-  const highlightedOpt =
-    typeof resolvedQuery.opt === "string" && resolvedQuery.opt.trim()
-      ? resolvedQuery.opt.trim()
-      : null
 
   const [pkg, optionsResult, company] = await Promise.all([
     getPublicGroupPackageBySlug(normalizedSlug),
@@ -650,7 +642,6 @@ export default async function UmrahPackageDetailPage({
           flight={flight}
           options={options}
           totalMatching={totalMatching}
-          highlightedOptionCode={highlightedOpt}
           agencyWhatsapp={company.primaryWhatsapp}
         />
 

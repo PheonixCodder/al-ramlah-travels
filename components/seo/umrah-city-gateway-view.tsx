@@ -9,10 +9,12 @@ import {
 } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
+import { ArabicText } from "@/components/public/arabic-text"
 import { formatPkr } from "@/components/public/public-utils"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
 import { UMRAH_CITY_GATEWAY_PROFILES } from "@/components/seo/umrah-city-gateway-data"
 import { Badge } from "@/components/ui/badge"
+import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { Card, CardHeader } from "@/components/ui/card"
 import {
   Table,
@@ -326,13 +328,22 @@ export function UmrahCityGatewayView({
           className="flex flex-col gap-4"
         >
           <div className="flex flex-col gap-1.5">
-            <h2
-              id="city-board-heading"
-              className="text-2xl font-bold tracking-[-0.02em] text-foreground"
-            >
-              {gateway.cityName} ({gateway.airportCode}) Departure Corridor
-              Overview
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="city-board-heading"
+                className="text-2xl font-bold tracking-[-0.02em] text-foreground"
+              >
+                {gateway.cityName} ({gateway.airportCode}) Departure Corridor
+                Overview
+              </h2>
+              <ArabicText
+                lang="ar"
+                dir="rtl"
+                className="rounded-lg border border-gold-border bg-secondary px-2.5 py-0.5 text-sm font-semibold text-gold-text"
+              >
+                {BRAND_ARABIC_NAME}
+              </ArabicText>
+            </div>
             <p className="max-w-4xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
               {tierOneProfile?.answerFirstLead ?? gateway.terminalBriefing}
             </p>

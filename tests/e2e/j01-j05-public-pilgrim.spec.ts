@@ -87,11 +87,16 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
     const totalDaysParsed = Number.parseInt(daysBadgeText, 10)
     expect(totalDaysParsed).toBeGreaterThan(30)
 
-    // Jump back to Review and confirm long_term PKR >= short_term PKR and submit
+    // Jump back to Review, confirm Visa BRN eligibility checkbox (`Spec 0034 AC-5`), and submit
     await plannerSection.getByRole("button", { name: /Review/i }).first().click()
     await plannerSection.locator("#lead-full-name").fill("E2E J1 Visa Pilgrim")
     await plannerSection.locator("#lead-phone").fill("0300 4112233")
     await plannerSection.locator("#lead-city").fill("Lahore")
+
+    const brnCheckbox = plannerSection.locator("#lead-visa-brn-confirm")
+    await expect(brnCheckbox).toBeVisible()
+    await brnCheckbox.click()
+    await expect(brnCheckbox).toHaveAttribute("aria-checked", "true")
 
     const submitBtn = plannerSection.getByRole("button", {
       name: /Confirm & Submit Visa Booking/i,

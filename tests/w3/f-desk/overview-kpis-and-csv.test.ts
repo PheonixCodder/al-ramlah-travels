@@ -304,8 +304,13 @@ describe("F-DESK T-060 (OD-07): SQL Overview KPIs, Collected vs Quoted Revenue, 
     )
     assert.equal(
       metrics.kpiData.quotedPipelinePkr,
-      890000,
-      "Quoted + Pending pipeline must equal 750,000 + 140,000 = 890,000 (strictly separate from Collected Revenue)"
+      1750000,
+      "Confirmed Quoted + Approved agreed pipeline must equal 750,000 + 1,000,000 = 1,750,000 (AUD-19, excluding unquoted pending estimates)"
+    )
+    assert.equal(
+      metrics.pendingEstimatePkr,
+      140000,
+      "Unquoted pending_quote estimate must be tracked separately in pendingEstimatePkr (PKR 140,000)"
     )
 
     // 5. `exportApplicationsCsvAction` MUST reject `staff` (`Forbidden`) and succeed + audit-log for `super_admin`

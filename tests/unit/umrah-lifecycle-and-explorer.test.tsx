@@ -328,7 +328,7 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
   })
 
   // covers: AC-2
-  it("AC-2: validates upsertGroupPackageWithBatchesSchema and cloneGroupDepartureBatchSchema and checks requireAdmin/transaction contracts", () => {
+  it("AC-2: validates upsertGroupPackageWithBatchesSchema and cloneGroupDepartureBatchSchema and checks requireSuperAdmin/transaction contracts", () => {
     const validUpsert = upsertGroupPackageWithBatchesSchema.safeParse({
       package: {
         title: "15 Days Courtyard Gold Umrah",
@@ -456,10 +456,10 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
       "utf8"
     )
     expect(groupsActionsSrc).toMatch(
-      /export async function upsertGroupPackageWithBatches[\s\S]{0,120}await requireAdmin\(\)/
+      /export async function upsertGroupPackageWithBatches[\s\S]{0,120}await requireSuperAdmin\(\)/
     )
     expect(groupsActionsSrc).toMatch(
-      /export async function cloneGroupDepartureBatch[\s\S]{0,120}await requireAdmin\(\)/
+      /export async function cloneGroupDepartureBatch[\s\S]{0,120}await requireSuperAdmin\(\)/
     )
     expect(groupsActionsSrc).toContain("withTransaction(")
     expect(groupsActionsSrc).toContain("recordAuditLog(")
@@ -629,6 +629,7 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
           { id: TEST_UUID_5, cityName: "Lahore", airportCode: "LHE" },
         ],
         todayPktIso: "2026-11-24",
+        isSuperAdmin: true,
       })
     )
 
@@ -639,6 +640,32 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
     expect(workbenchHtml).toContain("New Manual Package")
     expect(workbenchHtml).not.toContain("<img")
     expect(workbenchHtml).not.toContain("Configure Bundle")
+
+    const staffReadOnlyWorkbenchHtml = renderToStaticMarkup(
+      React.createElement(PackageWorkbenchClient, {
+        initialPackages: [liveWithBatches, activeNeedsBatch, hiddenDraft],
+        airlines: [{ id: TEST_UUID_2, name: "Saudia", iataCode: "SV" }],
+        hotels: [
+          {
+            id: TEST_UUID_3,
+            name: "Swissotel Al Maqam Makkah",
+            city: "makkah",
+            starRating: 5,
+            distanceMeters: 50,
+            distanceLabel: "50m Courtyard",
+            accessType: "walking",
+          },
+        ],
+        departureCities: [
+          { id: TEST_UUID_5, cityName: "Lahore", airportCode: "LHE" },
+        ],
+        todayPktIso: "2026-11-24",
+        isSuperAdmin: false,
+      })
+    )
+    expect(staffReadOnlyWorkbenchHtml).toContain("Live Courtyard Gold")
+    expect(staffReadOnlyWorkbenchHtml).not.toContain("New Manual Package")
+    expect(staffReadOnlyWorkbenchHtml).not.toContain('role="switch"')
 
     const studioHubHtml = renderToStaticMarkup(
       React.createElement(StudioHubClient, {

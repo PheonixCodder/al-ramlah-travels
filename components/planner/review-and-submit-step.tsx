@@ -118,6 +118,7 @@ export function ReviewAndSubmitStep() {
     updateContactDraft,
     clientSubmissionId,
     resetSubmissionSession,
+    togglePillar,
     goToStep,
   } = usePlanner()
 
@@ -140,7 +141,11 @@ export function ReviewAndSubmitStep() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [result, setResult] = useState<CustomApplicationResult | null>(null)
   const [copied, setCopied] = useState(false)
+  const [visaBrnConfirmed, setVisaBrnConfirmed] = useState(false)
   const inFlightRef = useRef(false)
+
+  const requiresVisaBrnQualification =
+    presetMode === "visa_only" || (pillars.visa && !pillars.hotels)
 
   const activeSegments = transport.segments.filter(
     (s) => presetMode !== "transport_only" || s.enabled !== false
@@ -164,6 +169,12 @@ export function ReviewAndSubmitStep() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (inFlightRef.current || isLoading) return
+    if (requiresVisaBrnQualification && !visaBrnConfirmed) {
+      setError(
+        "Please confirm qualifying residency/visa eligibility or a pre-arranged Nusuk-verified hotel BRN before submitting a visa-only request, or switch to Visa + Hotels."
+      )
+      return
+    }
     inFlightRef.current = true
     setError(null)
     setFieldErrors({})
@@ -1173,6 +1184,59 @@ export function ReviewAndSubmitStep() {
               )}
             </Field>
 
+            {/* Standalone Umrah Visa Nusuk BRN / Residency Qualification */}
+            {requiresVisaBrnQualification && (
+              <div className="rounded-xl border border-gold-border bg-secondary/75 p-3.5 text-xs">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck
+                    className="mt-0.5 size-4 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <div className="flex flex-1 flex-col gap-2">
+                    <p className="leading-relaxed font-medium text-foreground">
+                      Per Saudi Ministry of Hajj &amp; Umrah rules, standalone
+                      Umrah e-Visa issuance without hotels requires either
+                      qualifying residency/visa eligibility (UK/US/EU/Schengen/GCC)
+                      or a pre-arranged Nusuk-verified hotel BRN.
+                    </p>
+                    <div className="flex items-start gap-2">
+                      <Checkbox
+                        id="lead-visa-brn-confirm"
+                        checked={visaBrnConfirmed}
+                        onCheckedChange={(checked) =>
+                          setVisaBrnConfirmed(checked === true)
+                        }
+                        className="mt-0.5"
+                      />
+                      <FieldLabel
+                        htmlFor="lead-visa-brn-confirm"
+                        className="cursor-pointer text-xs leading-snug font-semibold text-primary"
+                      >
+                        I confirm our group meets UK/US/EU/Schengen/GCC
+                        residency or holds a pre-arranged Nusuk-verified hotel
+                        BRN.
+                      </FieldLabel>
+                    </div>
+                    {!pillars.hotels && (
+                      <div className="pt-0.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() =>
+                            togglePillar("hotels", { goToAddedStep: true })
+                          }
+                          className="border-gold-border bg-card font-semibold text-primary hover:bg-secondary active:opacity-90"
+                        >
+                          Switch to Visa + Hotels
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Pricing & Submission Footer */}
             <div className="mt-2 flex flex-col gap-3 border-t border-border pt-4">
               <div className="rounded-xl border border-gold-border/50 bg-secondary p-4 text-center">
@@ -1216,9 +1280,10 @@ export function ReviewAndSubmitStep() {
                   !contactDraft.customerName.trim() ||
                   !contactDraft.customerPhone.trim() ||
                   !contactDraft.customerCity.trim() ||
+                  (requiresVisaBrnQualification && !visaBrnConfirmed) ||
                   Boolean(result?.success)
                 }
-                className="h-12 w-full cursor-pointer gap-2 rounded-xl border border-gold-border/50 bg-primary text-sm font-bold text-primary-foreground tabular-nums shadow-md shadow-primary/20 transition-colors hover:bg-primary-hover disabled:cursor-not-allowed motion-reduce:transition-none sm:text-base"
+                className="h-12 w-full cursor-pointer gap-2 rounded-xl border border-gold-border/50 bg-primary text-sm font-bold text-primary-foreground tabular-nums shadow-md shadow-primary/20 transition-colors hover:bg-primary-hover active:opacity-90 disabled:cursor-not-allowed motion-reduce:transition-none sm:text-base"
               >
                 {isLoading ? (
                   <>

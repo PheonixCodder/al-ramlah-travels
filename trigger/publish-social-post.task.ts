@@ -6,10 +6,13 @@ import {
   schemaTask,
   wait,
 } from "@trigger.dev/sdk"
-import { and, asc, eq, lte } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { scheduledPosts } from "@/db/schema/social-scheduler"
+import {
+  scheduledPosts,
+  scheduledPostTargets,
+} from "@/db/schema/social-scheduler"
 import {
   claimScheduledPostForPublishing,
   executeClaimedScheduledPostPublish,
@@ -24,6 +27,9 @@ import { updateTaskProgress } from "@/trigger/metadata"
 import { scheduledMaintenanceQueue, socialPublishQueue } from "@/trigger/queues"
 
 export { claimScheduledPostForPublishing }
+
+const SOCIAL_PUBLISH_MAX_ATTEMPTS = 3
+const STALE_PUBLISHING_CLAIM_MS = 15 * 60_000
 
 export const publishSocialPostPayloadSchema = z.object({
   scheduledPostId: z.string().min(1),
@@ -49,16 +55,19 @@ export interface PublishSocialPostTaskResult {
 export type PublishSocialPostResult = PublishSocialPostTaskResult
 
 /**
- * Core execution pipeline for publishing a scheduled social post (`T-037`, `T-090`).
+ * Core execution pipeline for publishing a scheduled social post (`T-037`, `T-090`, `AUD-24`).
  *
  * - Pure worker task module with zero Next.js server-cache or Server Action imports (`A18-013`).
- * - Acquires atomic `UPDATE scheduled_posts SET status = 'publishing' WHERE id = $1 AND status = 'scheduled' RETURNING *`
+ * - Acquires atomic `UPDATE scheduled_posts SET status = 'publishing', claimed_at = NOW() WHERE id = $1 AND status = 'scheduled' RETURNING *`
  *   claim lock after `wait.until()` so concurrent sweeper and scheduled runs can NEVER double-publish (`A16-006`).
- * - Routes permanent (`400/401/403/404/422`) vs transient (`429/5xx`) errors through `rethrowAsTaskError` (`A18-002`).
+ * - Routes permanent (`400/401/403/404/422`) vs transient (`429/5xx`) errors through `rethrowAsTaskError` (`A18-002`),
+ *   while finalizing status to `'failed'` / `'partially_failed'` on `attemptNumber >= maxAttempts`.
  */
 export async function runPublishSocialPostExecution(params: {
   scheduledPostId: string
   runId?: string
+  attemptNumber?: number
+  maxAttempts?: number
   waitUntilDue?: (dueDate: Date) => Promise<void>
   waitStep2Delay?: (minutes: number) => Promise<void>
   triggerFollowUpPost?: (
@@ -75,6 +84,11 @@ export async function runPublishSocialPostExecution(params: {
     triggerFollowUpPost,
     publisherOverride,
   } = params
+  const attemptNumber = Math.max(1, Math.trunc(params.attemptNumber ?? 1))
+  const maxAttempts = Math.max(
+    1,
+    Math.trunc(params.maxAttempts ?? SOCIAL_PUBLISH_MAX_ATTEMPTS)
+  )
 
   const scope = {
     taskType: "publish-social-post",
@@ -185,6 +199,8 @@ export async function runPublishSocialPostExecution(params: {
   const outcome = await executeClaimedScheduledPostPublish({
     scheduledPostId,
     publisherOverride,
+    attemptNumber,
+    maxAttempts,
   })
 
   if (!outcome.claimed) {
@@ -212,8 +228,16 @@ export async function runPublishSocialPostExecution(params: {
     }
   }
 
-  // Transient provider failure (429/5xx/timeout) -> rethrow for Trigger.dev exponential backoff
+  // Transient provider failure (429/5xx/timeout):
+  // - Before final attempt: rethrow standard Error for Trigger.dev exponential backoff.
+  // - On final attempt (attemptNumber >= maxAttempts): post is already finalized as 'failed' / 'partially_failed'; abort retries.
   if (outcome.transientErrors.length > 0) {
+    if (attemptNumber >= maxAttempts) {
+      const errMsg =
+        outcome.error ??
+        `Exhausted ${maxAttempts} attempts publishing scheduled post ${scheduledPostId}`
+      throw new AbortTaskRunError(errMsg)
+    }
     rethrowAsTaskError(
       outcome.transientErrors[0],
       `Transient error publishing scheduled post ${scheduledPostId}`
@@ -307,11 +331,18 @@ export async function runPublishSocialPostExecution(params: {
  */
 export async function runPublishSocialPost(
   payload: PublishSocialPostPayload,
-  options?: { publisherOverride?: TargetPublisherFn; runId?: string }
+  options?: {
+    publisherOverride?: TargetPublisherFn
+    runId?: string
+    attemptNumber?: number
+    maxAttempts?: number
+  }
 ): Promise<PublishSocialPostTaskResult> {
   return runPublishSocialPostExecution({
     scheduledPostId: payload.scheduledPostId,
     runId: options?.runId,
+    attemptNumber: options?.attemptNumber,
+    maxAttempts: options?.maxAttempts,
     publisherOverride: options?.publisherOverride,
   })
 }
@@ -319,7 +350,7 @@ export async function runPublishSocialPost(
 export const runPublishSocialPostInline = runPublishSocialPost
 
 /**
- * Trigger.dev Cloud v4 Durable Task: Multi-Channel Social Media Publisher (`T-037`, `T-072`, `T-090`).
+ * Trigger.dev Cloud v4 Durable Task: Multi-Channel Social Media Publisher (`T-037`, `T-072`, `T-090`, `AUD-24`).
  */
 export const publishSocialPostTask = schemaTask({
   id: "publish-social-post",
@@ -327,7 +358,7 @@ export const publishSocialPostTask = schemaTask({
   queue: socialPublishQueue,
   maxDuration: 300,
   retry: {
-    maxAttempts: 3,
+    maxAttempts: SOCIAL_PUBLISH_MAX_ATTEMPTS,
     minTimeoutInMs: 5_000,
     maxTimeoutInMs: 45_000,
     factor: 2,
@@ -338,6 +369,8 @@ export const publishSocialPostTask = schemaTask({
       return await runPublishSocialPostExecution({
         scheduledPostId: payload.scheduledPostId,
         runId: ctx.run.id,
+        attemptNumber: ctx?.attempt?.number ?? 1,
+        maxAttempts: SOCIAL_PUBLISH_MAX_ATTEMPTS,
         waitUntilDue: async (dueDate) => {
           logger.info(
             `[PublishSocialPostTask] Pausing run until scheduled publish timestamp: ${dueDate.toISOString()}`,
@@ -373,11 +406,66 @@ export const publishSocialPostTask = schemaTask({
       )
     }
   },
+  onFailure: async ({ payload, error }) => {
+    const scheduledPostId = payload?.scheduledPostId
+    if (!scheduledPostId) return
+
+    const now = new Date()
+    const targets = await db
+      .select({ status: scheduledPostTargets.status })
+      .from(scheduledPostTargets)
+      .where(eq(scheduledPostTargets.scheduledPostId, scheduledPostId))
+
+    const publishedCount = targets.filter(
+      (t) => t.status === "published"
+    ).length
+    const finalStatus: "partially_failed" | "failed" =
+      publishedCount > 0 ? "partially_failed" : "failed"
+    const errMsg =
+      error instanceof Error
+        ? error.message
+        : typeof error === "string"
+          ? error
+          : "Social post publication failed after maximum retry attempts"
+
+    await db
+      .update(scheduledPostTargets)
+      .set({
+        status: "failed",
+        errorMessage: errMsg,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(scheduledPostTargets.scheduledPostId, scheduledPostId),
+          inArray(scheduledPostTargets.status, ["pending", "publishing"])
+        )
+      )
+
+    await db
+      .update(scheduledPosts)
+      .set({
+        status: finalStatus,
+        claimedAt: null,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(scheduledPosts.id, scheduledPostId),
+          inArray(scheduledPosts.status, ["scheduled", "publishing"])
+        )
+      )
+  },
 })
 
 /**
- * Sweeper runner: catches scheduled posts overdue by `> 10 minutes` without racing active `wait.until()` runs.
- * Mixes `scheduledFor` into `idempotencyKeys.create()` so rescheduled posts are never poisoned (`T-072`, `T-074`).
+ * Sweeper runner:
+ * 1. Reclaims stale `status = 'publishing'` rows whose claim lock is older than 15 minutes
+ *    (finalizing dead rows with `retryCount >= 3` as `'failed'`/`'partially_failed'`, and resetting
+ *    recoverable rows back to `'scheduled'` with incremented `retryCount`).
+ * 2. Catches scheduled posts overdue by `> 10 minutes` without racing active `wait.until()` runs.
+ * 3. Mixes `scheduledFor` AND `retryAttempt: p.retryCount` into `idempotencyKeys.create()` so
+ *    rescheduled posts and recovery sweeps are never poisoned for 30 days (`T-072`, `T-074`, `AUD-24`).
  */
 export async function runSweepDueSocialPosts(options?: {
   graceMinutes?: number
@@ -385,13 +473,130 @@ export async function runSweepDueSocialPosts(options?: {
   sweptCount: number
   processed: Array<{ id: string; status: string }>
 }> {
+  const now = new Date()
   const graceMs = Math.max(0, options?.graceMinutes ?? 10) * 60 * 1000
-  const overdueCutoff = new Date(Date.now() - graceMs)
+  const overdueCutoff = new Date(now.getTime() - graceMs)
+  const staleClaimCutoff = new Date(now.getTime() - STALE_PUBLISHING_CLAIM_MS)
+
+  const stalePublishingPosts = await db
+    .select({
+      id: scheduledPosts.id,
+      scheduledFor: scheduledPosts.scheduledFor,
+      retryCount: scheduledPosts.retryCount,
+    })
+    .from(scheduledPosts)
+    .where(
+      and(
+        eq(scheduledPosts.status, "publishing"),
+        or(
+          lte(scheduledPosts.claimedAt, staleClaimCutoff),
+          and(
+            isNull(scheduledPosts.claimedAt),
+            lte(scheduledPosts.updatedAt, staleClaimCutoff)
+          )
+        )
+      )
+    )
+    .orderBy(asc(scheduledPosts.scheduledFor))
+    .limit(20)
+
+  const processed: Array<{ id: string; status: string }> = []
+  const reclaimedForRetry: Array<{
+    id: string
+    scheduledFor: Date
+    retryCount: number
+  }> = []
+
+  for (const stalePost of stalePublishingPosts) {
+    if (stalePost.retryCount >= SOCIAL_PUBLISH_MAX_ATTEMPTS) {
+      const targets = await db
+        .select({ status: scheduledPostTargets.status })
+        .from(scheduledPostTargets)
+        .where(eq(scheduledPostTargets.scheduledPostId, stalePost.id))
+      const publishedCount = targets.filter(
+        (t) => t.status === "published"
+      ).length
+      const finalStatus: "partially_failed" | "failed" =
+        publishedCount > 0 ? "partially_failed" : "failed"
+
+      await db
+        .update(scheduledPostTargets)
+        .set({
+          status: "failed",
+          errorMessage:
+            "Social post claim timed out after maximum retry attempts.",
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(scheduledPostTargets.scheduledPostId, stalePost.id),
+            inArray(scheduledPostTargets.status, ["pending", "publishing"])
+          )
+        )
+
+      const finalized = await db
+        .update(scheduledPosts)
+        .set({
+          status: finalStatus,
+          claimedAt: null,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(scheduledPosts.id, stalePost.id),
+            eq(scheduledPosts.status, "publishing")
+          )
+        )
+        .returning({ id: scheduledPosts.id })
+
+      if (finalized.length > 0) {
+        processed.push({ id: stalePost.id, status: finalStatus })
+      }
+      continue
+    }
+
+    const [reclaimed] = await db
+      .update(scheduledPosts)
+      .set({
+        status: "scheduled",
+        claimedAt: null,
+        retryCount: sql`${scheduledPosts.retryCount} + 1`,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(scheduledPosts.id, stalePost.id),
+          eq(scheduledPosts.status, "publishing")
+        )
+      )
+      .returning({
+        id: scheduledPosts.id,
+        scheduledFor: scheduledPosts.scheduledFor,
+        retryCount: scheduledPosts.retryCount,
+      })
+
+    if (reclaimed) {
+      await db
+        .update(scheduledPostTargets)
+        .set({
+          status: "pending",
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(scheduledPostTargets.scheduledPostId, reclaimed.id),
+            eq(scheduledPostTargets.status, "publishing")
+          )
+        )
+      reclaimedForRetry.push(reclaimed)
+    }
+  }
 
   const duePosts = await db
     .select({
       id: scheduledPosts.id,
       scheduledFor: scheduledPosts.scheduledFor,
+      retryCount: scheduledPosts.retryCount,
     })
     .from(scheduledPosts)
     .where(
@@ -403,18 +608,26 @@ export async function runSweepDueSocialPosts(options?: {
     .orderBy(asc(scheduledPosts.scheduledFor))
     .limit(20)
 
-  if (duePosts.length === 0) {
-    return { sweptCount: 0, processed: [] }
+  const seenIds = new Set<string>(reclaimedForRetry.map((p) => p.id))
+  const postsToDispatch = [...reclaimedForRetry]
+  for (const duePost of duePosts) {
+    if (!seenIds.has(duePost.id)) {
+      seenIds.add(duePost.id)
+      postsToDispatch.push(duePost)
+    }
   }
 
-  const processed: Array<{ id: string; status: string }> = []
+  if (postsToDispatch.length === 0) {
+    return { sweptCount: processed.length, processed }
+  }
 
   if (isTriggerCloudConfigured()) {
     const batchItems = await Promise.all(
-      duePosts.map(async (p) => {
+      postsToDispatch.map(async (p) => {
         const seed = composeDispatchIdempotencySeed({
           idempotencyKey: `soc-post-sweep-${p.id}`,
           scheduledFor: p.scheduledFor,
+          retryAttempt: p.retryCount,
         })!
         const idemKey = await idempotencyKeys.create(seed, {
           scope: "global",
@@ -429,18 +642,24 @@ export async function runSweepDueSocialPosts(options?: {
       })
     )
     await publishSocialPostTask.batchTrigger(batchItems)
-    for (const p of duePosts) {
+    for (const p of postsToDispatch) {
       processed.push({ id: p.id, status: "triggered_batch" })
     }
     return {
-      sweptCount: duePosts.length,
+      sweptCount: processed.length,
       processed,
     }
   }
 
-  for (const p of duePosts) {
+  for (const p of postsToDispatch) {
     try {
-      const res = await runPublishSocialPost({ scheduledPostId: p.id })
+      const res = await runPublishSocialPost(
+        { scheduledPostId: p.id },
+        {
+          attemptNumber: Math.max(1, p.retryCount + 1),
+          maxAttempts: SOCIAL_PUBLISH_MAX_ATTEMPTS,
+        }
+      )
       processed.push({ id: p.id, status: res.primaryStatus })
     } catch (err) {
       logger.error("[SweepDueSocialPosts] Error publishing due post", {
@@ -452,7 +671,7 @@ export async function runSweepDueSocialPosts(options?: {
   }
 
   return {
-    sweptCount: duePosts.length,
+    sweptCount: processed.length,
     processed,
   }
 }

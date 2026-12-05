@@ -4,11 +4,15 @@ const HEX_64_REGEX = /^[0-9a-fA-F]{64}$/
 
 const KNOWN_PLACEHOLDER_PATTERNS = [
   /^replace-with-/i,
+  /^replace[-_]me$/i,
   /^build_placeholder/i,
   /^audit_local_dummy/i,
   /^changeme/i,
   /^your[-_]/i,
   /^placeholder/i,
+  /^re_audit_/i,
+  /^re_test_placeholder/i,
+  /^re_your_/i,
 ]
 
 const KNOWN_DUMMY_HEX_KEYS = new Set([
@@ -68,7 +72,7 @@ function isPlaceholderSecret(value: string): boolean {
   if (KNOWN_PLACEHOLDER_PATTERNS.some((re) => re.test(trimmed))) {
     return true
   }
-  if (new Set(trimmed.split("")).size <= 2) {
+  if (trimmed.length >= 8 && new Set(trimmed.split("")).size <= 2) {
     return true
   }
   return false
@@ -105,12 +109,16 @@ const rawEnvSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   AUDIT_E2E_LOCAL: z.string().optional(),
+  TRUSTED_PROXY_MODE: z
+    .enum(["vercel", "cloudflare", "nginx", "none"])
+    .optional(),
 
   // Cloudflare R2 Object Storage
   R2_ACCOUNT_ID: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET_NAME: z.string().optional(),
+  R2_PRIVATE_BUCKET_NAME: z.string().trim().optional(),
   R2_PUBLIC_URL: z.string().optional(),
 
   // AI Gateway (Social Caption Copilot & Itinerary Helpers)
@@ -259,6 +267,12 @@ export function parseEnv(
     if (isPlaceholderSecret(data.BETTER_AUTH_SECRET)) {
       prodErrors.push(
         "BETTER_AUTH_SECRET matches a known placeholder or low-entropy pattern"
+      )
+    }
+
+    if (data.RESEND_API_KEY && isPlaceholderSecret(data.RESEND_API_KEY)) {
+      prodErrors.push(
+        "RESEND_API_KEY matches a known placeholder or low-entropy pattern"
       )
     }
 

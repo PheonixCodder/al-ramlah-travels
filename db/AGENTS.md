@@ -2,7 +2,7 @@
 
 ## Overview
 
-Dual-driver PostgreSQL 16 data layer (`db/index.ts`), Drizzle ORM definitions (`35` `pgTable` tables, `40` `pgEnum` enums, `23` SQL `check()` constraints across `9` schema modules in `db/schema/`), ordered SQL migrations (`drizzle/`), idempotent bootstrap seeding (`seed.ts`), and hermetic audit DB guards.
+Dual-driver PostgreSQL 16 data layer (`db/index.ts`), Drizzle ORM definitions (`35` `pgTable` tables, `41` `pgEnum` enums, `27` SQL `check()` constraints across `9` schema modules in `db/schema/`), ordered SQL migrations (`drizzle/`), idempotent bootstrap seeding (`seed.ts`), and hermetic audit DB guards.
 
 ## Key files
 
@@ -10,7 +10,7 @@ Dual-driver PostgreSQL 16 data layer (`db/index.ts`), Drizzle ORM definitions (`
 |---|---|
 | [index.ts](./index.ts) | `db`, `createDatabaseClient()`, `isNeonServerlessUrl()`, `withTransaction()` |
 | [migrate.ts](./migrate.ts) & [seed.ts](./seed.ts) | Dual-driver migration runner & idempotent initial data bootstrap (`upsky`, `saer`, `tfc` + `group_tickets`) |
-| [schema/index.ts](./schema/index.ts) | Barrel exporting all 9 schema modules (`35` tables, `40` enums, `23` checks) |
+| [schema/index.ts](./schema/index.ts) | Barrel exporting all 9 schema modules (`35` tables, `41` enums, `27` checks) |
 | [schema/applications.ts](./schema/applications.ts) | `applications` (direct financials + `groupTicketId`), hotel stays, transport segments, `application_payments`, `application_travellers`, `application_documents` |
 | [schema/audit-logs.ts](./schema/audit-logs.ts) | Immutable `audit_logs` & Postgres-backed `rate_limit_buckets` |
 | [schema/packages.ts](./schema/packages.ts) | `group_packages` (`packageMode`, `quint`, `net_*`), `group_departures`, `group_tickets`, `hajj_packages` |
@@ -20,6 +20,8 @@ Dual-driver PostgreSQL 16 data layer (`db/index.ts`), Drizzle ORM definitions (`
 | [0004_pilgrim_document_portal.sql](../drizzle/0004_pilgrim_document_portal.sql) | `application_travellers`, `application_documents`, `document_portal_token_*`, and `5` document/traveller checks |
 | [0005_hero_slides_video_url.sql](../drizzle/0005_hero_slides_video_url.sql) | Nullable `hero_slides.video_url` and `chk_hero_slides_non_empty_video_url` |
 | [0007_platform_simplification_and_vendor_sync.sql](../drizzle/0007_platform_simplification_and_vendor_sync.sql) | Drops `17` obsolete tables/`16` unused enums; adds `group_tickets`, `vendor_sync_items`, `quint`, direct `applications` financials (`OD-12`) |
+| [0009_financial_ledger_and_schema_hardening.sql](../drizzle/0009_financial_ledger_and_schema_hardening.sql) | Adds `refund_pending`/`refunded`, `payment_entry_type`, void columns, `hajj_package_id`, `ON DELETE RESTRICT` supplier FKs, and duplicate-passport unique index (`Spec 0035`) |
+| [0010_studio_curation_vendor_seats_and_social_locks.sql](../drizzle/0010_studio_curation_vendor_seats_and_social_locks.sql) | Adds `is_curated_in_studio`, `has_custom_markup`, `vendor_reported_seats`, and `scheduled_posts.claimed_at`/`retry_count` (`Spec 0036`) |
 | [_guard.ts](../scripts/_guard.ts) & [audit-guard.ts](../tests/helpers/audit-guard.ts) | Host allowlist blocking live `neon.tech` during seeds, scripts & tests |
 
 ## Commands (run inside `web/`)
@@ -35,7 +37,7 @@ npm run db:backup     # Logical backup helper
 
 - **Dual-Driver Transactions ([index.ts](./index.ts))**: `isNeonServerlessUrl()` routes `.neon.tech` URLs to `@neondatabase/serverless` (`NeonPool` + `ws`) and local/Docker/CI URLs to `pg.Pool` (`node-postgres`). Use `withTransaction(fn)` for real SQL `BEGIN ... COMMIT / ROLLBACK` across both drivers; verify Drizzle APIs against [services/drizzle-orm](../../services/drizzle-orm/).
 - **Atomic Group Package & Ticket Seat Holds (`T-022`, `OD-12`)**: Confirming a group departure or standalone `group_tickets` booking on `approved` status (`actions/applications.ts`, `actions/groups.ts`) must lock `group_departures` / `group_tickets` via `SELECT ... FOR UPDATE` inside `withTransaction()` and check `bookedSeats + (adults + children) <= totalSeats` (`Infants` occupy `0` beds/seats).
-- **Direct Application Financials & Immutable Logs (`OD-03`, `OD-12`)**: `agreed_total_pkr`, `deposit_required_pkr`, `amount_paid_pkr`, `payment_status`, `supplier_net_cost_pkr`, and `commission_pkr` live directly on `applications`. `application_payments` enforces `onDelete: "restrict"` on `applicationId` plus `amountPkr > 0` to gate `/voucher/[token]` (`OD-04`). `trg_audit_logs_immutable` raises SQLSTATE `55000` on any `UPDATE`/`DELETE` against `audit_logs`.
+- **Direct Application Financials & Immutable Logs (`OD-03`, `OD-12`, `Spec 0035`)**: `agreed_total_pkr`, `deposit_required_pkr` (`25%` default on fixed quotes), `amount_paid_pkr`, `payment_status` (incl. `refund_pending` & `refunded`), `supplier_net_cost_pkr`, and `commission_pkr` live directly on `applications`. `application_payments` enforces `onDelete: "restrict"` on `applicationId`, `amountPkr > 0`, `entry_type` (`payment \| refund`), and `voided_at` / `void_reason` (`chk_app_payments_void_reason`), while all `supplier_id` FKs enforce `onDelete: "restrict"`. `trg_audit_logs_immutable` raises SQLSTATE `55000` on any `UPDATE`/`DELETE` against `audit_logs`.
 
 ## Gotchas
 
@@ -52,3 +54,5 @@ npm run db:backup     # Logical backup helper
 - [Spec 0030 · Hybrid Hero Video and Admin Media Uploader](../docs/specs/0030-hybrid-hero-video-and-uploader/index.md)
 - [Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign](../docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/index.md)
 - [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)
+- [Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle](../docs/specs/0035-slice-c-financial-ledger-schema-and-inventory.md)
+- [Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs](../docs/specs/0036-slice-d-studio-vendor-sync-desk-and-jobs.md)

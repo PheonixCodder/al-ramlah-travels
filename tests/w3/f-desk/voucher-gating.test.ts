@@ -23,6 +23,7 @@ import {
   issueApplicationVoucherTokenAction,
   recordApplicationPaymentAction,
   updateApplicationStatus,
+  verifyApplicationPaymentAction,
 } from "../../../app/actions/quotes"
 import { evaluateAdminVoucherGate } from "../../../components/admin/applications/voucher-gate"
 
@@ -218,7 +219,21 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       assert.equal(paidFullGate.balanceDuePkr, 0)
     }
 
-    // 5. Server Action integration: `issueApplicationVoucherTokenAction` & token revocation
+    // 4b. Zero-deposit partial payment (PKR 1 of 900,000) MUST remain locked (AUD-05a)
+    const zeroDepositPartialGate = evaluateAdminVoucherGate({
+      applicationStatus: "approved",
+      quoteGrandTotalPkr: 900000,
+      quoteDepositRequiredPkr: 0,
+      quoteAmountPaidPkr: 1,
+      quotePaymentStatus: "deposit_paid",
+      verifiedPaymentsSumPkr: 1,
+    })
+    assert.equal(zeroDepositPartialGate.allowed, false)
+    if (!zeroDepositPartialGate.allowed) {
+      assert.equal(zeroDepositPartialGate.reason, "awaiting_verified_deposit")
+    }
+
+    // 5. Server Action integration: dual-role verification (`staff` pending -> `super_admin` verify) & revocation
     const staffEmail = `fdesk.t023.${tag}@audit.local`
     const staffPass = `VoucherPass!${tag}88`
     const staffUser = await provisionStaffAccountInternal({
@@ -229,6 +244,17 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
     })
     createdUserIds.push(staffUser.id)
     const cookie = await signInAndExtractCookie(staffEmail, staffPass)
+
+    const superEmail = `fdesk.t023.super.${tag}@audit.local`
+    const superPass = `VoucherSuper!${tag}88`
+    const superUser = await provisionStaffAccountInternal({
+      name: `Voucher Super Admin ${tag}`,
+      email: superEmail,
+      password: superPass,
+      role: "super_admin",
+    })
+    createdUserIds.push(superUser.id)
+    const superCookie = await signInAndExtractCookie(superEmail, superPass)
 
     const [app] = await db
       .insert(schema.applications)
@@ -282,8 +308,21 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       assert.equal(blockedUnpaid.code, "VOUCHER_LOCKED_UNPAID")
     }
 
-    // Record PKR 300,000 verified deposit -> unlocks voucher token with DEPOSIT VERIFIED — BALANCE DUE
-    const depositRes = await runAs(cookie, () =>
+    // Non-cash bank_transfer without receiptR2Key -> blocked with RECEIPT_REQUIRED_FOR_NON_CASH
+    const missingReceiptRes = await runAs(cookie, () =>
+      recordApplicationPaymentAction({
+        applicationId: app.id,
+        amountPkr: 300000,
+        paymentMethod: "bank_transfer",
+      })
+    )
+    assert.equal(missingReceiptRes.success, false)
+    if (!missingReceiptRes.success) {
+      assert.equal(missingReceiptRes.code, "RECEIPT_REQUIRED_FOR_NON_CASH")
+    }
+
+    // Staff records PKR 300,000 bank transfer with receipt -> remains unverified & voucher stays locked
+    const staffDepositRes = await runAs(cookie, () =>
       recordApplicationPaymentAction({
         applicationId: app.id,
         amountPkr: 300000,
@@ -291,7 +330,46 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
         receiptR2Key: `receipts/${app.id}/dep.pdf`,
       })
     )
-    assert.equal(depositRes.success, true)
+    assert.equal(staffDepositRes.success, true)
+    if (!staffDepositRes.success) return
+    assert.equal(staffDepositRes.verified, false)
+    assert.equal(staffDepositRes.amountPaidPkr, 0)
+    assert.equal(staffDepositRes.paymentStatus, "unpaid")
+    assert.equal(staffDepositRes.voucherToken, null)
+
+    const stillLockedPending = await runAs(cookie, () =>
+      issueApplicationVoucherTokenAction({ applicationId: app.id })
+    )
+    assert.equal(stillLockedPending.success, false)
+    if (!stillLockedPending.success) {
+      assert.equal(stillLockedPending.code, "VOUCHER_LOCKED_UNPAID")
+    }
+
+    // Staff cannot verify their own payment entry
+    await assert.rejects(
+      () =>
+        runAs(cookie, () =>
+          verifyApplicationPaymentAction({
+            applicationId: app.id,
+            paymentId: staffDepositRes.paymentId,
+          })
+        ),
+      /Forbidden|Super Admin/i
+    )
+
+    // Super Admin verifies deposit -> unlocks voucher token with DEPOSIT VERIFIED — BALANCE DUE
+    const verifiedDepositRes = await runAs(superCookie, () =>
+      verifyApplicationPaymentAction({
+        applicationId: app.id,
+        paymentId: staffDepositRes.paymentId,
+      })
+    )
+    assert.equal(verifiedDepositRes.success, true)
+    if (verifiedDepositRes.success) {
+      assert.equal(verifiedDepositRes.amountPaidPkr, 300000)
+      assert.equal(verifiedDepositRes.paymentStatus, "deposit_paid")
+      assert.equal(verifiedDepositRes.balanceDuePkr, 600000)
+    }
 
     const tokenIssued = await runAs(cookie, () =>
       issueApplicationVoucherTokenAction({ applicationId: app.id })
@@ -303,8 +381,8 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       assert.equal(tokenIssued.balanceDuePkr, 600000)
     }
 
-    // Record remaining PKR 600,000 -> upgrades banner to PAID IN FULL
-    const balanceRes = await runAs(cookie, () =>
+    // Super Admin records remaining PKR 600,000 -> auto-verifies & upgrades banner to PAID IN FULL
+    const balanceRes = await runAs(superCookie, () =>
       recordApplicationPaymentAction({
         applicationId: app.id,
         amountPkr: 600000,
@@ -313,6 +391,10 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       })
     )
     assert.equal(balanceRes.success, true)
+    if (balanceRes.success) {
+      assert.equal(balanceRes.verified, true)
+      assert.equal(balanceRes.paymentStatus, "paid_in_full")
+    }
 
     const tokenPaidFull = await runAs(cookie, () =>
       issueApplicationVoucherTokenAction({ applicationId: app.id })
@@ -323,8 +405,20 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       assert.equal(tokenPaidFull.balanceDuePkr, 0)
     }
 
-    // Cancel booking -> immediately revokes voucherToken in DB
-    const cancelRes = await runAs(cookie, () =>
+    // Staff cannot cancel a paid booking; Super Admin cancellation marks refund_pending and revokes voucherToken
+    const staffCancelRes = await runAs(cookie, () =>
+      updateApplicationStatus({
+        applicationId: app.id,
+        status: "cancelled",
+        reason: "Staff attempted paid cancellation",
+      })
+    )
+    assert.equal(staffCancelRes.success, false)
+    if (!staffCancelRes.success) {
+      assert.equal(staffCancelRes.code, "PAID_CANCELLATION_REQUIRES_SUPER_ADMIN")
+    }
+
+    const cancelRes = await runAs(superCookie, () =>
       updateApplicationStatus({
         applicationId: app.id,
         status: "cancelled",
@@ -334,7 +428,10 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
     assert.equal(cancelRes.success, true)
 
     const [cancelledApp] = await db
-      .select({ voucherToken: schema.applications.voucherToken })
+      .select({
+        voucherToken: schema.applications.voucherToken,
+        paymentStatus: schema.applications.paymentStatus,
+      })
       .from(schema.applications)
       .where(eq(schema.applications.id, app.id))
     assert.equal(
@@ -342,5 +439,6 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       null,
       "Cancelling an approved booking must revoke its public voucher token"
     )
+    assert.equal(cancelledApp.paymentStatus, "refund_pending")
   })
 })

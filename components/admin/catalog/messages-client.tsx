@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import { useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+  convertContactMessageToApplicationAction,
   deleteContactMessage,
   updateContactMessageStatus,
 } from "@/app/actions/cms"
@@ -42,12 +44,16 @@ import {
   Archive,
   Calendar,
   CheckCircle,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
   Mail,
   MessageCircle,
   Phone,
   Save,
   Search,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react"
 
@@ -73,10 +79,22 @@ export interface ContactMessageData {
 
 interface MessagesClientProps {
   initialMessages: ContactMessageData[]
+  isSuperAdmin?: boolean
+  currentPage?: number
+  pageSize?: number
+  totalCount?: number
 }
 
-export function MessagesClient({ initialMessages }: MessagesClientProps) {
+export function MessagesClient({
+  initialMessages,
+  isSuperAdmin = false,
+  currentPage = 1,
+  pageSize = 50,
+  totalCount,
+}: MessagesClientProps) {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const [messages, setMessages] =
     useState<ContactMessageData[]>(initialMessages)
   const [prevInitialMessages, setPrevInitialMessages] =
@@ -100,7 +118,32 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
   } | null>(null)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isConverting, setIsConverting] = useState(false)
   const [, startTransition] = useTransition()
+
+  const effectivePageSize = Math.max(1, pageSize)
+  const effectiveTotalCount =
+    typeof totalCount === "number" && totalCount >= 0
+      ? totalCount
+      : messages.length
+  const totalPages = Math.max(
+    1,
+    Math.ceil(effectiveTotalCount / effectivePageSize)
+  )
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
+  const showPagination = effectiveTotalCount > effectivePageSize
+
+  function buildPageHref(targetPage: number): string {
+    const params = new URLSearchParams(searchParams.toString())
+    params.set("tab", "inquiries")
+    if (targetPage <= 1) {
+      params.delete("msgPage")
+    } else {
+      params.set("msgPage", String(targetPage))
+    }
+    const qs = params.toString()
+    return qs ? `${pathname}?${qs}` : pathname
+  }
 
   const selectedMessage = React.useMemo(
     () => messages.find((m) => m.id === selectedId) ?? null,
@@ -181,7 +224,49 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
   }
 
   function requestDelete(id: string) {
+    if (!isSuperAdmin) return
     setDeleteTargetId(id)
+  }
+
+  async function handleConvertToApplication(messageId: string) {
+    setIsConverting(true)
+    setFeedback(null)
+    try {
+      const res = await convertContactMessageToApplicationAction({ messageId })
+      if (!res.success) {
+        const msg =
+          res.error || "Failed to convert contact message to application."
+        setFeedback({ tone: "error", text: msg })
+        toast.add({
+          title: "Conversion failed",
+          description: msg,
+          type: "error",
+        })
+        return
+      }
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, status: "replied" } : m))
+      )
+      toast.add({
+        title: "Application dossier created",
+        description: `Reference ${res.referenceNumber} opened.`,
+        type: "success",
+      })
+      router.push(`/admin/applications/${res.applicationId}`)
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to convert contact message to application."
+      setFeedback({ tone: "error", text: msg })
+      toast.add({
+        title: "Conversion failed",
+        description: msg,
+        type: "error",
+      })
+    } finally {
+      setIsConverting(false)
+    }
   }
 
   async function confirmDelete() {
@@ -465,8 +550,31 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
                   )}
                 </div>
 
-                {/* Status Switcher Buttons */}
-                <div className="flex items-center gap-1.5">
+                {/* Status Switcher & Lead Conversion Buttons */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="default"
+                    size="xs"
+                    disabled={isConverting}
+                    onClick={() =>
+                      handleConvertToApplication(selectedMessage.id)
+                    }
+                    className="cursor-pointer gap-1 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {isConverting ? (
+                      <Loader2
+                        className="size-3.5 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <UserPlus className="size-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isConverting
+                        ? "Converting…"
+                        : "Convert to Application"}
+                    </span>
+                  </Button>
                   <Button
                     variant={
                       selectedMessage.status === "replied"
@@ -493,15 +601,17 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
                     <Archive className="size-3.5" aria-hidden="true" />
                     <span>Archive</span>
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => requestDelete(selectedMessage.id)}
-                    className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    title="Delete Inquiry (Super Admin)"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
+                  {isSuperAdmin && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => requestDelete(selectedMessage.id)}
+                      className="size-7 cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      title="Delete Inquiry (Super Admin)"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -593,6 +703,83 @@ export function MessagesClient({ initialMessages }: MessagesClientProps) {
           )}
         </div>
       </div>
+
+      {showPagination && (
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-muted-foreground">
+            Showing{" "}
+            <strong className="font-mono text-foreground tabular-nums">
+              {effectiveTotalCount === 0
+                ? 0
+                : (safeCurrentPage - 1) * effectivePageSize + 1}
+            </strong>{" "}
+            to{" "}
+            <strong className="font-mono text-foreground tabular-nums">
+              {Math.min(
+                safeCurrentPage * effectivePageSize,
+                effectiveTotalCount
+              )}
+            </strong>{" "}
+            of{" "}
+            <strong className="font-mono text-foreground tabular-nums">
+              {effectiveTotalCount}
+            </strong>{" "}
+            messages (Page{" "}
+            <span className="font-mono tabular-nums">{safeCurrentPage}</span> of{" "}
+            <span className="font-mono tabular-nums">{totalPages}</span>)
+          </span>
+
+          <div className="flex items-center gap-2">
+            {safeCurrentPage > 1 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                render={<Link href={buildPageHref(safeCurrentPage - 1)} />}
+                nativeButton={false}
+              >
+                <ChevronLeft className="size-3.5" aria-hidden="true" />
+                <span>Previous</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled
+                className="gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <ChevronLeft className="size-3.5" aria-hidden="true" />
+                <span>Previous</span>
+              </Button>
+            )}
+
+            {safeCurrentPage < totalPages ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                render={<Link href={buildPageHref(safeCurrentPage + 1)} />}
+                nativeButton={false}
+              >
+                <span>Next</span>
+                <ChevronRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled
+                className="gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span>Next</span>
+                <ChevronRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       <AlertDialog
         open={Boolean(deleteTargetId)}

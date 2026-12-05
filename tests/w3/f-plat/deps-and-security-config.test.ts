@@ -65,8 +65,6 @@ describe("F-PLAT: Dependencies, Next Config, Docker/Nginx & Repo Hygiene (T-001,
     assert.deepEqual(allowedOrigins, [
       "alramlahtravels.com",
       "www.alramlahtravels.com",
-      "al-ramlah-travels.vercel.app",
-      "*.vercel.app",
     ])
     for (const origin of allowedOrigins) {
       assert.ok(

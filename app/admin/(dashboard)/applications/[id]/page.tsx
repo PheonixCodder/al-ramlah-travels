@@ -19,8 +19,9 @@ import {
 } from "@/components/ui/breadcrumb"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
-import { requireAdmin } from "@/lib/auth-guard"
+import { requireAdminPageSession } from "@/lib/auth-guard"
 import { calculateApplicationRateHints } from "@/lib/domain/quote-hints"
+import { buildMediaProxyPath } from "@/lib/storage/r2"
 
 export const metadata: Metadata = {
   title: "Pilgrim Booking Dossier & Payments | Al Ramlah Travels Admin",
@@ -38,7 +39,10 @@ interface ApplicationDetailPageProps {
 export default async function ApplicationDetailPage({
   params,
 }: ApplicationDetailPageProps) {
-  const session = await requireAdmin()
+  const session = await requireAdminPageSession()
+  if (session.user.mustChangePassword) {
+    return null
+  }
   const { id } = await params
 
   const parsedId = uuidParamSchema.safeParse(id)
@@ -116,18 +120,24 @@ export default async function ApplicationDetailPage({
           })
           .catch(() => [])
       : Promise.resolve([]),
-    db.query.hotels.findMany({
-      where: eq(schema.hotels.isActive, true),
-    }),
-    db.query.vehicles.findMany({
-      where: eq(schema.vehicles.isActive, true),
-    }),
-    db.query.transportSectors.findMany({
-      where: eq(schema.transportSectors.isActive, true),
-    }),
-    db.query.transportRates.findMany(),
-    db.query.visaRates.findMany(),
-    db.query.agencySettings.findFirst(),
+    isSuperAdmin
+      ? db.query.hotels.findMany({
+          where: eq(schema.hotels.isActive, true),
+        })
+      : Promise.resolve([]),
+    isSuperAdmin
+      ? db.query.vehicles.findMany({
+          where: eq(schema.vehicles.isActive, true),
+        })
+      : Promise.resolve([]),
+    isSuperAdmin
+      ? db.query.transportSectors.findMany({
+          where: eq(schema.transportSectors.isActive, true),
+        })
+      : Promise.resolve([]),
+    isSuperAdmin ? db.query.transportRates.findMany() : Promise.resolve([]),
+    isSuperAdmin ? db.query.visaRates.findMany() : Promise.resolve([]),
+    isSuperAdmin ? db.query.agencySettings.findFirst() : Promise.resolve(null),
     isSuperAdmin
       ? db.query.suppliers
           .findMany({
@@ -137,67 +147,204 @@ export default async function ApplicationDetailPage({
           .catch(() => [])
       : Promise.resolve([]),
     db
-      .select()
+      .select({
+        id: schema.applicationPayments.id,
+        entryType: schema.applicationPayments.entryType,
+        amountPkr: schema.applicationPayments.amountPkr,
+        paymentMethod: schema.applicationPayments.paymentMethod,
+        bankReference: schema.applicationPayments.bankReference,
+        receiptR2Key: schema.applicationPayments.receiptR2Key,
+        notes: schema.applicationPayments.notes,
+        verifiedAt: schema.applicationPayments.verifiedAt,
+        voidedAt: schema.applicationPayments.voidedAt,
+        voidReason: schema.applicationPayments.voidReason,
+        createdAt: schema.applicationPayments.createdAt,
+      })
       .from(schema.applicationPayments)
       .where(eq(schema.applicationPayments.applicationId, parsedId.data))
       .orderBy(desc(schema.applicationPayments.createdAt)),
     getAdminApplicationDocumentPortalData(application.id),
   ])
 
-  const sarToPkrRate = Number(settings?.sarToPkrRate) || 75
+  const sarToPkrRate = isSuperAdmin ? Number(settings?.sarToPkrRate) || 75 : 0
 
-  const rateHints = calculateApplicationRateHints(
-    {
-      includeVisa: application.includeVisa,
-      includeHotels: application.includeHotels,
-      includeTransport: application.includeTransport,
-      includeZiyarat: application.includeZiyarat,
-      totalKsaDays: application.totalKsaDays,
-      ksaArrivalDate: application.ksaArrivalDate,
-      ksaDepartureDate: application.ksaDepartureDate,
-      totalPassportCount: application.totalPassportCount,
-      bedAndSeatCount: application.bedAndSeatCount,
-      ziyaratScope: application.ziyaratScope,
-      ziyaratVehicleId: application.ziyaratVehicleId,
-      hotelStays: application.hotelStays.map((s) => ({
-        city: s.city,
-        hotelId: s.hotelId,
-        nights: s.nights,
-        roomCategory: s.roomCategory,
-        sharedRoomType:
-          s.sharedRoomType === "quint" ? "quad" : s.sharedRoomType,
-        privateRoomAllocation: s.privateRoomAllocation,
-        mealPlan: s.mealPlan,
-        includeBreakfast: s.includeBreakfast,
-        includeLunch: s.includeLunch,
-        includeDinner: s.includeDinner,
-      })),
-      transportSegments: application.transportSegments.map((s) => ({
-        sectorId: s.sectorId,
-        vehicleId: s.vehicleId,
-        serviceType: s.serviceType,
-        vehicleQuantity: s.vehicleQuantity,
-      })),
-    },
-    {
-      hotels,
-      vehicles,
-      transportSectors,
-      transportRates,
-      visaRates,
-    },
-    sarToPkrRate
-  )
+  type RateHintStayInput = NonNullable<
+    Parameters<typeof calculateApplicationRateHints>[0]["hotelStays"]
+  >[number]
 
-  // T-061: Redact wholesale net cost, commission, supplier attribution & internal notes for non-super_admin
-  const safeDossierApplication = {
-    ...application,
-    supplierId: isSuperAdmin ? application.supplierId : null,
-    supplier: isSuperAdmin ? application.supplier : null,
-    supplierNetCostPkr: isSuperAdmin ? application.supplierNetCostPkr : 0,
-    commissionPkr: isSuperAdmin ? application.commissionPkr : 0,
-    internalAdminNotes: isSuperAdmin ? application.internalAdminNotes : null,
-  }
+  const rateHints = isSuperAdmin
+    ? (() => {
+        const rateHintInput = {
+          includeVisa: application.includeVisa,
+          includeHotels: application.includeHotels,
+          includeTransport: application.includeTransport,
+          includeZiyarat: application.includeZiyarat,
+          totalKsaDays: application.totalKsaDays,
+          ksaArrivalDate: application.ksaArrivalDate,
+          ksaDepartureDate: application.ksaDepartureDate,
+          totalPassportCount: application.totalPassportCount,
+          bedAndSeatCount: application.bedAndSeatCount,
+          lockedVisaRatePerPersonPkr: application.lockedVisaRatePerPersonPkr,
+          ziyaratScope: application.ziyaratScope,
+          ziyaratVehicleId: application.ziyaratVehicleId,
+          hotelStays: application.hotelStays.map((s) => ({
+            city: s.city,
+            hotelId: s.hotelId,
+            nights: s.nights,
+            roomCategory: s.roomCategory,
+            sharedRoomType:
+              s.sharedRoomType as RateHintStayInput["sharedRoomType"],
+            privateRoomAllocation: s.privateRoomAllocation,
+            mealPlan: s.mealPlan,
+            includeBreakfast: s.includeBreakfast,
+            includeLunch: s.includeLunch,
+            includeDinner: s.includeDinner,
+          })),
+          transportSegments: application.transportSegments.map((s) => ({
+            sectorId: s.sectorId,
+            vehicleId: s.vehicleId,
+            serviceType: s.serviceType,
+            vehicleQuantity: s.vehicleQuantity,
+          })),
+        }
+
+        return calculateApplicationRateHints(
+          rateHintInput,
+          {
+            hotels,
+            vehicles,
+            transportSectors,
+            transportRates,
+            visaRates,
+          },
+          sarToPkrRate
+        )
+      })()
+    : null
+
+  // T-061: Deep-redact wholesale net cost, commission, supplier attribution, SAR tariffs & internal notes for non-super_admin
+  const safeDossierApplication = isSuperAdmin
+    ? application
+    : {
+        ...application,
+        supplierId: null,
+        supplier: null,
+        supplierNetCostPkr: 0,
+        commissionPkr: 0,
+        internalAdminNotes: null,
+        ziyaratVehicle: application.ziyaratVehicle
+          ? {
+              ...application.ziyaratVehicle,
+              defaultRateSar: 0,
+              ziyaratRateSar: 0,
+            }
+          : null,
+        groupPackage: application.groupPackage
+          ? {
+              ...application.groupPackage,
+              supplierId: null,
+              vendorExternalRef: null,
+              netSharingPkr: null,
+              netQuintPkr: null,
+              netQuadPkr: null,
+              netTriplePkr: null,
+              netDoublePkr: null,
+              netChildWithoutBedPkr: null,
+              netInfantPkr: null,
+              markupMode: null,
+              markupValue: null,
+              lastSyncedAt: null,
+              multiHotelOptions: (
+                application.groupPackage.multiHotelOptions ?? []
+              ).map((opt) => ({
+                ...opt,
+                vendorExternalRef: undefined,
+                netSharingPkr: null,
+                netQuintPkr: null,
+                netQuadPkr: null,
+                netTriplePkr: null,
+                netDoublePkr: null,
+              })),
+              makkahHotel: application.groupPackage.makkahHotel
+                ? {
+                    ...application.groupPackage.makkahHotel,
+                    sharingPriceSar: 0,
+                    roomPriceSar: 0,
+                    quadPriceSar: 0,
+                    triplePriceSar: 0,
+                    doublePriceSar: 0,
+                    breakfastPriceSarPerPax: 0,
+                    lunchPriceSarPerPax: 0,
+                    dinnerPriceSarPerPax: 0,
+                    fullBoardPriceSarPerPax: 0,
+                  }
+                : null,
+              madinahHotel: application.groupPackage.madinahHotel
+                ? {
+                    ...application.groupPackage.madinahHotel,
+                    sharingPriceSar: 0,
+                    roomPriceSar: 0,
+                    quadPriceSar: 0,
+                    triplePriceSar: 0,
+                    doublePriceSar: 0,
+                    breakfastPriceSarPerPax: 0,
+                    lunchPriceSarPerPax: 0,
+                    dinnerPriceSarPerPax: 0,
+                    fullBoardPriceSarPerPax: 0,
+                  }
+                : null,
+            }
+          : null,
+        groupDeparture: application.groupDeparture
+          ? {
+              ...application.groupDeparture,
+              vendorExternalRef: null,
+              lastSyncedAt: null,
+            }
+          : null,
+        groupTicket: application.groupTicket
+          ? {
+              ...application.groupTicket,
+              supplierId: null,
+              vendorExternalRef: null,
+              upstreamSource: null,
+              netAdultPkr: null,
+              netChildPkr: null,
+              netInfantPkr: null,
+              markupMode: null,
+              markupValue: null,
+              lastSyncedAt: null,
+            }
+          : null,
+        hotelStays: application.hotelStays.map((stay) => ({
+          ...stay,
+          hotel: {
+            ...stay.hotel,
+            sharingPriceSar: 0,
+            roomPriceSar: 0,
+            quadPriceSar: 0,
+            triplePriceSar: 0,
+            doublePriceSar: 0,
+            breakfastPriceSarPerPax: 0,
+            lunchPriceSarPerPax: 0,
+            dinnerPriceSarPerPax: 0,
+            fullBoardPriceSarPerPax: 0,
+          },
+        })),
+        transportSegments: application.transportSegments.map((seg) => ({
+          ...seg,
+          sector: {
+            ...seg.sector,
+            sharedBusRateSarPerPax: 0,
+            terminalParkingFeeSar: 0,
+          },
+          vehicle: {
+            ...seg.vehicle,
+            defaultRateSar: 0,
+            ziyaratRateSar: 0,
+          },
+        })),
+      }
 
   const safeSuppliers = isSuperAdmin
     ? suppliers.map((s) => ({
@@ -231,6 +378,31 @@ export default async function ApplicationDetailPage({
     internalAdminNotes: isSuperAdmin ? application.internalAdminNotes : null,
     voucherToken: application.voucherToken,
   }
+
+  const mappedPaymentsHistory = paymentsHistory.map((p) => {
+    let receiptProxyUrl: string | null = null
+    if (p.receiptR2Key) {
+      try {
+        receiptProxyUrl = buildMediaProxyPath(p.receiptR2Key)
+      } catch {
+        receiptProxyUrl = null
+      }
+    }
+    return {
+      id: p.id,
+      entryType: p.entryType,
+      amountPkr: p.amountPkr,
+      paymentMethod: p.paymentMethod,
+      bankReference: p.bankReference,
+      receiptR2Key: p.receiptR2Key,
+      receiptProxyUrl,
+      notes: p.notes,
+      verifiedAt: p.verifiedAt,
+      voidedAt: p.voidedAt,
+      voidReason: p.voidReason,
+      createdAt: p.createdAt,
+    }
+  })
 
   return (
     <div className="flex flex-col gap-6">
@@ -282,7 +454,7 @@ export default async function ApplicationDetailPage({
         <div className="lg:col-span-5">
           <BookingPricingAndPaymentCard
             application={ledgerApplication}
-            paymentsHistory={paymentsHistory}
+            paymentsHistory={mappedPaymentsHistory}
             currentUserRole={session.user.role}
             rateHints={rateHints}
             sarToPkrRate={sarToPkrRate}

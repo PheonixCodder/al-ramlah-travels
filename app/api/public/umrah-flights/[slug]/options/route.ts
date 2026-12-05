@@ -16,6 +16,7 @@ const VALID_BANDS = new Set<UmrahDistanceBand>([
 ])
 
 const queryParamsSchema = z.object({
+  departureId: z.string().uuid().optional(),
   roomType: z
     .enum(["any", "sharing", "quad", "triple", "double", "quint"])
     .default("any"),
@@ -58,6 +59,7 @@ export async function GET(
 
   const sp = new URL(request.url).searchParams
   const parsedBase = queryParamsSchema.safeParse({
+    departureId: sp.get("departureId") ?? undefined,
     roomType: sp.get("roomType") ?? sp.get("room") ?? undefined,
     hotelSearch: sp.get("hotelSearch") ?? sp.get("q") ?? undefined,
     sort: sp.get("sort") ?? undefined,
@@ -90,6 +92,7 @@ export async function GET(
   )
 
   const result = await queryPublicFlightHotelOptions(cleanSlug, {
+    departureId: parsedBase.data.departureId,
     roomType: parsedBase.data.roomType as UmrahRoomTypeFilter,
     hotelSearch: parsedBase.data.hotelSearch,
     makkahDistanceBands,

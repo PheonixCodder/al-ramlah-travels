@@ -5,11 +5,13 @@ import { withTransaction } from "@/db"
 import { recordAuditLog } from "@/lib/audit-log"
 import { getAuthenticatedAdminOrNull } from "@/lib/auth-guard"
 import { ingestVendorSyncPayloadTx } from "@/lib/domain/vendor-sync"
-import { extractClientIp } from "@/lib/rate-limit"
+import { enforceRateLimit, extractClientIp } from "@/lib/rate-limit"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
 import { alRamlahVendorSyncPayloadV2Schema } from "@/lib/validations/vendor-sync"
 
 export const dynamic = "force-dynamic"
+
+const MAX_VENDOR_SYNC_BODY_BYTES = 10 * 1024 * 1024 // 10 MB
 
 function constantTimeTokenMatch(provided: string, expected: string): boolean {
   const a = Buffer.from(provided, "utf8")
@@ -70,9 +72,61 @@ export async function POST(request: Request) {
     actorRole = adminSession.user.role
   }
 
+  const clientIp = extractClientIp(request.headers)
+  const rateLimit = await enforceRateLimit("admin:vendor-sync", clientIp, {
+    max: 30,
+    windowSec: 60,
+  })
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Rate limit exceeded for vendor sync. Retry in ${rateLimit.retryAfterSec}s.`,
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rateLimit.retryAfterSec),
+        },
+      }
+    )
+  }
+
+  const rawContentLength = request.headers.get("content-length")
+  if (rawContentLength) {
+    const declaredBytes = Number.parseInt(rawContentLength, 10)
+    if (
+      Number.isFinite(declaredBytes) &&
+      declaredBytes > MAX_VENDOR_SYNC_BODY_BYTES
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Payload too large (max 10MB)." },
+        { status: 413, headers: { "Cache-Control": "no-store" } }
+      )
+    }
+  }
+
+  let rawText: string
+  try {
+    rawText = await request.text()
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "Invalid request body." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    )
+  }
+
+  if (Buffer.byteLength(rawText, "utf8") > MAX_VENDOR_SYNC_BODY_BYTES) {
+    return NextResponse.json(
+      { success: false, error: "Payload too large (max 10MB)." },
+      { status: 413, headers: { "Cache-Control": "no-store" } }
+    )
+  }
+
   let body: unknown
   try {
-    body = (await request.json()) as unknown
+    body = JSON.parse(rawText) as unknown
   } catch {
     return NextResponse.json(
       { success: false, error: "Invalid JSON request body." },
@@ -92,8 +146,6 @@ export async function POST(request: Request) {
       { status: 400, headers: { "Cache-Control": "no-store" } }
     )
   }
-
-  const clientIp = extractClientIp(request.headers)
 
   try {
     const summary = await withTransaction(async (tx) => {

@@ -105,7 +105,7 @@ export const groupPackages = pgTable(
       .notNull()
       .default(65000),
     supplierId: uuid("supplier_id").references(() => suppliers.id, {
-      onDelete: "set null",
+      onDelete: "restrict",
     }),
     vendorExternalRef: varchar("vendor_external_ref", { length: 160 }),
     netSharingPkr: bigint("net_sharing_pkr", { mode: "number" }),
@@ -119,6 +119,8 @@ export const groupPackages = pgTable(
     netInfantPkr: bigint("net_infant_pkr", { mode: "number" }),
     markupMode: markupModeEnum("markup_mode"),
     markupValue: integer("markup_value"),
+    hasCustomMarkup: boolean("has_custom_markup").notNull().default(false),
+    isCuratedInStudio: boolean("is_curated_in_studio").notNull().default(false),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     giftedInclusions: jsonb("gifted_inclusions")
       .$type<string[]>()
@@ -190,6 +192,7 @@ export const groupDepartures = pgTable(
     returnDate: date("return_date").notNull(),
     totalSeats: integer("total_seats").notNull(),
     bookedSeats: integer("booked_seats").notNull().default(0),
+    vendorReportedSeats: integer("vendor_reported_seats"),
     status: groupDepartureStatusEnum("status").notNull().default("open"),
     quadPriceOverridePkr: bigint("quad_price_override_pkr", { mode: "number" }),
     triplePriceOverridePkr: bigint("triple_price_override_pkr", {
@@ -227,7 +230,7 @@ export const groupDepartures = pgTable(
     index("idx_departure_status").on(table.status),
     check(
       "chk_group_departures_seats_and_dates",
-      sql`${table.totalSeats} > 0 AND ${table.bookedSeats} >= 0 AND ${table.bookedSeats} <= ${table.totalSeats} AND ${table.returnDate} >= ${table.departureDate}`
+      sql`${table.totalSeats} > 0 AND ${table.bookedSeats} >= 0 AND ${table.bookedSeats} <= ${table.totalSeats} AND (${table.vendorReportedSeats} IS NULL OR ${table.vendorReportedSeats} >= 0) AND ${table.returnDate} >= ${table.departureDate}`
     ),
   ]
 )
@@ -264,6 +267,7 @@ export const groupTickets = pgTable(
     mealIncluded: boolean("meal_included").notNull().default(false),
     totalSeats: integer("total_seats").notNull(),
     bookedSeats: integer("booked_seats").notNull().default(0),
+    vendorReportedSeats: integer("vendor_reported_seats"),
     status: groupDepartureStatusEnum("status").notNull().default("open"),
     adultPricePkr: bigint("adult_price_pkr", { mode: "number" }).notNull(),
     childPricePkr: bigint("child_price_pkr", { mode: "number" })
@@ -273,7 +277,7 @@ export const groupTickets = pgTable(
       .notNull()
       .default(0),
     supplierId: uuid("supplier_id").references(() => suppliers.id, {
-      onDelete: "set null",
+      onDelete: "restrict",
     }),
     vendorExternalRef: varchar("vendor_external_ref", { length: 160 }),
     upstreamSource: varchar("upstream_source", { length: 64 }),
@@ -282,6 +286,7 @@ export const groupTickets = pgTable(
     netInfantPkr: bigint("net_infant_pkr", { mode: "number" }),
     markupMode: markupModeEnum("markup_mode"),
     markupValue: integer("markup_value"),
+    hasCustomMarkup: boolean("has_custom_markup").notNull().default(false),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     isFeatured: boolean("is_featured").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
@@ -304,7 +309,7 @@ export const groupTickets = pgTable(
     index("idx_group_tickets_supplier").on(table.supplierId),
     check(
       "chk_group_tickets_seats_and_prices",
-      sql`${table.totalSeats} > 0 AND ${table.bookedSeats} >= 0 AND ${table.bookedSeats} <= ${table.totalSeats} AND ${table.adultPricePkr} > 0 AND ${table.childPricePkr} >= 0 AND ${table.infantPricePkr} >= 0 AND (${table.returnDate} IS NULL OR ${table.returnDate} >= ${table.outboundDate})`
+      sql`${table.totalSeats} > 0 AND ${table.bookedSeats} >= 0 AND ${table.bookedSeats} <= ${table.totalSeats} AND (${table.vendorReportedSeats} IS NULL OR ${table.vendorReportedSeats} >= 0) AND ${table.adultPricePkr} > 0 AND ${table.childPricePkr} >= 0 AND ${table.infantPricePkr} >= 0 AND (NOT ${table.isRoundTrip} OR (${table.returnDate} IS NOT NULL AND ${table.returnDate} >= ${table.outboundDate})) AND (${table.returnDate} IS NULL OR ${table.returnDate} >= ${table.outboundDate})`
     ),
   ]
 )

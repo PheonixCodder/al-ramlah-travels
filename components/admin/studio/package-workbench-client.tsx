@@ -1000,22 +1000,38 @@ function FlightPackageRowCard({
 
           {/* Controls */}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <div className="flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 px-2.5 py-1">
-              <Switch
-                checked={pkg.isActive}
-                disabled={isToggleBusy}
-                aria-label={`Toggle ${pkg.title} live visibility`}
-                onCheckedChange={onToggleActive}
-              />
-              <span
+            {isSuperAdmin ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 px-2.5 py-1">
+                <Switch
+                  checked={pkg.isActive}
+                  disabled={isToggleBusy}
+                  aria-label={`Toggle ${pkg.title} live visibility`}
+                  onCheckedChange={onToggleActive}
+                />
+                <span
+                  className={cn(
+                    "text-[11px] font-semibold",
+                    pkg.isActive
+                      ? "text-status-success"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {pkg.isActive ? "Live" : "Hidden"}
+                </span>
+              </div>
+            ) : (
+              <Badge
+                variant="outline"
                 className={cn(
                   "text-[11px] font-semibold",
-                  pkg.isActive ? "text-status-success" : "text-muted-foreground"
+                  pkg.isActive
+                    ? "border-status-success-border bg-status-success-bg text-status-success"
+                    : "border-border bg-secondary text-muted-foreground"
                 )}
               >
                 {pkg.isActive ? "Live" : "Hidden"}
-              </span>
-            </div>
+              </Badge>
+            )}
 
             <Button
               type="button"
@@ -1039,27 +1055,34 @@ function FlightPackageRowCard({
               )}
             </Button>
 
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onEdit}
-              className="cursor-pointer gap-1 text-xs font-semibold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Edit2 className="size-3.5 text-gold-text" aria-hidden="true" />
-              <span>Edit</span>
-            </Button>
+            {isSuperAdmin && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={onEdit}
+                  className="cursor-pointer gap-1 text-xs font-semibold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Edit2
+                    className="size-3.5 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>Edit</span>
+                </Button>
 
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`Delete ${pkg.title}`}
-              onClick={onDeletePackage}
-              className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Trash2 className="size-3.5" aria-hidden="true" />
-            </Button>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Delete ${pkg.title}`}
+                  onClick={onDeletePackage}
+                  className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -1160,7 +1183,7 @@ function FlightPackageRowCard({
               </div>
             )}
 
-            {drawerTab === "batches" && pkg.id && (
+            {isSuperAdmin && drawerTab === "batches" && pkg.id && (
               <DepartureBatchDialog
                 packageId={pkg.id}
                 cities={departureCities}
@@ -1483,7 +1506,9 @@ function FlightPackageRowCard({
                   <EmptyDescription className="text-xs">
                     {isLandOnly
                       ? "Land-only packages do not require flight departure batches."
-                      : "Use Add Batch above to publish seats."}
+                      : isSuperAdmin
+                        ? "Use Add Batch above to publish seats."
+                        : "Ask a Super Administrator to publish departure batches."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -1502,7 +1527,11 @@ function FlightPackageRowCard({
                         Flights &amp; Baggage
                       </TableHead>
                       <TableHead className="px-3 py-2">Seats</TableHead>
-                      <TableHead className="px-3 py-2 text-right">Actions</TableHead>
+                      {isSuperAdmin && (
+                        <TableHead className="px-3 py-2 text-right">
+                          Actions
+                        </TableHead>
+                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1551,66 +1580,68 @@ function FlightPackageRowCard({
                           <TableCell className="px-3 py-2.5 font-mono tabular-nums">
                             <strong>{remaining}</strong> / {batch.totalSeats}
                           </TableCell>
-                          <TableCell className="px-3 py-2.5 text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              {batch.id && (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  onClick={() => onCloneBatch(batch)}
-                                  className="cursor-pointer gap-1 border-gold-border text-[11px] font-semibold text-primary"
-                                >
-                                  <Copy
-                                    className="size-3 text-gold-text"
-                                    aria-hidden="true"
+                          {isSuperAdmin && (
+                            <TableCell className="px-3 py-2.5 text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                {batch.id && (
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => onCloneBatch(batch)}
+                                    className="cursor-pointer gap-1 border-gold-border text-[11px] font-semibold text-primary"
+                                  >
+                                    <Copy
+                                      className="size-3 text-gold-text"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Clone</span>
+                                  </Button>
+                                )}
+                                {pkg.id && (
+                                  <DepartureBatchDialog
+                                    batch={batch}
+                                    packageId={pkg.id}
+                                    cities={departureCities}
+                                    todayPktIso={todayPktIso}
+                                    defaultDurationDays={pkg.durationDays}
+                                    onSaved={onBatchSaved}
+                                    trigger={
+                                      <Button
+                                        type="button"
+                                        size="icon-xs"
+                                        variant="ghost"
+                                        aria-label={`Edit batch ${batch.batchCode}`}
+                                        className="cursor-pointer text-muted-foreground hover:text-foreground"
+                                      >
+                                        <Edit2
+                                          className="size-3.5"
+                                          aria-hidden="true"
+                                        />
+                                      </Button>
+                                    }
                                   />
-                                  <span>Clone</span>
-                                </Button>
-                              )}
-                              {pkg.id && (
-                                <DepartureBatchDialog
-                                  batch={batch}
-                                  packageId={pkg.id}
-                                  cities={departureCities}
-                                  todayPktIso={todayPktIso}
-                                  defaultDurationDays={pkg.durationDays}
-                                  onSaved={onBatchSaved}
-                                  trigger={
-                                    <Button
-                                      type="button"
-                                      size="icon-xs"
-                                      variant="ghost"
-                                      aria-label={`Edit batch ${batch.batchCode}`}
-                                      className="cursor-pointer text-muted-foreground hover:text-foreground"
-                                    >
-                                      <Edit2
-                                        className="size-3.5"
-                                        aria-hidden="true"
-                                      />
-                                    </Button>
-                                  }
-                                />
-                              )}
-                              {batch.id && (
-                                <Button
-                                  type="button"
-                                  size="icon-xs"
-                                  variant="ghost"
-                                  aria-label={`Delete batch ${batch.batchCode}`}
-                                  onClick={() =>
-                                    onDeleteBatch(batch.id!, batch.batchCode)
-                                  }
-                                  className="cursor-pointer text-status-danger hover:bg-status-danger-bg"
-                                >
-                                  <Trash2
-                                    className="size-3.5"
-                                    aria-hidden="true"
-                                  />
-                                </Button>
-                              )}
-                            </div>
-                          </TableCell>
+                                )}
+                                {batch.id && (
+                                  <Button
+                                    type="button"
+                                    size="icon-xs"
+                                    variant="ghost"
+                                    aria-label={`Delete batch ${batch.batchCode}`}
+                                    onClick={() =>
+                                      onDeleteBatch(batch.id!, batch.batchCode)
+                                    }
+                                    className="cursor-pointer text-status-danger hover:bg-status-danger-bg"
+                                  >
+                                    <Trash2
+                                      className="size-3.5"
+                                      aria-hidden="true"
+                                    />
+                                  </Button>
+                                )}
+                              </div>
+                            </TableCell>
+                          )}
                         </TableRow>
                       )
                     })}
@@ -1664,6 +1695,7 @@ export function PackageWorkbenchClient({
       : internalEditingPkg
 
   function openCreateBuilder() {
+    if (!isSuperAdmin) return
     if (onEditingPackageChange) {
       onEditingPackageChange(null)
     } else {
@@ -1677,6 +1709,7 @@ export function PackageWorkbenchClient({
   }
 
   function openEditBuilder(pkg: StudioPackageRecord) {
+    if (!isSuperAdmin) return
     if (onEditingPackageChange) {
       onEditingPackageChange(pkg)
     } else {
@@ -2243,15 +2276,17 @@ export function PackageWorkbenchClient({
               </Select>
             )}
 
-            <Button
-              type="button"
-              size="sm"
-              onClick={openCreateBuilder}
-              className="h-9 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Plus className="size-3.5 text-gold" aria-hidden="true" />
-              <span>New Manual Package</span>
-            </Button>
+            {isSuperAdmin && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={openCreateBuilder}
+                className="h-9 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Plus className="size-3.5 text-gold" aria-hidden="true" />
+                <span>New Manual Package</span>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -2329,17 +2364,19 @@ export function PackageWorkbenchClient({
               UpSky, and TFC Tours.
             </EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <Button
-              type="button"
-              size="sm"
-              onClick={openCreateBuilder}
-              className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Plus className="size-3.5 text-gold" aria-hidden="true" />
-              <span>New Manual Package</span>
-            </Button>
-          </EmptyContent>
+          {isSuperAdmin && (
+            <EmptyContent>
+              <Button
+                type="button"
+                size="sm"
+                onClick={openCreateBuilder}
+                className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Plus className="size-3.5 text-gold" aria-hidden="true" />
+                <span>New Manual Package</span>
+              </Button>
+            </EmptyContent>
+          )}
         </Empty>
       ) : filteredPackages.length === 0 ? (
         <Empty className="border border-dashed border-border bg-card p-8">
@@ -2488,153 +2525,157 @@ export function PackageWorkbenchClient({
         </div>
       )}
 
-      {/* 3-Step Slide-Over Package & Batch Builder */}
-      <PackageBuilderSheet
-        open={isBuilderOpen}
-        onOpenChange={setBuilderOpenState}
-        pkg={currentEditingPkg}
-        airlines={airlines}
-        hotels={hotels}
-        departureCities={departureCities}
-        todayPktIso={todayPktIso}
-        onSaved={(savedPkg) => {
-          setPackages((prev) => {
-            const exists = prev.some((p) => p.id === savedPkg.id)
-            if (exists) {
-              return prev.map((p) =>
-                p.id === savedPkg.id
-                  ? {
-                      ...savedPkg,
-                      optionsCount: savedPkg.multiHotelOptions?.length
-                        ? 1 + savedPkg.multiHotelOptions.length
-                        : 1,
-                    }
-                  : p
-              )
-            }
-            return [
-              {
-                ...savedPkg,
-                optionsCount: savedPkg.multiHotelOptions?.length
-                  ? 1 + savedPkg.multiHotelOptions.length
-                  : 1,
-              },
-              ...prev,
-            ]
-          })
-          if (savedPkg.id) {
-            void queryClient.invalidateQueries({
-              queryKey: ["admin-flight-options", savedPkg.id],
-            })
-          }
-          const savedMsg = `Saved package "${savedPkg.title}" with ${savedPkg.departures.length} departure ${savedPkg.departures.length === 1 ? "batch" : "batches"}.`
-          setNotice({ type: "success", text: savedMsg })
-          toast.add({
-            title: "Umrah package saved",
-            description: savedMsg,
-            type: "success",
-          })
-          router.refresh()
-        }}
-      />
-
-      {/* Clone Batch to Gateways Dialog */}
-      <Dialog
-        open={Boolean(cloneTarget)}
-        onOpenChange={(open) => {
-          if (!open) setCloneTarget(null)
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          {cloneTarget && (
-            <CloneBatchDialogBody
-              key={cloneTarget.batch.id ?? cloneTarget.batch.batchCode}
-              pkg={cloneTarget.pkg}
-              sourceBatch={cloneTarget.batch}
-              cities={departureCities}
-              onCancel={() => setCloneTarget(null)}
-              onCloned={(clonedBatches) => {
-                const targetPkgId = cloneTarget.pkg.id
-                setPackages((prev) =>
-                  prev.map((p) =>
-                    p.id === targetPkgId
+      {isSuperAdmin && (
+        <>
+          {/* 3-Step Slide-Over Package & Batch Builder */}
+          <PackageBuilderSheet
+            open={isBuilderOpen}
+            onOpenChange={setBuilderOpenState}
+            pkg={currentEditingPkg}
+            airlines={airlines}
+            hotels={hotels}
+            departureCities={departureCities}
+            todayPktIso={todayPktIso}
+            onSaved={(savedPkg) => {
+              setPackages((prev) => {
+                const exists = prev.some((p) => p.id === savedPkg.id)
+                if (exists) {
+                  return prev.map((p) =>
+                    p.id === savedPkg.id
                       ? {
-                          ...p,
-                          departures: [...p.departures, ...clonedBatches],
+                          ...savedPkg,
+                          optionsCount: savedPkg.multiHotelOptions?.length
+                            ? 1 + savedPkg.multiHotelOptions.length
+                            : 1,
                         }
                       : p
                   )
-                )
-                setCloneTarget(null)
-                const cloneMsg = `Cloned ${clonedBatches.map((b) => b.batchCode).join(", ")} cleanly.`
-                setNotice({ type: "success", text: cloneMsg })
-                toast.add({
-                  title: "Batches cloned",
-                  description: cloneMsg,
-                  type: "success",
-                })
-                router.refresh()
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirmation AlertDialog */}
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) {
-            setDeleteTarget(null)
-          }
-        }}
-      >
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
-              <AlertTriangle aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle className="font-sans text-base font-bold text-status-danger">
-              {deleteTarget?.kind === "package"
-                ? "Delete Group Package"
-                : "Delete Departure Batch"}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-muted-foreground">
-              {deleteTarget?.kind === "package"
-                ? `Delete "${deleteTarget.title}" and its batches? Packages with active pilgrim applications are deactivated safely instead.`
-                : deleteTarget
-                  ? `Delete departure batch "${deleteTarget.batchCode}"? Batches with existing pilgrim applications will be closed instead.`
-                  : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={deleteMutation.isPending}
-              className="cursor-pointer text-xs"
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteMutation.isPending}
-              onClick={() => {
-                if (deleteTarget) {
-                  deleteMutation.mutate(deleteTarget)
                 }
-              }}
-              className="cursor-pointer gap-1.5 text-xs font-semibold"
-            >
-              {deleteMutation.isPending && (
-                <Loader2
-                  className="size-3.5 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
+                return [
+                  {
+                    ...savedPkg,
+                    optionsCount: savedPkg.multiHotelOptions?.length
+                      ? 1 + savedPkg.multiHotelOptions.length
+                      : 1,
+                  },
+                  ...prev,
+                ]
+              })
+              if (savedPkg.id) {
+                void queryClient.invalidateQueries({
+                  queryKey: ["admin-flight-options", savedPkg.id],
+                })
+              }
+              const savedMsg = `Saved package "${savedPkg.title}" with ${savedPkg.departures.length} departure ${savedPkg.departures.length === 1 ? "batch" : "batches"}.`
+              setNotice({ type: "success", text: savedMsg })
+              toast.add({
+                title: "Umrah package saved",
+                description: savedMsg,
+                type: "success",
+              })
+              router.refresh()
+            }}
+          />
+
+          {/* Clone Batch to Gateways Dialog */}
+          <Dialog
+            open={Boolean(cloneTarget)}
+            onOpenChange={(open) => {
+              if (!open) setCloneTarget(null)
+            }}
+          >
+            <DialogContent className="sm:max-w-md">
+              {cloneTarget && (
+                <CloneBatchDialogBody
+                  key={cloneTarget.batch.id ?? cloneTarget.batch.batchCode}
+                  pkg={cloneTarget.pkg}
+                  sourceBatch={cloneTarget.batch}
+                  cities={departureCities}
+                  onCancel={() => setCloneTarget(null)}
+                  onCloned={(clonedBatches) => {
+                    const targetPkgId = cloneTarget.pkg.id
+                    setPackages((prev) =>
+                      prev.map((p) =>
+                        p.id === targetPkgId
+                          ? {
+                              ...p,
+                              departures: [...p.departures, ...clonedBatches],
+                            }
+                          : p
+                      )
+                    )
+                    setCloneTarget(null)
+                    const cloneMsg = `Cloned ${clonedBatches.map((b) => b.batchCode).join(", ")} cleanly.`
+                    setNotice({ type: "success", text: cloneMsg })
+                    toast.add({
+                      title: "Batches cloned",
+                      description: cloneMsg,
+                      type: "success",
+                    })
+                    router.refresh()
+                  }}
                 />
               )}
-              <span>Confirm Delete</span>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </DialogContent>
+          </Dialog>
+
+          {/* Delete Confirmation AlertDialog */}
+          <AlertDialog
+            open={Boolean(deleteTarget)}
+            onOpenChange={(open) => {
+              if (!open && !deleteMutation.isPending) {
+                setDeleteTarget(null)
+              }
+            }}
+          >
+            <AlertDialogContent className="sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogMedia className="bg-status-danger-bg text-status-danger">
+                  <AlertTriangle aria-hidden="true" />
+                </AlertDialogMedia>
+                <AlertDialogTitle className="font-sans text-base font-bold text-status-danger">
+                  {deleteTarget?.kind === "package"
+                    ? "Delete Group Package"
+                    : "Delete Departure Batch"}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-xs text-muted-foreground">
+                  {deleteTarget?.kind === "package"
+                    ? `Delete "${deleteTarget.title}" and its batches? Packages with active pilgrim applications are deactivated safely instead.`
+                    : deleteTarget
+                      ? `Delete departure batch "${deleteTarget.batchCode}"? Batches with existing pilgrim applications will be closed instead.`
+                      : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel
+                  disabled={deleteMutation.isPending}
+                  className="cursor-pointer text-xs"
+                >
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={deleteMutation.isPending}
+                  onClick={() => {
+                    if (deleteTarget) {
+                      deleteMutation.mutate(deleteTarget)
+                    }
+                  }}
+                  className="cursor-pointer gap-1.5 text-xs font-semibold"
+                >
+                  {deleteMutation.isPending && (
+                    <Loader2
+                      className="size-3.5 animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>Confirm Delete</span>
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
     </div>
   )
 }

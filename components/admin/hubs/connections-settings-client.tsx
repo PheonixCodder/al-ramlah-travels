@@ -25,11 +25,13 @@ import {
 } from "lucide-react"
 
 import {
-  disconnectSocialIntegrationAction,
+  disconnectSettingsSocialIntegrationAction,
+  refreshSettingsSocialTokenAction,
+  saveSettingsManualSocialIntegrationAction,
+  selectSettingsSocialAccountCandidateAction,
+} from "@/app/actions/catalog"
+import {
   getPendingSocialAccountCandidatesAction,
-  refreshSocialIntegrationTokenAction,
-  saveManualSocialIntegrationAction,
-  selectSocialAccountCandidateAction,
   type SafeSocialIntegration,
 } from "@/app/actions/social-scheduler"
 import {
@@ -584,7 +586,7 @@ export function ConnectionsSettingsClient({
     setCandidateError(null)
 
     try {
-      const res = await selectSocialAccountCandidateAction({
+      const res = await selectSettingsSocialAccountCandidateAction({
         provider: candidateProvider ?? undefined,
         integrationId: candidateIntegrationId,
         internalAccountId: selectedCandidateInternalId,
@@ -627,7 +629,7 @@ export function ConnectionsSettingsClient({
   const handleRefreshSingleToken = async (integrationId: string) => {
     setRefreshingTokenId(integrationId)
     try {
-      const res = await refreshSocialIntegrationTokenAction({ integrationId })
+      const res = await refreshSettingsSocialTokenAction({ integrationId })
       if (res.success) {
         toast.add({ title: "OAuth token refreshed", type: "success" })
         startTransition(() => {
@@ -651,7 +653,7 @@ export function ConnectionsSettingsClient({
   const handleSweepExpiringTokens = async () => {
     setIsSweepingTokens(true)
     try {
-      const res = await refreshSocialIntegrationTokenAction({ withinHours: 168 })
+      const res = await refreshSettingsSocialTokenAction({ withinHours: 168 })
       if (res.success) {
         toast.add({ title: "Expiring tokens refreshed", type: "success" })
         startTransition(() => {
@@ -695,7 +697,7 @@ export function ConnectionsSettingsClient({
     setManualError(null)
 
     try {
-      const result = await saveManualSocialIntegrationAction({
+      const result = await saveSettingsManualSocialIntegrationAction({
         provider: manualProvider,
         name: manualName.trim() || `Al Ramlah ${manualProvider}`,
         handle: manualHandle.trim() || undefined,
@@ -744,7 +746,7 @@ export function ConnectionsSettingsClient({
     const target = disconnectTarget
     setDisconnectingId(target.id)
     try {
-      const res = await disconnectSocialIntegrationAction({
+      const res = await disconnectSettingsSocialIntegrationAction({
         integrationId: target.id,
       })
       if (res.success) {

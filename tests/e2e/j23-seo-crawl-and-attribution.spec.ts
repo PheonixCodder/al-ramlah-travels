@@ -379,6 +379,11 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
     // Note: `?departureCity=LHE` prefilled `#lead-city` to "Lahore"! Verify prefill worked:
     await expect(plannerSection.locator("#lead-city")).toHaveValue("Lahore")
 
+    const brnCheckbox = plannerSection.locator("#lead-visa-brn-confirm")
+    await expect(brnCheckbox).toBeVisible()
+    await brnCheckbox.click()
+    await expect(brnCheckbox).toHaveAttribute("aria-checked", "true")
+
     await plannerSection
       .getByRole("button", { name: /Confirm & Submit Visa Booking/i })
       .click()

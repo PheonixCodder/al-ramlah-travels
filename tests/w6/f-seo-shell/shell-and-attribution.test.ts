@@ -263,9 +263,18 @@ describe("W6B F-SEO-SHELL: Crawlable Shell, Planner URL Prefill Invariants & 7-C
     assert.equal(ziyaratState.ziyaratScope, "makkah_only")
     assert.deepEqual(ziyaratState.selectedPlaceIds, [ZIYARAT_MAKKAH_UUID])
 
-    // 5. Invalid/unsupported query values are safely ignored
+    // 5. All 8 Pakistan gateways (including PEW) hydrate cleanly with arrival/nights/adults; unsupported gateway codes are ignored
+    const pewPrefill = parsePlannerUrlPrefill(
+      "?departureCity=PEW&arrivalDate=2027-03-10&nights=14&adults=2"
+    )
+    assert.equal(pewPrefill.hasAnyOverride, true)
+    assert.equal(pewPrefill.departureCity, "PEW")
+    assert.equal(pewPrefill.arrivalDate, "2027-03-10")
+    assert.equal(pewPrefill.departureDate, "2027-03-24")
+    assert.equal(pewPrefill.adults, 2)
+
     const invalidPrefill = parsePlannerUrlPrefill(
-      "?preset=hacked&departureCity=PEW&hotelId=not-a-uuid"
+      "?preset=hacked&departureCity=XXX&hotelId=not-a-uuid"
     )
     assert.equal(invalidPrefill.hasAnyOverride, false)
     assert.strictEqual(

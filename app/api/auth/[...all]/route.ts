@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm"
 import { toNextJsHandler } from "better-auth/next-js"
-import { NextResponse, type NextRequest } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/db"
 import { user as userTable } from "@/db/schema/auth"
 import { recordAuditLog } from "@/lib/audit-log"
 import { auth } from "@/lib/auth"
-import { extractClientIp } from "@/lib/rate-limit"
+import { extractClientIp, getTrustedProxyIpHeaders } from "@/lib/rate-limit"
 
 const handler = toNextJsHandler(auth)
 
@@ -15,6 +15,30 @@ function isPublicSignUpRoute(pathname: string): boolean {
     normalized === "/api/auth/sign-up" ||
     normalized.startsWith("/api/auth/sign-up/")
   )
+}
+
+function prepareAuthRequest(request: NextRequest): {
+  forwardedRequest: NextRequest
+  sanitizedHeaders: Headers
+  clientIp: string
+} {
+  const sanitizedHeaders = new Headers(request.headers)
+  const hadClientTrustedIpHeader = sanitizedHeaders.has("x-trusted-client-ip")
+  sanitizedHeaders.delete("x-trusted-client-ip")
+
+  const clientIp = extractClientIp(sanitizedHeaders)
+  const needsSynthesizedTrustedHeader = getTrustedProxyIpHeaders().length === 0
+
+  if (needsSynthesizedTrustedHeader) {
+    sanitizedHeaders.set("x-trusted-client-ip", clientIp)
+  }
+
+  const forwardedRequest =
+    needsSynthesizedTrustedHeader || hadClientTrustedIpHeader
+      ? new NextRequest(request, { headers: sanitizedHeaders })
+      : request
+
+  return { forwardedRequest, sanitizedHeaders, clientIp }
 }
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -27,11 +51,14 @@ export async function GET(request: NextRequest): Promise<Response> {
       { status: 403 }
     )
   }
-  return handler.GET(request)
+  const { forwardedRequest } = prepareAuthRequest(request)
+  return handler.GET(forwardedRequest)
 }
 
 export async function POST(request: NextRequest): Promise<Response> {
   const pathname = request.nextUrl.pathname
+  const { forwardedRequest, sanitizedHeaders, clientIp } =
+    prepareAuthRequest(request)
 
   // Defense-in-depth route-level block on public sign-up (`T-004`)
   if (isPublicSignUpRoute(pathname)) {
@@ -39,7 +66,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       action: "auth.public_signup_blocked",
       entityType: "auth_endpoint",
       entityId: pathname,
-      ipAddress: extractClientIp(request.headers),
+      ipAddress: clientIp,
     })
 
     return NextResponse.json(
@@ -59,13 +86,15 @@ export async function POST(request: NextRequest): Promise<Response> {
   let preChangeSession: Awaited<ReturnType<typeof auth.api.getSession>> = null
   if (isChangePasswordRoute) {
     try {
-      preChangeSession = await auth.api.getSession({ headers: request.headers })
+      preChangeSession = await auth.api.getSession({
+        headers: sanitizedHeaders,
+      })
     } catch {
       preChangeSession = null
     }
   }
 
-  const response = await handler.POST(request)
+  const response = await handler.POST(forwardedRequest)
 
   // Clear forced bootstrap password rotation flag after successful `/change-password`
   if (response.ok && isChangePasswordRoute) {
@@ -98,7 +127,7 @@ export async function POST(request: NextRequest): Promise<Response> {
           action: "auth.password_changed",
           entityType: "user",
           entityId: targetUserId,
-          ipAddress: extractClientIp(request.headers),
+          ipAddress: clientIp,
         })
       }
     } catch {

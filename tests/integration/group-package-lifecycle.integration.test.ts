@@ -118,11 +118,13 @@ async function signInAndExtractCookie(
 
 describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards & Regional Batch Cloning", () => {
   const runSuffix = crypto.randomBytes(4).toString("hex")
-  const staffEmail = `pkg-lifecycle-${runSuffix}@alramlahtravels.com`
+  const superAdminEmail = `pkg-lifecycle-super-${runSuffix}@alramlahtravels.com`
+  const staffEmail = `pkg-lifecycle-staff-${runSuffix}@alramlahtravels.com`
   const testPassword = "PkgLifecycleAuditPass!2026"
 
+  let superAdminCookie = ""
+  let superAdminUserId = ""
   let staffCookie = ""
-  let staffUserId = ""
   let lheCityId = ""
   let khiCityId = ""
   let isbCityId = ""
@@ -134,16 +136,25 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
   beforeAll(async () => {
     assertAuditSafeEnvironment()
 
+    const superAdminUser = await provisionStaffAccountInternal({
+      name: "Studio Super Admin",
+      email: superAdminEmail,
+      password: testPassword,
+      role: "super_admin",
+      mustChangePassword: false,
+    })
+    superAdminUserId = superAdminUser.id
+    createdUserIds.push(superAdminUser.id)
+    superAdminCookie = await signInAndExtractCookie(superAdminEmail, testPassword)
+
     const staffUser = await provisionStaffAccountInternal({
-      name: "Studio Operations Staff",
+      name: "Studio Read-Only Staff",
       email: staffEmail,
       password: testPassword,
       role: "staff",
       mustChangePassword: false,
     })
-    staffUserId = staffUser.id
     createdUserIds.push(staffUser.id)
-
     staffCookie = await signInAndExtractCookie(staffEmail, testPassword)
 
     // Ensure LHE, KHI, ISB departure cities exist in hermetic DB
@@ -215,8 +226,8 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     const batchCodeA = `INT-${runSuffix.toUpperCase()}-LHE-01`
     const batchCodeB = `INT-${runSuffix.toUpperCase()}-LHE-99`
 
-    // 1. Create Package A + 1 LHE batch atomically
-    const createRes = await runWithSessionCookie(staffCookie, () =>
+    // 1. Create Package A + 1 LHE batch atomically as super_admin
+    const createRes = await runWithSessionCookie(superAdminCookie, () =>
       upsertGroupPackageWithBatches({
         package: {
           title: `Integration Package A ${runSuffix}`,
@@ -276,7 +287,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
       orderBy: [desc(schema.auditLogs.createdAt)],
     })
     expect(upsertAudit).toBeDefined()
-    expect(upsertAudit?.actorId).toBe(staffUserId)
+    expect(upsertAudit?.actorId).toBe(superAdminUserId)
 
     // Simulate 12 confirmed pilgrim seats in DB to verify FOR UPDATE preservation & TOTAL_BELOW_BOOKED guard
     await db
@@ -285,7 +296,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
       .where(eq(schema.groupDepartures.id, batchAId))
 
     // 2. Reject reducing totalSeats (8) below live bookedSeats (12) — must rollback title update too!
-    const belowBookedRes = await runWithSessionCookie(staffCookie, () =>
+    const belowBookedRes = await runWithSessionCookie(superAdminCookie, () =>
       upsertGroupPackageWithBatches({
         package: {
           id: createRes.id,
@@ -327,7 +338,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     expect(afterRollbackPkg?.title).toBe(`Integration Package A ${runSuffix}`)
 
     // 3. Update Package A with isActive: false -> preserves liveBookedSeats=12 (ignoring stale payload bookedSeats=0) and forces batch status="closed"
-    const deactivateUpdateRes = await runWithSessionCookie(staffCookie, () =>
+    const deactivateUpdateRes = await runWithSessionCookie(superAdminCookie, () =>
       upsertGroupPackageWithBatches({
         package: {
           id: createRes.id,
@@ -366,7 +377,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     }
 
     // 4. Create Package B and verify cross-package restrictToPackageId + DUPLICATE_BATCH_CODE guards
-    const createBRes = await runWithSessionCookie(staffCookie, () =>
+    const createBRes = await runWithSessionCookie(superAdminCookie, () =>
       upsertGroupPackageWithBatches({
         package: {
           title: `Integration Package B ${runSuffix}`,
@@ -400,7 +411,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     createdPackageIds.push(createBRes.id)
 
     // Attempt to hijack Package A's batch ID from inside Package B update -> NOT_FOUND
-    const crossPkgRes = await runWithSessionCookie(staffCookie, () =>
+    const crossPkgRes = await runWithSessionCookie(superAdminCookie, () =>
       upsertGroupPackageWithBatches({
         package: {
           id: createBRes.id,
@@ -437,7 +448,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     }
 
     // Attempt to insert a new batch reusing Package A's batchCodeA -> DUPLICATE_BATCH_CODE
-    const dupDbCodeRes = await runWithSessionCookie(staffCookie, () =>
+    const dupDbCodeRes = await runWithSessionCookie(superAdminCookie, () =>
       upsertGroupPackageWithBatches({
         package: {
           id: createBRes.id,
@@ -477,7 +488,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     const slugClone = `int-pkg-clone-${runSuffix}`
     const sourceCode = `CLN-${runSuffix.toUpperCase()}-LHE`
 
-    const setupRes = await runWithSessionCookie(staffCookie, () =>
+    const setupRes = await runWithSessionCookie(superAdminCookie, () =>
       upsertGroupPackageWithBatches({
         package: {
           title: `Clone Source Package ${runSuffix}`,
@@ -518,7 +529,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     const sourceBatchId = setupRes.batches[0]!.id
 
     // 1. Clone LHE batch -> KHI & ISB with +3 days offset
-    const clone1 = await runWithSessionCookie(staffCookie, () =>
+    const clone1 = await runWithSessionCookie(superAdminCookie, () =>
       cloneGroupDepartureBatch({
         sourceBatchId,
         targetCityIds: [khiCityId, isbCityId],
@@ -550,7 +561,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     expect(isbBatch?.flightScheduleSummary).toBe("Direct ISB-JED / MED-ISB")
 
     // 2. Re-cloning to KHI generates collision-safe `-02` suffix
-    const clone2 = await runWithSessionCookie(staffCookie, () =>
+    const clone2 = await runWithSessionCookie(superAdminCookie, () =>
       cloneGroupDepartureBatch({
         sourceBatchId,
         targetCityIds: [khiCityId],
@@ -567,7 +578,7 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
     }
 
     // 3. Missing sourceBatchId returns NOT_FOUND
-    const missingRes = await runWithSessionCookie(staffCookie, () =>
+    const missingRes = await runWithSessionCookie(superAdminCookie, () =>
       cloneGroupDepartureBatch({
         sourceBatchId: crypto.randomUUID(),
         targetCityIds: [khiCityId],
@@ -589,6 +600,37 @@ describe("Spec 0031 Integration: Atomic Package + Batch Upsert, Seat-Lock Guards
       orderBy: [desc(schema.auditLogs.createdAt)],
     })
     expect(cloneAudit).toBeDefined()
-    expect(cloneAudit?.actorId).toBe(staffUserId)
+    expect(cloneAudit?.actorId).toBe(superAdminUserId)
+  })
+
+  it("blocks active staff role from calling Studio package/batch mutations with Forbidden (Spec 0033 A2)", async () => {
+    await expect(
+      runWithSessionCookie(staffCookie, () =>
+        upsertGroupPackageWithBatches({
+          package: {
+            title: "Staff Unauthorized Package",
+            slug: `staff-unauth-${runSuffix}`,
+            tier: "silver",
+            durationDays: 14,
+            makkahNights: 7,
+            madinahNights: 6,
+            quadPricePkr: 310000,
+            triplePricePkr: 340000,
+            doublePricePkr: 380000,
+          },
+          batches: [],
+        })
+      )
+    ).rejects.toThrow(/Forbidden/i)
+
+    await expect(
+      runWithSessionCookie(staffCookie, () =>
+        cloneGroupDepartureBatch({
+          sourceBatchId: crypto.randomUUID(),
+          targetCityIds: [khiCityId],
+          departureDateOffsetDays: 0,
+        })
+      )
+    ).rejects.toThrow(/Forbidden/i)
   })
 })

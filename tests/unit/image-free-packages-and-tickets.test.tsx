@@ -416,7 +416,8 @@ describe("Spec 0032: 100% Image-Free Package Cards, Group Tickets Explorer & SEO
     expect(serialized).not.toContain("vendorExternalRef")
 
     expect(PUBLIC_SEO_PATHS).toContain("/group-tickets")
-    expect(PUBLIC_SEO_PATHS).toHaveLength(20)
+    expect(PUBLIC_SEO_PATHS).toContain("/ramadan-umrah-2027")
+    expect(PUBLIC_SEO_PATHS).toHaveLength(23)
 
     const llmsTxt = fs.readFileSync(
       path.join(WEB_ROOT, "public/llms.txt"),

@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 }
 
 export default function MessagesRedirectPage() {
-  redirect("/admin/catalog?tab=messages")
+  redirect("/admin/desk?tab=inquiries")
 }

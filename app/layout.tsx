@@ -12,6 +12,7 @@ import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { CANONICAL_ORIGIN, getCanonicalSiteUrl } from "@/lib/seo/metadata"
 import { cn } from "@/lib/utils"
+import { Analytics } from "@vercel/analytics/next"
 
 const fontSans = Manrope({
   subsets: ["latin"],
@@ -134,6 +135,7 @@ export default function RootLayout({
             <TooltipProvider>{children}</TooltipProvider>
           </Toaster>
         </QueryProvider>
+        <Analytics />
       </body>
     </html>
   )

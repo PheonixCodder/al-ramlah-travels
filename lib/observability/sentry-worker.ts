@@ -1,9 +1,6 @@
 import * as Sentry from "@sentry/node"
-import { redactPii } from "@/lib/logger"
-import {
-  parseSentryDsn,
-  scrubSentryEventPii,
-} from "@/lib/observability/privacy"
+import { redactPii } from "../logger"
+import { parseSentryDsn, scrubSentryEventPii } from "./privacy"
 
 /**
  * Pure Node.js Sentry Reporter for Trigger.dev v4 Durable Workers (`Spec 0037`).

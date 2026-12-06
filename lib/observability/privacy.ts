@@ -1,4 +1,4 @@
-import { redactPii, scrubStringPii } from "@/lib/logger"
+import { redactPii, scrubStringPii } from "../logger"
 
 /**
  * Shared Privacy, Capability-Token & PII Redaction Engine (`Spec 0037`, `CONST-SEC-04`, `CONST-SEC-06`).

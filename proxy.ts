@@ -18,8 +18,8 @@ function isAuditLocalE2eRuntime(): boolean {
 
 function buildContentSecurityPolicy(isDev: boolean): string {
   const scriptSrc = isDev
-    ? "'self' 'unsafe-inline' 'unsafe-eval'"
-    : "'self' 'unsafe-inline'"
+    ? "'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com"
+    : "'self' 'unsafe-inline' https://va.vercel-scripts.com"
 
   const connectSrc = [
     "'self'",
@@ -63,6 +63,7 @@ function buildContentSecurityPolicy(isDev: boolean): string {
     `img-src ${imgSrc}`,
     `media-src ${mediaSrc}`,
     `connect-src ${connectSrc}`,
+    "worker-src 'self' blob:",
     "frame-src 'self' https://www.google.com https://maps.google.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
@@ -80,7 +81,10 @@ function applySecurityHeaders(
   const isDev =
     process.env.NODE_ENV === "development" || isAuditLocalE2eRuntime()
 
-  response.headers.set("Content-Security-Policy", buildContentSecurityPolicy(isDev))
+  response.headers.set(
+    "Content-Security-Policy",
+    buildContentSecurityPolicy(isDev)
+  )
   response.headers.set(
     "Strict-Transport-Security",
     "max-age=63072000; includeSubDomains; preload"
@@ -181,6 +185,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|_vercel|ingest|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 }

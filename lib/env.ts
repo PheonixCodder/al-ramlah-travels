@@ -164,6 +164,15 @@ const rawEnvSchema = z.object({
   // Composio Managed OAuth Bridge
   COMPOSIO_API_KEY: z.string().optional(),
 
+  // Optional Production Observability & Funnel Analytics (`Spec 0037`)
+  NEXT_PUBLIC_POSTHOG_KEY: z.string().optional(),
+  NEXT_PUBLIC_POSTHOG_REGION: z.enum(["us", "eu"]).optional(),
+  NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
+  SENTRY_DSN: z.string().optional(),
+  SENTRY_AUTH_TOKEN: z.string().optional(),
+  SENTRY_ORG: z.string().optional(),
+  SENTRY_PROJECT: z.string().optional(),
+
   // Legacy Optional Social Bridge Keys (kept optional for backward type compatibility)
   POSTIZ_API_URL: z.string().optional(),
   POSTIZ_API_KEY: z.string().optional(),
@@ -203,7 +212,8 @@ export function parseEnv(
   // Normalize empty strings to undefined for optional URL/key fields
   const normalizedInput: Record<string, string | undefined> = {}
   for (const [k, v] of Object.entries(sourceEnv)) {
-    normalizedInput[k] = typeof v === "string" && v.trim() === "" ? undefined : v
+    normalizedInput[k] =
+      typeof v === "string" && v.trim() === "" ? undefined : v
   }
 
   if (isTest) {
@@ -239,26 +249,28 @@ export function parseEnv(
     undefined
 
   const appUrl =
-    data.NEXT_PUBLIC_APP_URL ||
-    (isProduction ? "" : "http://localhost:3000")
+    data.NEXT_PUBLIC_APP_URL || (isProduction ? "" : "http://localhost:3000")
   const authUrl =
-    data.BETTER_AUTH_URL ||
-    (isProduction ? appUrl : "http://localhost:3000")
+    data.BETTER_AUTH_URL || (isProduction ? appUrl : "http://localhost:3000")
 
-  if (
-    isProduction &&
-    !isBuildPhase &&
-    !isAuditLocalE2eMode(sourceEnv)
-  ) {
+  if (isProduction && !isBuildPhase && !isAuditLocalE2eMode(sourceEnv)) {
     const prodErrors: string[] = []
 
-    if (!appUrl || !appUrl.startsWith("https://") || isLocalhostOrLoopbackUrl(appUrl)) {
+    if (
+      !appUrl ||
+      !appUrl.startsWith("https://") ||
+      isLocalhostOrLoopbackUrl(appUrl)
+    ) {
       prodErrors.push(
         "NEXT_PUBLIC_APP_URL must be an explicit non-localhost https:// URL in production"
       )
     }
 
-    if (!authUrl || !authUrl.startsWith("https://") || isLocalhostOrLoopbackUrl(authUrl)) {
+    if (
+      !authUrl ||
+      !authUrl.startsWith("https://") ||
+      isLocalhostOrLoopbackUrl(authUrl)
+    ) {
       prodErrors.push(
         "BETTER_AUTH_URL must be an explicit non-localhost https:// URL in production"
       )
@@ -274,6 +286,27 @@ export function parseEnv(
       prodErrors.push(
         "RESEND_API_KEY matches a known placeholder or low-entropy pattern"
       )
+    }
+
+    if (
+      data.NEXT_PUBLIC_POSTHOG_KEY &&
+      isPlaceholderSecret(data.NEXT_PUBLIC_POSTHOG_KEY)
+    ) {
+      prodErrors.push(
+        "NEXT_PUBLIC_POSTHOG_KEY matches a known placeholder pattern"
+      )
+    }
+
+    for (const sentryKey of ["NEXT_PUBLIC_SENTRY_DSN", "SENTRY_DSN"] as const) {
+      const dsnVal = data[sentryKey]?.trim()
+      if (
+        dsnVal &&
+        (isPlaceholderSecret(dsnVal) || !dsnVal.startsWith("https://"))
+      ) {
+        prodErrors.push(
+          `${sentryKey} must be a valid https:// Sentry DSN when set`
+        )
+      }
     }
 
     const encKey = data.ENCRYPTION_KEY?.trim()

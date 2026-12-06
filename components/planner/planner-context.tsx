@@ -26,6 +26,7 @@ import {
   getTodayPktIso,
   isStrictIsoCalendarDate,
 } from "@/components/public/public-utils"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import type { AttributionPayload } from "@/lib/seo/utm"
 
 // ==========================================
@@ -263,12 +264,7 @@ export interface PlannerCatalogData {
 }
 
 export type WizardStepId =
-  | "setup"
-  | "flights"
-  | "hotels"
-  | "transport"
-  | "ziyarat"
-  | "review"
+  "setup" | "flights" | "hotels" | "transport" | "ziyarat" | "review"
 
 export interface WizardStep {
   id: WizardStepId
@@ -374,9 +370,9 @@ export interface PlannerContextValue {
 }
 
 const PlannerContext = createContext<PlannerContextValue | null>(null)
-const PlannerUrlApplyContext = createContext<((rawSearch: string) => void) | null>(
-  null
-)
+const PlannerUrlApplyContext = createContext<
+  ((rawSearch: string) => void) | null
+>(null)
 
 // ==========================================
 // PURE DOMAIN & URL PREFILL HELPERS (EXPORTED FOR TESTS)
@@ -523,14 +519,7 @@ const urlZiyaratScopeSchema = z.enum(["both", "makkah_only", "madinah_only"])
 const urlHotelUuidSchema = z.string().uuid()
 
 export type PlannerGatewayCode =
-  | "LHE"
-  | "KHI"
-  | "ISB"
-  | "MUX"
-  | "SKT"
-  | "PEW"
-  | "UET"
-  | "LYP"
+  "LHE" | "KHI" | "ISB" | "MUX" | "SKT" | "PEW" | "UET" | "LYP"
 
 export interface PlannerUrlPrefill {
   preset?: z.infer<typeof urlPresetSchema>
@@ -599,7 +588,9 @@ export function parsePlannerUrlPrefill(
   const seqParsed = urlCitySequenceSchema.safeParse(
     params.get("citySequence")?.trim().toLowerCase()
   )
-  const hotelParsed = urlHotelUuidSchema.safeParse(params.get("hotelId")?.trim())
+  const hotelParsed = urlHotelUuidSchema.safeParse(
+    params.get("hotelId")?.trim()
+  )
   const ziyaratParsed = urlZiyaratScopeSchema.safeParse(
     params.get("ziyaratCity")?.trim().toLowerCase()
   )
@@ -636,9 +627,7 @@ export function parsePlannerUrlPrefill(
 
   const rawIncludeZiyarat = params.get("includeZiyarat")?.trim().toLowerCase()
   const parsedIncludeZiyarat =
-    rawIncludeZiyarat === "1" || rawIncludeZiyarat === "true"
-      ? true
-      : undefined
+    rawIncludeZiyarat === "1" || rawIncludeZiyarat === "true" ? true : undefined
 
   const result: PlannerUrlPrefill = {
     preset: presetParsed.success ? presetParsed.data : undefined,
@@ -658,17 +647,17 @@ export function parsePlannerUrlPrefill(
 
   result.hasAnyOverride = Boolean(
     result.preset ||
-      result.departureCity ||
-      result.citySequence ||
-      result.hotelId ||
-      result.ziyaratCity ||
-      result.arrivalDate ||
-      result.departureDate ||
-      result.nights !== undefined ||
-      result.adults !== undefined ||
-      result.children !== undefined ||
-      result.infants !== undefined ||
-      result.includeZiyarat
+    result.departureCity ||
+    result.citySequence ||
+    result.hotelId ||
+    result.ziyaratCity ||
+    result.arrivalDate ||
+    result.departureDate ||
+    result.nights !== undefined ||
+    result.adults !== undefined ||
+    result.children !== undefined ||
+    result.infants !== undefined ||
+    result.includeZiyarat
   )
 
   return result
@@ -926,8 +915,8 @@ export function resolvePlannerPrefillState(
   const todayPkt = getTodayPktIso()
   const hasValidUrlArrival = Boolean(
     prefill.arrivalDate &&
-      isStrictIsoCalendarDate(prefill.arrivalDate) &&
-      prefill.arrivalDate >= todayPkt
+    isStrictIsoCalendarDate(prefill.arrivalDate) &&
+    prefill.arrivalDate >= todayPkt
   )
   const arrivalDate = hasValidUrlArrival
     ? prefill.arrivalDate!
@@ -937,9 +926,9 @@ export function resolvePlannerPrefillState(
 
   const hasValidUrlDeparture = Boolean(
     prefill.departureDate &&
-      isStrictIsoCalendarDate(prefill.departureDate) &&
-      getDaysBetween(arrivalDate, prefill.departureDate) >= 1 &&
-      (!prefill.arrivalDate || hasValidUrlArrival)
+    isStrictIsoCalendarDate(prefill.departureDate) &&
+    getDaysBetween(arrivalDate, prefill.departureDate) >= 1 &&
+    (!prefill.arrivalDate || hasValidUrlArrival)
   )
 
   let presetMode = base.presetMode
@@ -1025,7 +1014,8 @@ export function resolvePlannerPrefillState(
   // 3. Validate hotelId against active catalog
   const matchedHotel = prefill.hotelId
     ? catalog.hotels.find(
-        (h) => h.id === prefill.hotelId && (h.isActive === undefined || h.isActive)
+        (h) =>
+          h.id === prefill.hotelId && (h.isActive === undefined || h.isActive)
       )
     : undefined
 
@@ -1037,10 +1027,7 @@ export function resolvePlannerPrefillState(
   // 4. City sequence resolution (explicit or inferred from hotel city)
   if (prefill.citySequence) {
     citySequence = prefill.citySequence
-  } else if (
-    matchedHotel &&
-    !stays.some((s) => s.city === matchedHotel.city)
-  ) {
+  } else if (matchedHotel && !stays.some((s) => s.city === matchedHotel.city)) {
     citySequence =
       matchedHotel.city === "madinah" ? "madinah_makkah" : "makkah_madinah"
   }
@@ -1140,7 +1127,10 @@ export function resolvePlannerPrefillState(
     const scopedPlaces = catalog.ziyaratPlaces
       .filter((p) => activeCities.includes(p.city))
       .map((p) => p.id)
-    if (scopedPlaces.length > 0 && (prefill.ziyaratCity || selectedPlaceIds.length === 0)) {
+    if (
+      scopedPlaces.length > 0 &&
+      (prefill.ziyaratCity || selectedPlaceIds.length === 0)
+    ) {
       selectedPlaceIds = scopedPlaces
     }
   }
@@ -1183,7 +1173,10 @@ export function PlannerUrlHydrator(): null {
 }
 
 function generateClientSubmissionId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     return `plnr_${crypto.randomUUID().replace(/-/g, "")}`
   }
   return `plnr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`
@@ -1554,7 +1547,7 @@ export function PlannerProvider({
             ? vehicleToUse
             : (pref?.vehicleId ?? vehicleToUse),
           pickupTime:
-            serviceType === "shared" ? "" : (pref?.pickupTime || "10:00"),
+            serviceType === "shared" ? "" : pref?.pickupTime || "10:00",
           enabled: pref?.enabled !== undefined ? pref.enabled : defaultEnabled,
           scheduledDate,
         }
@@ -1642,7 +1635,7 @@ export function PlannerProvider({
             ? vehicleToUse
             : (pref?.vehicleId ?? vehicleToUse),
           pickupTime:
-            serviceType === "shared" ? "" : (pref?.pickupTime || "10:00"),
+            serviceType === "shared" ? "" : pref?.pickupTime || "10:00",
           enabled: true,
           scheduledDate: item.defaultDate,
         }
@@ -1896,7 +1889,10 @@ export function PlannerProvider({
               baseState.children = Math.min(20, Math.floor(parsed.children))
             }
             if (typeof parsed.infants === "number" && parsed.infants >= 0) {
-              baseState.infants = Math.min(safeAdults, Math.floor(parsed.infants))
+              baseState.infants = Math.min(
+                safeAdults,
+                Math.floor(parsed.infants)
+              )
             }
           }
 
@@ -2062,7 +2058,9 @@ export function PlannerProvider({
         const prevList = prev ?? []
 
         for (const city of activeCities) {
-          const cityPlaces = catalog.ziyaratPlaces.filter((p) => p.city === city)
+          const cityPlaces = catalog.ziyaratPlaces.filter(
+            (p) => p.city === city
+          )
           const existingInCity = prevList.filter((id) =>
             cityPlaces.some((p) => p.id === id)
           )
@@ -2380,10 +2378,7 @@ export function PlannerProvider({
   )
 
   const togglePillar = useCallback(
-    (
-      pillar: keyof ServicePillars,
-      options?: { goToAddedStep?: boolean }
-    ) => {
+    (pillar: keyof ServicePillars, options?: { goToAddedStep?: boolean }) => {
       const nextVal = !pillars[pillar]
       if (!nextVal) {
         const otherActive = (
@@ -2809,7 +2804,7 @@ export function PlannerProvider({
         }
       }
       const pickupTime =
-        serviceType === "shared" ? "" : (currentSeg?.pickupTime || "10:00")
+        serviceType === "shared" ? "" : currentSeg?.pickupTime || "10:00"
 
       setItineraryLegPrefs((prev) => ({
         ...prev,
@@ -2853,8 +2848,12 @@ export function PlannerProvider({
       )
       if (!makTrnSector || !medTrnSector) return
 
-      const existingMakTrn = segments.find((s) => s.sectorId === makTrnSector.id)
-      const existingMedTrn = segments.find((s) => s.sectorId === medTrnSector.id)
+      const existingMakTrn = segments.find(
+        (s) => s.sectorId === makTrnSector.id
+      )
+      const existingMedTrn = segments.find(
+        (s) => s.sectorId === medTrnSector.id
+      )
 
       const isCurrentlyActive =
         (existingMakTrn && existingMakTrn.enabled !== false) ||
@@ -2867,8 +2866,7 @@ export function PlannerProvider({
             ...prev[makTrnSector.id],
             enabled: !isCurrentlyActive,
             serviceType: "private",
-            vehicleId:
-              prev[makTrnSector.id]?.vehicleId || defaultRoadVehicle,
+            vehicleId: prev[makTrnSector.id]?.vehicleId || defaultRoadVehicle,
             pickupTime: prev[makTrnSector.id]?.pickupTime || "08:00",
             scheduledDate:
               scheduledDate ||
@@ -2879,8 +2877,7 @@ export function PlannerProvider({
             ...prev[medTrnSector.id],
             enabled: !isCurrentlyActive,
             serviceType: "private",
-            vehicleId:
-              prev[medTrnSector.id]?.vehicleId || defaultRoadVehicle,
+            vehicleId: prev[medTrnSector.id]?.vehicleId || defaultRoadVehicle,
             pickupTime: prev[medTrnSector.id]?.pickupTime || "12:00",
             scheduledDate:
               scheduledDate ||
@@ -2964,7 +2961,8 @@ export function PlannerProvider({
       } else {
         const places = catalog.ziyaratPlaces.filter((p) => {
           if (effectiveZiyaratScope === "both") return true
-          if (effectiveZiyaratScope === "makkah_only") return p.city === "makkah"
+          if (effectiveZiyaratScope === "makkah_only")
+            return p.city === "makkah"
           return p.city === "madinah"
         })
         setSelectedPlaceIdsState(places.map((p) => p.id))
@@ -3086,6 +3084,17 @@ export function PlannerProvider({
     const idx = wizardSteps.findIndex((s) => s.id === activeStepId)
     return idx >= 0 ? idx : 0
   }, [wizardSteps, activeStepId])
+
+  useEffect(() => {
+    const stepObj = wizardSteps[currentStepIndex]
+    if (!stepObj) return
+    trackPublicEvent("custom_builder_step_viewed", {
+      step_id: stepObj.id,
+      step_index: currentStepIndex,
+      preset_mode: presetMode,
+      total_ksa_days: visaCalc.totalKsaDays,
+    })
+  }, [currentStepIndex, presetMode, visaCalc.totalKsaDays, wizardSteps])
 
   const activeStep = useMemo(() => {
     return wizardSteps[currentStepIndex] ?? wizardSteps[0]!

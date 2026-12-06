@@ -37,6 +37,7 @@ import { useSafeQueryClient } from "@/components/providers/query-provider"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { UmrahOptionBookingDrawer } from "@/components/public/booking/umrah-option-booking-drawer"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -3122,12 +3123,34 @@ export function UmrahFlightOptionsMatrix({
     effectiveHighlightedOptionCode,
   ])
 
+  useEffect(() => {
+    trackPublicEvent("umrah_package_viewed", {
+      package_slug: activeFlight.slug,
+      tier: activeFlight.tier,
+      package_mode: activeFlight.packageMode,
+      departure_city: activeFlight.gatewayCode ?? null,
+    })
+  }, [
+    activeFlight.slug,
+    activeFlight.tier,
+    activeFlight.packageMode,
+    activeFlight.gatewayCode,
+  ])
+
   const openDrawer = (
     opt: PublicFlightHotelOptionDto,
     room?: UmrahRoomOccupancyKey
   ) => {
+    const resolvedRoom = room ?? opt.lowestPositiveRoomType ?? "quad"
+    trackPublicEvent("flight_option_selected", {
+      package_slug: activeFlight.slug,
+      departure_id: activeFlight.departureId ?? null,
+      option_code: opt.optionCode,
+      room_type: resolvedRoom,
+      retail_price_pkr: getRoomPrice(opt, resolvedRoom),
+    })
     setSelectedOption(opt)
-    setSelectedRoom(room ?? opt.lowestPositiveRoomType ?? "quad")
+    setSelectedRoom(resolvedRoom)
     setDrawerOpen(true)
   }
 

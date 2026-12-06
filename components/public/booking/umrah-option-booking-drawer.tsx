@@ -26,6 +26,7 @@ import {
   type InstantCatalogBookingResult,
 } from "@/app/actions/public-booking"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import {
   formatPkr,
@@ -383,6 +384,16 @@ function UmrahOptionBookingForm({
   const isTierBookable = activeTier.pricePkr > 0
   const isLandOnly = flight.packageMode === "land_only"
   const seatsRemaining = flight.seatsRemaining
+
+  React.useEffect(() => {
+    trackPublicEvent("booking_drawer_opened", {
+      booking_source: "umrah_package",
+      package_slug: flight.slug,
+      room_type: activeTier.key,
+      retail_price_pkr: activeTier.pricePkr,
+    })
+    // Fire once per mounted drawer session (`flight.packageId` + `option.optionCode`)
+  }, [flight.slug, option.optionCode, activeTier.key, activeTier.pricePkr])
   const isSoldOut = Boolean(
     !isLandOnly &&
     (seatsRemaining <= 0 || flight.departureStatus === "sold_out")
@@ -552,6 +563,20 @@ function UmrahOptionBookingForm({
         }
 
         setServerError(null)
+        const submittedValues = form.getValues()
+        trackPublicEvent("booking_submitted", {
+          booking_source: "umrah_package",
+          package_slug: flight.slug,
+          room_type: submittedValues.roomType,
+          adults: submittedValues.adults,
+          children:
+            submittedValues.children +
+            (childWithoutBedUnitPkr > 0
+              ? submittedValues.childrenWithoutBed
+              : 0),
+          infants: submittedValues.infants,
+          agreed_total_pkr: res.agreedTotalPkr ?? 0,
+        })
         setConfirmation(res)
         toast.add({
           title: "Umrah Booking Hold Created",

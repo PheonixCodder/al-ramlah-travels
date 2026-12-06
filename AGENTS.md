@@ -89,11 +89,11 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 
 ## Context files
 
-- [app/(public)/AGENTS.md](app/(public)/AGENTS.md): Public 19-route Hub-and-Spoke storefront, `Spec 0025` SEO/GEO, JSON-LD & UTM attribution
+- [app/(public)/AGENTS.md](<app/(public)/AGENTS.md>): Public 19-route Hub-and-Spoke storefront, `Spec 0025` SEO/GEO, JSON-LD & UTM attribution
 - [app/admin/AGENTS.md](app/admin/AGENTS.md): 4-Hub Admin IA (`/studio`, `/campaigns`, `/desk`, `/catalog`, `/settings`), RBAC & wholesale redaction
 - [components/AGENTS.md](components/AGENTS.md): `@base-ui/react` (`base-nova`), Haramain light tokens, `<ArabicText>` & Custom Journey Builder UI guards
 - [db/AGENTS.md](db/AGENTS.md): Dual-driver PostgreSQL 16 + Drizzle schema (`35` tables, `41` enums, `27` checks), `FOR UPDATE` locks, `2×` seed & `.env.audit` safety
 - [lib/social/AGENTS.md](lib/social/AGENTS.md): Core 5 Social OAuth, PKCE/HKDF state, `OD-11` vendor audit gates & live-only analytics
 - [trigger/AGENTS.md](trigger/AGENTS.md): Trigger.dev Cloud v4 (`1` `schemaTask`, `2` bounded queues, `5` PKT crons & realtime hooks)
 
-_Synchronized with Spec 0036 (`Accepted` — Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs)._
+_Synchronized with Spec 0037 (`Accepted` — Slice E PII-Safe Production Observability & Funnel Analytics)._

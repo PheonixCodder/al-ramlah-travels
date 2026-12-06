@@ -8,6 +8,7 @@ import {
 } from "next/font/google"
 import "./globals.css"
 import { QueryProvider } from "@/components/providers/query-provider"
+import { VercelTelemetry } from "@/components/providers/vercel-telemetry"
 import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { CANONICAL_ORIGIN, getCanonicalSiteUrl } from "@/lib/seo/metadata"
@@ -134,6 +135,7 @@ export default function RootLayout({
             <TooltipProvider>{children}</TooltipProvider>
           </Toaster>
         </QueryProvider>
+        <VercelTelemetry />
       </body>
     </html>
   )

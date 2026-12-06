@@ -2,6 +2,8 @@
 
 import Link from "next/link"
 import * as React from "react"
+import * as Sentry from "@sentry/nextjs"
+import { parseSentryDsn } from "@/lib/observability/privacy"
 
 export default function GlobalError({
   error,
@@ -11,7 +13,13 @@ export default function GlobalError({
   reset: () => void
 }) {
   React.useEffect(() => {
-    console.error("[GlobalError] Root layout error:", error.digest ?? error.name)
+    console.error(
+      "[GlobalError] Root layout error:",
+      error.digest ?? error.name
+    )
+    if (parseSentryDsn(process.env.NEXT_PUBLIC_SENTRY_DSN)) {
+      Sentry.captureException(error)
+    }
   }, [error])
 
   return (

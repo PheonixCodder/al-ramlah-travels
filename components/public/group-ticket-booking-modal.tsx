@@ -24,6 +24,7 @@ import {
 } from "lucide-react"
 import { createInstantCatalogBookingAction } from "@/app/actions/public-booking"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import {
   formatPkr,
   normalizePublicPhone,
@@ -250,6 +251,14 @@ export function GroupTicketBookingModal({
     prevOpenRef.current = open
     prevInitialKeyRef.current = initialKey
 
+    if (justOpened && !successResult) {
+      trackPublicEvent("booking_drawer_opened", {
+        booking_source: "group_ticket",
+        ticket_code: ticket.ticketCode,
+        retail_price_pkr: ticket.adultPricePkr,
+      })
+    }
+
     if ((justOpened || (open && initialChanged)) && !successResult) {
       form.setValue("adults", clampedInitial.adults, { shouldValidate: true })
       form.setValue("children", clampedInitial.children, {
@@ -266,6 +275,8 @@ export function GroupTicketBookingModal({
     clampedInitial.infants,
     form,
     successResult,
+    ticket.adultPricePkr,
+    ticket.ticketCode,
   ])
 
   const adults = useWatch({ control: form.control, name: "adults" })
@@ -376,9 +387,19 @@ export function GroupTicketBookingModal({
         }
 
         setServerError(null)
+        const submittedValues = form.getValues()
+        const resolvedTotalPkr = res.agreedTotalPkr ?? estimatedTotal
+        trackPublicEvent("booking_submitted", {
+          booking_source: "group_ticket",
+          ticket_code: ticket.ticketCode,
+          adults: submittedValues.adults,
+          children: submittedValues.children,
+          infants: submittedValues.infants,
+          agreed_total_pkr: resolvedTotalPkr,
+        })
         setSuccessResult({
           referenceNumber: res.referenceNumber,
-          agreedTotalPkr: res.agreedTotalPkr ?? estimatedTotal,
+          agreedTotalPkr: resolvedTotalPkr,
           statusPath: res.statusPath || undefined,
           documentPortalPath: res.documentPortalPath || undefined,
           whatsappHref: res.whatsappHref || undefined,

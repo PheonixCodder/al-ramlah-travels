@@ -3,6 +3,7 @@ import { getCachedCompanyInfo } from "@/lib/company-info"
 import { PublicHeader } from "@/components/layout/public-header"
 import { PublicFooter } from "@/components/layout/public-footer"
 import { WhatsAppFab } from "@/components/layout/whatsapp-fab"
+import { PostHogPublicProvider } from "@/components/providers/posthog-provider"
 import { UtmTracker } from "@/components/seo/utm-tracker"
 import { PublicMotionProvider } from "@/components/motion/public-motion-provider"
 
@@ -19,6 +20,7 @@ export default async function PublicLayout({
         <React.Suspense fallback={null}>
           <UtmTracker />
         </React.Suspense>
+        <PostHogPublicProvider />
         <PublicHeader
           agencyPhone={info.primaryWhatsapp}
           secondaryPhone={info.secondaryPhone}

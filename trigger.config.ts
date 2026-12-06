@@ -1,5 +1,6 @@
 import { additionalFiles } from "@trigger.dev/build/extensions/core"
 import { defineConfig } from "@trigger.dev/sdk"
+import { captureWorkerException } from "./lib/observability/sentry-worker"
 import { assertTriggerWorkerEnv } from "./lib/trigger/env"
 
 /**
@@ -9,7 +10,8 @@ import { assertTriggerWorkerEnv } from "./lib/trigger/env"
  * - Verifies required worker environment variables on Cloud run initialization (`A18-004`).
  */
 export default defineConfig({
-  project: process.env.TRIGGER_PROJECT_ID?.trim() || "proj_wceqpgjdgrgramynogwe",
+  project:
+    process.env.TRIGGER_PROJECT_ID?.trim() || "proj_wceqpgjdgrgramynogwe",
   runtime: "node",
   logLevel: "info",
   dirs: ["./trigger"],
@@ -33,5 +35,13 @@ export default defineConfig({
     if (ctx.environment.type !== "DEVELOPMENT") {
       assertTriggerWorkerEnv(process.env)
     }
+  },
+  onFailure: async ({ ctx, error }) => {
+    await captureWorkerException(error, {
+      taskId: ctx.task.id,
+      runId: ctx.run.id,
+      attemptNumber: ctx.attempt.number,
+      environmentType: ctx.environment.type,
+    })
   },
 })

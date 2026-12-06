@@ -30,6 +30,7 @@ import {
 } from "lucide-react"
 import { submitHajjInquiryApplication } from "@/app/actions/applications"
 import { HARAMAIN_EASE, MotionPillIndicator } from "@/components/motion"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
 import { ArabicText } from "@/components/public/arabic-text"
 import {
@@ -778,6 +779,12 @@ export function HajjInquirySection({
     setSelectedPackageId(pkg.id)
     form.setValue("roomType", room)
     setSubmissionKey(createHajjSubmissionKey())
+    trackPublicEvent("booking_drawer_opened", {
+      booking_source: "hajj_inquiry",
+      package_slug: pkg.slug,
+      room_type: room,
+      retail_price_pkr: pkg.pricing[room] ?? null,
+    })
     if (selectedMaktab !== "all" && selectedMaktab !== pkg.maktab) {
       setSelectedMaktab(pkg.maktab)
     }
@@ -866,6 +873,19 @@ export function HajjInquirySection({
       },
       onSuccess: ({ res, roomLabel }) => {
         if (res.success && res.referenceNumber) {
+          const submittedValues = form.getValues()
+          const chosenPrice = activePackage
+            ? (activePackage.pricing[submittedValues.roomType] ?? 0)
+            : 0
+          trackPublicEvent("booking_submitted", {
+            booking_source: "hajj_inquiry",
+            package_slug: activePackage?.slug ?? null,
+            room_type: submittedValues.roomType,
+            adults: submittedValues.adults,
+            children: submittedValues.children,
+            infants: submittedValues.infants,
+            agreed_total_pkr: chosenPrice,
+          })
           setServerError(null)
           setConfirmedResult({
             referenceNumber: res.referenceNumber,

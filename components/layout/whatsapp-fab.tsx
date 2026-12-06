@@ -6,6 +6,7 @@ import { MessageCircle } from "lucide-react"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { subscribeToStoredAttribution } from "@/components/seo/utm-tracker"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import {
   formatWhatsAppAttributionSuffix,
   readStoredAttribution,
@@ -46,6 +47,11 @@ export function WhatsAppFab({
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Contact Al Ramlah Travels on WhatsApp"
+        onClick={() => {
+          trackPublicEvent("whatsapp_cta_clicked", {
+            surface: pathname || "/",
+          })
+        }}
         className="relative flex size-14 items-center justify-center rounded-full border-2 border-gold bg-primary text-primary-foreground shadow-lg transition-[background-color,transform] duration-200 hover:scale-105 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-95 motion-reduce:transform-none motion-reduce:transition-none"
       >
         {/* Pulsing Online Ping Indicator */}

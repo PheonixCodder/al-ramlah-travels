@@ -55,6 +55,8 @@ function getSubsystemIcon(id: ConfigSubsystemHealth["id"]) {
       return Sparkles
     case "vendor_sync":
       return Server
+    case "observability":
+      return Activity
   }
 }
 
@@ -109,9 +111,9 @@ export function ConfigHealthPanel({ initialSnapshot }: ConfigHealthPanelProps) {
           </div>
           <p className="text-xs text-muted-foreground">
             Zero-secret readiness audit across PostgreSQL, AES-256-GCM Token
-            Vault, Cloudflare R2, Resend, Core 5 Social OAuth, Trigger.dev,
-            AI Gateway, and Multi-Vendor MCP Sync. Secret values are never
-            transmitted to the browser.
+            Vault, Cloudflare R2, Resend, Core 5 Social OAuth, Trigger.dev, AI
+            Gateway, Multi-Vendor MCP Sync, and Production Observability. Secret
+            values are never transmitted to the browser.
           </p>
         </div>
 

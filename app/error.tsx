@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import Link from "next/link"
+import * as Sentry from "@sentry/nextjs"
 import { AlertTriangle, Home, MessageCircle, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { parseSentryDsn } from "@/lib/observability/privacy"
 
 export default function RootErrorBoundary({
   error,
@@ -13,7 +15,13 @@ export default function RootErrorBoundary({
   reset: () => void
 }) {
   React.useEffect(() => {
-    console.error("[RootErrorBoundary] Unhandled segment error:", error.digest ?? error.name)
+    console.error(
+      "[RootErrorBoundary] Unhandled segment error:",
+      error.digest ?? error.name
+    )
+    if (parseSentryDsn(process.env.NEXT_PUBLIC_SENTRY_DSN)) {
+      Sentry.captureException(error)
+    }
   }, [error])
 
   return (

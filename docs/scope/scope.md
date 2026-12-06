@@ -12,68 +12,69 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 
 ## At a glance
 
-| # | Feature | Phase | Status |
-| --- | --------- | ------- | -------- |
-| 1 | Stack & architecture | Foundation | done |
-| 2 | Coding standards & tooling | Foundation | done |
-| 3 | Data model | Foundation | done |
-| 4 | Design system & UI foundation | Foundation | done |
-| 5 | Core quote loop & admin sign in | Slice 1 | done |
-| 6 | Custom journey builder modules | Slice 2 | done |
-| 7 | Admin quoting worksheet & status tracker | Slice 3 | done |
-| 8 | Dynamic inventory & catalog management | Slice 4 | done |
-| 9 | Pre-built group packages & Hajj inquiries | Slice 5 | done |
-| 10 | Public marketing sections, CMS & contact inbox | Slice 6 | done |
-| 11 | Executive dashboard & smart insights | Slice 7 | done |
-| 12 | Dynamic step by step journey wizard | Slice 8 | done |
-| 13 | Real world rate matrices & dynamic catalog schema | Slice 9 | done |
-| 14 | Dynamic custom journey builder & shadcn calendar segmentation | Slice 10 | done |
-| 15 | Admin portal auth, dynamic catalog CRUD & staff management | Slice 11 | done |
-| 16 | Admin quoting worksheet rate hints, seat accounting & voucher engine | Slice 12 | done |
-| 17 | Conditional domain rules & cross module builder guards | Slice 13 | done |
-| 18 | Frictionless custom journey builder UX & copy simplification | Slice 14 | done |
-| 19 | Flights & Route step layout redesign & interactive cards | Slice 15 | done |
-| 20 | Haramain Hotels step layout redesign & card hierarchy | Slice 16 | done |
-| 21 | Ground Transport step layout redesign, fleet cards & mandatory itinerary legs | Slice 17 | done |
-| 22 | Sacred Ziyarat step layout redesign, city grouping & scope state sync | Slice 18 | done |
-| 23 | Review & Submit step layout redesign, itemized leg verification & formatted dates | Slice 19 | done |
-| 24 | Deep removal of children count, full width pilgrims bar, bottom travel window & explicit airport route copy | Slice 20 | done |
-| 25 | Makkah to Madinah to Jeddah route sequence | Slice 21 | done |
-| 26 | Deep removal of dining & meal plans across database, backend, admin & public UI | Slice 22 | done |
-| 27 | Restore children passenger count across database, domain, admin & public UI | Slice 23 | done |
-| 28 | Production deployment readiness, security hardening & full stack bug fixes | Slice 24 | done |
-| 29 | Official contact details, demo UI removal, database cleanup & Hajj 2027 package guide | Slice 25 | done |
-| 30 | B2B supplier wrapping, 4K post studio, multi-channel distribution, 14-day outreach CRM & restored hotel meal plans | Slice 26 | done |
-| 31 | Multimodal BYO-poster studio, presigned R2, sharp normalizer & Oracle Gotenberg | Slice 27 | done |
-| 32 | Native wacrm WhatsApp Cloud API, encryption, HMAC webhooks, inbox & broadcasts | Slice 28 | done |
-| 33 | Native Postiz Core 5 social providers & Trigger.dev Cloud durable workers | Slice 29 | done |
-| 34 | 4-Hub Admin reorganization (/studio, /campaigns, /desk, /catalog) & Kanban desk | Slice 30 | done |
-| 35 | Trigger.dev v4 hardening, queues, schedules & realtime React hooks | Slice 31 | done |
-| 36 | WaCRM Phase 2: inbound media R2 pipeline, instant ART-... auto-responder bot, interactive messages & template sync | Slice 32 | done |
-| 37 | Postiz Phase 2: multi-page OAuth selector, proactive token refresh, Reels/Stories upload, first-comment plug & analytics | Slice 33 | done |
-| 38 | Durable AI quoting copilot & WhatsApp concierge agent | Slice 34 | done |
-| 39 | Postiz Core 5 interactive platform post previewer & analytics dashboard | Slice 35 | done |
-| 40 | WaCRM custom keyword auto-reply rules engine, greeting setup & quick-reply manager | Slice 36 | done |
-| 41 | Trigger.dev v4 async webhook pipeline, realtime copilot telemetry, global idempotency & bridge cleanup | Slice 37 | done |
-| 42 | WaCRM Phase 3: live realtime inbox, template builder, personalized broadcast wizard & guided intake flow | Slice 38 | done |
-| 43 | Postiz Phase 3: visual calendar & time-slot queue, per-platform AI composer & provider hardening | Slice 39 | done |
-| 44 | Native WhatsApp Linked-Device engine: QR/Pairing Code session, auto-sync real WhatsApp groups & chats, automated paced group/status posting & fake seed purge | Slice 40 | done |
-| 45 | Multi-Number WhatsApp System: multi-session Linked Device switcher, per-number group/status & chat attribution, multi-line auto-posting & inbox line filter | Slice 41 | done |
-| 46 | Production-Ready De-Clutter & Dynamic Data Overhaul: purge all demo seeds/presets, 100% dynamic WhatsApp phone linking, simplified Settings/Campaigns/Inbox UI & dynamic public/admin pages | Slice 42 | done |
-| 47 | Spec 0024 — Production Readiness Audit & Hardening | Slice 43 | done |
-| 48 | Spec 0025 — Public Site SEO, GEO & Attribution Readiness | Slice 44 | done |
-| 49 | Unified CDD, Design System (`DESIGN.md` + `PRODUCT.md`) & Spec-Driven Engineering | Slice 45 | done |
-| 50 | Spec 0026 — Home Page Editorial Redesign & Public Motion Architecture (`Lenis` + `GSAP` + `Motion`) | Slice 46 | done |
-| 51 | Spec 0027 — Secondary public hubs, spokes & shell editorial alignment | Slice 47 | done |
-| 52 | Spec 0028 · Admin 4 Hub Operate Surface and Shell Alignment | Slice 48 | done |
-| 53 | Spec 0029 · Pilgrim Document Upload Portal and Staff Verification | Slice 49 | done |
-| 54 | Spec 0030 · Hybrid Hero Video and Admin Media Uploader | Slice 50 | done |
-| 55 | Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign | Slice 51 | done |
-| 56 | Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync | Slice 52 | done |
-| 57 | Spec 0033 · Slice A Security, Dual RBAC, R2 Isolation & Guardrails | Slice 53 | done |
-| 58 | Spec 0034 · Slice B Public Funnel, Portals, Vouchers & SEO Integrity | Slice 54 | done |
-| 59 | Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle | Slice 55 | done |
-| 60 | Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs | Slice 56 | done |
+| #   | Feature                                                                                                                                                                                     | Phase      | Status |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| 1   | Stack & architecture                                                                                                                                                                        | Foundation | done   |
+| 2   | Coding standards & tooling                                                                                                                                                                  | Foundation | done   |
+| 3   | Data model                                                                                                                                                                                  | Foundation | done   |
+| 4   | Design system & UI foundation                                                                                                                                                               | Foundation | done   |
+| 5   | Core quote loop & admin sign in                                                                                                                                                             | Slice 1    | done   |
+| 6   | Custom journey builder modules                                                                                                                                                              | Slice 2    | done   |
+| 7   | Admin quoting worksheet & status tracker                                                                                                                                                    | Slice 3    | done   |
+| 8   | Dynamic inventory & catalog management                                                                                                                                                      | Slice 4    | done   |
+| 9   | Pre-built group packages & Hajj inquiries                                                                                                                                                   | Slice 5    | done   |
+| 10  | Public marketing sections, CMS & contact inbox                                                                                                                                              | Slice 6    | done   |
+| 11  | Executive dashboard & smart insights                                                                                                                                                        | Slice 7    | done   |
+| 12  | Dynamic step by step journey wizard                                                                                                                                                         | Slice 8    | done   |
+| 13  | Real world rate matrices & dynamic catalog schema                                                                                                                                           | Slice 9    | done   |
+| 14  | Dynamic custom journey builder & shadcn calendar segmentation                                                                                                                               | Slice 10   | done   |
+| 15  | Admin portal auth, dynamic catalog CRUD & staff management                                                                                                                                  | Slice 11   | done   |
+| 16  | Admin quoting worksheet rate hints, seat accounting & voucher engine                                                                                                                        | Slice 12   | done   |
+| 17  | Conditional domain rules & cross module builder guards                                                                                                                                      | Slice 13   | done   |
+| 18  | Frictionless custom journey builder UX & copy simplification                                                                                                                                | Slice 14   | done   |
+| 19  | Flights & Route step layout redesign & interactive cards                                                                                                                                    | Slice 15   | done   |
+| 20  | Haramain Hotels step layout redesign & card hierarchy                                                                                                                                       | Slice 16   | done   |
+| 21  | Ground Transport step layout redesign, fleet cards & mandatory itinerary legs                                                                                                               | Slice 17   | done   |
+| 22  | Sacred Ziyarat step layout redesign, city grouping & scope state sync                                                                                                                       | Slice 18   | done   |
+| 23  | Review & Submit step layout redesign, itemized leg verification & formatted dates                                                                                                           | Slice 19   | done   |
+| 24  | Deep removal of children count, full width pilgrims bar, bottom travel window & explicit airport route copy                                                                                 | Slice 20   | done   |
+| 25  | Makkah to Madinah to Jeddah route sequence                                                                                                                                                  | Slice 21   | done   |
+| 26  | Deep removal of dining & meal plans across database, backend, admin & public UI                                                                                                             | Slice 22   | done   |
+| 27  | Restore children passenger count across database, domain, admin & public UI                                                                                                                 | Slice 23   | done   |
+| 28  | Production deployment readiness, security hardening & full stack bug fixes                                                                                                                  | Slice 24   | done   |
+| 29  | Official contact details, demo UI removal, database cleanup & Hajj 2027 package guide                                                                                                       | Slice 25   | done   |
+| 30  | B2B supplier wrapping, 4K post studio, multi-channel distribution, 14-day outreach CRM & restored hotel meal plans                                                                          | Slice 26   | done   |
+| 31  | Multimodal BYO-poster studio, presigned R2, sharp normalizer & Oracle Gotenberg                                                                                                             | Slice 27   | done   |
+| 32  | Native wacrm WhatsApp Cloud API, encryption, HMAC webhooks, inbox & broadcasts                                                                                                              | Slice 28   | done   |
+| 33  | Native Postiz Core 5 social providers & Trigger.dev Cloud durable workers                                                                                                                   | Slice 29   | done   |
+| 34  | 4-Hub Admin reorganization (/studio, /campaigns, /desk, /catalog) & Kanban desk                                                                                                             | Slice 30   | done   |
+| 35  | Trigger.dev v4 hardening, queues, schedules & realtime React hooks                                                                                                                          | Slice 31   | done   |
+| 36  | WaCRM Phase 2: inbound media R2 pipeline, instant ART-... auto-responder bot, interactive messages & template sync                                                                          | Slice 32   | done   |
+| 37  | Postiz Phase 2: multi-page OAuth selector, proactive token refresh, Reels/Stories upload, first-comment plug & analytics                                                                    | Slice 33   | done   |
+| 38  | Durable AI quoting copilot & WhatsApp concierge agent                                                                                                                                       | Slice 34   | done   |
+| 39  | Postiz Core 5 interactive platform post previewer & analytics dashboard                                                                                                                     | Slice 35   | done   |
+| 40  | WaCRM custom keyword auto-reply rules engine, greeting setup & quick-reply manager                                                                                                          | Slice 36   | done   |
+| 41  | Trigger.dev v4 async webhook pipeline, realtime copilot telemetry, global idempotency & bridge cleanup                                                                                      | Slice 37   | done   |
+| 42  | WaCRM Phase 3: live realtime inbox, template builder, personalized broadcast wizard & guided intake flow                                                                                    | Slice 38   | done   |
+| 43  | Postiz Phase 3: visual calendar & time-slot queue, per-platform AI composer & provider hardening                                                                                            | Slice 39   | done   |
+| 44  | Native WhatsApp Linked-Device engine: QR/Pairing Code session, auto-sync real WhatsApp groups & chats, automated paced group/status posting & fake seed purge                               | Slice 40   | done   |
+| 45  | Multi-Number WhatsApp System: multi-session Linked Device switcher, per-number group/status & chat attribution, multi-line auto-posting & inbox line filter                                 | Slice 41   | done   |
+| 46  | Production-Ready De-Clutter & Dynamic Data Overhaul: purge all demo seeds/presets, 100% dynamic WhatsApp phone linking, simplified Settings/Campaigns/Inbox UI & dynamic public/admin pages | Slice 42   | done   |
+| 47  | Spec 0024 — Production Readiness Audit & Hardening                                                                                                                                          | Slice 43   | done   |
+| 48  | Spec 0025 — Public Site SEO, GEO & Attribution Readiness                                                                                                                                    | Slice 44   | done   |
+| 49  | Unified CDD, Design System (`DESIGN.md` + `PRODUCT.md`) & Spec-Driven Engineering                                                                                                           | Slice 45   | done   |
+| 50  | Spec 0026 — Home Page Editorial Redesign & Public Motion Architecture (`Lenis` + `GSAP` + `Motion`)                                                                                         | Slice 46   | done   |
+| 51  | Spec 0027 — Secondary public hubs, spokes & shell editorial alignment                                                                                                                       | Slice 47   | done   |
+| 52  | Spec 0028 · Admin 4 Hub Operate Surface and Shell Alignment                                                                                                                                 | Slice 48   | done   |
+| 53  | Spec 0029 · Pilgrim Document Upload Portal and Staff Verification                                                                                                                           | Slice 49   | done   |
+| 54  | Spec 0030 · Hybrid Hero Video and Admin Media Uploader                                                                                                                                      | Slice 50   | done   |
+| 55  | Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign                                                                                                                        | Slice 51   | done   |
+| 56  | Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync                                                                                                          | Slice 52   | done   |
+| 57  | Spec 0033 · Slice A Security, Dual RBAC, R2 Isolation & Guardrails                                                                                                                          | Slice 53   | done   |
+| 58  | Spec 0034 · Slice B Public Funnel, Portals, Vouchers & SEO Integrity                                                                                                                        | Slice 54   | done   |
+| 59  | Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle                                                                                                                     | Slice 55   | done   |
+| 60  | Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs                                                                                                                | Slice 56   | done   |
+| 61  | Spec 0037 · Slice E PII-Safe Production Observability & Funnel Analytics                                                                                                                    | Slice 57   | done   |
 
 ## Foundations
 
@@ -294,9 +295,11 @@ code in `app/admin/(dashboard)/applications/`, `components/admin/applications/`,
 ## Slice 13: Conditional domain rules & cross module builder guards
 
 ### 17. Conditional domain rules & cross module builder guards · done
+
 Enforce all 13 conditional domain rules across the Custom Journey Builder: show single city sequences (`Makkah Only`, `Madinah Only`) only when Visa is off (`Hotels Only` mode), make hotel `Shared Bed Category` a single per bed sharing selection while keeping `Double`, `Triple`, and `Quad` strictly for Private Rooms filtered by hotel availability, filter airlines by direct or connecting route support, restrict `Shared Transport` to eligible airport and intercity sectors with immediate vehicle state synchronization, exclude Haramain Train from the global road vehicle selector while offering a one click `Hotel <-> Train Station` transfer toggle on rail segments, group `Transport Only` sectors with minimum leg and Ziyarat site guards, and make all top bar badges and airport labels adapt to active service pillars.
 **Done when:** every option, badge, vehicle, airline, room category, and sequence in the Custom Journey Builder adapts strictly to the user's active pillars and previous selections with zero invalid combinations possible.
 code in `components/planner/`, `lib/domain/room-splitter.ts`, `tests/domain-and-validation.test.ts`
+
 - [x] Build it: `/develop conditional domain rules & cross module builder guards`
 - [x] Verify it: `/check verify conditional domain rules & cross module builder guards`
 
@@ -307,6 +310,7 @@ code in `components/planner/`, `lib/domain/room-splitter.ts`, `tests/domain-and-
 Redesign the Custom Journey Builder layout and copy so any pilgrim understands the interface in a single glance: add a `Flights Only` preset, fix truncated text in `Active Service Pillars` using a spacious vertical card layout, split `Travel Window` and `Pilgrims & Room Capacity` into separate cards while removing the Masar SAR badge and `Domain Rule` footnote, update the three route descriptions (`Land in Jeddah, Umrah in Makkah, then travel to Madinah`, etc.), place a read only `Entry Airport` and `Exit Airport` summary bar above `City Stay Dates & Duration Schedule` (derived automatically from the selected route), remove repetitive `KSA Arrival`, `Chained`, and `KSA Departure` badges, and eliminate parenthetical `word (word)` labels and developer jargon across all steps.
 **Done when:** `Flights Only` is available in `Journey Mode Presets`, zero text is truncated in `Active Service Pillars`, `Travel Window` and `Pilgrims & Room Capacity` render as clean separate cards without developer footnotes or Masar SAR badges, `Entry Airport` and `Exit Airport` are read only and positioned above `City Stay Dates & Duration Schedule`, and all parenthetical labels and repetitive chaining badges are removed.
 code in `components/planner/`, `db/schema/applications.ts`, `lib/validations/application.ts`, `tests/domain-and-validation.test.ts`
+
 - [x] Build it: `/develop frictionless custom journey builder UX & copy simplification`
 - [x] Verify it: `/check verify frictionless custom journey builder UX & copy simplification`
 
@@ -317,6 +321,7 @@ code in `components/planner/`, `db/schema/applications.ts`, `lib/validations/app
 Restructure the `Flights & Route` step (`components/planner/flight-preferences-module.tsx`) and top stepper pills (`components/planner/wizard-stepper.tsx`) to eliminate the cramped 4 column row where dropdowns truncate (`Islamabad / Raw`, `Any Airline / Bes`) and toggle buttons overflow (`1-Stop Connecti`): add a live Outbound and Return Flight route summary bar at the top, replace cramped dropdowns and buttons with a clean 2 column layout for `Flight Type` (`Direct Flight` vs `1-Stop Flight`) and `Cabin Class` (`Economy` vs `Business`) with uniform single line button heights, provide spacious interactive `Departure City` and `Preferred Airline` selection cards so zero text is ever cut off, and make top stepper pills wrap cleanly without clipping `5 Ziyarat` or `6 Review`.
 **Done when:** the `Flights & Route` step displays a live Outbound and Return flight summary bar, `Flight Type` and `Cabin Class` render in a spacious 2 column grid with single line buttons of equal height, `Departure City` and `Preferred Airline` are selectable via clean cards or full width controls with zero text truncation, and all 6 wizard step pills are visible without horizontal clipping.
 code in `components/planner/flight-preferences-module.tsx`, `components/planner/wizard-stepper.tsx`, `components/planner/planner-context.tsx`
+
 - [x] Build it: `/develop flights & route step layout redesign & interactive cards`
 - [x] Verify it: `/check verify flights & route step layout redesign & interactive cards`
 
@@ -327,6 +332,7 @@ code in `components/planner/flight-preferences-module.tsx`, `components/planner/
 Restructure the `Haramain Hotels` step (`components/planner/hotel-selection-module.tsx`, `components/planner/hotel-card.tsx`, `components/planner/room-allocator.tsx`, `components/planner/meal-plan-selector.tsx`) into a clean stacked card hierarchy: remove the redundant `Configuring Stay X: Check-In Date / Check-Out Date / Nights` date picker bar (since stay dates and nights are already configured in Step 1), promote `Room Type` and `Dining & Meal Plan` from the bottom of the page into a prominent configuration card right below the Stay Selector tabs (with zero truncated descriptions), and redesign `HotelCard` from a cramped horizontal layout into a spacious vertical card so badges, star ratings, distances, and selection buttons never overlap or clip.
 **Done when:** the redundant date and nights bar is removed from the Hotels step, `Room Type` and `Dining & Meal Plan` appear near the top right below the Stay Selector tabs with full non-truncated descriptions, and `HotelCard` renders in a clean vertical layout with zero overlapping badges or clipped text.
 code in `components/planner/hotel-selection-module.tsx`, `components/planner/hotel-card.tsx`, `components/planner/room-allocator.tsx`, `components/planner/meal-plan-selector.tsx`
+
 - [x] Build it: `/develop haramain hotels step layout redesign & card hierarchy`
 - [x] Verify it: `/check verify haramain hotels step layout redesign & card hierarchy`
 
@@ -337,6 +343,7 @@ code in `components/planner/hotel-selection-module.tsx`, `components/planner/hot
 Restructure the `Ground Transport` step (`components/planner/transport-selection-module.tsx`, `components/planner/segment-card.tsx`, `components/planner/vehicle-capacity-pill.tsx`, `components/planner/planner-context.tsx`, `components/planner/wizard-stepper.tsx`) into a clean multi card hierarchy: remove the ability to uncheck or exclude individual route legs in itinerary mode so all required journey transfers stay active, replace the truncated vehicle dropdown with interactive Vehicle Fleet Cards showing seats, luggage capacity, and group fit at a glance, replace redundant per leg date pickers in itinerary mode with read only scheduled date badges derived from Step 1, and organize each transfer leg card into a spacious layout with zero text truncation or squished columns.
 **Done when:** transfer legs cannot be unchecked or excluded in itinerary mode, pilgrims can pick their vehicle from interactive fleet cards without truncated dropdown text, redundant per leg date pickers are replaced by read only scheduled dates in itinerary mode, and all transfer leg controls and stepper labels render without clipping.
 code in `components/planner/transport-selection-module.tsx`, `components/planner/segment-card.tsx`, `components/planner/vehicle-capacity-pill.tsx`, `components/planner/planner-context.tsx`, `components/planner/wizard-stepper.tsx`
+
 - [x] Build it: `/develop ground transport step layout redesign, fleet cards & mandatory itinerary legs`
 - [x] Verify it: `/check verify ground transport step layout redesign, fleet cards & mandatory itinerary legs`
 
@@ -347,6 +354,7 @@ code in `components/planner/transport-selection-module.tsx`, `components/planner
 Restructure the `Sacred Ziyarat` step (`components/planner/ziyarat-selection-module.tsx`, `components/planner/planner-context.tsx`, `components/planner/live-summary-card.tsx`) into a clean multi card hierarchy: synchronize `selectedPlaceIds` whenever `ziyaratScope` changes so switching to `Makkah Only` or `Madinah Only` never leaves hidden out of scope sites counted in the summary card, replace tiny scope pills with 3 clear interactive scope selection cards (`Makkah & Madinah`, `Makkah Only`, `Madinah Only`), separate Makkah and Madinah sacred sites into dedicated city cards with per city `Select All` actions, and switch from a cramped 3 column grid with truncated descriptions to a spacious 2 column grid with full historical descriptions.
 **Done when:** switching `ziyaratScope` automatically synchronizes `selectedPlaceIds` to match the active cities, Makkah and Madinah sacred sites render in separate grouped city cards with a spacious 2 column layout and zero truncated descriptions, and the Live Summary Card reflects the exact active site count.
 code in `components/planner/ziyarat-selection-module.tsx`, `components/planner/planner-context.tsx`, `components/planner/live-summary-card.tsx`
+
 - [x] Build it: `/develop sacred ziyarat step layout redesign, city grouping & scope state sync`
 - [x] Verify it: `/check verify sacred ziyarat step layout redesign, city grouping & scope state sync`
 
@@ -357,6 +365,7 @@ code in `components/planner/ziyarat-selection-module.tsx`, `components/planner/p
 Restructure the `Review & Submit` step (`components/planner/review-and-submit-step.tsx`, `components/planner/live-summary-card.tsx`, `components/planner/lead-capture-dialog.tsx`) into a clean multi card hierarchy: replace raw ISO date strings (`2026-10-19`) and raw enum codes (`BOTH`, `MAKKAH_ONLY`, `private • room_only`) with human readable formatted dates (`19 Oct 2026`), room allocation labels, and meal plan titles, display the actual enabled Ground Transport legs (with vehicle, service mode, and pickup time) and selected Ziyarat landmarks per city, include `citySequence`, `entryAirport`, and `exitAirport` in the submission payload whenever `hasCityLegs` is true, and align the Lead Pilgrim Contact Form with the selected departure city.
 **Done when:** all dates, room splits, meal plans, transport legs, and ziyarat scopes on the Review & Submit step render in clean human readable format with zero raw ISO dates or enum strings, enabled transport legs and ziyarat counts match the active configuration, and the submission payload includes all active route fields.
 code in `components/planner/review-and-submit-step.tsx`, `components/planner/live-summary-card.tsx`, `components/planner/lead-capture-dialog.tsx`
+
 - [x] Build it: `/develop review & submit step layout redesign, itemized leg verification & formatted dates`
 - [x] Verify it: `/check verify review & submit step layout redesign, itemized leg verification & formatted dates`
 
@@ -367,6 +376,7 @@ code in `components/planner/review-and-submit-step.tsx`, `components/planner/liv
 Rename `Custom Mix` to `Custom Package` in `Journey Mode Presets` and `Return Flights` to `Flights` in `Active Service Pillars`, remove `Children` (`childrenCount`) deeply from the PostgreSQL schema, domain models, Zod validators, Server Actions, seed script, admin portal, and public UI so only `Adults` and `Infants` exist, make `Pilgrims & Room Capacity` a full width 2 column card (`Adults` and `Infants`), move the derived `Travel Window` summary bar beneath `City Stay Dates & Duration Schedule` inside `Sacred City Sequence & Stay Schedule`, and update the route descriptions to explicitly state both the arrival airport and return flight airport to Pakistan.
 **Done when:** `childrenCount` is removed from the database schema, Neon database, validators, actions, and all UI components, `Custom Package` and `Flights` labels are updated, `Pilgrims & Room Capacity` renders full width with `Adults` and `Infants`, `Travel Window` renders beneath `City Stay Dates & Duration Schedule` when city stays are active, and all route descriptions explicitly state the entry airport and return airport to Pakistan.
 code in `db/schema/applications.ts`, `db/seed.ts`, `lib/validations/application.ts`, `app/actions/`, `components/planner/`, `components/public/`, `app/admin/`
+
 - [x] Build it: `/develop deep removal of children count, full width pilgrims bar, bottom travel window & explicit airport route copy`
 - [x] Verify it: `/check verify deep removal of children count, full width pilgrims bar, bottom travel window & explicit airport route copy`
 
@@ -377,6 +387,7 @@ code in `db/schema/applications.ts`, `db/seed.ts`, `lib/validations/application.
 Add the `makkah_madinah_jeddah` (`Makkah → Madinah → Jeddah`) route sequence end to end across the PostgreSQL `city_sequence` enum, `chainItineraryDates` domain helper, Zod validators, Server Actions, Planner Context, public builder (`lg:grid-cols-3` so the 4th route wraps onto the second row), Status Tracker, and Admin Dossier: pilgrims land at Jeddah Airport, stay in Makkah Hotel (Stay 1), travel to Madinah Hotel (Stay 2), and go directly from Madinah Hotel to Jeddah Airport (`MED_JED`) for their return flight to Pakistan without a second Makkah hotel stay.
 **Done when:** `makkah_madinah_jeddah` is added to the PostgreSQL enum and pushed to Neon, `CitySequenceModule` renders all 4 Umrah routes in the 3 column grid (`lg:grid-cols-3`), selecting `Makkah → Madinah → Jeddah` sets Entry Airport to `Jeddah Airport`, Exit Airport to `Jeddah Airport`, creates 2 hotel stays (`Makkah` and `Madinah`), and generates the 3 transport legs (`JED_MAK`, `MAK_MED`, `MED_JED`).
 code in `db/schema/`, `lib/domain/date-chaining.ts`, `lib/validations/application.ts`, `components/planner/`, `components/public/`, `components/admin/`
+
 - [x] Build it: `/develop makkah to madinah to jeddah route sequence`
 - [x] Verify it: `/check verify makkah to madinah to jeddah route sequence`
 
@@ -387,6 +398,7 @@ code in `db/schema/`, `lib/domain/date-chaining.ts`, `lib/validations/applicatio
 Completely remove all hotel dining and meal plan features across the PostgreSQL database (`offersDining`, `availableMealPlans`, `mealPlanPriceSar` on `hotels`; `mealPlan` on `application_hotel_stays`; `mealPlanEnum`), seed script, domain rate hint calculator, Zod validators, Server Actions, Public Custom Journey Builder (removing `meal-plan-selector.tsx` and updating `hotel-selection-module.tsx`, `hotel-card.tsx`, `planner-context.tsx`, `live-summary-card.tsx`, `review-and-submit-step.tsx`), Public Status Tracker, and Admin Portal (`hotels-client.tsx`, `application-dossier.tsx`, `voucher/page.tsx`).
 **Done when:** all dining and meal plan columns and enums are dropped from Neon PostgreSQL and removed from Drizzle schema, seed data, validators, rate hints, server actions, public components, admin portal, and tests, with zero references remaining.
 code in `db/schema/`, `db/seed.ts`, `lib/domain/quote-hints.ts`, `lib/validations/`, `app/actions/`, `components/planner/`, `components/public/`, `components/admin/`, `app/admin/`
+
 - [x] Build it: `/develop deep removal of dining & meal plans across database, backend, admin & public UI`
 - [x] Verify it: `/check verify deep removal of dining & meal plans across database, backend, admin & public UI`
 
@@ -397,6 +409,7 @@ code in `db/schema/`, `db/seed.ts`, `lib/domain/quote-hints.ts`, `lib/validation
 Restore the `Children` (`children` / `childrenCount`, ages 2 to 11 years) passenger counter across the Neon PostgreSQL `applications` schema, seed data, domain helpers, Zod validation contracts, Server Actions, Public Custom Journey Builder (`Pilgrims & Room Capacity` 3 column grid with `Adults`, `Children`, and `Infants`), Group Booking modal, Hajj Inquiry form, Status Tracker, Admin Applications Dossier, and Printable Voucher, where `bedAndSeatCount = adults + children` and `totalPassportCount = adults + children + infants`.
 **Done when:** `children` is restored in the Neon PostgreSQL `applications` table, Drizzle schema, seed data, validators, server actions, and all public and admin components, with `Adults + Children` counting toward hotel beds and vehicle seats and `Adults + Children + Infants` counting toward total passports.
 code in `db/schema/applications.ts`, `db/seed.ts`, `lib/validations/application.ts`, `app/actions/`, `components/planner/`, `components/public/`, `components/admin/`, `app/admin/`
+
 - [x] Build it: `/develop restore children passenger count across database, domain, admin & public UI`
 - [x] Verify it: `/check verify restore children passenger count across database, domain, admin & public UI`
 
@@ -407,6 +420,7 @@ code in `db/schema/applications.ts`, `db/seed.ts`, `lib/validations/application.
 Resolve all 31 issues identified in the independent deployment readiness code review (`docs/reviews/review-deployment-readiness.md`) across infrastructure, Next.js 16 configuration, authentication, Neon PostgreSQL schema constraints, domain calculators, Public Custom Journey Builder, and Admin Portal CRUD & Quoting CRM.
 **Done when:** all 31 issues in `docs/reviews/review-deployment-readiness.md` are fixed, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` pass with zero errors, and Docker / Nginx production artifacts (`Dockerfile`, `.dockerignore`, `.env.example`, `drizzle/` SQL migrations) are in place.
 code in `tsconfig.json`, `next.config.ts`, `lib/`, `db/`, `app/`, `components/`, `nginx/`
+
 - [x] Build it: `/develop production deployment readiness, security hardening & full stack bug fixes`
 - [x] Verify it: `/check verify production deployment readiness, security hardening & full stack bug fixes`
 - [x] Test it: `/test production deployment readiness, security hardening & full stack bug fixes`
@@ -418,6 +432,7 @@ code in `tsconfig.json`, `next.config.ts`, `lib/`, `db/`, `app/`, `components/`,
 Remove all demo and test UI (`One-Click Demo Access` on `/admin/login` and `Quick Test Samples` on the Status Tracker), purge seeded sample applications (`ART-2026-8812`, `ART-2026-4521`, `ART-2026-1930`) and sample contact messages from Neon PostgreSQL and `db/seed.ts`, remove fake registration numbers (`#4082`, `IATA # 27-2-1234-5`, `NTN: 7824192-3`) in favor of official branding (`Hajj • Umrah • Flights • Hotels • Tours` and `Where Purpose Meets Excellence`), update all agency contact details (`03274029701`, `03190462638`, `alramlahtravels@gmail.com`, `House no 38, Street 1, Sector C, Askari 10, Airport Road, Lahore Cantt`) across the database, vouchers, and UI, and upgrade `#hajj-inquiry` with the complete Hajj 2027 Package Guide (Maktab A, B, C tabs, all 10 packages with Quad/Triple/Double PKR rates, Qurbani & Train additional charges, 6 required documents, and 3 step booking roadmap).
 **Done when:** zero demo buttons, sample test pills, fake license numbers, or old phone/address strings remain in the database or codebase, the Admin CRM is clean of sample applications, and the Hajj 2027 Package Guide displays all 10 packages, requirements, and contact numbers from the official brochure.
 code in `db/`, `lib/validations/catalog.ts`, `app/`, `components/`
+
 - [x] Build it: `/develop official contact details, demo UI removal, database cleanup & Hajj 2027 package guide`
 - [x] Verify it: `/check verify official contact details, demo UI removal, database cleanup & Hajj 2027 package guide`
 
@@ -428,6 +443,7 @@ code in `db/`, `lib/validations/catalog.ts`, `app/`, `components/`
 Build the unified B2B Supplier Package Wrapping, 4K Post Studio, Multi-Channel Distribution Matrix, and 14-Day Cooldown Personal Outreach CRM directly inside the Next.js 16 + Drizzle ORM Command Center (`/admin/supplier-flyers`, `/admin/post-lookup`, `/admin/distribution`, `/admin/outreach`), unpack and expand the 3 Agent Skills (`umrah-quotation-pdf`, `umrah-package-posters`, and new `umrah-single-package-poster`), integrate Cloudflare R2 object storage with local disk fallback (`lib/storage/r2.ts`) and Headless Chromium DevTools Protocol 4K rendering (`lib/posters/`), clone open-source marketing reference repositories (`services/postiz-app`, `services/wacrm`, `services/posthive`) with TypeScript service bridges, restore configurable Hotel Meal Plans (`Room Only`, `Breakfast`, `Half Board`, `Full Board`) across the database, Custom Journey Builder, and Admin Quote Worksheet, and add Zahoor Travels custom quotation attribution with 1-click 3-Page Luxury Quotation PDF generation.
 **Done when:** all 3 skills are unpacked and documented, all new Drizzle tables (`suppliers`, `supplier_flyers`, `supplier_flyer_packages`, `post_assets`, `marketing_channels`, `daily_post_distributions`, `outreach_contacts`, `outreach_logs`) and restored hotel meal plan columns are pushed to Neon PostgreSQL and seeded with Ammaar, Upsky Travels, Zahoor Travels, 36 marketing channels, and 14-day outreach contacts, 4K Single-Package Spotlight Posters (`3240x4560`) and Multi-Package Sheets render via Headless Chromium, and `typecheck`, `lint`, `test`, and `build` pass with zero errors.
 code in `db/schema/suppliers-and-marketing.ts`, `lib/storage/r2.ts`, `lib/domain/marketing-ops.ts`, `lib/posters/`, `lib/bridges/`, `app/actions/marketing-ops.ts`, `app/admin/(dashboard)/supplier-flyers/`, `post-lookup/`, `distribution/`, `outreach/`
+
 - [x] Build it: `/develop B2B supplier wrapping, 4K post studio, multi-channel distribution, 14-day outreach CRM & restored hotel meal plans`
 - [x] Verify it: `/check verify B2B supplier wrapping, 4K post studio, multi-channel distribution, 14-day outreach CRM & restored hotel meal plans`
 - [x] Test it: `/test B2B supplier wrapping, 4K post studio, multi-channel distribution, 14-day outreach CRM & restored hotel meal plans` ([marketing-and-suppliers.test.ts](tests/marketing-and-suppliers.test.ts))
@@ -439,6 +455,7 @@ code in `db/schema/suppliers-and-marketing.ts`, `lib/storage/r2.ts`, `lib/domain
 Enable direct browser-to-Cloudflare R2 presigned uploads, `sharp` 1080x1520 JPEG social normalization for TikTok/Instagram compliance, Oracle Cloud Always Free Gotenberg rendering (`scripts/oracle-gotenberg/` + `lib/posters/gotenberg.ts`), and Vercel AI SDK multimodal package extraction (`OpenRouter` + `Gemini` + Zod `Output.object()`) supporting both finished 4K Gemini Ultra posters and raw supplier flyers/PDFs/text, plus accurate ISO batch date parsing on website publish.
 **Done when:** spec `0008` is captured, presigned uploads + `sharp` normalizer + Gotenberg client + multimodal Zod extractor are built, and unit tests pass.
 spec [0008](docs/specs/0008-multimodal-studio-r2-and-gotenberg.md) · code in `lib/storage/r2.ts`, `lib/posters/`, `lib/ai/extract-packages.ts`, `app/api/uploads/presign/route.ts`, `scripts/oracle-gotenberg/`
+
 - [x] Design it (spec): `/architect multimodal BYO-poster studio, presigned R2, sharp normalizer & Oracle Gotenberg`
 - [x] Build it: `/develop multimodal BYO-poster studio, presigned R2, sharp normalizer & Oracle Gotenberg`
 - [x] Verify it: `/check verify multimodal BYO-poster studio, presigned R2, sharp normalizer & Oracle Gotenberg` ([verify-enterprise-multimodal-wacrm-postiz.md](docs/reviews/verify-enterprise-multimodal-wacrm-postiz.md))
@@ -451,6 +468,7 @@ spec [0008](docs/specs/0008-multimodal-studio-r2-and-gotenberg.md) · code in `l
 Port `ArnasDon/wacrm` Official Meta WhatsApp Cloud API v21.0 engine natively into `web/` on Drizzle ORM + Neon PostgreSQL: AES-256-GCM token encryption, constant-time `x-hub-signature-256` HMAC webhook verification, inbound message & receipt ingestion, automatic 14-day outreach cooldown unlock on reply, `ART-...` Post Ref auto-detection, quick replies, 3-page PDF sending, and Meta template broadcasts.
 **Done when:** spec `0009` is captured, `db/schema/whatsapp-crm.ts`, `lib/whatsapp/*`, `/api/webhooks/whatsapp`, and `app/actions/whatsapp-crm.ts` compile and pass security & detector tests.
 spec [0009](docs/specs/0009-native-wacrm-whatsapp-cloud-crm.md) · code in `db/schema/whatsapp-crm.ts`, `lib/whatsapp/`, `app/api/webhooks/whatsapp/`, `app/actions/whatsapp-crm.ts`
+
 - [x] Design it (spec): `/architect native wacrm WhatsApp Cloud API, encryption, HMAC webhooks, inbox & broadcasts`
 - [x] Build it: `/develop native wacrm WhatsApp Cloud API, encryption, HMAC webhooks, inbox & broadcasts`
 - [x] Verify it: `/check verify native wacrm WhatsApp Cloud API, encryption, HMAC webhooks, inbox & broadcasts` ([verify-enterprise-multimodal-wacrm-postiz.md](docs/reviews/verify-enterprise-multimodal-wacrm-postiz.md))
@@ -463,6 +481,7 @@ spec [0009](docs/specs/0009-native-wacrm-whatsapp-cloud-crm.md) · code in `db/s
 Port `postiz-app` Core 5 OAuth + publishing specifications (`instagram`, `facebook`, `tiktok`, `youtube`, `gmb` Google Business Profile) natively into `web/lib/social/` + Drizzle ORM, and wire `Trigger.dev Cloud` (`trigger.config.ts` & `trigger/*`) for background multimodal extraction, scheduled multi-channel publishing (with 2-step Spotlight -> Sheet delays), paced WhatsApp broadcasts, and Gotenberg PDF rendering.
 **Done when:** spec `0010` is captured, `db/schema/social-scheduler.ts`, `lib/social/*`, OAuth routes, Server Actions, and Trigger.dev tasks compile cleanly and pass validation tests.
 spec [0010](docs/specs/0010-native-postiz-social-and-trigger-cloud.md) · code in `db/schema/social-scheduler.ts`, `lib/social/`, `app/api/oauth/social/`, `app/actions/social-scheduler.ts`, `trigger.config.ts`, `trigger/`
+
 - [x] Design it (spec): `/architect native Postiz Core 5 social providers & Trigger.dev Cloud durable workers`
 - [x] Build it: `/develop native Postiz Core 5 social providers & Trigger.dev Cloud durable workers`
 - [x] Verify it: `/check verify native Postiz Core 5 social providers & Trigger.dev Cloud durable workers` ([verify-enterprise-multimodal-wacrm-postiz.md](docs/reviews/verify-enterprise-multimodal-wacrm-postiz.md))
@@ -475,6 +494,7 @@ spec [0010](docs/specs/0010-native-postiz-social-and-trigger-cloud.md) · code i
 Consolidate the 15 scattered `/admin` pages into 4 unified daily hubs (`/admin/studio`, `/admin/campaigns`, `/admin/desk`, `/admin/catalog` + enhanced `/admin/settings` OAuth & WABA connections), add `@dnd-kit` Kanban pipeline for Applications, add a global `Cmd+K` Post Reverse-Lookup command palette in the Admin Topbar, and preserve clean redirects on legacy `/admin/*` URLs.
 **Done when:** spec `0011` is captured, all 4 hubs, `Cmd+K` lookup, Kanban board, and redirects render cleanly in the single Haramain Emerald/Ivory/Gold luxury theme, and `typecheck`, `lint`, `test`, and `build` pass with zero errors.
 spec [0011](docs/specs/0011-four-hub-admin-ia-and-kanban-desk.md) · code in `app/admin/(dashboard)/studio/`, `campaigns/`, `desk/`, `catalog/`, `settings/`, `components/admin/`, `components/layout/`
+
 - [x] Design it (spec): `/architect 4-Hub Admin reorganization (/studio, /campaigns, /desk, /catalog) & Kanban desk`
 - [x] Build it: `/develop 4-Hub Admin reorganization (/studio, /campaigns, /desk, /catalog) & Kanban desk`
 - [x] Verify it: `/check verify 4-Hub Admin reorganization (/studio, /campaigns, /desk, /catalog) & Kanban desk` ([verify-enterprise-multimodal-wacrm-postiz.md](docs/reviews/verify-enterprise-multimodal-wacrm-postiz.md))
@@ -487,6 +507,7 @@ spec [0011](docs/specs/0011-four-hub-admin-ia-and-kanban-desk.md) · code in `ap
 Upgrade all durable workers in `trigger/*.task.ts` from raw `task()` to `schemaTask()` with Zod validation and `AbortTaskRunError` non-retryable error discrimination, introduce dedicated concurrency queues (`gotenbergQueue`, `whatsappBroadcastQueue`, `socialPublishQueue`), replace sequential `for...of` trigger loops with `batchTrigger` / `batchTriggerAndWait`, instrument runs with `metadata.set()` + `@trigger.dev/react-hooks` (`useRealtimeRun`) for live progress bars in `/admin/studio` and `/admin/campaigns` via scoped public tokens, and add declarative `schedules.task()` crons for proactive social token refresh and 24-hour SLA quote monitoring.
 **Done when:** spec `0012` is captured, `trigger/queues.ts`, `trigger/schedules.task.ts`, `trigger/*.task.ts`, `app/actions/trigger-realtime.ts`, and realtime Studio/Campaign UI hooks compile cleanly and pass unit tests.
 spec [0012](docs/specs/0012-trigger-v4-hardening-queues-and-realtime-hooks.md) · code in `trigger/`, `app/actions/trigger-realtime.ts`, `components/admin/studio/`, `components/admin/campaigns/`
+
 - [x] Design it (spec): `/architect Trigger.dev v4 hardening, queues, schedules & realtime React hooks`
 - [x] Build it: `/develop Trigger.dev v4 hardening, queues, schedules & realtime React hooks`
   - [x] Milestone 1: Shared concurrency queues, `AbortTaskRunError` discrimination, `metadata.set()` helpers & `schemaTask` hardening (`trigger/queues.ts`, `trigger/errors.ts`, `trigger/metadata.ts`, `trigger/*.task.ts`)
@@ -503,6 +524,7 @@ spec [0012](docs/specs/0012-trigger-v4-hardening-queues-and-realtime-hooks.md) �
 Complete the `ArnasDon/wacrm` Phase 2 feature set in `lib/whatsapp/*` and `/api/webhooks/whatsapp`: automatically download inbound pilgrim media (`image`, `document`, `audio`, `video` via `GET /{media-id}`) into Cloudflare R2 for permanent viewing in `/admin/desk?tab=inbox`, add a 3-second `ART-...` auto-responder bot that replies with the matching package's hotel/rate breakdown + 3-page PDF + interactive quick-reply buttons, implement `markMessageAsRead` blue-tick receipts and emoji reactions, add interactive reply buttons (`<=3`) and list menus (`<=10`), and support Meta template creation/deletion plus `message_template_status_update` webhook sync.
 **Done when:** spec `0013` is captured, inbound media mirrors to R2, `ART-...` auto-replies and interactive messages work end to end, and security/bot tests pass.
 spec [0013](docs/specs/0013-wacrm-phase2-media-bot-interactive-and-templates.md) · code in `db/schema/whatsapp-crm.ts`, `lib/whatsapp/`, `trigger/mirror-whatsapp-media.task.ts`, `app/api/webhooks/whatsapp/`, `app/actions/whatsapp-crm.ts`, `components/admin/hubs/desk-hub-client.tsx`
+
 - [x] Design it (spec): `/architect WaCRM Phase 2: inbound media R2 pipeline, instant ART-... auto-responder bot, interactive messages & template sync`
 - [x] Build it: `/develop WaCRM Phase 2: inbound media R2 pipeline, instant ART-... auto-responder bot, interactive messages & template sync`
   - [x] Milestone 1: Schema extensions, validation contracts & Meta Graph API v21.0 Phase 2 client (`db/schema/whatsapp-crm.ts`, `lib/validations/whatsapp-crm.ts`, `lib/whatsapp/meta-api.ts`)
@@ -519,6 +541,7 @@ spec [0013](docs/specs/0013-wacrm-phase2-media-bot-interactive-and-templates.md)
 Complete the `postiz-app` Phase 2 social publishing engine in `lib/social/*` and `/api/oauth/social/*`: replace hardcoded `pages[0]` / `locations[0]` selection with a Multi-Account/Page/Location Picker modal in `/admin/settings`, add proactive token refresh (`lib/social/token-refresh.ts`) before OAuth expiry, implement Facebook Reels/Stories 3-phase chunked upload and Instagram `resolveReleaseId` timeout recovery, add automatic First-Comment `ART-...` WhatsApp CTA plugs on Instagram/Facebook/YouTube, and add Core 5 post analytics sync (`lib/social/analytics.ts`) in `/admin/campaigns`.
 **Done when:** spec `0014` is captured, multi-page OAuth selection, proactive refresh, Reels/Stories upload, First-Comment auto-plug, and analytics sync compile and pass unit tests.
 spec [0014](docs/specs/0014-postiz-phase2-oauth-selector-reels-comments-analytics.md) · code in `db/schema/social-scheduler.ts`, `lib/social/`, `app/api/oauth/social/`, `app/actions/social-scheduler.ts`, `components/admin/hubs/campaigns-hub-client.tsx`, `components/admin/hubs/connections-settings-client.tsx`
+
 - [x] Design it (spec): `/architect Postiz Phase 2: multi-page OAuth selector, proactive token refresh, Reels/Stories upload, first-comment plug & analytics`
 - [x] Build it: `/develop Postiz Phase 2: multi-page OAuth selector, proactive token refresh, Reels/Stories upload, first-comment plug & analytics`
   - [x] Milestone 1: Drizzle schema extensions, validation schemas & core types (`db/schema/social-scheduler.ts`, `lib/social/types.ts`, `lib/validations/social-scheduler.ts`)
@@ -535,6 +558,7 @@ spec [0014](docs/specs/0014-postiz-phase2-oauth-selector-reels-comments-analytic
 Build a durable AI Quoting Copilot & Concierge (`lib/ai/quoting-copilot.ts` + `trigger/quoting-copilot.task.ts`) powered by Vercel AI SDK (`OpenRouter` / `Gemini` + Zod `Output.object()`) and Drizzle ORM read-only tools (`lookupPostCodeTool`, `calculateCustomQuoteHintsTool`, `checkBatchAvailabilityTool`), providing one-click AI draft replies and itemized SAR/PKR quote worksheet pre-fill in `/admin/desk` and `/admin/applications/[id]` with strict human-in-the-loop staff approval.
 **Done when:** spec `0015` is captured, `lib/ai/quoting-copilot.ts`, `trigger/quoting-copilot.task.ts`, Server Actions, and `/admin/desk` AI Copilot UI compile cleanly and pass unit tests.
 spec [0015](docs/specs/0015-durable-ai-quoting-copilot-and-whatsapp-concierge.md) · code in `lib/ai/quoting-copilot.ts`, `trigger/quoting-copilot.task.ts`, `app/actions/quoting-copilot.ts`, `components/admin/hubs/desk-hub-client.tsx`, `components/admin/applications/quote-worksheet-form.tsx`
+
 - [x] Design it (spec): `/architect Durable AI quoting copilot & WhatsApp concierge agent`
 - [x] Build it: `/develop Durable AI quoting copilot & WhatsApp concierge agent`
   - [x] Milestone 1: Read-only Drizzle domain tools & structured AI Quoting Copilot engine (`lib/ai/quoting-copilot.ts`)
@@ -551,6 +575,7 @@ spec [0015](docs/specs/0015-durable-ai-quoting-copilot-and-whatsapp-concierge.md
 Build the interactive Core 5 Platform Device Post Previewer (`components/admin/campaigns/social-platform-preview.tsx`) and Cross-Channel Analytics Dashboard in `/admin/campaigns?tab=social`, rendering realistic switchable device mockups for **Instagram** (`FEED` 4:5 carousel/card, `REEL` 9:16 vertical overlay, `STORY` 9:16 frame, plus pinned First-Comment `ART-...` preview), **Facebook Page** (`FEED`, `REEL`, `STORY` + First Comment), **TikTok** (9:16 mobile overlay with right-side engagement rail & scrolling caption), **YouTube Shorts** (9:16 Shorts player with Subscribe CTA & pinned comment), and **Google Business Profile** (Google Search local update card with `Book` / `Learn More` WhatsApp CTA button), plus a top-level Core 5 Analytics KPI summary & per-platform breakdown drawer.
 **Done when:** spec `0016` is captured, the 5-platform interactive device previewer and analytics breakdown drawer are wired into `/admin/campaigns?tab=social`, and unit tests pass.
 spec [0016](docs/specs/0016-postiz-core5-interactive-previewer-and-analytics-dashboard.md) · code in `lib/social/preview-formatter.ts`, `lib/social/analytics.ts`, `app/actions/social-scheduler.ts`, `components/admin/campaigns/social-platform-preview.tsx`, `components/admin/hubs/campaigns-hub-client.tsx`
+
 - [x] Design it (spec): `/architect Postiz Core 5 interactive platform post previewer & analytics dashboard`
 - [x] Build it: `/develop Postiz Core 5 interactive platform post previewer & analytics dashboard`
   - [x] Milestone 1: Pure Core 5 preview formatter & analytics rollup helpers (`lib/social/preview-formatter.ts`, `lib/social/analytics.ts`, `app/actions/social-scheduler.ts`)
@@ -566,6 +591,7 @@ spec [0016](docs/specs/0016-postiz-core5-interactive-previewer-and-analytics-das
 Port the complete `ArnasDon/wacrm` Auto-Replies & Quick-Reply Management studio into `db/schema/whatsapp-crm.ts`, `lib/whatsapp/auto-responder.ts`, `app/actions/whatsapp-crm.ts`, and `/admin/desk?tab=inbox`: add custom keyword/intent auto-reply rules (`EXACT`, `CONTAINS`, `STARTS_WITH`, `REGEX` matching on keywords like `location`, `address`, `hajj`, `documents`, `bank` with text, document/image media, or interactive button responses and per-rule cooldowns), configurable Welcome / Out-of-Office Greeting messages, configurable `ART-...` bot cooldown minutes, and a full CRUD manager modal in `/admin/desk?tab=inbox` for both Auto-Reply Rules and `/shortcut` Quick Replies.
 **Done when:** spec `0017` is captured, `whatsappAutoReplyRules` schema + keyword matcher + CRUD Server Actions + Auto-Replies Setup Studio UI in `/admin/desk?tab=inbox` compile cleanly and pass unit tests.
 spec [0017](docs/specs/0017-wacrm-auto-reply-rules-greeting-and-quick-reply-manager.md) · code in `db/schema/whatsapp-crm.ts`, `lib/validations/whatsapp-crm.ts`, `lib/whatsapp/auto-responder.ts`, `app/api/webhooks/whatsapp/route.ts`, `app/actions/whatsapp-crm.ts`, `components/admin/desk/whatsapp-auto-reply-studio.tsx`, `components/admin/hubs/desk-hub-client.tsx`
+
 - [x] Design it (spec): `/architect WaCRM custom keyword auto-reply rules engine, greeting setup & quick-reply manager`
 - [x] Build it: `/develop WaCRM custom keyword auto-reply rules engine, greeting setup & quick-reply manager`
   - [x] Milestone 1: Drizzle schema extensions, validation contracts & unified 3-priority auto-responder engine (`db/schema/whatsapp-crm.ts`, `lib/validations/whatsapp-crm.ts`, `lib/whatsapp/auto-responder.ts`)
@@ -647,12 +673,13 @@ spec [0021](docs/specs/0021-native-whatsapp-linked-device-groups-status-and-chat
 ### 45. Multi-Number WhatsApp System: multi-session Linked Device switcher, per-number group/status & chat attribution, multi-line auto-posting & inbox line filter · done · Beta
 
 Upgrade the hybrid WhatsApp architecture across `/admin/campaigns`, `/admin/desk`, and `/admin/settings` to support connecting and operating multiple WhatsApp phone numbers simultaneously across both the **Linked-Device Engine (`@whiskeysockets/baileys`)** and **Official Meta Cloud API (`whatsapp_accounts`)**:
+
 1. **Multi-Session Linked-Device Manager UI (`WhatsappLinkedDeviceCard`)**: Add a multi-line tab bar / slot switcher supporting pre-configured Primary (`default`, e.g. `0321-4629700`) and Secondary (`secondary`, e.g. `0319-8463538`) lines plus a **`+ Add WhatsApp Number`** modal to create custom labeled slots (`sessionKey` + `label`), rename/delete slots, link each phone independently via QR Code or 8-Digit Pairing Code, and run **"Sync All Connected Lines"** in 1 click.
 2. **Per-Number Group, Status & Chat Attribution (`lib/whatsapp/linked-device.ts`)**: Give each linked device its own distinct WhatsApp Status row (`status@broadcast:<sessionKey>`) in `marketing_channels`, attribute synced `@g.us` groups to their linked phone (`senderWhatsappNumber`), create/link a distinct `whatsappAccounts` row per Linked-Device phone (`phoneNumberId = "linked-" + sessionKey`) so 1-on-1 chats in `/admin/desk?tab=inbox` never collide across numbers, and automatically route outbound replies and group/status posts through the exact `sessionKey` socket that owns that chat or group.
 3. **Multi-Number Campaigns & Broadcast Controls (`/admin/campaigns`)**: Add a **Phone Line Filter** bar (`All Connected Lines`, `Line 1: 0321...`, `Line 2: 0319...`) and per-card sender number badge in Tab 2 (WhatsApp Groups & Status Queue), add a **Sender Line Routing Selector** (`Auto-Route via Group's Synced Line` or force a specific connected line) in the Auto-Post Execution Bar, and add a **Sender WABA Phone Number Selector** in the Tab 3 Official Meta Broadcast Drawer (`whatsapp-broadcast-drawer.tsx`).
 4. **Multi-Number Shared Team Inbox Filter & Line Badges (`/admin/desk?tab=inbox`)**: Add a **Phone Line Switcher** (`All Numbers`, plus each active Meta Cloud API and Linked-Device phone line) in the Pilgrim Conversations sidebar, display a clear **Phone Line Badge** (`📱 0321-4629700 Linked` vs `☁️ +92 319 0462638 Meta API`) on every conversation card and chat header, and route replies through that conversation's specific phone number.
-**Done when:** spec `0022` is captured, multi-number Linked-Device switcher + per-line group/status/chat attribution + Campaigns line filter/routing + Desk Inbox line filter/badges compile cleanly and pass automated tests.
-spec [0022](docs/specs/0022-multi-number-whatsapp-system-ui-and-routing.md) · code in `lib/whatsapp/linked-device.ts`, `lib/validations/whatsapp-linked-device.ts`, `app/actions/whatsapp-linked-device.ts`, `components/admin/whatsapp/whatsapp-linked-device-card.tsx`, `components/admin/hubs/campaigns-hub-client.tsx`, `components/admin/hubs/desk-hub-client.tsx`
+   **Done when:** spec `0022` is captured, multi-number Linked-Device switcher + per-line group/status/chat attribution + Campaigns line filter/routing + Desk Inbox line filter/badges compile cleanly and pass automated tests.
+   spec [0022](docs/specs/0022-multi-number-whatsapp-system-ui-and-routing.md) · code in `lib/whatsapp/linked-device.ts`, `lib/validations/whatsapp-linked-device.ts`, `app/actions/whatsapp-linked-device.ts`, `components/admin/whatsapp/whatsapp-linked-device-card.tsx`, `components/admin/hubs/campaigns-hub-client.tsx`, `components/admin/hubs/desk-hub-client.tsx`
 
 - [x] Design it (spec): `/architect Multi-Number WhatsApp System: multi-session Linked Device switcher, per-number group/status & chat attribution, multi-line auto-posting & inbox line filter`
 - [x] Build it: `/develop Multi-Number WhatsApp System: multi-session Linked Device switcher, per-number group/status & chat attribution, multi-line auto-posting & inbox line filter`
@@ -668,6 +695,7 @@ spec [0022](docs/specs/0022-multi-number-whatsapp-system-ui-and-routing.md) · c
 ### 46. Production-Ready De-Clutter & Dynamic Data Overhaul: purge all demo seeds/presets, 100% dynamic WhatsApp phone linking, simplified Settings/Campaigns/Inbox UI & dynamic public/admin pages · done · Beta
 
 Eliminate all demo/mock database rows, hardcoded phone numbers, preset loaders, developer jargon banners, and UI filter clutter across `web/app/admin/(dashboard)/*` and `web/app/*`:
+
 1. **Live Database & `db/seed.ts` Demo Purge**: Purge all fake seeded applications (`Barrister Adil...`), fake outreach contacts (`Brig. Tariq...`), fake suppliers (`Ammaar`, `Upsky`, `Zahoor`), fake flyers/post assets, fake `whatsapp_accounts` (`linked-default`, `linked-secondary`, demo `Al Ramlah Primary`), unlinked `whatsapp_linked_device_sessions`, and fake `whatsapp_auto_reply_rules` / `whatsapp_quick_replies` from Neon PostgreSQL and `db/seed.ts`.
 2. **100% Dynamic WhatsApp Phone Linking & De-Cluttered Settings/Campaigns/Inbox**:
    - Remove `DEFAULT_LINKED_DEVICE_SLOTS` and hardcoded phone numbers (`0321-4629700`, `0319-8463538`) from `lib/whatsapp/linked-device.ts` and UI components; start with 0 phones when unlinked and dynamically read phone numbers & names from WhatsApp upon QR/Pairing Code connection.
@@ -676,8 +704,8 @@ Eliminate all demo/mock database rows, hardcoded phone numbers, preset loaders, 
    - Simplify `/admin/desk?tab=inbox` from 5 stacked filter rows (18 buttons) to **1 search bar + 1 clean status row** (`All`, `Unread`, `Pinned`, `Archived`) + a dynamic **Phone Line dropdown** when connected.
    - Make `triggerQuotingCopilotAction` execute `runQuotingCopilot` directly inline so **AI Quoting Copilot** returns estimates immediately instead of hanging at `25%`, remove hardcoded preset loaders & simulator clutter from `whatsapp-auto-reply-studio.tsx`, remove `Test Sample Sheet/Single` demo buttons from `studio-hub-client.tsx`, and strip internal tool jargon (`WaCRM`, `Postiz`, `Gotenberg`, `Trigger.dev v4 Realtime`, `HUB 1–4`) from all Admin screens.
 3. **Dynamic Public Pages & Centralized `lib/company-info.ts`**: Create `lib/company-info.ts` (`getCompanyInfo(settings)`), make `/privacy` and `/terms` query `agency_settings` dynamically, fix the `planner-context.tsx` visa rate fallback (`68000`), and wire dynamic agency contact props across all public components.
-**Done when:** spec `0023` is captured, all demo DB rows are purged, Admin and Public pages are 100% dynamic and decluttered, and `npm run typecheck` + tests pass.
-spec [0023](docs/specs/0023-production-declutter-and-dynamic-overhaul.md) · code in `lib/whatsapp/linked-device.ts`, `lib/company-info.ts`, `components/admin/whatsapp/whatsapp-linked-device-card.tsx`, `components/admin/hubs/connections-settings-client.tsx`, `components/admin/hubs/campaigns-hub-client.tsx`, `components/admin/hubs/desk-hub-client.tsx`
+   **Done when:** spec `0023` is captured, all demo DB rows are purged, Admin and Public pages are 100% dynamic and decluttered, and `npm run typecheck` + tests pass.
+   spec [0023](docs/specs/0023-production-declutter-and-dynamic-overhaul.md) · code in `lib/whatsapp/linked-device.ts`, `lib/company-info.ts`, `components/admin/whatsapp/whatsapp-linked-device-card.tsx`, `components/admin/hubs/connections-settings-client.tsx`, `components/admin/hubs/campaigns-hub-client.tsx`, `components/admin/hubs/desk-hub-client.tsx`
 
 - [x] Design it (spec): `/architect Production-Ready De-Clutter & Dynamic Data Overhaul: purge all demo seeds/presets, 100% dynamic WhatsApp phone linking, simplified Settings/Campaigns/Inbox UI & dynamic public/admin pages`
 - [x] Build it: `/develop Production-Ready De-Clutter & Dynamic Data Overhaul: purge all demo seeds/presets, 100% dynamic WhatsApp phone linking, simplified Settings/Campaigns/Inbox UI & dynamic public/admin pages`
@@ -925,6 +953,23 @@ spec [0036](docs/specs/0036-slice-d-studio-vendor-sync-desk-and-jobs.md) · code
 - [x] Verify it: `/check verify Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs`
 - [x] Test it: `/test Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs` ([slice-d-studio-vendor-desk-and-jobs.test.tsx](tests/unit/slice-d-studio-vendor-desk-and-jobs.test.tsx))
 
+## Slice 57: Slice E PII-Safe Production Observability & Funnel Analytics
+
+### 61. Slice 57 · Spec 0037 · Slice E PII-Safe Production Observability & Funnel Analytics · done · Beta
+
+Integrate Vercel Analytics, Vercel Speed Insights, PostHog Cloud (`/ingest` proxy, masked public session replay, and 5 non-PII pilgrimage funnels), and Full-Stack Sentry (`/api/monitoring` DSN-verified tunnel, Next.js `onRequestError` / error boundaries, and Trigger.dev `onFailure`) behind a shared capability-token & PII redaction boundary (`lib/observability/privacy.ts`) with `/admin/settings?tab=health` visibility.
+**Done when:** Vercel telemetry drops `/admin/*`, `/documents/*`, and `/voucher/*` beacons, PostHog proxies via `/ingest` without breaking SSG/ISR, Sentry tunnels via `/api/monitoring` with full PII scrubbing across Next.js & Trigger.dev, and all `slice-e-observability-and-privacy.test.tsx`, `cdd:check`, `typecheck`, `lint`, and `next build` gates pass.
+spec [0037](docs/specs/0037-pii-safe-observability-and-funnel-analytics.md) · code in `lib/observability/`, `components/providers/`, `app/api/monitoring/`, `next.config.ts`, `proxy.ts`, `instrumentation.ts`, `trigger.config.ts`
+
+- [x] Design it (spec): `/architect Slice E PII-Safe Production Observability & Funnel Analytics` ([0037](docs/specs/0037-pii-safe-observability-and-funnel-analytics.md))
+- [x] Build it: `/develop Slice E PII-Safe Production Observability & Funnel Analytics`
+  - [x] Milestone 1 (`M1` Shared URL/PII Scrubber `privacy.ts`, Env Validation & Settings Health Card)
+  - [x] Milestone 2 (`M2` First-Party `/ingest` Rewrites, CSP `worker-src` & DSN-Locked `POST /api/monitoring`)
+  - [x] Milestone 3 (`M3` `VercelTelemetry`, Full-Stack Sentry Configs & Trigger.dev Worker `onFailure`)
+  - [x] Milestone 4 (`M4` `<Suspense>` `PostHogPublicProvider` & 5 Non-PII Conversion Funnels)
+- [x] Verify it: `/check verify Slice E PII-Safe Production Observability & Funnel Analytics`
+- [x] Test it: `/test Slice E PII-Safe Production Observability & Funnel Analytics` ([slice-e-observability-and-privacy.test.tsx](tests/unit/slice-e-observability-and-privacy.test.tsx))
+
 ## Deferred
 
 Out of scope for the current build pass, kept so the plan stays honest.
@@ -938,13 +983,13 @@ Out of scope for the current build pass, kept so the plan stays honest.
 
 **Feature lifecycle**: the scope updates as a feature moves; each row is what it shows and who sets it:
 
-| State | Set by | The feature shows |
-| --- | --- | --- |
-| `planned` · needs a decision | `/scope` | one box: `Design it (spec): /architect <feature>` |
-| `in-progress` (designed) | **`/architect` at spec capture** | `Design it` ticked; spec linked; `Build it: /develop <feature>` + **2 to 5 milestones**; the tier's closing boxes (`Verify it` Alpha+, `Test it` Beta+, `Review it` + `Document it` GA); any surfaced follow-up enrolled |
-| `in-progress` (building) | `/develop` | milestone sub-boxes tick one by one; code pointer filled |
-| `in-progress` (verified) | `/check verify` | `Build it` + milestones ticked; `Verify it` ticked |
-| `done` | **you, when you decide it is** (any skill sets it when you say so); `/sync` reconciles | boxes you ran ticked, skipped ones marked skipped; the tier's last stage (`Prototype` → after `/develop`; `Alpha` → after `/check verify`; `Beta`/`GA` → after `/test`) is the suggested point to call it done; `/sync` captures conventions |
+| State                        | Set by                                                                                 | The feature shows                                                                                                                                                                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planned` · needs a decision | `/scope`                                                                               | one box: `Design it (spec): /architect <feature>`                                                                                                                                                                                            |
+| `in-progress` (designed)     | **`/architect` at spec capture**                                                       | `Design it` ticked; spec linked; `Build it: /develop <feature>` + **2 to 5 milestones**; the tier's closing boxes (`Verify it` Alpha+, `Test it` Beta+, `Review it` + `Document it` GA); any surfaced follow-up enrolled                     |
+| `in-progress` (building)     | `/develop`                                                                             | milestone sub-boxes tick one by one; code pointer filled                                                                                                                                                                                     |
+| `in-progress` (verified)     | `/check verify`                                                                        | `Build it` + milestones ticked; `Verify it` ticked                                                                                                                                                                                           |
+| `done`                       | **you, when you decide it is** (any skill sets it when you say so); `/sync` reconciles | boxes you ran ticked, skipped ones marked skipped; the tier's last stage (`Prototype` → after `/develop`; `Alpha` → after `/check verify`; `Beta`/`GA` → after `/test`) is the suggested point to call it done; `/sync` captures conventions |
 
 - **Next step** = the first unticked box (always a command or a tracked milestone).
 - **needs a decision** = run `/architect` first; otherwise straight to `/develop` (or `/audit` for standards & tooling). The tag drops once the spec is captured.

@@ -29,6 +29,7 @@ import {
   submitCustomApplication,
   type CustomApplicationResult,
 } from "@/app/actions/applications"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { readStoredAttribution } from "@/lib/seo/utm"
 import { usePlanner, type PlannerSubmissionPayload } from "./planner-context"
 
@@ -53,6 +54,7 @@ export function LeadCaptureDialog({
     resetSubmissionSession,
     pillars,
     togglePillar,
+    dates,
   } = usePlanner()
 
   const [honeypot, setHoneypot] = useState("")
@@ -104,6 +106,18 @@ export function LeadCaptureDialog({
 
       const res = await submitCustomApplication(fullPayload)
       if (res.success) {
+        trackPublicEvent("custom_builder_submitted", {
+          preset_mode: payload.presetMode,
+          total_ksa_days: dates.totalKsaDays,
+          adults: payload.passengers.adults,
+          children: payload.passengers.children,
+          infants: payload.passengers.infants,
+          include_visa: payload.includeVisa,
+          include_flights: payload.includeFlights,
+          include_hotels: payload.includeHotels,
+          include_transport: payload.includeTransport,
+          include_ziyarat: payload.includeZiyarat,
+        })
         setResult(res)
       } else {
         setError(res.error || "Failed to submit request. Please check inputs.")
@@ -544,9 +558,9 @@ export function LeadCaptureDialog({
                     <div className="flex flex-1 flex-col gap-1.5">
                       <p className="leading-relaxed font-medium text-foreground">
                         Per Saudi Ministry of Hajj &amp; Umrah rules, standalone
-                        Umrah e-Visa issuance requires qualifying
-                        residency/visa eligibility (UK/US/EU/Schengen/GCC) or a
-                        pre-arranged Nusuk-verified hotel BRN.
+                        Umrah e-Visa issuance requires qualifying residency/visa
+                        eligibility (UK/US/EU/Schengen/GCC) or a pre-arranged
+                        Nusuk-verified hotel BRN.
                       </p>
                       <div className="flex items-start gap-2">
                         <Checkbox

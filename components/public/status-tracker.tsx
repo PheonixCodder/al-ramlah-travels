@@ -33,6 +33,7 @@ import {
   respondToApplicationQuoteAction,
   type StatusLookupResult,
 } from "@/app/actions/applications"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { HARAMAIN_EASE } from "@/components/motion"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
@@ -211,6 +212,11 @@ export function StatusTracker({
         }),
       onSuccess: (res) => {
         if (res.success && res.application) {
+          trackPublicEvent("booking_status_tracked", {
+            found: true,
+            application_status: res.application.status,
+            source: res.application.source,
+          })
           setLookupError(null)
           setLookupData(res)
           revisionForm.reset({
@@ -218,6 +224,9 @@ export function StatusTracker({
           })
           return
         }
+        trackPublicEvent("booking_status_tracked", {
+          found: false,
+        })
         const msg =
           res.error ||
           "Unable to verify inquiry with the provided reference number and phone number."
@@ -1637,8 +1646,8 @@ export function StatusTracker({
                                   htmlFor="tracker-revision-notes"
                                   className="text-xs font-semibold text-primary"
                                 >
-                                  What adjustments would you like on your
-                                  hotel, dates, or flights? *
+                                  What adjustments would you like on your hotel,
+                                  dates, or flights? *
                                 </FieldLabel>
                                 <Textarea
                                   {...field}

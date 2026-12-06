@@ -1,4 +1,5 @@
 import path from "node:path"
+import { withSentryConfig } from "@sentry/nextjs/config"
 import type { NextConfig } from "next"
 
 function getHost(urlString?: string): string | undefined {
@@ -44,10 +45,10 @@ export function buildNextConfig(
     env.AUDIT_E2E_LOCAL === "1" &&
     Boolean(
       env.DATABASE_URL &&
-        (env.DATABASE_URL.includes("127.0.0.1") ||
-          env.DATABASE_URL.includes("localhost")) &&
-        (pooledDbCandidate.includes("127.0.0.1") ||
-          pooledDbCandidate.includes("localhost"))
+      (env.DATABASE_URL.includes("127.0.0.1") ||
+        env.DATABASE_URL.includes("localhost")) &&
+      (pooledDbCandidate.includes("127.0.0.1") ||
+        pooledDbCandidate.includes("localhost"))
     )
   const isStrictProduction = isProduction && !isAuditLocal
   const appUrlHost = getHost(env.NEXT_PUBLIC_APP_URL)
@@ -71,14 +72,13 @@ export function buildNextConfig(
       ? [env.VERCEL_URL?.trim(), env.VERCEL_BRANCH_URL?.trim()]
       : []),
     ...(includeVercelProdHost ? [vercelProdHost] : []),
-  ].filter(
-    (origin): origin is string =>
-      Boolean(
-        origin &&
-        origin.trim() &&
-        !origin.includes("localhost") &&
-        !origin.includes("127.0.0.1")
-      )
+  ].filter((origin): origin is string =>
+    Boolean(
+      origin &&
+      origin.trim() &&
+      !origin.includes("localhost") &&
+      !origin.includes("127.0.0.1")
+    )
   )
 
   const serverActionOrigins = isStrictProduction
@@ -159,6 +159,7 @@ export function buildNextConfig(
   return {
     output: "standalone",
     poweredByHeader: false,
+    skipTrailingSlashRedirect: true,
     turbopack: {
       resolveAlias: {
         cn: "./lib/utils.ts",
@@ -213,10 +214,8 @@ export function buildNextConfig(
         "date-fns",
       ],
       serverActions: {
-        bodySizeLimit: (
-          env.SERVER_ACTIONS_BODY_SIZE_LIMIT?.trim() ||
-          (isProduction ? "4mb" : "20mb")
-        ) as "4mb" | "20mb",
+        bodySizeLimit: (env.SERVER_ACTIONS_BODY_SIZE_LIMIT?.trim() ||
+          (isProduction ? "4mb" : "20mb")) as "4mb" | "20mb",
         allowedOrigins: serverActionOrigins,
       },
     },
@@ -314,9 +313,32 @@ export function buildNextConfig(
         },
       ]
     },
+    async rewrites() {
+      const posthogRegion =
+        env.NEXT_PUBLIC_POSTHOG_REGION?.trim().toLowerCase() === "eu"
+          ? "eu"
+          : "us"
+      return [
+        {
+          source: "/ingest/static/:path*",
+          destination: `https://${posthogRegion}-assets.i.posthog.com/static/:path*`,
+        },
+        {
+          source: "/ingest/:path*",
+          destination: `https://${posthogRegion}.i.posthog.com/:path*`,
+        },
+      ]
+    },
   }
 }
 
 const nextConfig: NextConfig = buildNextConfig()
 
-export default nextConfig
+export default process.env.SENTRY_AUTH_TOKEN?.trim()
+  ? withSentryConfig(nextConfig, {
+      org: process.env.SENTRY_ORG?.trim(),
+      project: process.env.SENTRY_PROJECT?.trim(),
+      authToken: process.env.SENTRY_AUTH_TOKEN?.trim(),
+      silent: !process.env.CI,
+    })
+  : nextConfig

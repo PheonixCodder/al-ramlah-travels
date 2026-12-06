@@ -17,6 +17,7 @@ export interface ConfigSubsystemHealth {
     | "trigger"
     | "ai"
     | "vendor_sync"
+    | "observability"
   title: string
   description: string
   status: ConfigSubsystemStatus
@@ -312,6 +313,36 @@ export function evaluateSystemConfigHealth(
     },
   ]
 
+  const sentryDsnConfigured =
+    (hasRealValue(sourceEnv.NEXT_PUBLIC_SENTRY_DSN) &&
+      /^https:\/\//i.test(sourceEnv.NEXT_PUBLIC_SENTRY_DSN?.trim() ?? "")) ||
+    (hasRealValue(sourceEnv.SENTRY_DSN) &&
+      /^https:\/\//i.test(sourceEnv.SENTRY_DSN?.trim() ?? ""))
+  const posthogKeyConfigured = hasRealValue(sourceEnv.NEXT_PUBLIC_POSTHOG_KEY)
+  const vercelRuntimeActive =
+    hasRealValue(sourceEnv.VERCEL) || hasRealValue(sourceEnv.VERCEL_ENV)
+
+  const observabilityChecks: ConfigCheckItem[] = [
+    {
+      key: "VERCEL_TELEMETRY",
+      label: "Vercel Analytics & Speed Insights (PII-Scrubbed)",
+      configured: true,
+      requiredInProd: false,
+    },
+    {
+      key: "NEXT_PUBLIC_POSTHOG_KEY",
+      label: "PostHog Product Analytics & Masked Replay (/ingest)",
+      configured: posthogKeyConfigured,
+      requiredInProd: false,
+    },
+    {
+      key: "SENTRY_DSN",
+      label: "Sentry Error & Worker Monitoring (/api/monitoring)",
+      configured: sentryDsnConfigured,
+      requiredInProd: false,
+    },
+  ]
+
   const socialReady =
     (metaOauthReady || tiktokOauthReady || googleOauthReady || composioReady) &&
     (dbSummary.activeSocialCount ?? 0) >= 0
@@ -420,6 +451,19 @@ export function evaluateSystemConfigHealth(
       summaryNote: vendorSyncTokenConfigured
         ? "VENDOR_SYNC_TOKEN active for automated /api/vendor-sync ingestion."
         : "Set VENDOR_SYNC_TOKEN (>=24 chars) to enable headless MCP sync pushes.",
+    },
+    {
+      id: "observability",
+      title: "Observability & Funnel Analytics",
+      description:
+        "Vercel Web Analytics & Speed Insights, PostHog (/ingest), and Sentry (/api/monitoring)",
+      status: posthogKeyConfigured && sentryDsnConfigured ? "ready" : "partial",
+      ready: posthogKeyConfigured && sentryDsnConfigured,
+      checks: observabilityChecks,
+      summaryNote:
+        posthogKeyConfigured && sentryDsnConfigured
+          ? `Vercel telemetry${vercelRuntimeActive ? " (live)" : ""}, PostHog funnels, and Sentry crash reporting active.`
+          : "Vercel Analytics & Speed Insights wired; set NEXT_PUBLIC_POSTHOG_KEY and NEXT_PUBLIC_SENTRY_DSN / SENTRY_DSN for funnels & crash alerts.",
     },
   ]
 

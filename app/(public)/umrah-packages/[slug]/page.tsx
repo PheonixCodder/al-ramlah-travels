@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { notFound } from "next/navigation"
+import { notFound, permanentRedirect } from "next/navigation"
 import {
   ArrowRight,
   Building2,
@@ -370,6 +370,11 @@ export default async function UmrahPackageDetailPage({
 
   if (!pkg || !pkg.isActive) {
     notFound()
+  }
+
+  const seoResolution = await resolveUmrahPackageSeoIndexing(pkg.slug, pkg)
+  if (seoResolution.expiredRedirectPath) {
+    permanentRedirect(seoResolution.expiredRedirectPath)
   }
 
   const fallback = buildFallbackOptionAndFlight(pkg)

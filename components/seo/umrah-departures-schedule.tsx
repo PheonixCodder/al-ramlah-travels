@@ -166,6 +166,12 @@ export function UmrahDeparturesSchedule({
         <div>
           <Link
             href={emptyBuilderHref}
+            rel={
+              emptyBuilderHref.includes("/custom-umrah?") ||
+              emptyBuilderHref.startsWith("/track")
+                ? "nofollow"
+                : undefined
+            }
             className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
           >
             Request Custom Travel Dates in Builder

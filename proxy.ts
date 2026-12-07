@@ -73,10 +73,39 @@ function buildContentSecurityPolicy(isDev: boolean): string {
   ].join("; ")
 }
 
+const ALLOWED_PUBLIC_ATTRIBUTION_QUERY_PARAMS = new Set([
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+  "utm_id",
+  "gclid",
+  "fbclid",
+  "ttclid",
+  "msclkid",
+])
+
+export function hasNonAttributionQueryParams(
+  searchParams: URLSearchParams
+): boolean {
+  let hasAny = false
+  for (const key of searchParams.keys()) {
+    const normalized = key.trim().toLowerCase()
+    if (!normalized) continue
+    if (!ALLOWED_PUBLIC_ATTRIBUTION_QUERY_PARAMS.has(normalized)) {
+      hasAny = true
+      break
+    }
+  }
+  return hasAny
+}
+
 function applySecurityHeaders(
   response: NextResponse,
   pathname: string,
-  requestId: string
+  requestId: string,
+  searchParams?: URLSearchParams
 ): NextResponse {
   const isDev =
     process.env.NODE_ENV === "development" || isAuditLocalE2eRuntime()
@@ -114,6 +143,8 @@ function applySecurityHeaders(
     pathname.startsWith("/voucher/") ||
     pathname === "/quote" ||
     pathname.startsWith("/quote/") ||
+    pathname === "/track" ||
+    pathname.startsWith("/track/") ||
     isDocumentsSurface
 
   if (isPrivateEdgeSurface) {
@@ -121,6 +152,8 @@ function applySecurityHeaders(
       "X-Robots-Tag",
       "noindex, nofollow, noarchive, nosnippet"
     )
+  } else if (searchParams && hasNonAttributionQueryParams(searchParams)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow")
   }
 
   return response
@@ -179,7 +212,8 @@ export function proxy(request: NextRequest) {
   return applySecurityHeaders(
     NextResponse.next({ request: { headers: requestHeaders } }),
     pathname,
-    requestId
+    requestId,
+    searchParams
   )
 }
 

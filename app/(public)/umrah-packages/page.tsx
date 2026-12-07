@@ -91,6 +91,7 @@ export default async function UmrahPackagesHubPage(
               </div>
               <Link
                 href="/custom-umrah?preset=complete_umrah"
+                rel="nofollow"
                 className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <Compass className="size-3.5" aria-hidden="true" />

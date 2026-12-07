@@ -587,6 +587,7 @@ export function GuidesHotelsSpokeView({
                 </Link>
                 <Link
                   href="/custom-umrah?preset=hotels_only"
+                  rel="nofollow"
                   className="inline-flex min-h-9 items-center rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   Custom {config.cityLabel} Hotel Quote

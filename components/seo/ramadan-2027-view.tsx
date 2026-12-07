@@ -316,6 +316,7 @@ export function Ramadan2027View({
 
           <Link
             href="/custom-umrah?preset=complete_umrah"
+            rel="nofollow"
             className="inline-flex min-h-10 shrink-0 items-center gap-1.5 self-start rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:self-auto"
           >
             <Compass className="size-3.5 text-gold-text" aria-hidden="true" />
@@ -614,6 +615,7 @@ export function Ramadan2027View({
               </a>
               <Link
                 href="/custom-umrah?preset=complete_umrah"
+                rel="nofollow"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold-border bg-background px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
               >
                 <span>Open Custom Umrah Builder</span>
@@ -861,6 +863,12 @@ export function Ramadan2027View({
                 <Link
                   key={item.href}
                   href={item.href}
+                  rel={
+                    item.href.includes("/custom-umrah?") ||
+                    item.href.startsWith("/track")
+                      ? "nofollow"
+                      : undefined
+                  }
                   className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   {item.label}

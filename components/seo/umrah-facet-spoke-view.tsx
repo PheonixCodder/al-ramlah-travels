@@ -142,6 +142,7 @@ export function UmrahFacetSpokeView({
                   ? "#facet-live-board"
                   : customBuilderHref
               }
+              rel={stats.matchingFlightsCount > 0 ? undefined : "nofollow"}
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-gold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
             >
               <span>
@@ -153,6 +154,7 @@ export function UmrahFacetSpokeView({
             </Link>
             <Link
               href={customBuilderHref}
+              rel="nofollow"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold/45 bg-sidebar-accent/70 px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
             >
               <Compass className="size-4 text-gold" aria-hidden="true" />
@@ -295,6 +297,7 @@ export function UmrahFacetSpokeView({
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href={customBuilderHref}
+                  rel="nofollow"
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
                 >
                   <Compass className="size-4" aria-hidden="true" />

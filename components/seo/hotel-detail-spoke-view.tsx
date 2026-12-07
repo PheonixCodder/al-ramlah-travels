@@ -141,6 +141,7 @@ export function HotelDetailSpokeView({
           <>
             <Link
               href={customBuilderHref}
+              rel="nofollow"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
             >
               <Compass className="size-4" aria-hidden="true" />
@@ -345,6 +346,7 @@ export function HotelDetailSpokeView({
             <div className="flex flex-wrap items-center gap-2.5">
               <Link
                 href={customBuilderHref}
+                rel="nofollow"
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
               >
                 <span>Open Builder With This Hotel</span>
@@ -507,6 +509,7 @@ export function HotelDetailSpokeView({
                 <div>
                   <Link
                     href={customBuilderHref}
+                    rel="nofollow"
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                   >
                     <span>Quote {displayName} in Builder</span>

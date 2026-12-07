@@ -292,8 +292,13 @@ describe("Slices 58–61 (Specs 0038–0041): SERP Footprint, Facets, Authority 
     const expiredMeta = resolution.bySlug.get(
       "15-day-umrah-lahore-sv-2026-11-10-cccc33"
     )
-    expect(expiredMeta?.noIndex).toBe(true)
-    expect(expiredMeta?.canonicalPath).toBe("/umrah-packages/from-lahore")
+    expect(expiredMeta?.noIndex).toBe(false)
+    expect(expiredMeta?.expiredRedirectPath).toBe(
+      "/umrah-packages/from-lahore/15-days"
+    )
+    expect(expiredMeta?.canonicalPath).toBe(
+      "/umrah-packages/from-lahore/15-days"
+    )
   })
 
   it("Spec 0038 AC-4: serves constant-time verified IndexNow key on GET /api/indexnow-key and rejects mismatches", async () => {

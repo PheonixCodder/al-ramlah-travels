@@ -290,9 +290,12 @@ export function buildBreadcrumbJsonLd(
     })
     .filter((entry): entry is { name: string; item: string } => entry !== null)
 
+  const leafName = normalized[normalized.length - 1]?.name
+
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
+    name: leafName ? `${leafName} Breadcrumbs` : "Breadcrumb Navigation",
     itemListElement: normalized.map((entry, idx) => ({
       "@type": "ListItem",
       position: idx + 1,

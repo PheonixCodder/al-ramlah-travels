@@ -764,6 +764,7 @@ export function HotelsCityExplorer({
                         <div className="flex flex-col gap-2">
                           <Link
                             href={plannerHref}
+                            rel="nofollow"
                             className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                           >
                             <span>Select in Planner</span>

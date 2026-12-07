@@ -80,6 +80,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 64  | Spec 0040 · Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh                                                                                      | Slice 60   | done   |
 | 65  | Spec 0041 · SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel                                                                                        | Slice 61   | done   |
 | 66  | Spec 0042 · Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit                                                                                          | Slice 62   | done   |
+| 67  | Spec 0043 · Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation                                                                              | Slice 63   | done   |
 
 ## Foundations
 
@@ -1054,6 +1055,22 @@ spec [0042](docs/specs/0042-post-trip-google-reviews-and-local-authority-kit.md)
   - [x] Milestone 3 (`M3` Public `/contact` & `/voucher/[token]` Review QR Cards + `/admin/settings` Printable Desk Placard & NAP Kit)
 - [x] Verify it: `/check verify Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit`
 - [x] Test it: `/test Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit` ([slice-62-google-reviews-and-local-authority.test.tsx](tests/unit/slice-62-google-reviews-and-local-authority.test.tsx))
+
+## Slice 63: Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation
+
+### 67. Slice 63 · Spec 0043 · Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation · done · Beta
+
+Eliminate Google Search Console crawl-budget leaks, canonical overrides, and directive conflicts: emit `X-Robots-Tag: noindex, nofollow` on parameterized builder/filter query URLs (while keeping clean paths and `?utm_*` campaign links indexable) + `rel="nofollow"` on `/custom-umrah?...` and `/track` internal `<Link>` elements, permanently `308`-redirect expired ephemeral date-hash packages to their evergreen `/umrah-packages/from-[city]/[duration]` spoke (eliminating `noindex` + cross-page canonical conflicts), and add descriptive top-level `name` properties on `BreadcrumbList` JSON-LD.
+**Done when:** parameterized `/custom-umrah?...` and `/track` requests emit `X-Robots-Tag: noindex` and carry `rel="nofollow"` on internal anchors, expired vendor date-hash packages `308`-redirect to their matching evergreen spoke while unpriced `noindex` drafts self-canonicalize, `BreadcrumbList` JSON-LD includes a descriptive `name`, and all SEO, `sloplint`, CDD, and build gates pass.
+spec [0043](docs/specs/0043-gsc-indexing-hygiene-and-canonical-consolidation.md) · code in `proxy.ts`, `lib/seo/json-ld.ts`, `lib/seo/public-queries.ts`, `app/(public)/umrah-packages/[slug]/page.tsx`, `components/layout/`, `components/public/`, `components/seo/`
+
+- [x] Design it (spec): `/architect Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation` ([0043](docs/specs/0043-gsc-indexing-hygiene-and-canonical-consolidation.md))
+- [x] Build it: `/develop Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation`
+  - [x] Milestone 1 (`M1` Edge `X-Robots-Tag` Parameterized Query & `/track` Guard in `proxy.ts` + Named `BreadcrumbList` JSON-LD)
+  - [x] Milestone 2 (`M2` Expired Ephemeral Date-Hash `308` Evergreen Spoke Redirect & Non-Conflicting Self-Canonical `noindex`)
+  - [x] Milestone 3 (`M3` `rel="nofollow"` Audit on Internal `/custom-umrah?...` Prefill & `/track` Utility Links)
+- [x] Verify it: `/check verify Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation`
+- [x] Test it: `/test Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation` ([slice-63-gsc-indexing-hygiene.test.tsx](tests/unit/slice-63-gsc-indexing-hygiene.test.tsx))
 
 ## Deferred
 

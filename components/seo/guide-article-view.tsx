@@ -126,6 +126,12 @@ export function GuideArticleView({
             {primaryContextualLink ? (
               <Link
                 href={primaryContextualLink.href}
+                rel={
+                  primaryContextualLink.href.includes("/custom-umrah?") ||
+                  primaryContextualLink.href.startsWith("/track")
+                    ? "nofollow"
+                    : undefined
+                }
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <span>{primaryContextualLink.label}</span>
@@ -325,6 +331,12 @@ export function GuideArticleView({
                   <Link
                     key={item.href}
                     href={item.href}
+                    rel={
+                      item.href.includes("/custom-umrah?") ||
+                      item.href.startsWith("/track")
+                        ? "nofollow"
+                        : undefined
+                    }
                     className="group flex flex-col justify-between gap-2 rounded-xl border border-border bg-background p-4 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                   >
                     <div className="flex items-center justify-between gap-2">

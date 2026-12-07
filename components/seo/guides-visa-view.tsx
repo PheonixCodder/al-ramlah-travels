@@ -685,6 +685,12 @@ export function GuidesVisaSpokeView({
                 <Link
                   key={item.href}
                   href={item.href}
+                  rel={
+                    item.href.includes("/custom-umrah?") ||
+                    item.href.startsWith("/track")
+                      ? "nofollow"
+                      : undefined
+                  }
                   className={
                     item.href === "/custom-umrah?preset=visa_only"
                       ? "inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"

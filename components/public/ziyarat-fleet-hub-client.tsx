@@ -651,6 +651,7 @@ export function ZiyaratFleetHubClient({
           <div className="flex flex-col gap-2.5">
             <Link
               href={builderHref}
+              rel="nofollow"
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
             >
               <span>Plan in Custom Builder</span>

@@ -800,6 +800,7 @@ export function UmrahPackagesExplorer({
               ) : null}
               <Link
                 href="/custom-umrah?preset=complete_umrah"
+                rel="nofollow"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
               >
                 <Compass className="size-4" aria-hidden="true" />

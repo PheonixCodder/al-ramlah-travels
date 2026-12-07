@@ -338,6 +338,7 @@ export function PublicHeader({
         <div className="flex shrink-0 items-center gap-2">
           <Link
             href="/track"
+            rel="nofollow"
             className="hidden min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-white/85 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none md:inline-flex"
           >
             <Search
@@ -497,6 +498,7 @@ export function PublicHeader({
                       })}
                       <Link
                         href="/track"
+                        rel="nofollow"
                         onClick={() => setMobileOpen(false)}
                         className="flex min-h-10 items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
                       >

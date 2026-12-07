@@ -1757,6 +1757,37 @@ export interface UmrahPackageSeoIndexingResolution {
   hasUpcomingDepartures: boolean
   noIndex: boolean
   primaryGatewayCitySlug: string | null
+  expiredRedirectPath: string | null
+}
+
+const DURATION_BUCKET_TO_FACET_SLUG: Readonly<Record<string, string>> = {
+  "7d": "7-days",
+  "10d": "10-days",
+  "15d": "15-days",
+  "21d": "21-days",
+  "28d": "28-days",
+}
+
+export function resolveEvergreenSpokeForExpiredPackage(
+  primaryGatewayCitySlug: string | null | undefined,
+  durationDays?: number | null
+): string {
+  const cleanCity = (primaryGatewayCitySlug ?? "").trim().toLowerCase()
+  if (!cleanCity) {
+    return "/umrah-packages"
+  }
+  if (
+    typeof durationDays === "number" &&
+    Number.isFinite(durationDays) &&
+    durationDays > 0
+  ) {
+    const bucket = bucketUmrahDurationDays(durationDays)
+    const facetSlug = DURATION_BUCKET_TO_FACET_SLUG[bucket]
+    if (facetSlug) {
+      return `/umrah-packages/from-${cleanCity}/${facetSlug}`
+    }
+  }
+  return `/umrah-packages/from-${cleanCity}`
 }
 
 function normalizeCanonicalHotelSegment(
@@ -1961,26 +1992,41 @@ export function buildCanonicalPackageIndexResolution(input: {
         hasUpcomingDepartures,
         noIndex: false,
         primaryGatewayCitySlug,
+        expiredRedirectPath: null,
       })
       continue
     }
 
-    // Ephemeral date-hash package without upcoming departure or positive retail price
-    if (
-      upcomingOpenDeps.length === 0 ||
-      lowestPricePkr === null ||
-      lowestPricePkr <= 0
-    ) {
+    // Past-departure ephemeral date-hash package -> consolidate 308 into evergreen spoke (`Spec 0043` AC-3)
+    if (upcomingOpenDeps.length === 0) {
+      const evergreenTarget = resolveEvergreenSpokeForExpiredPackage(
+        primaryGatewayCitySlug,
+        pkg.durationDays
+      )
       bySlug.set(cleanSlug.toLowerCase(), {
         slug: cleanSlug,
-        canonicalPath: primaryGatewayCitySlug
-          ? `/umrah-packages/from-${primaryGatewayCitySlug}`
-          : "/umrah-packages",
+        canonicalPath: evergreenTarget,
         canonicalSlug: cleanSlug,
         isCanonicalRepresentative: false,
-        hasUpcomingDepartures: upcomingOpenDeps.length > 0,
+        hasUpcomingDepartures: false,
+        noIndex: false,
+        primaryGatewayCitySlug,
+        expiredRedirectPath: evergreenTarget,
+      })
+      continue
+    }
+
+    // Upcoming ephemeral date-hash package without positive retail price -> self-canonical noindex (`Spec 0043` AC-3)
+    if (lowestPricePkr === null || lowestPricePkr <= 0) {
+      bySlug.set(cleanSlug.toLowerCase(), {
+        slug: cleanSlug,
+        canonicalPath: `/umrah-packages/${cleanSlug}`,
+        canonicalSlug: cleanSlug,
+        isCanonicalRepresentative: false,
+        hasUpcomingDepartures: true,
         noIndex: true,
         primaryGatewayCitySlug,
+        expiredRedirectPath: null,
       })
       continue
     }
@@ -2052,6 +2098,7 @@ export function buildCanonicalPackageIndexResolution(input: {
       hasUpcomingDepartures: true,
       noIndex: false,
       primaryGatewayCitySlug: representative.primaryGatewayCitySlug,
+      expiredRedirectPath: null,
     })
 
     for (const sibling of group.slice(1)) {
@@ -2063,6 +2110,7 @@ export function buildCanonicalPackageIndexResolution(input: {
         hasUpcomingDepartures: true,
         noIndex: false,
         primaryGatewayCitySlug: sibling.entry.primaryGatewayCitySlug,
+        expiredRedirectPath: null,
       })
     }
   }
@@ -2272,6 +2320,7 @@ export const resolveUmrahPackageSeoIndexing = cache(
         hasUpcomingDepartures: true,
         noIndex: false,
         primaryGatewayCitySlug: null,
+        expiredRedirectPath: null,
       }
     }
 
@@ -2287,16 +2336,19 @@ export const resolveUmrahPackageSeoIndexing = cache(
         cleanSlug
       )
       if (!hasUpcoming) {
+        const evergreenTarget = resolveEvergreenSpokeForExpiredPackage(
+          primaryGatewayCitySlug,
+          fallbackPkg.durationDays
+        )
         return {
           slug: cleanSlug,
-          canonicalPath: primaryGatewayCitySlug
-            ? `/umrah-packages/from-${primaryGatewayCitySlug}`
-            : "/umrah-packages",
+          canonicalPath: evergreenTarget,
           canonicalSlug: cleanSlug,
           isCanonicalRepresentative: false,
           hasUpcomingDepartures: false,
-          noIndex: true,
+          noIndex: false,
           primaryGatewayCitySlug,
+          expiredRedirectPath: evergreenTarget,
         }
       }
     }
@@ -2309,6 +2361,7 @@ export const resolveUmrahPackageSeoIndexing = cache(
       hasUpcomingDepartures: true,
       noIndex: false,
       primaryGatewayCitySlug: inferGatewayCitySlugFromPackage(null, cleanSlug),
+      expiredRedirectPath: null,
     }
   }
 )

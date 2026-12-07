@@ -672,6 +672,7 @@ export function UmrahPackageBookingCta({
               </a>
               <Link
                 href={`/track?trackRef=${encodeURIComponent(successResult.referenceNumber)}`}
+                rel="nofollow"
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
               >
                 <Search className="size-4 text-gold-text" aria-hidden="true" />
@@ -1365,6 +1366,7 @@ export function UmrahPackageBookingCta({
               ) : (
                 <Link
                   href="/custom-umrah?preset=complete_umrah"
+                  rel="nofollow"
                   className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
                 >
                   <Compass className="size-4" aria-hidden="true" />
@@ -1389,6 +1391,7 @@ export function UmrahPackageBookingCta({
               <div className="pt-1 text-center">
                 <Link
                   href="/custom-umrah?preset=complete_umrah"
+                  rel="nofollow"
                   className="inline-flex min-h-6 items-center rounded-sm text-xs font-semibold text-gold-text underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   Prefer flexible dates or private SUV transfers? Open Custom

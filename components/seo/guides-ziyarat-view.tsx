@@ -450,6 +450,7 @@ export function GuidesZiyaratHubView({
             >
               <Link
                 href="/custom-umrah?ziyaratCity=both"
+                rel="nofollow"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <ShieldCheck
@@ -694,6 +695,12 @@ export function GuidesZiyaratCitySpokeView({
             </Badge>
             <Link
               href={config.builderCtaHref}
+              rel={
+                config.builderCtaHref.includes("/custom-umrah?") ||
+                config.builderCtaHref.startsWith("/track")
+                  ? "nofollow"
+                  : undefined
+              }
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
             >
               <span>{config.builderCtaLabel}</span>
@@ -779,6 +786,12 @@ export function GuidesZiyaratCitySpokeView({
                 <div className="border-t border-border/70 pt-3">
                   <Link
                     href={config.builderCtaHref}
+                    rel={
+                      config.builderCtaHref.includes("/custom-umrah?") ||
+                      config.builderCtaHref.startsWith("/track")
+                        ? "nofollow"
+                        : undefined
+                    }
                     className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                   >
                     <span>Include in {config.cityLabel} Itinerary</span>
@@ -866,6 +879,12 @@ export function GuidesZiyaratCitySpokeView({
             >
               <Link
                 href={config.builderCtaHref}
+                rel={
+                  config.builderCtaHref.includes("/custom-umrah?") ||
+                  config.builderCtaHref.startsWith("/track")
+                    ? "nofollow"
+                    : undefined
+                }
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <span>{config.builderCtaLabel}</span>

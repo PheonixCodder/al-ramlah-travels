@@ -381,6 +381,7 @@ export function PublicFooter({
                   <li key={item.href}>
                     <Link
                       href={item.href}
+                      rel={item.href.startsWith("/track") ? "nofollow" : undefined}
                       className="group inline-flex min-h-6 items-center gap-1 rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                     >
                       <span>{item.label}</span>

@@ -525,7 +525,7 @@ export function VisaEstimatorCard({
         <div className="flex flex-col gap-2.5">
           <Button
             nativeButton={false}
-            render={<Link href={builderHref} />}
+            render={<Link href={builderHref} rel="nofollow" />}
             className="min-h-11 w-full justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
           >
             <span>Continue Visa-Only Application</span>

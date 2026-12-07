@@ -15,6 +15,7 @@ import {
   ContactSection,
   type AgencyContactInfo,
 } from "@/components/public/contact-section"
+import { GoogleReviewQrCard } from "@/components/public/google-review-qr-card"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
 import {
@@ -31,6 +32,7 @@ import {
   formatPkPhoneDisplay,
   toTelHref,
 } from "@/lib/company-info"
+import { generateGoogleReviewQrSvg } from "@/lib/seo/google-review-qr"
 import {
   buildTravelAgencyJsonLd,
   JsonLd,
@@ -71,7 +73,10 @@ const OFFICE_SCHEDULE_ROWS = [
 ] as const
 
 export default async function ContactPage() {
-  const company = await getCachedCompanyInfo()
+  const [company, reviewQrSvg] = await Promise.all([
+    getCachedCompanyInfo(),
+    generateGoogleReviewQrSvg(),
+  ])
   const primaryDisplay = formatPkPhoneDisplay(company.primaryWhatsapp)
   const secondaryDisplay = company.secondaryPhone
     ? formatPkPhoneDisplay(company.secondaryPhone)
@@ -404,6 +409,12 @@ export default async function ContactPage() {
           </div>
 
           <TrustEeatCredentials company={company} />
+
+          <GoogleReviewQrCard
+            qrSvg={reviewQrSvg}
+            variant="contact"
+            officeAddress={company.officeAddress}
+          />
 
           <nav
             aria-label="Pilgrimage services and support directory"

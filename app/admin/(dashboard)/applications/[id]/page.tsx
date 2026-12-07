@@ -2,13 +2,14 @@ import * as React from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { asc, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
 import { ArrowLeft } from "lucide-react"
 import { z } from "zod"
 
 import { getAdminApplicationDocumentPortalData } from "@/app/actions/pilgrim-documents"
 import { ApplicationDossier } from "@/components/admin/applications/application-dossier"
 import { BookingPricingAndPaymentCard } from "@/components/admin/applications/booking-pricing-and-payment-card"
+import { PostTripReviewCard } from "@/components/admin/applications/post-trip-review-card"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -20,7 +21,14 @@ import {
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { requireAdminPageSession } from "@/lib/auth-guard"
+import { BRAND_GOOGLE_REVIEW_URL } from "@/lib/constants/brand"
+import { resolveAnchorReturnDateIso } from "@/lib/domain/pilgrim-documents"
 import { calculateApplicationRateHints } from "@/lib/domain/quote-hints"
+import {
+  buildPostTripGoogleReviewWaMeHref,
+  evaluatePostTripReviewEligibility,
+  GOOGLE_REVIEW_AUDIT_ACTION,
+} from "@/lib/seo/google-review-qr"
 import { buildMediaProxyPath } from "@/lib/storage/r2"
 
 export const metadata: Metadata = {
@@ -108,6 +116,7 @@ export default async function ApplicationDetailPage({
     suppliers,
     paymentsHistory,
     documentPortalData,
+    latestReviewOutreachRow,
   ] = await Promise.all([
     application.selectedZiyaratPlaceIds &&
     application.selectedZiyaratPlaceIds.length > 0
@@ -164,7 +173,61 @@ export default async function ApplicationDetailPage({
       .where(eq(schema.applicationPayments.applicationId, parsedId.data))
       .orderBy(desc(schema.applicationPayments.createdAt)),
     getAdminApplicationDocumentPortalData(application.id),
+    application.status === "approved"
+      ? db
+          .select({
+            createdAt: schema.auditLogs.createdAt,
+            afterJson: schema.auditLogs.afterJson,
+          })
+          .from(schema.auditLogs)
+          .where(
+            and(
+              eq(schema.auditLogs.entityType, "application"),
+              eq(schema.auditLogs.entityId, application.id),
+              eq(schema.auditLogs.action, GOOGLE_REVIEW_AUDIT_ACTION)
+            )
+          )
+          .orderBy(desc(schema.auditLogs.createdAt))
+          .limit(1)
+          .then((rows) => rows[0] ?? null)
+      : Promise.resolve(null),
   ])
+
+  const anchorReturnDateIso = resolveAnchorReturnDateIso({
+    ksaDepartureDate: application.ksaDepartureDate,
+    groupReturnDate:
+      application.groupDeparture?.returnDate ??
+      application.groupTicket?.returnDate ??
+      null,
+    ksaArrivalDate:
+      application.ksaArrivalDate ??
+      application.groupTicket?.outboundDate ??
+      null,
+    totalKsaDays: application.totalKsaDays,
+  })
+  const reviewEligibility =
+    application.status === "approved"
+      ? evaluatePostTripReviewEligibility(anchorReturnDateIso)
+      : null
+  const reviewWaMeHref =
+    application.status === "approved"
+      ? buildPostTripGoogleReviewWaMeHref({
+          customerWhatsappOrPhone:
+            application.customerWhatsapp || application.customerPhone,
+          customerName: application.customerName,
+          referenceNumber: application.referenceNumber,
+        })
+      : null
+  const lastRequestedAtIso = latestReviewOutreachRow?.createdAt
+    ? latestReviewOutreachRow.createdAt.toISOString()
+    : null
+  const lastRequestedChannel =
+    latestReviewOutreachRow?.afterJson &&
+    typeof latestReviewOutreachRow.afterJson === "object" &&
+    "channel" in latestReviewOutreachRow.afterJson &&
+    typeof latestReviewOutreachRow.afterJson.channel === "string"
+      ? latestReviewOutreachRow.afterJson.channel
+      : null
 
   const sarToPkrRate = isSuperAdmin ? Number(settings?.sarToPkrRate) || 75 : 0
 
@@ -451,7 +514,7 @@ export default async function ApplicationDetailPage({
           />
         </div>
 
-        <div className="lg:col-span-5">
+        <div className="flex flex-col gap-6 lg:col-span-5">
           <BookingPricingAndPaymentCard
             application={ledgerApplication}
             paymentsHistory={mappedPaymentsHistory}
@@ -463,6 +526,20 @@ export default async function ApplicationDetailPage({
               documentPortalData?.unlocked ? documentPortalData.portalPath : null
             }
           />
+
+          {application.status === "approved" && reviewEligibility && (
+            <PostTripReviewCard
+              applicationId={application.id}
+              referenceNumber={application.referenceNumber}
+              customerName={application.customerName}
+              customerEmail={application.customerEmail}
+              waMeHref={reviewWaMeHref}
+              reviewUrl={BRAND_GOOGLE_REVIEW_URL}
+              eligibility={reviewEligibility}
+              lastRequestedAtIso={lastRequestedAtIso}
+              lastRequestedChannel={lastRequestedChannel}
+            />
+          )}
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { Resend } from "resend"
 import { z } from "zod"
 import { getCompanyInfo, type CompanyInfo } from "@/lib/company-info"
+import { BRAND_GOOGLE_REVIEW_URL } from "@/lib/constants/brand"
 import { isAuditLocalE2eMode } from "../env"
 import { logger } from "../logger"
 import { escapeAttr, escapeHtml, sanitizeSafeUrl } from "./html-escape"
@@ -572,6 +573,99 @@ export async function sendPilgrimDocumentPortalEmail(
     subject,
     html,
     text: textLines.join("\n"),
+    replyTo: company.supportEmail,
+  })
+}
+
+export interface PostTripGoogleReviewEmailInput {
+  to: string
+  customerName: string
+  referenceNumber: string
+  reviewUrl?: string
+  companyInfo?: CompanyInfo
+}
+
+/**
+ * Dispatches a neutral, Google Maps User-Contributed Content Policy compliant
+ * post-trip review invitation (`OD-02`, `OD-10`, `Spec 0042`).
+ */
+export async function sendPostTripGoogleReviewEmail(
+  params: PostTripGoogleReviewEmailInput
+): Promise<TransactionalEmailResult> {
+  const company = params.companyInfo ?? getCompanyInfo()
+  const rawName = params.customerName.trim() || "Respected Pilgrim"
+  const safeName = escapeHtml(rawName)
+  const rawRef = params.referenceNumber.trim()
+  const safeRef = escapeHtml(rawRef)
+  const safeAgencyName = escapeHtml(company.agencyName)
+  const safeAddress = escapeHtml(company.officeAddress)
+  const safeHotline = escapeHtml(company.hotlineDisplay)
+  const safeSupportEmail = escapeHtml(company.supportEmail)
+
+  const candidateUrl = params.reviewUrl?.trim() || BRAND_GOOGLE_REVIEW_URL
+  const sanitizedCandidate = sanitizeSafeUrl(candidateUrl)
+  const resolvedRawUrl = sanitizedCandidate ? candidateUrl : BRAND_GOOGLE_REVIEW_URL
+  const safeReviewHref =
+    sanitizedCandidate ??
+    sanitizeSafeUrl(BRAND_GOOGLE_REVIEW_URL) ??
+    escapeAttr(BRAND_GOOGLE_REVIEW_URL)
+  const safeDisplayUrl = escapeHtml(resolvedRawUrl)
+
+  const subject = `Umrah Mubarak! Share your feedback on ${company.agencyName} (${rawRef})`
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+  <body style="margin:0;padding:24px;background-color:#FAF7F0;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#14281D;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4DCCB;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="background:#0A3622;padding:22px 28px;border-bottom:3px solid #C5A059;">
+          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#ECD9B0;">${safeAgencyName} · Askari 10, Lahore HQ</p>
+          <h1 style="margin:6px 0 0;font-size:20px;color:#FFFFFF;font-weight:700;">Umrah Mubarak (${safeRef})</h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:28px;">
+          <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Assalamu Alaikum ${safeName},</p>
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#14281D;">
+            <strong>Umrah Mubarak &mdash; Taqabbalallahu minna wa minkum.</strong> May Allah accept your pilgrimage, your Duas in the Haramain, and bless your family's return home.
+          </p>
+          <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#3E4E44;">
+            Now that your journey for booking <strong>${safeRef}</strong> is complete, we would be grateful if you could share a brief, honest review of your experience on our official Google Maps profile. Candid feedback from returning families helps other Pakistani pilgrims plan their pilgrimage with clarity.
+          </p>
+          <p style="margin:0 0 22px;">
+            <a href="${safeReviewHref}" style="display:inline-block;background:#0A3622;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #C5A059;">
+              Share an Honest Review on Google
+            </a>
+          </p>
+          <p style="margin:0 0 6px;font-size:12px;color:#526158;">If the button does not open, copy this official Google Maps review link into your browser:</p>
+          <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#0A3622;">${safeDisplayUrl}</p>
+          <hr style="border:none;border-top:1px solid #E4DCCB;margin:20px 0;" />
+          <p style="margin:0;font-size:12px;color:#526158;line-height:1.5;">
+            ${safeAgencyName} · ${safeAddress}<br />
+            Official Desk: ${safeHotline} · ${safeSupportEmail}
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+  const text = [
+    `Assalamu Alaikum ${rawName},`,
+    "",
+    "Umrah Mubarak — Taqabbalallahu minna wa minkum. May Allah accept your pilgrimage, your Duas in the Haramain, and bless your family's return home.",
+    "",
+    `Now that your journey for booking ${rawRef} is complete, we would be grateful if you could share a brief, honest review of your experience on our official Google Maps profile:`,
+    resolvedRawUrl,
+    "",
+    `${company.agencyName} · ${company.officeAddress} · ${company.hotlineDisplay} · ${company.supportEmail}`,
+  ].join("\n")
+
+  return sendTransactionalEmail({
+    to: params.to,
+    subject,
+    html,
+    text,
     replyTo: company.supportEmail,
   })
 }

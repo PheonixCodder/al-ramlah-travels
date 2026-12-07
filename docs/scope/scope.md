@@ -79,6 +79,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 63  | Spec 0039 · Programmatic Umrah Facet Spokes (City × Duration / Month / Tier) & Individual Haramain Hotel Pages                                                                              | Slice 59   | done   |
 | 64  | Spec 0040 · Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh                                                                                      | Slice 60   | done   |
 | 65  | Spec 0041 · SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel                                                                                        | Slice 61   | done   |
+| 66  | Spec 0042 · Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit                                                                                          | Slice 62   | done   |
 
 ## Foundations
 
@@ -1037,6 +1038,22 @@ spec [0041](docs/specs/0041-seo-social-gbp-spotlight-and-readiness.md) · code i
   - [x] Milestone 3 (`M3` `"seo_entity_graph"` Readiness Audit Card in `/admin/settings?tab=health`)
 - [x] Verify it: `/check verify SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel`
 - [x] Test it: `/test SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel` ([slices-58-61-seo-serp-and-social.test.tsx](tests/unit/slices-58-61-seo-serp-and-social.test.tsx))
+
+## Slice 62: Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit
+
+### 66. Slice 62 · Spec 0042 · Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit · done · Beta
+
+Wire `BRAND_GOOGLE_REVIEW_URL` (`placeid=ChIJMSIefoEPGTkRVNq64NmWRjE`) end to end across Admin Dossier 1-click post-trip WhatsApp & Email review invitations, automated 48h post-return Trigger.dev review outreach (idempotent via `audit_logs`), scannable SVG QR review cards on `/contact` and `/voucher/[token]`, and a self-serve Official Credentials (`NTN`/`DTS`) + Printable Askari 10 Desk QR Placard + 12-Directory Pakistan NAP Citation Kit in `/admin/settings`.
+**Done when:** staff can trigger neutral Google review invitations via WhatsApp or Email on approved dossiers, the daily Trigger.dev schedule dispatches at-most-once post-return review emails 48h–14d after `returnDate`, `/contact` and `/voucher/[token]` render scannable Haramain SVG QR cards without fake stars, `/admin/settings` exposes the printable desk QR & 12-directory NAP citation kit, and unit + `sloplint` checks pass.
+spec [0042](docs/specs/0042-post-trip-google-reviews-and-local-authority-kit.md) · code in `lib/seo/google-review-qr.ts`, `lib/security/mailer.ts`, `app/actions/google-review-outreach.ts`, `components/admin/applications/post-trip-review-card.tsx`, `components/public/google-review-qr-card.tsx`, `components/admin/settings/local-authority-kit-card.tsx`, `trigger/schedules.task.ts`
+
+- [x] Design it (spec): `/architect Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit` ([0042](docs/specs/0042-post-trip-google-reviews-and-local-authority-kit.md))
+- [x] Build it: `/develop Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit`
+  - [x] Milestone 1 (`M1` Pure SVG Google Review QR Helper, Neutral Outreach Templates & 12-Directory NAP Citation Registry)
+  - [x] Milestone 2 (`M2` Admin Dossier 1-Click WhatsApp/Email Review Outreach & Automated 48h Post-Return Trigger.dev Step)
+  - [x] Milestone 3 (`M3` Public `/contact` & `/voucher/[token]` Review QR Cards + `/admin/settings` Printable Desk Placard & NAP Kit)
+- [x] Verify it: `/check verify Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit`
+- [x] Test it: `/test Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit` ([slice-62-google-reviews-and-local-authority.test.tsx](tests/unit/slice-62-google-reviews-and-local-authority.test.tsx))
 
 ## Deferred
 

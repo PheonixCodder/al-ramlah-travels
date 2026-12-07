@@ -12,8 +12,10 @@ import {
   Users,
 } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
+import { GoogleReviewQrCard } from "@/components/public/google-review-qr-card"
 import { resolvePublicVoucherByToken } from "@/components/public/voucher-loader"
 import { VoucherPrintButton } from "@/components/public/voucher-print-button"
+import { generateGoogleReviewQrSvg } from "@/lib/seo/google-review-qr"
 
 export const dynamic = "force-dynamic"
 
@@ -57,6 +59,7 @@ export default async function PublicVoucherPage({
 
   const { application: app, companyInfo, qrSpec } = resolved
   const isPaidFull = resolved.paymentStatus === "paid_in_full"
+  const reviewQrSvg = await generateGoogleReviewQrSvg()
 
   return (
     <div
@@ -581,6 +584,12 @@ export default async function PublicVoucherPage({
           </footer>
         </div>
       </article>
+
+      <GoogleReviewQrCard
+        qrSvg={reviewQrSvg}
+        variant="voucher"
+        officeAddress={companyInfo.officeAddress}
+      />
     </div>
   )
 }

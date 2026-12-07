@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "@/components/ui/toast"
+import { LocalAuthorityKitCard } from "@/components/admin/settings/local-authority-kit-card"
 import {
   Building2,
   Phone,
@@ -642,7 +643,7 @@ export function SettingsClient({
               <Button
                 type="submit"
                 disabled={loading}
-                className="cursor-pointer gap-2 bg-primary px-6 py-2.5 text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="cursor-pointer gap-2 bg-primary px-6 py-2.5 text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading ? (
                   <Loader2
@@ -658,6 +659,17 @@ export function SettingsClient({
           )}
         </fieldset>
       </form>
+
+      {isSuperAdmin && (
+        <LocalAuthorityKitCard
+          dtsLicense={dtsLicense}
+          moraLicense={moraLicense}
+          iataCode={iataCode}
+          ntnNumber={ntnNumber}
+          officeAddress={officeAddress}
+          agencyName={agencyName}
+        />
+      )}
     </div>
   )
 }

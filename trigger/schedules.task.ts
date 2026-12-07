@@ -21,7 +21,7 @@ import {
   applicationTravellers,
   REVISION_REQUESTED_STATUS,
 } from "@/db/schema/applications"
-import { rateLimitBuckets } from "@/db/schema/audit-logs"
+import { auditLogs, rateLimitBuckets } from "@/db/schema/audit-logs"
 import {
   rateLimit as rateLimitTable,
   session as sessionTable,
@@ -31,10 +31,19 @@ import {
 import { groupDepartures, groupTickets } from "@/db/schema/packages"
 import { agencySettings } from "@/db/schema/settings"
 import { vendorSyncItems } from "@/db/schema/suppliers"
+import { getCompanyInfo } from "@/lib/company-info"
+import { BRAND_GOOGLE_REVIEW_URL } from "@/lib/constants/brand"
 import { addDays } from "@/lib/domain/date-chaining"
 import { resolveAnchorReturnDateIso } from "@/lib/domain/pilgrim-documents"
 import { escapeHtml } from "@/lib/security/html-escape"
-import { sendTransactionalEmail } from "@/lib/security/mailer"
+import {
+  sendPostTripGoogleReviewEmail,
+  sendTransactionalEmail,
+} from "@/lib/security/mailer"
+import {
+  evaluatePostTripReviewEligibility,
+  GOOGLE_REVIEW_AUDIT_ACTION,
+} from "@/lib/seo/google-review-qr"
 import { syncAllPublishedPostsAnalytics } from "@/lib/social/analytics"
 import { refreshExpiringSocialTokens } from "@/lib/social/token-refresh"
 import type { SocialProviderId } from "@/lib/social/types"
@@ -481,6 +490,265 @@ export async function runSlaOverdueQuoteMonitor(
 
 export const runSlaOverdueQuoteMonitorInline = runSlaOverdueQuoteMonitor
 
+export interface PostReturnGoogleReviewSummary {
+  checkedAt: string
+  scannedCount: number
+  eligibleCount: number
+  sentCount: number
+  failedCount: number
+  skippedAlreadyRequestedCount: number
+  sentApplicationIds: string[]
+  sentRefs: string[]
+}
+
+function isEmailResultDelivered(result: unknown): boolean {
+  if (!result || typeof result !== "object") {
+    return false
+  }
+  const rec = result as Record<string, unknown>
+  if (
+    rec.delivered === false ||
+    rec.sent === false ||
+    rec.success === false
+  ) {
+    return false
+  }
+  if (
+    rec.delivered === true ||
+    rec.sent === true ||
+    rec.success === true
+  ) {
+    return true
+  }
+  return rec.skipped === false
+}
+
+/**
+ * Automated 48h-14d post-return Google review email outreach (`Spec 0042` AC-3, `OD-02`, `OD-10`).
+ * Dispatches at-most-once per approved, verified-paid booking by checking & recording
+ * `GOOGLE_REVIEW_AUDIT_ACTION` in immutable `audit_logs`.
+ */
+export async function runPostReturnGoogleReviewOutreach(options?: {
+  now?: Date
+  limit?: number
+  applicationIdsFilter?: string[]
+}): Promise<PostReturnGoogleReviewSummary> {
+  const now = options?.now ?? new Date()
+  const effectiveLimit = Math.max(
+    1,
+    Math.min(100, Math.trunc(options?.limit ?? 25))
+  )
+
+  if (
+    options?.applicationIdsFilter &&
+    options.applicationIdsFilter.length === 0
+  ) {
+    return {
+      checkedAt: now.toISOString(),
+      scannedCount: 0,
+      eligibleCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      skippedAlreadyRequestedCount: 0,
+      sentApplicationIds: [],
+      sentRefs: [],
+    }
+  }
+
+  const conditions = [
+    eq(applications.status, "approved"),
+    inArray(applications.paymentStatus, ["deposit_paid", "paid_in_full"]),
+    isNotNull(applications.customerEmail),
+    ne(applications.customerEmail, ""),
+    ne(applications.customerEmail, "[REDACTED]"),
+    sql`NOT EXISTS (
+      SELECT 1 FROM ${auditLogs} al
+      WHERE al.entity_type = 'application'
+        AND al.action = ${GOOGLE_REVIEW_AUDIT_ACTION}
+        AND al.entity_id = ${applications.id}::text
+    )`,
+  ]
+
+  if (
+    options?.applicationIdsFilter &&
+    options.applicationIdsFilter.length > 0
+  ) {
+    conditions.push(inArray(applications.id, options.applicationIdsFilter))
+  }
+
+  const candidateApps = await db
+    .select({
+      id: applications.id,
+      referenceNumber: applications.referenceNumber,
+      customerName: applications.customerName,
+      customerEmail: applications.customerEmail,
+      ksaArrivalDate: applications.ksaArrivalDate,
+      ksaDepartureDate: applications.ksaDepartureDate,
+      totalKsaDays: applications.totalKsaDays,
+      groupReturnDate: groupDepartures.returnDate,
+      ticketReturnDate: groupTickets.returnDate,
+      ticketOutboundDate: groupTickets.outboundDate,
+    })
+    .from(applications)
+    .leftJoin(
+      groupDepartures,
+      eq(applications.groupDepartureId, groupDepartures.id)
+    )
+    .leftJoin(groupTickets, eq(applications.groupTicketId, groupTickets.id))
+    .where(and(...conditions))
+    .orderBy(desc(applications.updatedAt))
+    .limit(Math.max(effectiveLimit * 5, 100))
+
+  const candidateIds = candidateApps.map((row) => row.id)
+  const alreadyRequestedIds = new Set<string>()
+
+  if (candidateIds.length > 0) {
+    const existingAuditRows = await db
+      .select({ entityId: auditLogs.entityId })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.entityType, "application"),
+          eq(auditLogs.action, GOOGLE_REVIEW_AUDIT_ACTION),
+          inArray(auditLogs.entityId, candidateIds)
+        )
+      )
+
+    for (const row of existingAuditRows) {
+      if (row.entityId) {
+        alreadyRequestedIds.add(row.entityId)
+      }
+    }
+  }
+
+  let skippedAlreadyRequestedCount = 0
+  const eligibleApps: Array<{
+    id: string
+    referenceNumber: string
+    customerName: string
+    customerEmail: string
+    returnDateIso: string
+  }> = []
+
+  for (const app of candidateApps) {
+    const cleanEmail = (app.customerEmail ?? "").trim()
+    if (
+      !cleanEmail ||
+      cleanEmail.toUpperCase() === "[REDACTED]" ||
+      !cleanEmail.includes("@")
+    ) {
+      continue
+    }
+
+    const returnDateIso = resolveAnchorReturnDateIso({
+      ksaDepartureDate: app.ksaDepartureDate,
+      groupReturnDate: app.groupReturnDate ?? app.ticketReturnDate ?? null,
+      ksaArrivalDate: app.ksaArrivalDate ?? app.ticketOutboundDate ?? null,
+      totalKsaDays: app.totalKsaDays,
+    })
+
+    const eligibility = evaluatePostTripReviewEligibility(returnDateIso, now)
+    if (!eligibility.isEligibleForAutoCron || !eligibility.returnDateIso) {
+      continue
+    }
+
+    if (alreadyRequestedIds.has(app.id)) {
+      skippedAlreadyRequestedCount++
+      continue
+    }
+
+    eligibleApps.push({
+      id: app.id,
+      referenceNumber: app.referenceNumber,
+      customerName: app.customerName,
+      customerEmail: cleanEmail,
+      returnDateIso: eligibility.returnDateIso,
+    })
+
+    if (eligibleApps.length >= effectiveLimit) {
+      break
+    }
+  }
+
+  if (eligibleApps.length === 0) {
+    return {
+      checkedAt: now.toISOString(),
+      scannedCount: candidateApps.length,
+      eligibleCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      skippedAlreadyRequestedCount,
+      sentApplicationIds: [],
+      sentRefs: [],
+    }
+  }
+
+  const [settingsRow] = await db
+    .select()
+    .from(agencySettings)
+    .orderBy(desc(agencySettings.updatedAt))
+    .limit(1)
+  const companyInfo = getCompanyInfo(settingsRow ?? null)
+
+  let sentCount = 0
+  let failedCount = 0
+  const sentApplicationIds: string[] = []
+  const sentRefs: string[] = []
+
+  for (const app of eligibleApps) {
+    try {
+      const emailRes = await sendPostTripGoogleReviewEmail({
+        to: app.customerEmail,
+        customerName: app.customerName,
+        referenceNumber: app.referenceNumber,
+        reviewUrl: BRAND_GOOGLE_REVIEW_URL,
+        companyInfo,
+      })
+
+      if (!isEmailResultDelivered(emailRes)) {
+        failedCount++
+        continue
+      }
+
+      await db.insert(auditLogs).values({
+        actorId: null,
+        actorRole: "system",
+        action: GOOGLE_REVIEW_AUDIT_ACTION,
+        entityType: "application",
+        entityId: app.id,
+        afterJson: {
+          channel: "auto_cron_48h",
+          referenceNumber: app.referenceNumber,
+          returnDateIso: app.returnDateIso,
+        },
+      })
+
+      alreadyRequestedIds.add(app.id)
+      sentCount++
+      sentApplicationIds.push(app.id)
+      sentRefs.push(app.referenceNumber)
+    } catch (err) {
+      failedCount++
+      logger.warn("Non-fatal post-return Google review email dispatch error", {
+        applicationId: app.id,
+        referenceNumber: app.referenceNumber,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
+  return {
+    checkedAt: now.toISOString(),
+    scannedCount: candidateApps.length,
+    eligibleCount: eligibleApps.length,
+    sentCount,
+    failedCount,
+    skippedAlreadyRequestedCount,
+    sentApplicationIds,
+    sentRefs,
+  }
+}
+
 /**
  * Scheduled Cron #3: SLA Overdue Quote Escalation Monitor (`T-074`, `OD-07`).
  * Runs 4 times daily during PKT windows (`10:00`, `14:00`, `18:00`, `22:00` PKT, `PRODUCTION` only, `concurrencyLimit: 1`).
@@ -510,6 +778,25 @@ export const slaOverdueQuoteMonitorSchedule = schedules.task({
           overdueCount: summary.overdueCount,
         })
       }
+
+      try {
+        const reviewSummary = await runPostReturnGoogleReviewOutreach()
+        if (reviewSummary.sentCount > 0 || reviewSummary.failedCount > 0) {
+          logger.info("Completed post-return Google review outreach sweep", {
+            eligibleCount: reviewSummary.eligibleCount,
+            sentCount: reviewSummary.sentCount,
+            failedCount: reviewSummary.failedCount,
+          })
+        }
+      } catch (reviewErr) {
+        logger.warn("Non-fatal post-return Google review outreach warning", {
+          error:
+            reviewErr instanceof Error
+              ? reviewErr.message
+              : String(reviewErr),
+        })
+      }
+
       return summary
     } catch (error) {
       return rethrowAsTaskError(error, "SLA overdue quote monitor failed")

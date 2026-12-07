@@ -2,9 +2,10 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { UmrahFacetSpokeView } from "@/components/seo/umrah-facet-spoke-view"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
-import type { UmrahGatewayCitySlug } from "@/lib/seo/slugs"
+import { ALL_PAKISTAN_GATEWAY_CITY_SLUGS } from "@/lib/seo/slugs"
 import {
   buildUmrahFacetSeoMetadata,
+  getRollingMonthFacets,
   getUmrahFacetPageData,
   UMRAH_DURATION_FACETS,
   UMRAH_TIER_FACETS,
@@ -23,12 +24,6 @@ function extractFromCitySlug(rawSlug: string | undefined): string | null {
   return citySlug.length > 0 ? citySlug : null
 }
 
-const TIER_1_GATEWAY_SLUGS: readonly UmrahGatewayCitySlug[] = [
-  "lahore",
-  "karachi",
-  "islamabad",
-]
-
 export function generateStaticParams(): Array<{
   slug: string
   facet: string
@@ -36,10 +31,11 @@ export function generateStaticParams(): Array<{
   const staticFacetSlugs = [
     ...UMRAH_DURATION_FACETS.map((d) => d.slug),
     ...UMRAH_TIER_FACETS.map((t) => t.slug),
+    ...getRollingMonthFacets(new Date(), 5).map((m) => m.slug),
   ]
 
   const paramsList: Array<{ slug: string; facet: string }> = []
-  for (const city of TIER_1_GATEWAY_SLUGS) {
+  for (const city of ALL_PAKISTAN_GATEWAY_CITY_SLUGS) {
     for (const facet of staticFacetSlugs) {
       paramsList.push({ slug: `from-${city}`, facet })
     }

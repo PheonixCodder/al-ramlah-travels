@@ -98,16 +98,19 @@ export interface UmrahGatewayCorridorPageData {
   otherGateways: PakistanGatewayCityInfo[]
 }
 
-function buildPopularCorridorsFromTickets(
+export function buildPopularCorridorsFromTickets(
   tickets: readonly PublicGroupTicketDto[]
 ): PopularTicketCorridorDto[] {
   const grouped = new Map<
     string,
     {
+      routeSlug: string
       originCode: string
       originCityName: string
+      originResolved: boolean
       destCode: string
       destCityName: string
+      destResolved: boolean
       lowestAdultPkr: number
       flightBlocksCount: number
       totalOpenSeats: number
@@ -118,13 +121,21 @@ function buildPopularCorridorsFromTickets(
   >()
 
   for (const ticket of tickets) {
-    const originCode = ticket.originCode.trim().toUpperCase()
-    const destCode = ticket.destinationCode.trim().toUpperCase()
-    if (!originCode || !destCode) continue
+    const rawOriginCode = ticket.originCode.trim().toUpperCase()
+    const rawDestCode = ticket.destinationCode.trim().toUpperCase()
+    if (!rawOriginCode || !rawDestCode) continue
 
-    const key = `${originCode}::${destCode}`
-    const originEntry = resolveAirportDirectoryEntry(originCode)
-    const destEntry = resolveAirportDirectoryEntry(destCode)
+    const routeSlug = buildCorridorRouteSlug(rawOriginCode, rawDestCode).trim()
+    if (!routeSlug) continue
+
+    const originEntry = resolveAirportDirectoryEntry(rawOriginCode)
+    const destEntry = resolveAirportDirectoryEntry(rawDestCode)
+    const canonicalOriginCode = originEntry?.code ?? rawOriginCode
+    const canonicalDestCode = destEntry?.code ?? rawDestCode
+    const originCityName =
+      originEntry?.cityName ?? ticket.departureCity?.cityName ?? rawOriginCode
+    const destCityName = destEntry?.cityName ?? rawDestCode
+
     const airlineLabel = ticket.airline?.name ?? ticket.airlineNameSnapshot
     const openSeats =
       ticket.status === "sold_out" || ticket.status === "closed"
@@ -132,10 +143,20 @@ function buildPopularCorridorsFromTickets(
         : Math.max(0, ticket.seatsRemaining)
     const isDirect = ticket.airline?.isDirectAvailable ?? true
 
-    const existing = grouped.get(key)
+    const existing = grouped.get(routeSlug)
     if (existing) {
       existing.flightBlocksCount += 1
       existing.totalOpenSeats += openSeats
+      if (!existing.originResolved && originEntry) {
+        existing.originCode = canonicalOriginCode
+        existing.originCityName = originCityName
+        existing.originResolved = true
+      }
+      if (!existing.destResolved && destEntry) {
+        existing.destCode = canonicalDestCode
+        existing.destCityName = destCityName
+        existing.destResolved = true
+      }
       if (
         ticket.adultPricePkr > 0 &&
         ticket.adultPricePkr < existing.lowestAdultPkr
@@ -146,12 +167,14 @@ function buildPopularCorridorsFromTickets(
       if (airlineLabel) existing.airlines.add(airlineLabel)
       existing.categories.add(ticket.category)
     } else {
-      grouped.set(key, {
-        originCode,
-        originCityName:
-          originEntry?.cityName ?? ticket.departureCity?.cityName ?? originCode,
-        destCode,
-        destCityName: destEntry?.cityName ?? destCode,
+      grouped.set(routeSlug, {
+        routeSlug,
+        originCode: canonicalOriginCode,
+        originCityName,
+        originResolved: Boolean(originEntry),
+        destCode: canonicalDestCode,
+        destCityName,
+        destResolved: Boolean(destEntry),
         lowestAdultPkr:
           ticket.adultPricePkr > 0
             ? ticket.adultPricePkr
@@ -168,7 +191,7 @@ function buildPopularCorridorsFromTickets(
   return Array.from(grouped.values())
     .filter((g) => g.lowestAdultPkr < Number.MAX_SAFE_INTEGER)
     .map((g) => ({
-      routeSlug: buildCorridorRouteSlug(g.originCode, g.destCode),
+      routeSlug: g.routeSlug,
       originCode: g.originCode,
       originCityName: g.originCityName,
       destCode: g.destCode,
@@ -223,11 +246,15 @@ export const getTicketCorridorPageData = cache(
     const allCorridors = buildPopularCorridorsFromTickets(allTickets)
 
     const matchingTickets = allTickets
-      .filter(
-        (t) =>
-          t.originCode.trim().toUpperCase() === parsed.originCode &&
-          t.destinationCode.trim().toUpperCase() === parsed.destCode
-      )
+      .filter((t) => {
+        const ticketOrigin = t.originCode.trim().toUpperCase()
+        const ticketDest = t.destinationCode.trim().toUpperCase()
+        return (
+          (ticketOrigin === parsed.originCode &&
+            ticketDest === parsed.destCode) ||
+          buildCorridorRouteSlug(ticketOrigin, ticketDest) === parsed.routeSlug
+        )
+      })
       .sort(
         (a, b) =>
           a.outboundDate.localeCompare(b.outboundDate) ||

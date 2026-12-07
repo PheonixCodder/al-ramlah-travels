@@ -7,6 +7,7 @@ import { createPublicCachedLoader } from "@/lib/cache/safe-unstable-cache"
 import { getCachedCompanyInfo } from "@/lib/seo/company-info-loader"
 import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
 import {
+  ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
   resolveAnyPakistanGatewayCity,
   resolveUmrahGatewayCity,
 } from "@/lib/seo/slugs"
@@ -656,9 +657,7 @@ function assemblePublicGroupPackages(
     toPublicGroupPackageDto(
       {
         ...row,
-        airline: row.airlineId
-          ? (airlineMap.get(row.airlineId) ?? null)
-          : null,
+        airline: row.airlineId ? (airlineMap.get(row.airlineId) ?? null) : null,
         makkahHotel: row.makkahHotelId
           ? (hotelMap.get(row.makkahHotelId) ?? null)
           : null,
@@ -1236,12 +1235,7 @@ export const getPublicZiyaratCatalog = cache(
 )
 
 export type PublicFaqCategory =
-  | "general"
-  | "visa"
-  | "hotels"
-  | "transport"
-  | "packages"
-  | "hajj"
+  "general" | "visa" | "hotels" | "transport" | "packages" | "hajj"
 
 export interface PublicFaqDto {
   id: string
@@ -1444,11 +1438,7 @@ export const getPublicTestimonials = cache(
 )
 
 export type PublicGroupTicketCategory =
-  | "umrah"
-  | "ksa_one_way"
-  | "uae_one_way"
-  | "gulf_other"
-  | "uk_other"
+  "umrah" | "ksa_one_way" | "uae_one_way" | "gulf_other" | "uk_other"
 
 export interface PublicGroupTicketDto {
   id: string
@@ -1570,7 +1560,9 @@ async function fetchPublicGroupTicketsRaw(): Promise<RawGroupTicketsBundle> {
   }
 
   const airlineIds = Array.from(
-    new Set(rows.map((r) => r.airlineId).filter((id): id is string => Boolean(id)))
+    new Set(
+      rows.map((r) => r.airlineId).filter((id): id is string => Boolean(id))
+    )
   )
   const cityIds = Array.from(
     new Set(
@@ -1690,6 +1682,633 @@ export const getPublicGroupTickets = cache(
       } catch {
         return []
       }
+    }
+  }
+)
+
+const EPHEMERAL_DATE_HASH_SLUG_RE = /-20\d{2}-\d{2}-\d{2}-[0-9a-f]{4,}$/i
+
+export function isEphemeralDateHashPackageSlug(slug: string): boolean {
+  return EPHEMERAL_DATE_HASH_SLUG_RE.test(slug.trim())
+}
+
+export function bucketUmrahDurationDays(durationDays: number): string {
+  const days = Math.round(durationDays)
+  if (days >= 5 && days <= 8) return "7d"
+  if (days >= 9 && days <= 12) return "10d"
+  if (days >= 13 && days <= 16) return "15d"
+  if (days >= 19 && days <= 23) return "21d"
+  if (days >= 25 && days <= 30) return "28d"
+  return `${days}d`
+}
+
+export interface CanonicalPackageCandidateInput {
+  id: string
+  slug: string
+  packageMode: "with_flight" | "land_only"
+  durationDays: number
+  airlineId: string | null
+  makkahHotelId: string | null
+  makkahHotelNameSnapshot: string | null
+  makkahHotelName?: string | null
+  madinahHotelId: string | null
+  madinahHotelNameSnapshot: string | null
+  madinahHotelName?: string | null
+  sharingPricePkr: number
+  quintPricePkr: number
+  quadPricePkr: number
+  triplePricePkr: number
+  doublePricePkr: number
+  isFeatured?: boolean
+  sortOrder?: number
+  updatedAt: Date | string
+}
+
+export interface CanonicalDepartureCandidateInput {
+  packageId: string
+  departureDate: string
+  status: "open" | "filling_fast" | "sold_out" | "closed"
+  airportCode: string | null
+  sharingPriceOverridePkr?: number | null
+  quintPriceOverridePkr?: number | null
+  quadPriceOverridePkr?: number | null
+  triplePriceOverridePkr?: number | null
+  doublePriceOverridePkr?: number | null
+  updatedAt: Date | string
+}
+
+export interface CanonicalIndexablePackageEntry {
+  slug: string
+  lastModified: Date
+  canonicalSlug: string
+  isCanonicalRepresentative: boolean
+  hasUpcomingDepartures: boolean
+  primaryGatewayCitySlug: string | null
+  itinerarySignature: string | null
+  lowestPricePkr: number | null
+  earliestUpcomingDepartureDate: string | null
+}
+
+export interface UmrahPackageSeoIndexingResolution {
+  slug: string
+  canonicalPath: string
+  canonicalSlug: string
+  isCanonicalRepresentative: boolean
+  hasUpcomingDepartures: boolean
+  noIndex: boolean
+  primaryGatewayCitySlug: string | null
+}
+
+function normalizeCanonicalHotelSegment(
+  hotelId: string | null | undefined,
+  snapshotName: string | null | undefined,
+  linkedHotelName?: string | null | undefined
+): string {
+  const raw = (linkedHotelName ?? snapshotName ?? "").trim()
+  if (raw) {
+    const normalized = raw
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+    if (normalized) {
+      return normalized
+    }
+  }
+  return hotelId?.trim() || "none"
+}
+
+function inferGatewayCitySlugFromPackage(
+  primaryAirportCode: string | null | undefined,
+  slug: string
+): string | null {
+  if (primaryAirportCode) {
+    const resolved = resolveAnyPakistanGatewayCity(primaryAirportCode)
+    if (resolved) return resolved.slug
+  }
+  const lowerSlug = slug.trim().toLowerCase()
+  for (const citySlug of ALL_PAKISTAN_GATEWAY_CITY_SLUGS) {
+    if (
+      lowerSlug.includes(`-${citySlug}-`) ||
+      lowerSlug.endsWith(`-${citySlug}`)
+    ) {
+      return citySlug
+    }
+  }
+  return null
+}
+
+function computeLowestPackageOrDeparturePricePkr(
+  pkg: Pick<
+    CanonicalPackageCandidateInput,
+    | "sharingPricePkr"
+    | "quintPricePkr"
+    | "quadPricePkr"
+    | "triplePricePkr"
+    | "doublePricePkr"
+  >,
+  upcomingDepartures: ReadonlyArray<
+    Pick<
+      CanonicalDepartureCandidateInput,
+      | "sharingPriceOverridePkr"
+      | "quintPriceOverridePkr"
+      | "quadPriceOverridePkr"
+      | "triplePriceOverridePkr"
+      | "doublePriceOverridePkr"
+    >
+  >
+): number | null {
+  const collectPositive = (vals: ReadonlyArray<number | null | undefined>) =>
+    vals.filter(
+      (v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0
+    )
+
+  if (upcomingDepartures.length > 0) {
+    const effectivePrices: number[] = []
+    for (const dep of upcomingDepartures) {
+      effectivePrices.push(
+        ...collectPositive([
+          dep.sharingPriceOverridePkr && dep.sharingPriceOverridePkr > 0
+            ? dep.sharingPriceOverridePkr
+            : pkg.sharingPricePkr,
+          dep.quintPriceOverridePkr && dep.quintPriceOverridePkr > 0
+            ? dep.quintPriceOverridePkr
+            : pkg.quintPricePkr,
+          dep.quadPriceOverridePkr && dep.quadPriceOverridePkr > 0
+            ? dep.quadPriceOverridePkr
+            : pkg.quadPricePkr,
+          dep.triplePriceOverridePkr && dep.triplePriceOverridePkr > 0
+            ? dep.triplePriceOverridePkr
+            : pkg.triplePricePkr,
+          dep.doublePriceOverridePkr && dep.doublePriceOverridePkr > 0
+            ? dep.doublePriceOverridePkr
+            : pkg.doublePricePkr,
+        ])
+      )
+    }
+    return effectivePrices.length > 0 ? Math.min(...effectivePrices) : null
+  }
+
+  const basePrices = collectPositive([
+    pkg.sharingPricePkr,
+    pkg.quintPricePkr,
+    pkg.quadPricePkr,
+    pkg.triplePricePkr,
+    pkg.doublePricePkr,
+  ])
+  return basePrices.length > 0 ? Math.min(...basePrices) : null
+}
+
+function maxHydratedDate(dates: ReadonlyArray<Date | string>): Date {
+  let latest = new Date(0)
+  for (const raw of dates) {
+    const parsed = toHydratedDate(raw)
+    if (parsed.getTime() > latest.getTime()) {
+      latest = parsed
+    }
+  }
+  return latest
+}
+
+/**
+ * Pure deterministic canonical package selector & sibling deduplication engine (`Spec 0038` `AC-3`).
+ * - Curated evergreen packages (non-ephemeral slugs) are always their own canonical representatives.
+ * - Vendor-synced date-hash packages require >= 1 upcoming open departure and > 0 PKR price,
+ *   are grouped by `(cityOrMode, durationBucket, airlineIdOrNone, makkahHotel, madinahHotel)`,
+ *   and elect the lowest-priced (then earliest departure, then slug asc) representative.
+ */
+export function buildCanonicalPackageIndexResolution(input: {
+  packages: readonly CanonicalPackageCandidateInput[]
+  departures: readonly CanonicalDepartureCandidateInput[]
+  todayPktIso?: string
+}): {
+  indexable: CanonicalIndexablePackageEntry[]
+  bySlug: Map<string, UmrahPackageSeoIndexingResolution>
+} {
+  const todayPkt = input.todayPktIso ?? getTodayPktIso()
+  const depsByPkg = new Map<string, CanonicalDepartureCandidateInput[]>()
+  for (const dep of input.departures) {
+    const list = depsByPkg.get(dep.packageId) ?? []
+    list.push(dep)
+    depsByPkg.set(dep.packageId, list)
+  }
+
+  const curatedEntries: CanonicalIndexablePackageEntry[] = []
+  const bySlug = new Map<string, UmrahPackageSeoIndexingResolution>()
+  const ephemeralGroups = new Map<
+    string,
+    Array<{
+      entry: CanonicalIndexablePackageEntry
+      sortPrice: number
+      sortDate: string
+    }>
+  >()
+
+  for (const pkg of input.packages) {
+    const cleanSlug = pkg.slug.trim()
+    if (!cleanSlug) continue
+
+    const allDeps = (depsByPkg.get(pkg.id) ?? [])
+      .slice()
+      .sort((a, b) => a.departureDate.localeCompare(b.departureDate))
+    const upcomingOpenDeps = allDeps.filter(
+      (d) => d.departureDate >= todayPkt && d.status !== "closed"
+    )
+
+    const primaryAirportCode =
+      (upcomingOpenDeps[0]?.airportCode ?? allDeps[0]?.airportCode ?? "")
+        .trim()
+        .toUpperCase() || null
+    const primaryGatewayCitySlug = inferGatewayCitySlugFromPackage(
+      primaryAirportCode,
+      cleanSlug
+    )
+    const lowestPricePkr = computeLowestPackageOrDeparturePricePkr(
+      pkg,
+      upcomingOpenDeps
+    )
+    const lastModified = maxHydratedDate([
+      pkg.updatedAt,
+      ...allDeps.map((d) => d.updatedAt),
+    ])
+    const earliestUpcomingDepartureDate =
+      upcomingOpenDeps[0]?.departureDate ?? null
+    const hasUpcomingDepartures =
+      pkg.packageMode === "land_only"
+        ? allDeps.length === 0 || upcomingOpenDeps.length > 0
+        : upcomingOpenDeps.length > 0
+
+    if (!isEphemeralDateHashPackageSlug(cleanSlug)) {
+      const curated: CanonicalIndexablePackageEntry = {
+        slug: cleanSlug,
+        lastModified,
+        canonicalSlug: cleanSlug,
+        isCanonicalRepresentative: true,
+        hasUpcomingDepartures,
+        primaryGatewayCitySlug,
+        itinerarySignature: null,
+        lowestPricePkr,
+        earliestUpcomingDepartureDate,
+      }
+      curatedEntries.push(curated)
+      bySlug.set(cleanSlug.toLowerCase(), {
+        slug: cleanSlug,
+        canonicalPath: `/umrah-packages/${cleanSlug}`,
+        canonicalSlug: cleanSlug,
+        isCanonicalRepresentative: true,
+        hasUpcomingDepartures,
+        noIndex: false,
+        primaryGatewayCitySlug,
+      })
+      continue
+    }
+
+    // Ephemeral date-hash package without upcoming departure or positive retail price
+    if (
+      upcomingOpenDeps.length === 0 ||
+      lowestPricePkr === null ||
+      lowestPricePkr <= 0
+    ) {
+      bySlug.set(cleanSlug.toLowerCase(), {
+        slug: cleanSlug,
+        canonicalPath: primaryGatewayCitySlug
+          ? `/umrah-packages/from-${primaryGatewayCitySlug}`
+          : "/umrah-packages",
+        canonicalSlug: cleanSlug,
+        isCanonicalRepresentative: false,
+        hasUpcomingDepartures: upcomingOpenDeps.length > 0,
+        noIndex: true,
+        primaryGatewayCitySlug,
+      })
+      continue
+    }
+
+    const primaryCityCodeOrMode =
+      pkg.packageMode === "land_only"
+        ? "land_only"
+        : (primaryAirportCode ?? "with_flight")
+    const durationBucket = bucketUmrahDurationDays(pkg.durationDays)
+    const airlineIdOrNone =
+      pkg.packageMode === "land_only" ? "none" : pkg.airlineId || "none"
+    const normalizedMakkahHotel = normalizeCanonicalHotelSegment(
+      pkg.makkahHotelId,
+      pkg.makkahHotelNameSnapshot,
+      pkg.makkahHotelName
+    )
+    const normalizedMadinahHotel = normalizeCanonicalHotelSegment(
+      pkg.madinahHotelId,
+      pkg.madinahHotelNameSnapshot,
+      pkg.madinahHotelName
+    )
+    const itinerarySignature = [
+      primaryCityCodeOrMode,
+      durationBucket,
+      airlineIdOrNone,
+      normalizedMakkahHotel,
+      normalizedMadinahHotel,
+    ].join("|")
+
+    const candidateEntry: CanonicalIndexablePackageEntry = {
+      slug: cleanSlug,
+      lastModified,
+      canonicalSlug: cleanSlug,
+      isCanonicalRepresentative: false,
+      hasUpcomingDepartures: true,
+      primaryGatewayCitySlug,
+      itinerarySignature,
+      lowestPricePkr,
+      earliestUpcomingDepartureDate,
+    }
+
+    const group = ephemeralGroups.get(itinerarySignature) ?? []
+    group.push({
+      entry: candidateEntry,
+      sortPrice: lowestPricePkr,
+      sortDate: earliestUpcomingDepartureDate ?? "9999-12-31",
+    })
+    ephemeralGroups.set(itinerarySignature, group)
+  }
+
+  const representativeEntries: CanonicalIndexablePackageEntry[] = []
+  for (const group of ephemeralGroups.values()) {
+    group.sort(
+      (a, b) =>
+        a.sortPrice - b.sortPrice ||
+        a.sortDate.localeCompare(b.sortDate) ||
+        a.entry.slug.localeCompare(b.entry.slug)
+    )
+    const representative = group[0]!.entry
+    representative.isCanonicalRepresentative = true
+    representative.canonicalSlug = representative.slug
+    representativeEntries.push(representative)
+
+    bySlug.set(representative.slug.toLowerCase(), {
+      slug: representative.slug,
+      canonicalPath: `/umrah-packages/${representative.slug}`,
+      canonicalSlug: representative.slug,
+      isCanonicalRepresentative: true,
+      hasUpcomingDepartures: true,
+      noIndex: false,
+      primaryGatewayCitySlug: representative.primaryGatewayCitySlug,
+    })
+
+    for (const sibling of group.slice(1)) {
+      bySlug.set(sibling.entry.slug.toLowerCase(), {
+        slug: sibling.entry.slug,
+        canonicalPath: `/umrah-packages/${representative.slug}`,
+        canonicalSlug: representative.slug,
+        isCanonicalRepresentative: false,
+        hasUpcomingDepartures: true,
+        noIndex: false,
+        primaryGatewayCitySlug: sibling.entry.primaryGatewayCitySlug,
+      })
+    }
+  }
+
+  return {
+    indexable: [...curatedEntries, ...representativeEntries],
+    bySlug,
+  }
+}
+
+interface RawCanonicalIndexSnapshot {
+  packages: CanonicalPackageCandidateInput[]
+  departures: CanonicalDepartureCandidateInput[]
+}
+
+async function fetchCanonicalIndexSnapshotRaw(): Promise<RawCanonicalIndexSnapshot> {
+  const pkgRows = await db
+    .select({
+      id: schema.groupPackages.id,
+      slug: schema.groupPackages.slug,
+      packageMode: schema.groupPackages.packageMode,
+      durationDays: schema.groupPackages.durationDays,
+      airlineId: schema.groupPackages.airlineId,
+      makkahHotelId: schema.groupPackages.makkahHotelId,
+      makkahHotelNameSnapshot: schema.groupPackages.makkahHotelNameSnapshot,
+      madinahHotelId: schema.groupPackages.madinahHotelId,
+      madinahHotelNameSnapshot: schema.groupPackages.madinahHotelNameSnapshot,
+      sharingPricePkr: schema.groupPackages.sharingPricePkr,
+      quintPricePkr: schema.groupPackages.quintPricePkr,
+      quadPricePkr: schema.groupPackages.quadPricePkr,
+      triplePricePkr: schema.groupPackages.triplePricePkr,
+      doublePricePkr: schema.groupPackages.doublePricePkr,
+      isFeatured: schema.groupPackages.isFeatured,
+      sortOrder: schema.groupPackages.sortOrder,
+      updatedAt: schema.groupPackages.updatedAt,
+    })
+    .from(schema.groupPackages)
+    .where(eq(schema.groupPackages.isActive, true))
+    .orderBy(
+      desc(schema.groupPackages.isFeatured),
+      asc(schema.groupPackages.sortOrder)
+    )
+
+  if (pkgRows.length === 0) {
+    return { packages: [], departures: [] }
+  }
+
+  const pkgIds = pkgRows.map((p) => p.id)
+  const hotelIds = Array.from(
+    new Set(
+      pkgRows
+        .flatMap((p) => [p.makkahHotelId, p.madinahHotelId])
+        .filter((id): id is string => Boolean(id))
+    )
+  )
+
+  const [depRows, cityRows, hotelRows] = await Promise.all([
+    db
+      .select({
+        packageId: schema.groupDepartures.packageId,
+        departureCityId: schema.groupDepartures.departureCityId,
+        departureDate: schema.groupDepartures.departureDate,
+        status: schema.groupDepartures.status,
+        sharingPriceOverridePkr: schema.groupDepartures.sharingPriceOverridePkr,
+        quintPriceOverridePkr: schema.groupDepartures.quintPriceOverridePkr,
+        quadPriceOverridePkr: schema.groupDepartures.quadPriceOverridePkr,
+        triplePriceOverridePkr: schema.groupDepartures.triplePriceOverridePkr,
+        doublePriceOverridePkr: schema.groupDepartures.doublePriceOverridePkr,
+        updatedAt: schema.groupDepartures.updatedAt,
+      })
+      .from(schema.groupDepartures)
+      .where(inArray(schema.groupDepartures.packageId, pkgIds))
+      .orderBy(asc(schema.groupDepartures.departureDate)),
+    db
+      .select({
+        id: schema.departureCities.id,
+        airportCode: schema.departureCities.airportCode,
+      })
+      .from(schema.departureCities),
+    hotelIds.length > 0
+      ? db
+          .select({
+            id: schema.hotels.id,
+            name: schema.hotels.name,
+          })
+          .from(schema.hotels)
+          .where(inArray(schema.hotels.id, hotelIds))
+      : Promise.resolve([]),
+  ])
+
+  const cityCodeById = new Map(cityRows.map((c) => [c.id, c.airportCode]))
+  const hotelNameById = new Map(hotelRows.map((h) => [h.id, h.name]))
+
+  return {
+    packages: pkgRows.map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      packageMode: p.packageMode,
+      durationDays: p.durationDays,
+      airlineId: p.airlineId,
+      makkahHotelId: p.makkahHotelId,
+      makkahHotelNameSnapshot: p.makkahHotelNameSnapshot,
+      makkahHotelName: p.makkahHotelId
+        ? (hotelNameById.get(p.makkahHotelId) ?? null)
+        : null,
+      madinahHotelId: p.madinahHotelId,
+      madinahHotelNameSnapshot: p.madinahHotelNameSnapshot,
+      madinahHotelName: p.madinahHotelId
+        ? (hotelNameById.get(p.madinahHotelId) ?? null)
+        : null,
+      sharingPricePkr: p.sharingPricePkr,
+      quintPricePkr: p.quintPricePkr,
+      quadPricePkr: p.quadPricePkr,
+      triplePricePkr: p.triplePricePkr,
+      doublePricePkr: p.doublePricePkr,
+      isFeatured: p.isFeatured,
+      sortOrder: p.sortOrder,
+      updatedAt: p.updatedAt,
+    })),
+    departures: depRows.map((d) => ({
+      packageId: d.packageId,
+      departureDate: d.departureDate,
+      status: d.status,
+      airportCode: cityCodeById.get(d.departureCityId) ?? null,
+      sharingPriceOverridePkr: d.sharingPriceOverridePkr,
+      quintPriceOverridePkr: d.quintPriceOverridePkr,
+      quadPriceOverridePkr: d.quadPriceOverridePkr,
+      triplePriceOverridePkr: d.triplePriceOverridePkr,
+      doublePriceOverridePkr: d.doublePriceOverridePkr,
+      updatedAt: d.updatedAt,
+    })),
+  }
+}
+
+const loadCanonicalIndexSnapshotCached = createPublicCachedLoader(
+  fetchCanonicalIndexSnapshotRaw,
+  ["public-canonical-indexable-packages-v1"],
+  {
+    revalidate: 1800,
+    tags: [PUBLIC_CACHE_TAGS.packages],
+  }
+)
+
+const getCanonicalIndexResolutionCached = cache(
+  async (): Promise<{
+    indexable: CanonicalIndexablePackageEntry[]
+    bySlug: Map<string, UmrahPackageSeoIndexingResolution>
+  }> => {
+    const raw = await loadCanonicalIndexSnapshotCached()
+    return buildCanonicalPackageIndexResolution({
+      packages: raw.packages,
+      departures: raw.departures,
+    })
+  }
+)
+
+/**
+ * 13. Returns deduplicated canonical-representative Umrah packages safe for `sitemap.xml` (`Spec 0038` `AC-3`).
+ */
+export const selectCanonicalIndexablePackages = cache(
+  async (): Promise<CanonicalIndexablePackageEntry[]> => {
+    try {
+      const resolved = await getCanonicalIndexResolutionCached()
+      return resolved.indexable
+    } catch {
+      try {
+        const raw = await fetchCanonicalIndexSnapshotRaw()
+        return buildCanonicalPackageIndexResolution({
+          packages: raw.packages,
+          departures: raw.departures,
+        }).indexable
+      } catch {
+        return []
+      }
+    }
+  }
+)
+
+/**
+ * 14. Resolves canonical URL & indexability for any active `/umrah-packages/[slug]` (`Spec 0038` `AC-3`).
+ * - Curated packages and canonical ephemeral representatives self-canonicalize with `noIndex: false`.
+ * - Alternate-date ephemeral siblings point `canonicalPath` to their representative slug (`noIndex: false`).
+ * - Past-departure or unpriced ephemeral packages point to `/umrah-packages/from-[city]` with `noIndex: true`.
+ */
+export const resolveUmrahPackageSeoIndexing = cache(
+  async (
+    slug: string,
+    fallbackPkg?: PublicGroupPackageDto | null
+  ): Promise<UmrahPackageSeoIndexingResolution> => {
+    const cleanSlug = (slug || "").trim().toLowerCase()
+    try {
+      const resolved = await getCanonicalIndexResolutionCached()
+      const hit = resolved.bySlug.get(cleanSlug)
+      if (hit) {
+        return hit
+      }
+    } catch {
+      // Fall through to deterministic fallback below
+    }
+
+    if (!isEphemeralDateHashPackageSlug(cleanSlug)) {
+      return {
+        slug: cleanSlug,
+        canonicalPath: `/umrah-packages/${cleanSlug}`,
+        canonicalSlug: cleanSlug,
+        isCanonicalRepresentative: true,
+        hasUpcomingDepartures: true,
+        noIndex: false,
+        primaryGatewayCitySlug: null,
+      }
+    }
+
+    if (fallbackPkg) {
+      const todayPkt = getTodayPktIso()
+      const hasUpcoming = fallbackPkg.departures.some(
+        (d) => d.departureDate >= todayPkt && d.status !== "closed"
+      )
+      const primaryAirportCode =
+        fallbackPkg.departures[0]?.departureCity?.airportCode ?? null
+      const primaryGatewayCitySlug = inferGatewayCitySlugFromPackage(
+        primaryAirportCode,
+        cleanSlug
+      )
+      if (!hasUpcoming) {
+        return {
+          slug: cleanSlug,
+          canonicalPath: primaryGatewayCitySlug
+            ? `/umrah-packages/from-${primaryGatewayCitySlug}`
+            : "/umrah-packages",
+          canonicalSlug: cleanSlug,
+          isCanonicalRepresentative: false,
+          hasUpcomingDepartures: false,
+          noIndex: true,
+          primaryGatewayCitySlug,
+        }
+      }
+    }
+
+    return {
+      slug: cleanSlug,
+      canonicalPath: `/umrah-packages/${cleanSlug}`,
+      canonicalSlug: cleanSlug,
+      isCanonicalRepresentative: true,
+      hasUpcomingDepartures: true,
+      noIndex: false,
+      primaryGatewayCitySlug: inferGatewayCitySlugFromPackage(null, cleanSlug),
     }
   }
 )

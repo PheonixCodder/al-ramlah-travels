@@ -173,6 +173,18 @@ const rawEnvSchema = z.object({
   SENTRY_ORG: z.string().optional(),
   SENTRY_PROJECT: z.string().optional(),
 
+  // Search Engine Verification & IndexNow Discovery (`Spec 0038`)
+  NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: z.string().trim().max(128).optional(),
+  NEXT_PUBLIC_BING_SITE_VERIFICATION: z.string().trim().max(128).optional(),
+  INDEXNOW_KEY: z
+    .string()
+    .trim()
+    .regex(
+      /^[A-Za-z0-9-]{8,128}$/,
+      "INDEXNOW_KEY must be 8–128 alphanumeric or hyphen characters"
+    )
+    .optional(),
+
   // Legacy Optional Social Bridge Keys (kept optional for backward type compatibility)
   POSTIZ_API_URL: z.string().optional(),
   POSTIZ_API_KEY: z.string().optional(),

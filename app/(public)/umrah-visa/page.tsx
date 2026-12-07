@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Metadata } from "next"
 import { UMRAH_VISA_METADATA_SPEC } from "@/components/seo/guides-visa-data"
 import { GuidesVisaSpokeView } from "@/components/seo/guides-visa-view"
+import { RelatedGuidesStrip } from "@/components/seo/related-guides-strip"
 import { buildPublicMetadata } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
@@ -25,6 +26,7 @@ export default async function UmrahVisaPage(): Promise<React.ReactElement> {
   return (
     <main className="min-h-screen bg-background">
       <GuidesVisaSpokeView visaRates={visaRates} companyInfo={companyInfo} />
+      <RelatedGuidesStrip spokeKey="visa" />
     </main>
   )
 }

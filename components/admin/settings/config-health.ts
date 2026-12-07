@@ -1,3 +1,9 @@
+import {
+  BRAND_MAPS_EMBED_URL,
+  BRAND_SOCIAL_URLS,
+  BRAND_WEBSITE_URL,
+} from "@/lib/constants/brand"
+
 export type ConfigSubsystemStatus = "ready" | "partial" | "missing"
 
 export interface ConfigCheckItem {
@@ -18,6 +24,7 @@ export interface ConfigSubsystemHealth {
     | "ai"
     | "vendor_sync"
     | "observability"
+    | "seo_entity_graph"
   title: string
   description: string
   status: ConfigSubsystemStatus
@@ -343,6 +350,61 @@ export function evaluateSystemConfigHealth(
     },
   ]
 
+  const isApexWebsiteCanonical = /^https:\/\/alramlahtravels\.com$/i.test(
+    BRAND_WEBSITE_URL
+  )
+  const areAllSocialUrlsHttps = [
+    BRAND_SOCIAL_URLS.facebook,
+    BRAND_SOCIAL_URLS.instagram,
+    BRAND_SOCIAL_URLS.youtube,
+    BRAND_SOCIAL_URLS.tiktok,
+  ].every((url) => /^https:\/\//i.test(url))
+  const isCidMapsUrlCanonical =
+    /^https:\/\/maps\.google\.com\/maps\?cid=\d+$/i.test(BRAND_MAPS_EMBED_URL)
+  const canonicalEntityGraphConfigured =
+    isApexWebsiteCanonical && areAllSocialUrlsHttps && isCidMapsUrlCanonical
+
+  const googleSiteVerificationConfigured = hasRealValue(
+    sourceEnv.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+  )
+  const trimmedIndexNowKey = sourceEnv.INDEXNOW_KEY?.trim() ?? ""
+  const indexNowKeyConfigured =
+    hasRealValue(trimmedIndexNowKey) &&
+    !KNOWN_DUMMY_HEX_KEYS.has(trimmedIndexNowKey.toLowerCase()) &&
+    /^[a-zA-Z0-9_-]{8,128}$/.test(trimmedIndexNowKey)
+
+  const seoEntityChecks: ConfigCheckItem[] = [
+    {
+      key: "CANONICAL_ENTITY_GRAPH",
+      label: "Apex Domain, 4 Social Handles & CID Maps Pin",
+      configured: canonicalEntityGraphConfigured,
+      requiredInProd: true,
+    },
+    {
+      key: "NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION",
+      label: "Google Search Console Meta Verification Token",
+      configured: googleSiteVerificationConfigured,
+      requiredInProd: false,
+    },
+    {
+      key: "INDEXNOW_KEY",
+      label: "IndexNow Instant Bing/Yandex Ping Key",
+      configured: indexNowKeyConfigured,
+      requiredInProd: false,
+    },
+  ]
+
+  const seoEntityReady =
+    canonicalEntityGraphConfigured &&
+    googleSiteVerificationConfigured &&
+    indexNowKeyConfigured
+  const missingOptionalSeoKeys = [
+    ...(!googleSiteVerificationConfigured
+      ? ["NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION"]
+      : []),
+    ...(!indexNowKeyConfigured ? ["INDEXNOW_KEY"] : []),
+  ]
+
   const socialReady =
     (metaOauthReady || tiktokOauthReady || googleOauthReady || composioReady) &&
     (dbSummary.activeSocialCount ?? 0) >= 0
@@ -464,6 +526,26 @@ export function evaluateSystemConfigHealth(
         posthogKeyConfigured && sentryDsnConfigured
           ? `Vercel telemetry${vercelRuntimeActive ? " (live)" : ""}, PostHog funnels, and Sentry crash reporting active.`
           : "Vercel Analytics & Speed Insights wired; set NEXT_PUBLIC_POSTHOG_KEY and NEXT_PUBLIC_SENTRY_DSN / SENTRY_DSN for funnels & crash alerts.",
+    },
+    {
+      id: "seo_entity_graph",
+      title: "SEO, Search Console & Social Entity Graph",
+      description:
+        "Canonical apex domain, 4 social sameAs links, Google Maps CID pin, Search Console & IndexNow",
+      status: seoEntityReady
+        ? "ready"
+        : canonicalEntityGraphConfigured ||
+            googleSiteVerificationConfigured ||
+            indexNowKeyConfigured
+          ? "partial"
+          : "missing",
+      ready: seoEntityReady,
+      checks: seoEntityChecks,
+      summaryNote: seoEntityReady
+        ? "Canonical apex, 4 social entity links, CID Maps pin, Google Search Console verification, and IndexNow key verified."
+        : canonicalEntityGraphConfigured
+          ? `Canonical entity graph & CID Maps pin active; configure optional ${missingOptionalSeoKeys.join(" and ")} for Search Console & instant indexing.`
+          : "Verify canonical apex domain, 4 HTTPS social sameAs handles, and Google Maps CID pin in brand constants.",
     },
   ]
 

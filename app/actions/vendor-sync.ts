@@ -30,6 +30,7 @@ import {
   slugifyVendorSegment,
 } from "@/lib/domain/vendor-sync"
 import { hydrateStoredVendorPackagePayload } from "@/lib/domain/vendor-sync-compact"
+import { notifyIndexNow } from "@/lib/seo/indexnow"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
 import {
   invalidateFlightMatrixCache,
@@ -477,6 +478,16 @@ export async function importVendorSyncPayloadAction(rawJsonOrObject: unknown) {
     })
 
     revalidateVendorInventorySurface()
+    const indexNowPaths: string[] = []
+    if (summary.autoPublishedPackages > 0 || summary.autoUpdatedPackages > 0) {
+      indexNowPaths.push("/umrah-packages")
+    }
+    if (summary.autoPublishedTickets > 0 || summary.autoUpdatedTickets > 0) {
+      indexNowPaths.push("/group-tickets")
+    }
+    if (indexNowPaths.length > 0) {
+      void notifyIndexNow(indexNowPaths).catch(() => undefined)
+    }
     return { success: true as const, summary }
   } catch (err: unknown) {
     return {
@@ -954,6 +965,13 @@ export async function toggleInventoryActiveAction(rawInput: unknown) {
         ? [out.targetSlug]
         : ["/group-tickets"]
     )
+    if (isActive) {
+      void notifyIndexNow(
+        itemType === "umrah_package" && out.targetSlug
+          ? ["/umrah-packages", `/umrah-packages/${out.targetSlug}`]
+          : ["/group-tickets"]
+      ).catch(() => undefined)
+    }
 
     return { success: true as const, itemType, id, isActive }
   } catch (err: unknown) {
@@ -1607,6 +1625,12 @@ export async function curateAndPublishStagedFlightGroupAction(
     })
 
     revalidateVendorInventorySurface([result.slug])
+    if (input.isActive) {
+      void notifyIndexNow([
+        "/umrah-packages",
+        `/umrah-packages/${result.slug}`,
+      ]).catch(() => undefined)
+    }
     return { success: true as const, ...result }
   } catch (err: unknown) {
     return {
@@ -1910,6 +1934,9 @@ export async function publishStagedGroupTicketsAction(rawInput: unknown) {
     })
 
     revalidateVendorInventorySurface(["/group-tickets"])
+    if (input.isActive) {
+      void notifyIndexNow(["/group-tickets"]).catch(() => undefined)
+    }
     return { success: true as const, ...result }
   } catch (err: unknown) {
     return {

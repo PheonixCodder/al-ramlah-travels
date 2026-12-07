@@ -31,6 +31,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Send,
   Share2,
   ShieldCheck,
@@ -54,6 +55,10 @@ import {
   type SafeSocialIntegration,
 } from "@/app/actions/social-scheduler"
 import { CampaignRealtimeStatus } from "@/components/admin/campaigns/campaign-realtime-status"
+import {
+  SeoPackageSpotlightDialog,
+  type SeoSpotlightComposerPayload,
+} from "@/components/admin/campaigns/seo-package-spotlight-dialog"
 import { SocialCalendarView } from "@/components/admin/campaigns/social-calendar-view"
 import { SocialPlatformPreview } from "@/components/admin/campaigns/social-platform-preview"
 import { Badge } from "@/components/ui/badge"
@@ -609,6 +614,7 @@ export function CampaignsHubClient({
   const [previewModalPost, setPreviewModalPost] =
     React.useState<ScheduledPostItem | null>(null)
   const [isComposerModalOpen, setIsComposerModalOpen] = React.useState(false)
+  const [isSeoSpotlightOpen, setIsSeoSpotlightOpen] = React.useState(false)
   const [expandedBreakdownPostIds, setExpandedBreakdownPostIds] =
     React.useState<string[]>([])
   const [activeSocialSubView, setActiveSocialSubView] = React.useState<
@@ -810,6 +816,28 @@ export function CampaignsHubClient({
       setIsGeneratingAiCaptions(false)
     }
   }
+
+  const handleApplySeoSpotlight = React.useCallback(
+    (payload: SeoSpotlightComposerPayload) => {
+      setPostTitle(payload.title)
+      setCampaignTag(payload.campaignTag)
+      setCaption(payload.globalCaption)
+      setFirstComment(payload.firstComment)
+      setPlatformCaptions(payload.platformCaptions)
+      setGmbCallToActionType(payload.gmbCallToActionType)
+      setGmbCallToActionUrl(payload.gmbCallToActionUrl)
+      setActiveCaptionTab("global")
+
+      const msg = `Loaded "${payload.presetLabel}" SEO Spotlight across all 5 Core channels with UTM CTA tracking.`
+      setComposerNotice({ type: "success", message: msg })
+      toast.add({
+        title: "SEO Spotlight loaded into Composer",
+        description: msg,
+        type: "success",
+      })
+    },
+    []
+  )
 
   const handleQueueNextFreeSlot = async () => {
     setIsQueueingNextSlot(true)
@@ -1207,6 +1235,20 @@ export function CampaignsHubClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsSeoSpotlightOpen(true)}
+            className="h-8 cursor-pointer border-gold-border bg-accent/55 text-xs font-bold text-primary shadow-xs transition-colors hover:bg-accent active:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+          >
+            <Search
+              className="size-3.5 text-gold-text"
+              data-icon="inline-start"
+              aria-hidden="true"
+            />
+            <span>SEO Package Spotlight</span>
+          </Button>
           <Badge
             variant="outline"
             className="border-primary/30 bg-primary/5 text-[11px] font-medium text-primary tabular-nums"
@@ -3662,6 +3704,12 @@ export function CampaignsHubClient({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <SeoPackageSpotlightDialog
+        open={isSeoSpotlightOpen}
+        onOpenChange={setIsSeoSpotlightOpen}
+        onApplyToComposer={handleApplySeoSpotlight}
+      />
     </div>
   )
 }

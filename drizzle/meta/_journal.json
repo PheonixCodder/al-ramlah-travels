@@ -78,6 +78,13 @@
       "when": 1796413500000,
       "tag": "0010_studio_curation_vendor_seats_and_social_locks",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796600000000,
+      "tag": "0011_repair_agency_social_and_gbp_urls",
+      "breakpoints": true
     }
   ]
 }

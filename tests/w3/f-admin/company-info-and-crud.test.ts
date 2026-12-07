@@ -415,12 +415,18 @@ describe("F-ADMIN T-077, OD-09e & OD-10: CompanyInfo Lahore HQ SSoT, Hajj 2027/G
         TRIGGER_SECRET_KEY: secretCanary,
         OPENROUTER_API_KEY: secretCanary,
         VENDOR_SYNC_TOKEN: `vendor_${secretCanary}`,
+        NEXT_PUBLIC_POSTHOG_KEY: "phc_test_project_token_123456",
+        NEXT_PUBLIC_SENTRY_DSN:
+          "https://public@o1.ingest.us.sentry.io/4500000000000000",
+        SENTRY_DSN: "https://public@o1.ingest.us.sentry.io/4500000000000000",
+        NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: "gsc-verify-token-alramlah-1234",
+        INDEXNOW_KEY: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
       },
       { activeSocialCount: 2, ibanVerified: true, activeVendorAdaptersCount: 3 }
     )
 
-    assert.equal(syntheticHealth.subsystems.length, 8)
-    assert.equal(syntheticHealth.readyCount, 8)
+    assert.equal(syntheticHealth.subsystems.length, 10)
+    assert.equal(syntheticHealth.readyCount, 10)
     const serialized = JSON.stringify(syntheticHealth)
     assert.ok(
       !serialized.includes(secretCanary),
@@ -431,6 +437,6 @@ describe("F-ADMIN T-077, OD-09e & OD-10: CompanyInfo Lahore HQ SSoT, Hajj 2027/G
       getSystemConfigHealthAction()
     )
     assert.equal(liveActionHealth.success, true)
-    assert.equal(liveActionHealth.data.subsystems.length, 8)
+    assert.equal(liveActionHealth.data.subsystems.length, 10)
   })
 })

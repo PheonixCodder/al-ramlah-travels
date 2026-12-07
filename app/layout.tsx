@@ -57,6 +57,20 @@ const ROOT_DEFAULT_TITLE =
 const ROOT_DEFAULT_DESCRIPTION =
   "Book verified Umrah packages from Lahore, Karachi & Islamabad, Saudi e-visas, Haramain courtyard hotels & Hajj 2027 pre-registration by Al Ramlah Travels."
 
+const googleSiteVerification =
+  process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() || undefined
+const bingSiteVerification =
+  process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim() || undefined
+const rootVerification: Metadata["verification"] =
+  googleSiteVerification || bingSiteVerification
+    ? {
+        ...(googleSiteVerification ? { google: googleSiteVerification } : {}),
+        ...(bingSiteVerification
+          ? { other: { "msvalidate.01": bingSiteVerification } }
+          : {}),
+      }
+    : undefined
+
 export const metadata: Metadata = {
   metadataBase: getCanonicalSiteUrl(),
   title: {
@@ -67,6 +81,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: CANONICAL_ORIGIN,
   },
+  ...(rootVerification ? { verification: rootVerification } : {}),
   openGraph: {
     type: "website",
     locale: "en_PK",

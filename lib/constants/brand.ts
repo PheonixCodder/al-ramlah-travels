@@ -37,6 +37,10 @@ export const BRAND_MAPS_EMBED_URL =
   "https://maps.google.com/maps?cid=3550691218750626388"
 export const BRAND_GOOGLE_REVIEW_URL =
   "https://search.google.com/local/writereview?placeid=ChIJMSIefoEPGTkRVNq64NmWRjE"
+export const BRAND_GEO = {
+  latitude: 31.53124,
+  longitude: 74.40682,
+} as const
 export const BRAND_WORKING_HOURS = "Monday to Saturday: 9:00 AM to 8:00 PM PKT"
 
 export const BRAND_SOCIAL_URLS = {
@@ -45,6 +49,95 @@ export const BRAND_SOCIAL_URLS = {
   youtube: "https://youtube.com/@alramlahtravels",
   tiktok: "https://tiktok.com/@alramlahtravels",
 } as const
+
+export interface AgencySocialAndMapUrlsInput {
+  facebookUrl?: string | null
+  instagramUrl?: string | null
+  youtubeUrl?: string | null
+  tiktokUrl?: string | null
+  mapsEmbedUrl?: string | null
+}
+
+export interface NormalizedAgencySocialAndMapUrls {
+  facebookUrl: string
+  instagramUrl: string
+  youtubeUrl: string
+  tiktokUrl: string
+  mapsEmbedUrl: string
+}
+
+const LEGACY_INSTAGRAM_HANDLE_RE =
+  /^https?:\/\/(?:www\.)?instagram\.com\/alramlahtravels\/?$/i
+const LEGACY_FACEBOOK_HANDLE_RE =
+  /^https?:\/\/(?:www\.)?facebook\.com\/alramlahtravels\/?$/i
+const LEGACY_GENERIC_MAPS_QUERY_RE =
+  /^https?:\/\/(?:www\.)?(?:maps\.google\.com\/(?:maps\/?)?|google\.com\/maps\/?)\?q=/i
+
+function cleanValidHttpsUrl(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === "https:" ? trimmed : null
+  } catch {
+    return null
+  }
+}
+
+function stripWwwFromHttpsUrl(url: string): string {
+  return url.replace(/^https:\/\/www\./i, "https://")
+}
+
+/**
+ * Auto-heals stale legacy agency social handles and generic Google Maps `?q=` URLs
+ * into canonical Knowledge Graph URLs while preserving custom valid HTTPS overrides.
+ */
+export function normalizeCanonicalAgencySocialUrls(
+  input?: AgencySocialAndMapUrlsInput | null
+): NormalizedAgencySocialAndMapUrls {
+  const rawInstagram =
+    typeof input?.instagramUrl === "string" ? input.instagramUrl.trim() : ""
+  const instagramUrl =
+    !rawInstagram || LEGACY_INSTAGRAM_HANDLE_RE.test(rawInstagram)
+      ? BRAND_SOCIAL_URLS.instagram
+      : (cleanValidHttpsUrl(rawInstagram) ?? BRAND_SOCIAL_URLS.instagram)
+
+  const rawFacebook =
+    typeof input?.facebookUrl === "string" ? input.facebookUrl.trim() : ""
+  const validCustomFacebook = cleanValidHttpsUrl(rawFacebook)
+  const facebookUrl =
+    !rawFacebook || LEGACY_FACEBOOK_HANDLE_RE.test(rawFacebook)
+      ? BRAND_SOCIAL_URLS.facebook
+      : validCustomFacebook
+        ? stripWwwFromHttpsUrl(validCustomFacebook)
+        : BRAND_SOCIAL_URLS.facebook
+
+  const validCustomYoutube = cleanValidHttpsUrl(input?.youtubeUrl)
+  const youtubeUrl = validCustomYoutube
+    ? stripWwwFromHttpsUrl(validCustomYoutube)
+    : BRAND_SOCIAL_URLS.youtube
+
+  const validCustomTiktok = cleanValidHttpsUrl(input?.tiktokUrl)
+  const tiktokUrl = validCustomTiktok
+    ? stripWwwFromHttpsUrl(validCustomTiktok)
+    : BRAND_SOCIAL_URLS.tiktok
+
+  const rawMaps =
+    typeof input?.mapsEmbedUrl === "string" ? input.mapsEmbedUrl.trim() : ""
+  const mapsEmbedUrl =
+    !rawMaps || LEGACY_GENERIC_MAPS_QUERY_RE.test(rawMaps)
+      ? BRAND_MAPS_EMBED_URL
+      : (cleanValidHttpsUrl(rawMaps) ?? BRAND_MAPS_EMBED_URL)
+
+  return {
+    facebookUrl,
+    instagramUrl,
+    youtubeUrl,
+    tiktokUrl,
+    mapsEmbedUrl,
+  }
+}
 
 export const BRAND_DEFAULT_SLA_HOURS = 24
 export const BRAND_DEFAULT_SAR_TO_PKR = 75
@@ -89,6 +182,7 @@ export const AL_RAMLAH_BRAND = {
   supportEmail: BRAND_SUPPORT_EMAIL,
   websiteUrl: BRAND_WEBSITE_URL,
   mapsEmbedUrl: BRAND_MAPS_EMBED_URL,
+  geo: BRAND_GEO,
   workingHours: BRAND_WORKING_HOURS,
   socialUrls: BRAND_SOCIAL_URLS,
   defaultSlaOverdueHours: BRAND_DEFAULT_SLA_HOURS,

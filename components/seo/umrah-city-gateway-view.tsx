@@ -53,6 +53,7 @@ import {
   type UmrahBoardResultDto,
 } from "@/lib/umrah/flight-matrix-engine"
 import { formatAirlineShortName } from "@/lib/umrah/display-formatters"
+import { getGatewayNavigationFacets } from "@/lib/seo/umrah-facets"
 
 export interface UmrahCityGatewayViewProps {
   corridorData?: UmrahGatewayCorridorPageData
@@ -263,6 +264,16 @@ export function UmrahCityGatewayView({
     ? UMRAH_CITY_GATEWAY_PROFILES[gateway.slug]
     : null
   const faqs = tierOneProfile ? tierOneProfile.faqs : buildRegionalFaqs(gateway)
+  const gatewayFacetLinks = getGatewayNavigationFacets(gateway)
+  const durationFacetLinks = gatewayFacetLinks.filter(
+    (item) => item.kind === "duration"
+  )
+  const monthFacetLinks = gatewayFacetLinks.filter(
+    (item) => item.kind === "month"
+  )
+  const tierFacetLinks = gatewayFacetLinks.filter(
+    (item) => item.kind === "tier"
+  )
 
   const spokeUrl = `${CANONICAL_ORIGIN}/umrah-packages/${gateway.routeSegment}`
   const collectionJsonLd: Record<string, unknown> = {
@@ -405,6 +416,58 @@ export function UmrahCityGatewayView({
               </span>
             </Card>
           </div>
+        </section>
+
+        {/* 3. Crawlable Facet Pills by Duration, Departure Month & Hotel Tier */}
+        <section
+          aria-labelledby="gateway-facets-heading"
+          className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs sm:p-6"
+        >
+          <h2
+            id="gateway-facets-heading"
+            className="text-xl font-bold tracking-[-0.02em] text-foreground"
+          >
+            Browse {gateway.cityName} ({gateway.airportCode}) Umrah by Duration,
+            Departure Month &amp; Hotel Tier
+          </h2>
+
+          <nav
+            aria-label={`${gateway.cityName} Umrah duration, month, and tier filters`}
+            className="flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {durationFacetLinks.map((link) => (
+                <Link
+                  key={link.slug}
+                  href={link.href}
+                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                >
+                  {link.anchorText}
+                </Link>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {monthFacetLinks.map((link) => (
+                <Link
+                  key={link.slug}
+                  href={link.href}
+                  className="inline-flex min-h-8 items-center rounded-xl border border-gold-border bg-accent/45 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                >
+                  {link.anchorText}
+                </Link>
+              ))}
+              {tierFacetLinks.map((link) => (
+                <Link
+                  key={link.slug}
+                  href={link.href}
+                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                >
+                  {link.anchorText}
+                </Link>
+              ))}
+            </div>
+          </nav>
         </section>
 
         {/* 4. 2-Column Data Comparison Section */}
@@ -903,6 +966,12 @@ export function UmrahCityGatewayView({
                     className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                   >
                     Hajj 2027
+                  </Link>
+                  <Link
+                    href="/guides"
+                    className="inline-flex min-h-8 items-center rounded-xl border border-gold-border bg-accent/50 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                  >
+                    Pilgrim Authority Guides
                   </Link>
                   <Link
                     href="/faq"

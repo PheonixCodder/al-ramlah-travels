@@ -11,9 +11,10 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 | [layout.tsx](./layout.tsx) | Public shell, `<PublicMotionProvider>`, `<UtmTracker />` (`<Suspense>`), header/footer, WhatsApp FAB |
 | [page.tsx](./page.tsx) | `/` hub (`revalidate = 300`), builder showcase, status tracker |
 | [public-page-hero.tsx](../../components/public/public-page-hero.tsx) | Shared editorial `PublicPageHero` (`persuade-emerald`, `persuade-ivory`, `read`) |
-| [umrah-packages/from-city](./umrah-packages/from-%5Bcity%5D/page.tsx) | Locked Tier-1 gateway spokes (`lahore`, `karachi`, `islamabad`) |
-| [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
-| [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`) |
+| [umrah-packages/from-city](./umrah-packages/from-%5Bcity%5D/page.tsx) | Locked Tier-1/diaspora gateway spokes (`lahore`, `karachi`, `islamabad`, etc.) + [slug/facet](./umrah-packages/%5Bslug%5D/%5Bfacet%5D/page.tsx) (`7-days`, `10-days`, `15-days`, `21-days`, `28-days`, rolling PKT months, `economy`..`5-star`) |
+| [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail (date-clone canonical dedup + past-departure `noindex`) + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
+| [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`) + [hotels/city/hotelSlug](./hotels/%5Bcity%5D/%5BhotelSlug%5D/page.tsx) individual hotel spokes |
+| [guides](./guides/page.tsx) | Pilgrim Authority Guides hub + [guides/slug](./guides/%5Bslug%5D/page.tsx) (`15` seeded articles, `Article` + `FAQPage` JSON-LD, live DB PKR sidebar) |
 | [track/page.tsx](./track/page.tsx) | Dedicated `Operate` dossier lookup & quotation approval workbench (`noindex`) |
 | [legal-document-shell.tsx](../../components/seo/legal-document-shell.tsx) | Shared 2-column Swiss-editorial `Read` shell for `/terms`, `/privacy`, `/refund-policy`, `/cancellation-charges`, `/chargeback-policy` |
 | [voucher/token](./voucher/%5Btoken%5D/page.tsx) | Private QR voucher (`force-dynamic`, `noindex`, [forbidden.tsx](./voucher/%5Btoken%5D/forbidden.tsx)) |
@@ -54,5 +55,8 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 - [Spec 0031 · End-to-End Umrah Package Lifecycle & Storefront Redesign](../../docs/specs/0031-umrah-package-lifecycle-and-storefront-redesign/index.md)
 - [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)
 - [Spec 0034 · Slice B Public Funnel, Portals, Vouchers & SEO/Attribution Integrity](../../docs/specs/0034-slice-b-public-funnel-portals-and-vouchers.md)
+- [Spec 0038 · Entity Graph, Search Console & Canonical Sitemap](../../docs/specs/0038-entity-graph-search-console-and-canonical-sitemap.md)
+- [Spec 0039 · Programmatic Umrah Facets & Hotel Spokes](../../docs/specs/0039-programmatic-umrah-facets-and-hotel-spokes.md)
+- [Spec 0040 · Topical Authority Guides & Internal Link Mesh](../../docs/specs/0040-topical-authority-guides-and-link-mesh.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

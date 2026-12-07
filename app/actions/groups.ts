@@ -12,7 +12,9 @@ import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
 import { computeInventorySeatStatus } from "@/lib/domain/seat-status"
 import { extractClientIp } from "@/lib/rate-limit"
+import { notifyIndexNow } from "@/lib/seo/indexnow"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
+import { buildCorridorRouteSlug } from "@/lib/seo/slugs"
 import {
   cloneGroupDepartureBatchSchema,
   groupDepartureSchema,
@@ -844,6 +846,12 @@ export async function upsertGroupPackage(rawInput: unknown) {
       txResult.previousSlug,
       txResult.packageRow.slug,
     ])
+    if (txResult.packageRow.isActive) {
+      void notifyIndexNow([
+        "/umrah-packages",
+        `/umrah-packages/${txResult.packageRow.slug}`,
+      ]).catch(() => undefined)
+    }
     return {
       success: true as const,
       id: txResult.packageRow.id,
@@ -963,6 +971,12 @@ export async function upsertGroupPackageWithBatches(rawInput: unknown) {
       txResult.previousSlug,
       txResult.packageRow.slug,
     ])
+    if (txResult.packageRow.isActive) {
+      void notifyIndexNow([
+        "/umrah-packages",
+        `/umrah-packages/${txResult.packageRow.slug}`,
+      ]).catch(() => undefined)
+    }
 
     return {
       success: true as const,
@@ -1050,6 +1064,12 @@ export async function toggleGroupPackageActive(id: string, isActive: boolean) {
   })
 
   revalidateGroupInventoryPaths([toggledSlug])
+  if (activeCheck.data && toggledSlug) {
+    void notifyIndexNow([
+      "/umrah-packages",
+      `/umrah-packages/${toggledSlug}`,
+    ]).catch(() => undefined)
+  }
   return { success: true as const }
 }
 
@@ -1803,6 +1823,16 @@ export async function upsertGroupTicket(rawInput: unknown) {
     })
 
     revalidateGroupInventoryPaths(["/group-tickets"])
+    if (saved.isActive) {
+      const corridorSlug = buildCorridorRouteSlug(
+        saved.originCode,
+        saved.destinationCode
+      )
+      void notifyIndexNow([
+        "/group-tickets",
+        ...(corridorSlug ? [`/group-tickets/${corridorSlug}`] : []),
+      ]).catch(() => undefined)
+    }
     return {
       success: true as const,
       id: saved.id,
@@ -1922,6 +1952,9 @@ export async function toggleGroupTicketActive(id: string, isActive: boolean) {
   }
 
   revalidateGroupInventoryPaths(["/group-tickets"])
+  if (activeCheck.data) {
+    void notifyIndexNow(["/group-tickets"]).catch(() => undefined)
+  }
   return { success: true as const }
 }
 

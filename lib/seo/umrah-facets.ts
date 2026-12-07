@@ -1,0 +1,1581 @@
+import { cache } from "react"
+import type { Metadata } from "next"
+import { formatAirlineShortName } from "@/lib/umrah/display-formatters"
+import type { FaqJsonLdItem } from "@/lib/seo/json-ld"
+import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
+import {
+  getPublicGroupPackagesSummary,
+  type PublicGroupPackageDto,
+} from "@/lib/seo/public-queries"
+import {
+  ALL_PAKISTAN_GATEWAY_CITIES,
+  ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
+  type PakistanGatewayCityInfo,
+  type PakistanGatewayCitySlug,
+} from "@/lib/seo/slugs"
+import {
+  queryPublicUmrahFlightBoard,
+  type PublicFlightGroupCardDto,
+  type UmrahBoardDateStripItem,
+  type UmrahBoardFilterInput,
+  type UmrahBoardResultDto,
+} from "@/lib/umrah/flight-matrix-engine"
+
+export type UmrahDurationFacetSlug =
+  | "7-days"
+  | "10-days"
+  | "15-days"
+  | "21-days"
+  | "28-days"
+
+export type UmrahTierFacetSlug = "economy" | "3-star" | "4-star" | "5-star"
+
+export type UmrahFacetKind = "duration" | "month" | "tier"
+
+export interface UmrahDurationFacetDefinition {
+  kind: "duration"
+  slug: UmrahDurationFacetSlug
+  label: string
+  shortLabel: string
+  minDays: number
+  maxDays: number
+  plannerNights: number
+  makkahNights: number
+  madinahNights: number
+}
+
+export interface UmrahMonthFacetDefinition {
+  kind: "month"
+  slug: string
+  label: string
+  shortLabel: string
+  year: number
+  monthIndex: number
+  monthName: string
+  monthSlug: string
+  monthKey: string
+  monthStartIso: string
+  monthEndIso: string
+  plannerNights: number
+}
+
+export interface UmrahTierFacetDefinition {
+  kind: "tier"
+  slug: UmrahTierFacetSlug
+  label: string
+  shortLabel: string
+  plannerNights: number
+}
+
+export type UmrahFacetDefinition =
+  | UmrahDurationFacetDefinition
+  | UmrahMonthFacetDefinition
+  | UmrahTierFacetDefinition
+
+export interface UmrahFacetStats {
+  matchingFlightsCount: number
+  matchingCombinationsCount: number
+  lowestQuadPkr: number | null
+  highestPkr: number | null
+  carrierNames: string[]
+  closestMakkahMeters: number | null
+}
+
+export interface UmrahFacetEditorialSection {
+  heading: string
+  badge: string
+  body: string
+}
+
+export interface UmrahFacetAirlineRow {
+  airlineName: string
+  airlineIata: string | null
+  flightsCount: number
+  lowestPkr: number | null
+}
+
+export interface UmrahFacetNavLink {
+  slug: string
+  label: string
+  kind: UmrahFacetKind
+  href: string
+  anchorText: string
+}
+
+export interface UmrahFacetPageData {
+  gateway: PakistanGatewayCityInfo
+  facet: UmrahFacetDefinition
+  canonicalPath: string
+  canonicalUrl: string
+  shouldIndex: boolean
+  h1: string
+  heroLead: string
+  nightSplitSummary: string
+  visaGuidance: string
+  gatewayBriefing: string
+  editorialSections: UmrahFacetEditorialSection[]
+  faqs: FaqJsonLdItem[]
+  stats: UmrahFacetStats
+  boardData: UmrahBoardResultDto
+  boardFilters: UmrahBoardFilterInput
+  airlineBreakdown: UmrahFacetAirlineRow[]
+  siblingFacets: UmrahFacetNavLink[]
+}
+
+export const UMRAH_DURATION_FACETS: readonly UmrahDurationFacetDefinition[] = [
+  {
+    kind: "duration",
+    slug: "7-days",
+    label: "7 Days",
+    shortLabel: "7D",
+    minDays: 5,
+    maxDays: 8,
+    plannerNights: 7,
+    makkahNights: 4,
+    madinahNights: 3,
+  },
+  {
+    kind: "duration",
+    slug: "10-days",
+    label: "10 Days",
+    shortLabel: "10D",
+    minDays: 9,
+    maxDays: 12,
+    plannerNights: 10,
+    makkahNights: 5,
+    madinahNights: 5,
+  },
+  {
+    kind: "duration",
+    slug: "15-days",
+    label: "15 Days",
+    shortLabel: "15D",
+    minDays: 13,
+    maxDays: 16,
+    plannerNights: 14,
+    makkahNights: 7,
+    madinahNights: 7,
+  },
+  {
+    kind: "duration",
+    slug: "21-days",
+    label: "21 Days",
+    shortLabel: "21D",
+    minDays: 19,
+    maxDays: 23,
+    plannerNights: 21,
+    makkahNights: 11,
+    madinahNights: 10,
+  },
+  {
+    kind: "duration",
+    slug: "28-days",
+    label: "28 Days",
+    shortLabel: "28D",
+    minDays: 25,
+    maxDays: 30,
+    plannerNights: 28,
+    makkahNights: 14,
+    madinahNights: 14,
+  },
+] as const
+
+export const UMRAH_TIER_FACETS: readonly UmrahTierFacetDefinition[] = [
+  {
+    kind: "tier",
+    slug: "economy",
+    label: "Economy",
+    shortLabel: "Economy",
+    plannerNights: 14,
+  },
+  {
+    kind: "tier",
+    slug: "3-star",
+    label: "3-Star",
+    shortLabel: "3-Star",
+    plannerNights: 14,
+  },
+  {
+    kind: "tier",
+    slug: "4-star",
+    label: "4-Star",
+    shortLabel: "4-Star",
+    plannerNights: 14,
+  },
+  {
+    kind: "tier",
+    slug: "5-star",
+    label: "5-Star",
+    shortLabel: "5-Star",
+    plannerNights: 14,
+  },
+] as const
+
+const MONTH_FACET_REGEX =
+  /^(january|february|march|april|may|june|july|august|september|october|november|december)-20(2[6-9]|3[0-5])$/
+
+const CALENDAR_MONTHS = [
+  { slug: "january", name: "January", short: "Jan" },
+  { slug: "february", name: "February", short: "Feb" },
+  { slug: "march", name: "March", short: "Mar" },
+  { slug: "april", name: "April", short: "Apr" },
+  { slug: "may", name: "May", short: "May" },
+  { slug: "june", name: "June", short: "Jun" },
+  { slug: "july", name: "July", short: "Jul" },
+  { slug: "august", name: "August", short: "Aug" },
+  { slug: "september", name: "September", short: "Sep" },
+  { slug: "october", name: "October", short: "Oct" },
+  { slug: "november", name: "November", short: "Nov" },
+  { slug: "december", name: "December", short: "Dec" },
+] as const
+
+function getCurrentPktYearMonth(now: Date = new Date()): {
+  year: number
+  monthIndex: number
+} {
+  const formatted = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+  }).format(now)
+  const match = /^(\d{4})-(\d{2})$/.exec(formatted.trim())
+  if (match) {
+    return {
+      year: Number.parseInt(match[1]!, 10),
+      monthIndex: Number.parseInt(match[2]!, 10) - 1,
+    }
+  }
+  const utc = new Date(now.getTime() + 5 * 60 * 60 * 1000)
+  return { year: utc.getUTCFullYear(), monthIndex: utc.getUTCMonth() }
+}
+
+function daysInGregorianMonth(year: number, monthIndex: number): number {
+  return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate()
+}
+
+export function getRollingMonthFacets(
+  now: Date = new Date(),
+  count = 12
+): UmrahMonthFacetDefinition[] {
+  const { year: startYear, monthIndex: startMonth } =
+    getCurrentPktYearMonth(now)
+  const safeCount = Math.max(1, Math.min(12, Math.floor(count)))
+  const list: UmrahMonthFacetDefinition[] = []
+
+  for (let offset = 0; offset < safeCount; offset += 1) {
+    const totalMonths = startYear * 12 + startMonth + offset
+    const year = Math.floor(totalMonths / 12)
+    const monthIndex = totalMonths % 12
+    const monthMeta = CALENDAR_MONTHS[monthIndex]!
+    const monthNumber = String(monthIndex + 1).padStart(2, "0")
+    const endDay = String(daysInGregorianMonth(year, monthIndex)).padStart(
+      2,
+      "0"
+    )
+    const slug = `${monthMeta.slug}-${year}`
+    if (!MONTH_FACET_REGEX.test(slug)) continue
+
+    list.push({
+      kind: "month",
+      slug,
+      label: `${monthMeta.name} ${year}`,
+      shortLabel: `${monthMeta.short} ${year}`,
+      year,
+      monthIndex,
+      monthName: monthMeta.name,
+      monthSlug: monthMeta.slug,
+      monthKey: `${year}-${monthNumber}`,
+      monthStartIso: `${year}-${monthNumber}-01`,
+      monthEndIso: `${year}-${monthNumber}-${endDay}`,
+      plannerNights: 14,
+    })
+  }
+
+  return list
+}
+
+export function resolveUmrahFacetGatewayCity(
+  rawCity: string | null | undefined
+): PakistanGatewayCityInfo | null {
+  const cleaned = (rawCity ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^from-/, "")
+  if (
+    !(ALL_PAKISTAN_GATEWAY_CITY_SLUGS as readonly string[]).includes(cleaned)
+  ) {
+    return null
+  }
+  return ALL_PAKISTAN_GATEWAY_CITIES[cleaned as PakistanGatewayCitySlug]
+}
+
+export function parseUmrahFacetSlug(
+  rawFacet: string | null | undefined,
+  now: Date = new Date()
+): UmrahFacetDefinition | null {
+  const cleaned = (rawFacet ?? "").trim().toLowerCase()
+  if (!cleaned) return null
+
+  const durationMatch = UMRAH_DURATION_FACETS.find((d) => d.slug === cleaned)
+  if (durationMatch) return durationMatch
+
+  const tierMatch = UMRAH_TIER_FACETS.find((t) => t.slug === cleaned)
+  if (tierMatch) return tierMatch
+
+  if (!MONTH_FACET_REGEX.test(cleaned)) {
+    return null
+  }
+
+  const rollingMonths = getRollingMonthFacets(now, 12)
+  return rollingMonths.find((m) => m.slug === cleaned) ?? null
+}
+
+function getDurationBoundsArray(d: UmrahDurationFacetDefinition): number[] {
+  const days: number[] = []
+  for (let day = d.minDays; day <= d.maxDays; day += 1) {
+    days.push(day)
+  }
+  return days
+}
+
+function doesFlightMatchTierFacet(
+  card: PublicFlightGroupCardDto,
+  tierSlug: UmrahTierFacetSlug,
+  pkg: PublicGroupPackageDto | undefined
+): boolean {
+  const opt = card.previewOption
+  const makkahStars =
+    opt?.makkahStars ?? pkg?.makkahHotel?.starRating ?? pkg?.makkahStars ?? null
+  const madinahStars =
+    opt?.madinahStars ??
+    pkg?.madinahHotel?.starRating ??
+    pkg?.madinahStars ??
+    null
+  const isShuttle = Boolean(
+    opt?.makkahIsShuttle ||
+      pkg?.makkahIsShuttle ||
+      pkg?.makkahHotel?.accessType === "shuttle"
+  )
+  const meters = card.closestMakkahMeters ?? opt?.makkahDistanceMeters ?? null
+
+  if (tierSlug === "economy") {
+    return (
+      card.tier === "economy" ||
+      card.tier === "bronze" ||
+      isShuttle ||
+      (meters !== null && meters >= 900) ||
+      (makkahStars !== null && makkahStars <= 2)
+    )
+  }
+
+  if (tierSlug === "3-star") {
+    return (
+      makkahStars === 3 ||
+      madinahStars === 3 ||
+      (card.tier === "silver" && (makkahStars === null || makkahStars === 3))
+    )
+  }
+
+  if (tierSlug === "4-star") {
+    return (
+      makkahStars === 4 ||
+      madinahStars === 4 ||
+      (card.tier === "gold" && makkahStars === 4)
+    )
+  }
+
+  // 5-star courtyard walking luxury
+  return (
+    card.tier === "vip_5star" ||
+    makkahStars === 5 ||
+    madinahStars === 5 ||
+    (card.tier === "gold" &&
+      (makkahStars === null || makkahStars >= 5) &&
+      (meters === null || meters <= 350))
+  )
+}
+
+function doesFlightMatchFacet(
+  card: PublicFlightGroupCardDto,
+  facet: UmrahFacetDefinition,
+  pkgById: ReadonlyMap<string, PublicGroupPackageDto>
+): boolean {
+  if (facet.kind === "duration") {
+    return (
+      card.durationDays >= facet.minDays && card.durationDays <= facet.maxDays
+    )
+  }
+  if (facet.kind === "month") {
+    return Boolean(card.outboundDate?.startsWith(`${facet.monthKey}-`))
+  }
+  return doesFlightMatchTierFacet(card, facet.slug, pkgById.get(card.packageId))
+}
+
+function computeFacetStats(
+  flights: ReadonlyArray<PublicFlightGroupCardDto>
+): UmrahFacetStats {
+  let lowestQuadPkr: number | null = null
+  let highestPkr: number | null = null
+  let closestMakkahMeters: number | null = null
+  let matchingCombinationsCount = 0
+  const carrierSet = new Set<string>()
+
+  for (const flight of flights) {
+    matchingCombinationsCount += flight.matchingOptionsCount
+
+    const opt = flight.previewOption
+    const quadCandidate =
+      opt && opt.quadPricePkr > 0 ? opt.quadPricePkr : flight.lowestMatchingPkr
+    if (quadCandidate !== null && quadCandidate > 0) {
+      if (lowestQuadPkr === null || quadCandidate < lowestQuadPkr) {
+        lowestQuadPkr = quadCandidate
+      }
+    }
+
+    const highCandidates = [
+      opt?.doublePricePkr ?? 0,
+      opt?.triplePricePkr ?? 0,
+      opt?.quadPricePkr ?? 0,
+      flight.lowestMatchingPkr ?? 0,
+    ].filter((n) => n > 0)
+    for (const val of highCandidates) {
+      if (highestPkr === null || val > highestPkr) {
+        highestPkr = val
+      }
+    }
+
+    if (flight.closestMakkahMeters !== null) {
+      if (
+        closestMakkahMeters === null ||
+        flight.closestMakkahMeters < closestMakkahMeters
+      ) {
+        closestMakkahMeters = flight.closestMakkahMeters
+      }
+    }
+
+    if (flight.airlineName) {
+      carrierSet.add(
+        formatAirlineShortName(flight.airlineName, flight.airlineIataCode)
+      )
+    }
+  }
+
+  return {
+    matchingFlightsCount: flights.length,
+    matchingCombinationsCount,
+    lowestQuadPkr,
+    highestPkr,
+    carrierNames: Array.from(carrierSet).sort(),
+    closestMakkahMeters,
+  }
+}
+
+function computeAirlineBreakdown(
+  flights: ReadonlyArray<PublicFlightGroupCardDto>
+): UmrahFacetAirlineRow[] {
+  const map = new Map<string, UmrahFacetAirlineRow>()
+  for (const flight of flights) {
+    if (!flight.airlineName) continue
+    const shortName = formatAirlineShortName(
+      flight.airlineName,
+      flight.airlineIataCode
+    )
+    const key = (flight.airlineIataCode ?? shortName).toUpperCase()
+    const price =
+      flight.previewOption && flight.previewOption.quadPricePkr > 0
+        ? flight.previewOption.quadPricePkr
+        : flight.lowestMatchingPkr
+
+    const existing = map.get(key)
+    if (existing) {
+      existing.flightsCount += 1
+      if (
+        price !== null &&
+        price > 0 &&
+        (existing.lowestPkr === null || price < existing.lowestPkr)
+      ) {
+        existing.lowestPkr = price
+      }
+    } else {
+      map.set(key, {
+        airlineName: shortName,
+        airlineIata: flight.airlineIataCode,
+        flightsCount: 1,
+        lowestPkr: price !== null && price > 0 ? price : null,
+      })
+    }
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) =>
+      (a.lowestPkr ?? Number.MAX_SAFE_INTEGER) -
+        (b.lowestPkr ?? Number.MAX_SAFE_INTEGER) || b.flightsCount - a.flightsCount
+  )
+}
+
+function formatPkrCompact(amount: number): string {
+  const grouped = Math.round(amount)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+  return `PKR ${grouped}`
+}
+
+const CITY_SEASONAL_WEATHER_AND_HUB_FLAVOR: Record<
+  PakistanGatewayCitySlug,
+  {
+    miqatProtocol: string
+    corridorHighlight: string
+    regionalCatchmentNote: string
+    intakeDispatchNote: string
+    airportReportingTip: string
+  }
+> = {
+  lahore: {
+    miqatProtocol:
+      "Lahore departures enter Qarn al-Manazil or Yalamlam roughly 45 minutes before Jeddah arrival. Askari 10 Lahore Cantt pilgrims can complete Ihram preparation inside the Allama Iqbal Terminal ablution lounge.",
+    corridorHighlight:
+      "Direct wide-body Saudia (SV-735 / SV-739) and PIA (PK-759) schedules depart ten minutes from our Askari 10 headquarters on Airport Road.",
+    regionalCatchmentNote:
+      "Central Punjab households arriving via Lahore Ring Road (L-20), M-11 Sialkot Motorway, and GT Road N-5 consolidate smoothly into LHE group departures.",
+    intakeDispatchNote:
+      "Lahore travelers can drop in at Office No. 38, Sector C, Askari 10, Lahore Cantt for face-to-face passport screening, Saudi Visa Bio lighting support, and printed luggage tags.",
+    airportReportingTip:
+      "Report at Allama Iqbal International (LHE) via the Ring Road Airport Exit 4 hours before takeoff with ANF and FIA check-in buffers.",
+  },
+  karachi: {
+    miqatProtocol:
+      "Karachi flights cross the Arabian Sea and enter Miqat Yalamlam in just over 3 hours 25 minutes. Because cabin queues tighten before descent, put on Ihram at Jinnah International Satellite Concourse before boarding.",
+    corridorHighlight:
+      "Coastal departures from Karachi (KHI) deliver Pakistan's shortest airborne journey to Jeddah (~4h 10m) and Madinah (~4h 15m) with remote WhatsApp passport processing across Sindh.",
+    regionalCatchmentNote:
+      "Families traveling down the M-9 Motorway from Hyderabad, Sukkur, interior Sindh, and Quetta feeder flights converge directly at Jinnah International Terminal.",
+    intakeDispatchNote:
+      "Sindh households from Clifton, DHA Karachi, Gulshan, and Hyderabad finish e-visa screening 100% over WhatsApp with optional insured TCS kit courier delivery.",
+    airportReportingTip:
+      "Leave Shahrah-e-Faisal traffic margin ahead of evening Jinnah International (KHI) Satellite Concourse pushbacks.",
+  },
+  islamabad: {
+    miqatProtocol:
+      "Northern wide-body services from Islamabad International (ISB) cross Miqat Qarn al-Manazil ahead of Jeddah landing. Senior pilgrims choosing Madinah-first ISB to MED itineraries fly in normal clothing and enter Ihram later at Abyar Ali.",
+    corridorHighlight:
+      "Greenfield aerobridge boarding at Fateh Jang serves Rawalpindi, Potohar, Azad Kashmir, Hazara, and Khyber Pakhtunkhwa groups with coordinated November to February motorway fog buffers.",
+    regionalCatchmentNote:
+      "Dual-national UK and Gulf relatives frequently synchronize arrivals with Rawalpindi, Chakwal, Jhelum, and Mirpur AJK elders using ISB wide-body seats.",
+    intakeDispatchNote:
+      "Twin-city Islamabad, Rawalpindi, and AJK diaspora families verify passports digitally and receive high-resolution Nusuk vouchers before Fateh Jang departure.",
+    airportReportingTip:
+      "Plan M-1 / Srinagar Highway travel early to reach Islamabad International (ISB) terminal 4 hours ahead of winter-morning fog windows.",
+  },
+  multan: {
+    miqatProtocol:
+      "Southern Punjab flights out of Multan (MUX) connect directly or via Gulf carriers across Miqat Yalamlam. Pilgrims bound for Makkah first prepare Ihram inside Multan International departure halls prior to pushback.",
+    corridorHighlight:
+      "Multan International Airport saves Southern Punjab elders an overnight road trip to Lahore, pairing direct Saudia and PIA services with Flydubai and SalamAir Umrah blocks.",
+    regionalCatchmentNote:
+      "Pilgrims from Bahawalpur, Muzaffargarh, Khanewal, Vehari, Lodhran, and Dera Ghazi Khan check in locally at MUX with full Askari 10 digital e-visa support.",
+    intakeDispatchNote:
+      "Southern Punjab families coordinate B-Forms, passports, and Saudi Visa Bio scans remotely without driving six hours north for paperwork.",
+    airportReportingTip:
+      "Clear Multan International (MUX) compact concourse desks smoothly 3.5 hours before departure with senior wheelchair requests locked ahead.",
+  },
+  sialkot: {
+    miqatProtocol:
+      "Sialkot (SKT) departures crossing Gulf hubs or flying direct into Jeddah align Niyyah at the airborne Miqat announced by flight deck crew, with Ihram donned at Sialkot private terminal or during Dubai/Sharjah transit.",
+    corridorHighlight:
+      "Built by Sialkot's business community, SKT International delivers swift counter turnaround for industrial-belt families across Gujranwala, Gujrat, Wazirabad, and Narowal.",
+    regionalCatchmentNote:
+      "Overseas diaspora families from Sialkot and Daska pair local SKT departures with confirmed Haramain hotel vouchers via WhatsApp.",
+    intakeDispatchNote:
+      "Industrial-belt entrepreneurs from Sialkot, Gujranwala, and Wazirabad verify corporate or family dossiers digitally in under an hour.",
+    airportReportingTip:
+      "Check in at Sialkot International (SKT) 3.5 hours early via Sambrial road with fast private-terminal baggage handling.",
+  },
+  faisalabad: {
+    miqatProtocol:
+      "Faisalabad (LYP) departures connecting through Gulf carriers or seasonal direct blocks enter Ihram cleanly before the final leg into Jeddah (JED), preserving calm transit comfort for parents.",
+    corridorHighlight:
+      "Central Punjab textile-belt pilgrims depart close to home from Faisalabad International Airport without the extra M-3 highway commute into Lahore.",
+    regionalCatchmentNote:
+      "Families from Jhang, Sargodha, Toba Tek Singh, Chiniot, and Gojra coordinate passports digitally and collect printed travel kits before departure.",
+    intakeDispatchNote:
+      "Faisalabad and Sargodha families finalize Saudi e-visas over WhatsApp or drop by our Askari 10 Lahore Cantt desk only 90 minutes via M-3/M-2.",
+    airportReportingTip:
+      "Arrive at Faisalabad International Airport (LYP) off Jhang Road 3.5 to 4 hours ahead for GCC hub connections.",
+  },
+  peshawar: {
+    miqatProtocol:
+      "Bacha Khan International Airport (PEW) departures into Jeddah pass over Miqat Qarn al-Manazil prior to Red Sea descent; male travelers wear stitched-free Ihram in Peshawar before boarding unless landing at Madinah (MED) first.",
+    corridorHighlight:
+      "Peshawar (PEW) offers frequent Khyber Pakhtunkhwa direct and 1-stop connections via Saudia, PIA, Airblue, SalamAir, Emirates, and Qatar Airways.",
+    regionalCatchmentNote:
+      "Extended Pashtun households from Mardan, Swat, Nowshera, Charsadda, Kohat, and Swabi travel together on consolidated multi-bed Quad and Quint group manifests.",
+    intakeDispatchNote:
+      "Peshawar and Swat families coordinate multi-generational male and female passport groups seamlessly through our Pashto/Urdu concierge desk.",
+    airportReportingTip:
+      "Report at Bacha Khan International (PEW) Mall Road approach 4 hours early for wide-body and GCC Umrah bag tagging.",
+  },
+  quetta: {
+    miqatProtocol:
+      "Quetta (UET) Umrah travelers heading first to Makkah prepare Ihram before boarding their Saudi-bound sector so Niyyah and Talbiyah coincide smoothly with the airborne Miqat boundary.",
+    corridorHighlight:
+      "Quetta International Airport connects Balochistan pilgrims into Jeddah and Madinah through PIA, Flydubai, and SalamAir schedules without requiring surface travel across provinces.",
+    regionalCatchmentNote:
+      "Pilgrims from Quetta, Chaman, Pishin, Mastung, Zhob, and Kalat complete Saudi Visa Bio digitally from home with Askari 10 verification.",
+    intakeDispatchNote:
+      "Balochistan travelers complete biometric checks over WhatsApp video support and receive high-DPI printable visa & hotel vouchers by email.",
+    airportReportingTip:
+      "Plan Samungli Road arrival at Quetta International (UET) 3.5 to 4 hours early for smooth Umrah boarding.",
+  },
+}
+
+const DURATION_EDITORIAL_PROFILES: Record<
+  UmrahDurationFacetSlug,
+  {
+    nightSplitSummary: string
+    briefingAngle: string
+    pacingTitle: string
+    pacingNarrative: string
+    splitBadge: string
+    splitHeadingSuffix: string
+    splitNarrative: string
+    visaHeadingSuffix: string
+    visaRule: string
+    operationalDetail: string
+    faqAngleHotel: string
+    faqAngleRefundAndSwap: string
+  }
+> = {
+  "7-days": {
+    nightSplitSummary: "4N Makkah + 3N Madinah (Quick Executive Leave)",
+    briefingAngle:
+      "Seven-day itineraries compress travel into a single working week off using rapid weekend flights, carry-on baggage discipline, and zero-minute walk Clock Tower or Markaziyah rooms so professionals never lose prayer hours in traffic.",
+    pacingTitle: "Compact 7-Day Leave Architecture for Working Professionals",
+    pacingNarrative:
+      "Designed around a single work-week plus weekend leave from Pakistan, the 7-day itinerary eliminates wasted transit downtime by prioritizing Clock Tower or Jabal Omar hotels in Makkah (0m to 150m) and Northern Markaziyah stays in Madinah so every prayer sits steps from your room.",
+    splitBadge: "Zero-Step Priority",
+    splitHeadingSuffix: "Short-Leave Flight & Bullet Train Flow",
+    splitNarrative:
+      "Most 7-day departures allocate 4 nights in Makkah al-Mukarramah (covering arrival Umrah, Tawaf al-Wada, and a Thursday or Friday prayer) followed by 3 nights in Al-Madinah al-Munawwarah via Haramain High-Speed Train to save nearly 3 highway hours.",
+    visaHeadingSuffix: "Short-Leave Visa Turnaround & Express Luggage",
+    visaRule:
+      "Fits comfortably within the official short-term (up to 30 days) Saudi Umrah e-visa tier with mandatory health insurance included.",
+    operationalDetail:
+      "Express 7-day travelers should favor cabin trolleys plus one compact checked suitcase and complete Nusuk Rawdah booking notifications immediately upon receiving confirmed hotel vouchers.",
+    faqAngleHotel:
+      "Because time is tight over seven calendar days, Clock Tower, Jabal Omar, and Ladies Gate 25 hotels (0m to 200m) outperform outer shuttle properties where round-trip bus waits cut deeply into sleeping and resting hours.",
+    faqAngleRefundAndSwap:
+      "Open the 7-night executive preset in our builder to align exact Thursday evening or Friday departures with weekend return flights.",
+  },
+  "10-days": {
+    nightSplitSummary: "5N Makkah + 4N Madinah (Dual-Haram Jumu'ah Balance)",
+    briefingAngle:
+      "Ten-day Umrah schedules pair nine restful hotel nights with open-jaw Jeddah-in and Madinah-out routings whenever available, bypassing the long return coach drive so couples and school-holiday families stay energized.",
+    pacingTitle: "10-Day Mid-Length Rhythm Across Both Holy Mosques",
+    pacingNarrative:
+      "Ten-day packages hit the sweet spot for couples and school-holiday families who want unhurried Tawaf, a calm morning visit to Cave Hira or Taif, and enough Madinah nights for scheduled Nusuk Rawdah slots without stretching leave beyond ten calendar days.",
+    splitBadge: "Balanced Two-City Split",
+    splitHeadingSuffix: "Open-Jaw Entry & Nine-Night Hotel Pacing",
+    splitNarrative:
+      "Standard 10-day return blocks arrange 5 nights in Makkah and 4 nights in Madinah (9 hotel nights + travel days). Flying Jeddah-in and Madinah-out saves the 5-hour return highway leg back toward Jeddah Airport.",
+    visaHeadingSuffix: "Nine-Night Visa Compliance & Family Rooming",
+    visaRule:
+      "Processed under the standard short-term Saudi Umrah e-visa window (<= 30 days inclusive KSA stay).",
+    operationalDetail:
+      "Ten-day groups reserve one full dawn in Makkah for Jabal al-Nour and Mina landmarks, plus a relaxed Madinah afternoon walking down Quba Pedestrian Walkway to Masjid Quba without straining family schedules.",
+    faqAngleHotel:
+      "Walking properties between 100m and 500m (Jabal Omar, Ajyad, Ibrahim Al Khalil inner strip, and Central Markaziyah) strike the strongest price-to-comfort equilibrium for 10-day couples and nuclear families.",
+    faqAngleRefundAndSwap:
+      "Customize our 10-night builder preset to test Triple or Double rooms paired with private Camry sedans or Haramain Train seats.",
+  },
+  "15-days": {
+    nightSplitSummary:
+      "7N Makkah + 7N Madinah (14-Night / 15-Day Two-Jumu'ah Standard)",
+    briefingAngle:
+      "Half a lunar month gives Pakistani families two unhurried Fridays across Makkah al-Mukarramah and Al-Madinah al-Munawwarah while matching standard 14-hotel-night airline charter and group ticket rotations.",
+    pacingTitle: "Why 15-Day (14-Night) Packages Lead Pakistan Umrah Demand",
+    pacingNarrative:
+      "Pakistan's most requested Umrah duration combines 14 hotel nights with outbound and inbound flight windows totaling 15 calendar days. That structure guarantees one Jumu'ah inside Masjid al-Haram and a second Jumu'ah inside Masjid an-Nabawi without rushing elderly parents.",
+    splitBadge: "Two Blessed Fridays",
+    splitHeadingSuffix: "Dual-Jumu'ah 7N + 7N Sanctuary Schedule",
+    splitNarrative:
+      "Seven nights in Makkah leave breathing room for multiple voluntary Tawafs, Masjid Aisha (Tan'im) Umrah, and Jabal al-Nour Ziyarat, while seven nights in Madinah give every male and female family member ample time for Nusuk Riyad ul-Jannah appointments, Masjid Quba, and Uhud.",
+    visaHeadingSuffix: "14-Night Short-Term E-Visa & Baggage Rules",
+    visaRule:
+      "Halfway inside the 30-day short-term Saudi Umrah e-visa limit, requiring zero long-stay visa surcharge.",
+    operationalDetail:
+      "Two-week travelers benefit from standard 30kg to 46kg checked baggage plus complimentary 5L Zamzam cartons on return sectors, along with laundry services readily available near Ajyad and Ibrahim Al Khalil.",
+    faqAngleHotel:
+      "With seven nights per holy city, both walkable courtyard towers (0m to 450m) and 24/7 shuttle properties in Kudai or At-Taysir deliver smooth prayer routines depending on elderly walking stamina.",
+    faqAngleRefundAndSwap:
+      "Lock custom 14-night room mixes inside our journey planner whenever a fixed two-week group batch sells out its Quad or Triple quota.",
+  },
+  "21-days": {
+    nightSplitSummary:
+      "11N Makkah + 10N Madinah (Extended Family & Senior Comfort)",
+    briefingAngle:
+      "Three-week Umrah groups prioritize midday recovery rest for retired parents, peaceful weekday visits to historical Battle of Badr sites, and unhurried prayer schedules well inside the 30-day short-term visa cap.",
+    pacingTitle: "Three-Week Immersive Pilgrimage With Unhurried Rest",
+    pacingNarrative:
+      "Twenty-one day packages suit retired parents, extended joint families, and pilgrims seeking deeper spiritual reflection away from tight flight turnarounds. Lower daily hotel intensity lets elders rest midday between Dhuhr and Asr while still completing abundant prayers in both Harams.",
+    splitBadge: "Deep Worship Pacing",
+    splitHeadingSuffix: "Three-Week Senior Cadence & Badr Excursions",
+    splitNarrative:
+      "Groups typically divide 20 hotel nights as 10N Makkah + 10N Madinah (or 11N Makkah + 9N Madinah), providing spacious scheduling for historical Badr Ziyarat, Taif excursions, and calm weekday shopping along Ibrahim Al Khalil Road and Quba Walkway.",
+    visaHeadingSuffix: "21-Day Visa Safety Margin & Meal Planning",
+    visaRule:
+      "Qualifies inside the short-term 30-day Saudi Umrah e-visa cap (21 days <= 30 days), preserving lower fixed visa costs.",
+    operationalDetail:
+      "Over three full weeks, half-board or nearby Pakistani home-style dining around Misfalah, Azizia, and Western Markaziyah prevents dining fatigue and keeps total family spending well controlled.",
+    faqAngleHotel:
+      "Many 21-day families select spacious 3-star and 4-star Quad suites along flat Ajyad or Ibrahim Al Khalil avenues, upgrading select Makkan nights to Clock Tower only if wheelchair assistance is required.",
+    faqAngleRefundAndSwap:
+      "Use our 21-night custom quote mode to arrange ground-floor wheelchair rooms, private H1 vans, and tailored Makkah-to-Madinah departure dates.",
+  },
+  "28-days": {
+    nightSplitSummary:
+      "14N Makkah + 14N Madinah (Full-Month Senior & Ramadan Economy)",
+    briefingAngle:
+      "Four-week itineraries spread international round-trip airfare across nearly an entire lunar month, unlocking Pakistan's lowest daily per-night cost for long-stay seniors and full-month devotees.",
+    pacingTitle: "28-Day Long-Stay Value & Full-Month Haramain Immersion",
+    pacingNarrative:
+      "Stretching across four full weeks, 28-day group packages amortize round-trip Pakistani airfare over nearly a month of accommodation, delivering the lowest per-day pilgrimage cost for long-stay seniors, winter escapees, and Ramadan full-month devotees.",
+    splitBadge: "Maximum Per-Night Value",
+    splitHeadingSuffix: "Full-Month Room Amortization & Routine",
+    splitNarrative:
+      "Balanced 14N Makkah + 14N Madinah (or 15N Makkah + 12N Madinah on 27-night airline sectors) schedules permit slow daily Ibadah, Friday prayers across four consecutive weeks, and stress-free recovery after travel.",
+    visaHeadingSuffix: "28-Day vs 31 to 90 Day E-Visa Boundary",
+    visaRule:
+      "28 inclusive KSA days stay inside the 30-day short-term visa allowance; itineraries extending past 30 calendar days transition automatically to the 31 to 90 day long-term Umrah e-visa tier.",
+    operationalDetail:
+      "Long-stay elders must pack regular blood-pressure or diabetes prescriptions alongside 4-week luggage allotments, and avoid extending return sectors past day 30 unless booked under the long-term visa rate.",
+    faqAngleHotel:
+      "Full-month travelers overwhelmingly favor Shuttle Economy, 3-Star flat walking, or Sharing/Quint configurations to keep 27-night accommodation affordable, reserving suites mainly for Ramadan Itikaf.",
+    faqAngleRefundAndSwap:
+      "Set a 28-night timeline in the Custom Umrah Builder to verify exact long-stay vs short-term visa boundary dates automatically from your arrival and departure calendar.",
+  },
+}
+
+const MONTH_SEASONAL_PROFILES: Record<
+  string,
+  {
+    weatherNote: string
+    crowdNote: string
+    bookingAdvice: string
+    hijriSeasonCue: string
+    hotelStrategyNote: string
+    packingAndRitualTip: string
+  }
+> = {
+  january: {
+    weatherNote:
+      "January delivers crisp winter mornings in Madinah (11C to 21C) and comfortable sunny afternoons in Makkah (22C to 29C), ideal for daytime walking and Mount Uhud Ziyarat.",
+    crowdNote:
+      "Post-December winter school holiday crowds ease after the first week, opening cleaner Haramain courtyard access and stronger 4-star and 5-star hotel room availability.",
+    bookingAdvice:
+      "Mid-January through late January often brings softer winter fares once overseas school holidays wrap up, rewarding flexible families with courtyard room upgrades.",
+    hijriSeasonCue: "Winter Cool-Air Window",
+    hotelStrategyNote:
+      "Crisp Madinah Fajr temperatures make Northern Markaziyah stays within 150m of Gate 25 and flat Ajyad lanes especially appealing before sunrise.",
+    packingAndRitualTip:
+      "Pack a light knit fleece over unstitched winter Ihram shawls for chill Madinah dawns and verify Punjab/KP motorway fog alerts ahead of airport departure.",
+  },
+  february: {
+    weatherNote:
+      "Mild, dry desert sunshine dominates February in both Makkah (20C to 30C) and Madinah (13C to 25C), with gentle evening breezes ideal for elderly Tawaf.",
+    crowdNote:
+      "Late Rajab and Sha'ban gatherings steadily raise hotel occupancy around Clock Tower and Northern Markaziyah as pre-Ramadan pilgrims arrive.",
+    bookingAdvice:
+      "Lock group Quad and Triple rooms 3 to 4 weeks early whenever February overlaps Sha'ban or early Ramadan moon-sighting expectations.",
+    hijriSeasonCue: "Sha'ban & Early Spring Demand",
+    hotelStrategyNote:
+      "Prioritize Clock Tower or Jabal Omar towers before Sha'ban rates climb into pre-Ramadan tiers, pairing them with Southern Markaziyah walking stays.",
+    packingAndRitualTip:
+      "Moderate desert humidity makes midday Tawaf and outdoor Masjid Quba walks comfortable without heavy woolens or intense sun shields.",
+  },
+  march: {
+    weatherNote:
+      "Warm days (25C to 33C in Makkah) and pleasant Suhoor nights let worshippers linger comfortably on shaded mosque rooftops and marble courtyards.",
+    crowdNote:
+      "Ramadan Ashra waves and Eid al-Fitr transitions make March one of the highest-demand seasons of the Hijri calendar for Abraj Al Bait and Markaziyah hotels.",
+    bookingAdvice:
+      "Confirm exact hotel tower names, Suhoor/Iftar dining inclusions, and shuttle headways upfront well before peak Ramadan Ashra surcharges hit.",
+    hijriSeasonCue: "Ramadan & Peak Spiritual Season",
+    hotelStrategyNote:
+      "Courtyard walking rooms (0m to 300m) save invaluable Tarawih and Qiyam al-Layl stamina when dense Ramadan pedestrian diversions close outer vehicle roads.",
+    packingAndRitualTip:
+      "Carry compact hydration flasks, pocket prayer mats for rooftop Qiyam overflow, and confirm child/infant fast-breaking dining plans.",
+  },
+  april: {
+    weatherNote:
+      "Post-Ramadan April offers dry skies around 27C to 35C in Makkah and mild 19C to 31C evenings in Madinah before mid-summer heat builds.",
+    crowdNote:
+      "Following Eid al-Fitr departures, Shawwal courtyard density drops noticeably, allowing calm Hajr al-Aswad approaches and relaxed Nusuk Rawdah slots.",
+    bookingAdvice:
+      "Post-Eid April batches frequently yield strong 4-star and 5-star value upgrades compared to peak Ramadan tariffs, especially mid-week.",
+    hijriSeasonCue: "Post-Eid Shawwal Calm",
+    hotelStrategyNote:
+      "Shawwal's lighter occupancy opens generous interconnecting Triple and Quad suites inside Jabal Omar and Central Markaziyah properties.",
+    packingAndRitualTip:
+      "Light breathable cotton Ihram towels and UV sunglasses help on sunlit Taif and Jabal al-Nour excursions after Eid al-Fitr.",
+  },
+  may: {
+    weatherNote:
+      "Daytime temperatures climb into the mid-to-upper 30s Celsius, making shaded courtyards, indoor air-conditioned prayer halls, and dawn Ziyarat essential.",
+    crowdNote:
+      "Dhul Qi'dah brings pre-Hajj logistical cutoffs for Umrah visa issuance, narrowing departure windows toward early May before seasonal Hajj closures.",
+    bookingAdvice:
+      "Verify exact Saudi Ministry of Hajj and Umrah last-entry and exit cutoff dates when booking May Umrah itineraries.",
+    hijriSeasonCue: "Pre-Hajj Dhul Qi'dah Cutoff",
+    hotelStrategyNote:
+      "Connected Clock Tower mall tunnels and close Northern Markaziyah properties minimize midday outdoor walking as summer temperatures climb.",
+    packingAndRitualTip:
+      "Carry electrolyte sachets, unscented moisturizer, and wide-brimmed sun caps for outdoor walking between prayers prior to pre-Hajj closure.",
+  },
+  june: {
+    weatherNote:
+      "Early summer sunlight makes air-conditioned Clock Tower tunnels, Jabal Omar walkways, and shaded Markaziyah boulevards especially valuable for families.",
+    crowdNote:
+      "Umrah operations follow official annual Saudi Hajj-season transitions, reopening promptly after Dhul Hijjah pilgrims depart Mina and Makkah.",
+    bookingAdvice:
+      "Confirm post-Hajj Umrah reopening visa dates and early airline seat allocations through our Lahore concierge before locking leave.",
+    hijriSeasonCue: "Post-Hajj Umrah Reopening",
+    hotelStrategyNote:
+      "Direct tunnel access at Swissotel, Fairmont, or Safwa Towers plus shaded Madinah umbrellas shields elders from peak noon sun.",
+    packingAndRitualTip:
+      "Schedule Sa'i and voluntary Tawaf between Maghrib and post-Fajr hours when marble courtyards stay coolest across Makkah and Madinah.",
+  },
+  july: {
+    weatherNote:
+      "July brings hot desert afternoons (36C to 42C) balanced by cooled mosque interiors, chilled Zamzam dispensers, and vibrant post-Isha night prayers.",
+    crowdNote:
+      "Muharram inaugurates the new Hijri Umrah calendar with peaceful Mataf space and brisk digital e-visa turnaround times.",
+    bookingAdvice:
+      "Choose shorter courtyard walking distances (0m to 350m) for seniors and arrange all outdoor Ziyarat coaching immediately after Fajr.",
+    hijriSeasonCue: "Muharram New Umrah Season",
+    hotelStrategyNote:
+      "Off-peak summer inventory lets Muharram pilgrims step into 4-star and 5-star Haram-view properties near off-season PKR prices.",
+    packingAndRitualTip:
+      "Bring lightweight breathable sandals for quick mosque shoe-bag storage and stay hydrated between Asr and Isha indoor sessions.",
+  },
+  august: {
+    weatherNote:
+      "Warm August afternoons shift daily Tawaf and Sa'i rhythms toward Fajr, Maghrib, and late-night hours inside cooled Haram extensions.",
+    crowdNote:
+      "Safar mid-summer batches combine spacious hotel inventory with attractive PKR group rates before autumn school breaks begin.",
+    bookingAdvice:
+      "Pakistani families taking August summer university breaks can secure 5-star Clock Tower upgrades near mid-tier off-peak PKR tariffs.",
+    hijriSeasonCue: "Safar Value Family Window",
+    hotelStrategyNote:
+      "Look for air-conditioned Abraj Al Bait elevators or close Markaziyah towers where elders remain indoors between Dhuhr and Asr.",
+    packingAndRitualTip:
+      "Carry soft unscented cooling wipes, cotton Ihram belts, and lightweight linen kurta sets tailored for late-summer Hejaz warmth.",
+  },
+  september: {
+    weatherNote:
+      "Late September begins softening afternoon warmth in Madinah and Taif while nights across both Holy Cities stay serene for outdoor prayer.",
+    crowdNote:
+      "Rabi' al-Awwal spiritual visits bring brisk weekend demand to Masjid an-Nabawi's Markaziyah ring, especially Thursday through Saturday.",
+    bookingAdvice:
+      "Reserve Ladies Gate 25 Northern Markaziyah rooms at least three weeks early for Rabi' al-Awwal family group departures.",
+    hijriSeasonCue: "Rabi' al-Awwal Spiritual Travel",
+    hotelStrategyNote:
+      "Madinah-first routings shine in Rabi' al-Awwal, letting groups settle immediately near Masjid an-Nabawi before traveling south to Makkah.",
+    packingAndRitualTip:
+      "Bring comfortable cushioned walking shoes for longer evening strolls from Masjid an-Nabawi along the sunlit Quba Avenue.",
+  },
+  october: {
+    weatherNote:
+      "October marks the welcome transition to comfortable 26C to 34C days and cool twilight walks along Madinah's Quba Pedestrian Avenue.",
+    crowdNote:
+      "Balanced autumn visitor flow keeps Mataf lines orderly and lets families book connecting Quad and Triple rooms cleanly.",
+    bookingAdvice:
+      "Combine 7 nights Makkah and 7 nights Madinah in October to enjoy outdoor Jabal al-Nour and Taif day excursions in crisp autumn air.",
+    hijriSeasonCue: "Autumn Courtyard Comfort",
+    hotelStrategyNote:
+      "Walkable Ibrahim Al Khalil, Ajyad, and Western Markaziyah towers (350m to 750m) feel effortless once harsh summer midday heat fades.",
+    packingAndRitualTip:
+      "Ideal autumn weather lets seniors walk directly from hotels to outer Ziyarat coaches at dawn without extreme heat fatigue.",
+  },
+  november: {
+    weatherNote:
+      "Crisp 18C to 28C Madinah weather and gentle Makkah nights make November one of Pakistan's favorite months for senior-friendly Umrah.",
+    crowdNote:
+      "Rising winter bookings fill direct weekend Saudia and PIA group seats quickly across Punjab and Sindh.",
+    bookingAdvice:
+      "Account for early-morning Punjab motorway fog buffers in late November and finalize passport scans three weeks ahead.",
+    hijriSeasonCue: "Early Winter Comfort Wave",
+    hotelStrategyNote:
+      "Book early to secure family Quad rooms in Jabal Omar or Markaziyah as winter pilgrim arrivals accelerate across November.",
+    packingAndRitualTip:
+      "Include a light shawl for cool post-Fajr prayers on Madinah's marble piazza and cushioned socks for extended marble courtyard walks.",
+  },
+  december: {
+    weatherNote:
+      "December brings mild 23C to 28C afternoons in Makkah and refreshing 14C to 23C jacket evenings in Madinah across shaded umbrella courtyards.",
+    crowdNote:
+      "Pakistan's December school winter holidays drive peak family demand for Quad rooms, Clock Tower suites, and direct weekend flights.",
+    bookingAdvice:
+      "Book December departures 4 to 6 weeks prior to winter vacations to lock preferred airlines and infant e-visa allocations.",
+    hijriSeasonCue: "Winter School Vacation Peak",
+    hotelStrategyNote:
+      "With children out of school, Quad and Quint configurations near Clock Tower escalators and Markaziyah Gate 25 sell out earliest.",
+    packingAndRitualTip:
+      "Carry warm hoodies for pre-dawn Madinah Fajr temperatures dipping to 13C and extra layers for children during Jeddah-to-Madinah rail travel.",
+  },
+}
+
+const TIER_EDITORIAL_PROFILES: Record<
+  UmrahTierFacetSlug,
+  {
+    headlineTerm: string
+    zoneSummary: string
+    mobilityTitle: string
+    mobilityBadge: string
+    mobilityBody: string
+    valueTitle: string
+    valueBadge: string
+    valueBody: string
+    plannerNote: string
+    occupancyAndVisaDetail: string
+    hotelChecklistNote: string
+  }
+> = {
+  economy: {
+    headlineTerm: "Economy & 24/7 Shuttle Umrah",
+    zoneSummary:
+      "Kudai, Misfalah & At-Taysir 24/7 Shuttle Towers + Outer Ring Value Stays",
+    mobilityTitle: "How Economy Shuttle Logistics Work Around Haram Cordons",
+    mobilityBadge: "Value PKR Saver",
+    mobilityBody:
+      "Economy Umrah packages lower total PKR costs by utilizing modern high-rise properties along Kudai, Misfalah, or At-Taysir equipped with 24/7 air-conditioned shuttle coaches running every 10 to 15 minutes to official Haram bus terminals. In Madinah, budget properties still sit in walkable Western Markaziyah or Masjid Bilal neighborhoods.",
+    valueTitle: "Maximizing Sharing & Quad Bed Value Without Hidden Compromises",
+    valueBadge: "Transparent Inclusions",
+    valueBody:
+      "Every economy package retains confirmed Saudi Umrah e-visa issuance, mandatory medical insurance, airport-hotel-airport ground transport, and guided Makkah/Madinah Ziyarat where listed. Sharing and Quad occupancy options keep family budgets predictable while children under 2 pay only the fixed infant tariff.",
+    plannerNote:
+      "Suited to budget-conscious groups, long-stay 21 to 28 day travelers, and agile adults comfortable with short shuttle rides.",
+    occupancyAndVisaDetail:
+      "Economy batches prioritize Sharing, Quint, and Quad bed rates for families optimizing budget per head. Infants under 2 years occupy 0 beds and 0 shuttle seats at fixed visa tariff.",
+    hotelChecklistNote:
+      "Always check whether Kudai or At-Taysir shuttle buses pause briefly 15 minutes prior to Jumu'ah Adhan so agile travelers leave slightly ahead of rush hour.",
+  },
+  "3-star": {
+    headlineTerm: "3-Star Walking & Family Umrah",
+    zoneSummary:
+      "Flat Ibrahim Al Khalil Rd, Lower Ajyad & Western Markaziyah (400m to 850m)",
+    mobilityTitle: "Level Street Walking With Authentic Pakistani Dining Nearby",
+    mobilityBadge: "Balanced Walk Band",
+    mobilityBody:
+      "Three-star Umrah packages bridge budget affordability and direct walking independence. Rather than waiting on prayer-rush shuttle queues, properties along flat Ibrahim Al Khalil Road in Makkah and Western Markaziyah in Madinah allow families to walk directly to the mosque plaza in 6 to 11 minutes.",
+    valueTitle: "Practical Quad & Triple Rooms Built for Extended Pakistani Families",
+    valueBadge: "Family Favorite",
+    valueBody:
+      "Three-star towers along Hijra Road, Ajyad, and Bilal Souq are surrounded by familiar Pakistani restaurants, pharmacies, currency counters, and laundromats, keeping daily out-of-pocket spending modest alongside fixed PKR package fares.",
+    plannerNote:
+      "Ideal for 14 to 21 day families wanting zero shuttle dependency at sensible mid-tier PKR pricing.",
+    occupancyAndVisaDetail:
+      "Three-star stays shine for Quad and Triple private family bedrooms where parents, grandparents, and children share one self-contained unit without separate bus schedules.",
+    hotelChecklistNote:
+      "Confirm flat-street gradient rather than steep hillside slopes around upper Ajyad whenever traveling with knee-pain elders in 3-star properties.",
+  },
+  "4-star": {
+    headlineTerm: "4-Star Executive Comfort Umrah",
+    zoneSummary:
+      "Jabal Omar Approach, Ajyad Courtyard & Central/Southern Markaziyah",
+    mobilityTitle: "Refined Four-Star Hospitality Steps From Mosque Plazas",
+    mobilityBadge: "Upgraded Rooms",
+    mobilityBody:
+      "Four-star Umrah packages pair international hotel chain service (modern elevators, generous Quad/Triple floorplans, and rich breakfast buffets) with short, manageable approaches to Masjid al-Haram and Masjid an-Nabawi. Selected 4-star towers also sit right along King Fahad Extension or Southern Qiblah Markaziyah.",
+    valueTitle: "Half-Board & Breakfast Options With Coordinated Transfers",
+    valueBadge: "Senior Friendly",
+    valueBody:
+      "Travelers stepping up from 3-star economy gain quieter rooms, quicker multi-bank elevator access after Isha and Fajr, and optional daily breakfast buffets that save families morning meal coordination.",
+    plannerNote:
+      "Strong match for multi-generational households balancing elder comfort, dining convenience, and fair PKR value.",
+    occupancyAndVisaDetail:
+      "Four-star itineraries feature Triple and Double private bedrooms alongside spacious Quad family options, optional half-board buffets, and faster private coach boarding.",
+    hotelChecklistNote:
+      "Check breakfast dining inclusions and high-speed elevator capacity between Fajr and Dhuhr when upgrading parents to 4-star hospitality.",
+  },
+  "5-star": {
+    headlineTerm: "5-Star Courtyard Luxury Umrah",
+    zoneSummary:
+      "Abraj Al Bait Clock Tower, Jabal Omar Plaza & Northern Markaziyah Gate 25",
+    mobilityTitle: "Zero-Step Haram Elevators & Ladies Gate 25 Doorstep Access",
+    mobilityBadge: "0m to 150m Courtyard",
+    mobilityBody:
+      "Five-star Umrah packages place pilgrims directly inside the Abraj Al Bait Clock Tower complex, Jabal Omar Western Piazza (0m to 150m from King Abdulaziz or King Fahad Gate), and Northern Markaziyah opposite Masjid an-Nabawi Ladies Gate 25. Zero-step mall escalators and wheelchair-friendly marble plazas make every prayer effortless for elderly parents.",
+    valueTitle: "Executive Double & Triple Suites, Buffet Dining & Rail Upgrades",
+    valueBadge: "Premier Haramain Stays",
+    valueBody:
+      "Pair flagship international suites (Fairmont, Swissotel Al Maqam, Hyatt Regency, Dar Al Taqwa, Oberoi, Hilton) with direct wide-body Saudia flights and optional Haramain High-Speed Rail intercity upgrades.",
+    plannerNote:
+      "Recommended for seniors, wheelchair pilgrims, mothers prioritizing Ladies Gate 25, and executive 7 to 15 day trips.",
+    occupancyAndVisaDetail:
+      "Five-star luxury focuses on Double and Triple courtyard suites (plus select Quad suites), priority Haramain Train transfers, and concierge check-in handling.",
+    hotelChecklistNote:
+      "Verify Kaaba-view or courtyard-facing room categories and elevator bank access to King Abdulaziz Gate before finalizing 5-star luxury dates.",
+  },
+}
+
+function buildFacetTitleAndDescription(
+  gateway: PakistanGatewayCityInfo,
+  facet: UmrahFacetDefinition,
+  stats: UmrahFacetStats
+): { title: string; description: string } {
+  const lowestLabel =
+    stats.lowestQuadPkr !== null && stats.lowestQuadPkr > 0
+      ? formatPkrCompact(stats.lowestQuadPkr)
+      : "Live PKR"
+
+  let titleCandidates: string[] = []
+  let rawDescription = ""
+
+  if (facet.kind === "duration") {
+    titleCandidates = [
+      `${facet.label} Umrah Packages from ${gateway.cityName} (${gateway.airportCode}) | Al Ramlah`,
+      `${facet.label} Umrah from ${gateway.cityName} (${gateway.airportCode}) 2027 | Al Ramlah`,
+      `${facet.label} Umrah from ${gateway.cityName} (${gateway.airportCode}) | Al Ramlah Travels`,
+      `${facet.label} Umrah from ${gateway.cityName} (${gateway.airportCode}) | Al Ramlah`,
+    ]
+    rawDescription = `Compare ${facet.label.toLowerCase()} Umrah packages from ${gateway.cityName} (${gateway.airportCode}) starting ${lowestLabel} with ${facet.makkahNights}N Makkah, ${facet.madinahNights}N Madinah hotels & Saudi e-visa.`
+  } else if (facet.kind === "month") {
+    titleCandidates = [
+      `${facet.label} Umrah Packages from ${gateway.cityName} | Al Ramlah`,
+      `${facet.label} Umrah from ${gateway.cityName} (${gateway.airportCode}) | Al Ramlah`,
+      `${facet.shortLabel} Umrah Packages from ${gateway.cityName} | Al Ramlah Travels`,
+      `${facet.shortLabel} Umrah from ${gateway.cityName} (${gateway.airportCode}) | Al Ramlah`,
+    ]
+    rawDescription = `Book ${facet.label} Umrah packages from ${gateway.cityName} (${gateway.airportCode}) with confirmed flights, Haramain hotels, Saudi visa & PKR rates from ${lowestLabel}.`
+  } else {
+    titleCandidates = [
+      `${facet.label} Umrah Packages from ${gateway.cityName} (${gateway.airportCode}) | Al Ramlah`,
+      `${facet.label} Umrah Packages from ${gateway.cityName} | Al Ramlah Travels`,
+      `${facet.label} Umrah from ${gateway.cityName} (${gateway.airportCode}) 2027 | Al Ramlah`,
+      `${facet.label} Umrah from ${gateway.cityName} (${gateway.airportCode}) | Al Ramlah`,
+    ]
+    rawDescription = `Explore ${facet.label.toLowerCase()} Umrah packages from ${gateway.cityName} (${gateway.airportCode}) in PKR from ${lowestLabel} with verified Makkah & Madinah hotels and visa support.`
+  }
+
+  const bestTitle =
+    titleCandidates.find((t) => t.length >= 50 && t.length <= 60) ??
+    titleCandidates.find((t) => t.length <= 60) ??
+    titleCandidates[titleCandidates.length - 1]!
+
+  return {
+    title: bestTitle,
+    description: rawDescription,
+  }
+}
+
+export function buildUmrahFacetSeoMetadata(
+  data: Pick<
+    UmrahFacetPageData,
+    "gateway" | "facet" | "stats" | "canonicalPath" | "shouldIndex"
+  >
+): Metadata {
+  const { title, description } = buildFacetTitleAndDescription(
+    data.gateway,
+    data.facet,
+    data.stats
+  )
+  return buildPublicMetadata({
+    path: data.canonicalPath,
+    title,
+    description,
+    noIndex: !data.shouldIndex,
+  })
+}
+
+function buildFacetCopyAndFaqs(
+  gateway: PakistanGatewayCityInfo,
+  facet: UmrahFacetDefinition,
+  stats: UmrahFacetStats
+): {
+  h1: string
+  heroLead: string
+  nightSplitSummary: string
+  visaGuidance: string
+  gatewayBriefing: string
+  editorialSections: UmrahFacetEditorialSection[]
+  faqs: FaqJsonLdItem[]
+} {
+  const cityFlavor = CITY_SEASONAL_WEATHER_AND_HUB_FLAVOR[gateway.slug]
+  const lowFarePhrase =
+    stats.lowestQuadPkr !== null && stats.lowestQuadPkr > 0
+      ? `starting at ${formatPkrCompact(stats.lowestQuadPkr)} in PKR`
+      : "with live PKR quotations configured to your dates"
+  const carrierPhrase =
+    stats.carrierNames.length > 0
+      ? `operated on ${stats.carrierNames.join(", ")}`
+      : gateway.directCarriersSummary
+
+  if (facet.kind === "duration") {
+    const dur = DURATION_EDITORIAL_PROFILES[facet.slug]
+    const h1 = `${facet.label} Umrah Packages from ${gateway.cityName} (${gateway.airportCode})`
+    const heroLead = `Browse ${facet.label.toLowerCase()} ${gateway.cityName} (${gateway.airportCode}) Umrah packages departing ${gateway.airportName} ${lowFarePhrase}, smart-matching ${facet.minDays} to ${facet.maxDays} day schedules (${dur.nightSplitSummary.toLowerCase()}).`
+    const gatewayBriefing = `${gateway.cityName} (${gateway.airportCode}) ${facet.label} briefing: ${cityFlavor.intakeDispatchNote} ${dur.briefingAngle} ${cityFlavor.airportReportingTip}`
+
+    const editorialSections: UmrahFacetEditorialSection[] = [
+      {
+        heading: `${dur.pacingTitle} (${gateway.airportCode})`,
+        badge: `${gateway.cityName} · ${dur.splitBadge}`,
+        body: `Out of ${gateway.cityName} (${gateway.airportCode}), ${dur.pacingNarrative} Pilgrims from ${gateway.catchmentCities.slice(0, 3).join(", ")} especially benefit when flights lock early.`,
+      },
+      {
+        heading: `${facet.label} ${gateway.cityName} ${dur.splitHeadingSuffix}`,
+        badge: `${facet.makkahNights}N Makkah + ${facet.madinahNights}N Madinah`,
+        body: `${gateway.cityName} ${facet.label.toLowerCase()} groups follow ${dur.splitNarrative} ${dur.operationalDetail} ${cityFlavor.regionalCatchmentNote}`,
+      },
+      {
+        heading: `${gateway.cityName} (${gateway.airportCode}) ${dur.visaHeadingSuffix}`,
+        badge: `${gateway.province} Intake`,
+        body: `${dur.visaRule} ${cityFlavor.corridorHighlight} ${cityFlavor.miqatProtocol} ${carrierPhrase}.`,
+      },
+    ]
+
+    const faqs: FaqJsonLdItem[] = [
+      {
+        question: `How does ${facet.label.toLowerCase()} flight timing work from ${gateway.cityName} (${gateway.airportCode})?`,
+        answer: `From ${gateway.airportName} (${gateway.airportCode}), ${dur.briefingAngle} Our ${facet.label.toLowerCase()} ${gateway.cityName} filter surfaces ${facet.minDays} to ${facet.maxDays} day flight windows cleanly.`,
+      },
+      {
+        question: `Which hotel zones fit best for ${gateway.cityName} pilgrims booking ${facet.label.toLowerCase()}?`,
+        answer: `For ${gateway.cityName} (${gateway.airportCode}) groups, ${dur.faqAngleHotel} Split: ${dur.nightSplitSummary}.`,
+      },
+      {
+        question: `How do visa rules and luggage work for ${gateway.cityName} ${facet.label.toLowerCase()} stays?`,
+        answer: `${dur.visaRule} ${cityFlavor.intakeDispatchNote} ${dur.operationalDetail}`,
+      },
+      {
+        question: `Can ${gateway.cityName} households tailor rooms on ${facet.label.toLowerCase()} departures?`,
+        answer: `${dur.faqAngleRefundAndSwap} All bookings from ${gateway.cityName} (${gateway.airportCode}) display confirmed PKR occupancy fares or live builder quotes transparently.`,
+      },
+    ]
+
+    return {
+      h1,
+      heroLead,
+      nightSplitSummary: dur.nightSplitSummary,
+      visaGuidance: dur.visaRule,
+      gatewayBriefing,
+      editorialSections,
+      faqs,
+    }
+  }
+
+  if (facet.kind === "month") {
+    const seasonal =
+      MONTH_SEASONAL_PROFILES[facet.monthSlug] ??
+      MONTH_SEASONAL_PROFILES.december!
+    const h1 = `${facet.label} Umrah Packages from ${gateway.cityName} (${gateway.airportCode})`
+    const heroLead = `Plan ${facet.label} Umrah departures from ${gateway.airportName} (${gateway.airportCode}) ${lowFarePhrase}. Compare upcoming ${facet.monthName} flight blocks ${carrierPhrase} with verified Makkah and Madinah hotel options.`
+    const nightSplitSummary = `Recommended ${facet.label} Split: 7N Makkah + 7N Madinah (15 Days)`
+    const visaGuidance = `Early ${facet.monthName} passport screening from ${gateway.cityName} recommended 2 to 3 weeks ahead for Saudi Visa Bio & e-visa issuance.`
+    const gatewayBriefing = `${facet.label} planning from ${gateway.cityName} (${gateway.airportCode}): ${seasonal.weatherNote} ${seasonal.hotelStrategyNote} ${cityFlavor.corridorHighlight}`
+
+    const editorialSections: UmrahFacetEditorialSection[] = [
+      {
+        heading: `${facet.label} Haramain Climate & ${gateway.cityName} Crowd Pace`,
+        badge: `${facet.monthName} · ${seasonal.hijriSeasonCue}`,
+        body: `Departing ${gateway.cityName} (${gateway.airportCode}) during ${facet.monthName} ${facet.year}, ${seasonal.weatherNote} ${seasonal.crowdNote}`,
+      },
+      {
+        heading: `${facet.monthName} ${gateway.cityName} Hotel Zones & Packing Prep`,
+        badge: `${gateway.airportCode} ${facet.monthName} Strategy`,
+        body: `${seasonal.hotelStrategyNote} ${seasonal.packingAndRitualTip}`,
+      },
+      {
+        heading: `Securing ${facet.monthName} ${facet.year} Departures Out of ${gateway.airportCode}`,
+        badge: `${gateway.province} Month Lead`,
+        body: `${seasonal.bookingAdvice} ${cityFlavor.miqatProtocol} ${cityFlavor.airportReportingTip}`,
+      },
+    ]
+
+    const faqs: FaqJsonLdItem[] = [
+      {
+        question: `How far ahead should ${gateway.cityName} travelers book ${facet.label} Umrah seats?`,
+        answer: `${seasonal.bookingAdvice} Earlier holds out of ${gateway.cityName} (${gateway.airportCode}) preserve direct carrier options and family Quad beds.`,
+      },
+      {
+        question: `Which Makkah and Madinah hotel zones suit ${facet.monthName} weather from ${gateway.cityName}?`,
+        answer: `${seasonal.hotelStrategyNote} Expect ${seasonal.weatherNote}`,
+      },
+      {
+        question: `What should ${gateway.cityName} pilgrims pack for ${facet.label} prayers and Ihram?`,
+        answer: `${seasonal.packingAndRitualTip} Check baggage limits inside each ${gateway.airportCode} ${facet.monthName} flight card.`,
+      },
+      {
+        question: `How can ${gateway.cityName} families lock ${facet.monthName} dates if group flights shift?`,
+        answer: `${seasonal.crowdNote} Use our ${gateway.airportCode} custom planner for ${facet.label} private dates or WhatsApp concierge confirmation.`,
+      },
+    ]
+
+    return {
+      h1,
+      heroLead,
+      nightSplitSummary,
+      visaGuidance,
+      gatewayBriefing,
+      editorialSections,
+      faqs,
+    }
+  }
+
+  // Tier facet
+  const tier = TIER_EDITORIAL_PROFILES[facet.slug]
+  const h1 = `${facet.label} Umrah Packages from ${gateway.cityName} (${gateway.airportCode})`
+  const heroLead = `Compare ${tier.headlineTerm.toLowerCase()} departures from ${gateway.airportName} (${gateway.airportCode}) ${lowFarePhrase}, pairing ${tier.zoneSummary.toLowerCase()} with confirmed Saudi Umrah e-visas.`
+  const nightSplitSummary = `Popular ${facet.label} Stays from ${gateway.cityName}: 10, 15 & 21 Days`
+  const visaGuidance = `${tier.plannerNote} All ${gateway.cityName} packages display transparent PKR rates or On Request without hidden charges.`
+  const gatewayBriefing = `${gateway.cityName} (${gateway.airportCode}) ${facet.label} briefing: ${tier.hotelChecklistNote} ${cityFlavor.corridorHighlight}`
+
+  const editorialSections: UmrahFacetEditorialSection[] = [
+    {
+      heading: `${tier.mobilityTitle} (${gateway.airportCode})`,
+      badge: `${gateway.cityName} · ${tier.mobilityBadge}`,
+      body: `Out of ${gateway.cityName} (${gateway.airportCode}), ${facet.label} packages focus on access: ${tier.mobilityBody}`,
+    },
+    {
+      heading: `${gateway.cityName} ${tier.valueTitle}`,
+      badge: `${facet.label} · ${tier.valueBadge}`,
+      body: `${tier.valueBody} ${tier.occupancyAndVisaDetail}`,
+    },
+    {
+      heading: `${facet.label} ${gateway.cityName} Checklists & Miqat Arrival`,
+      badge: `${gateway.airportCode} ${facet.label}`,
+      body: `${tier.hotelChecklistNote} ${cityFlavor.miqatProtocol} Pilgrims from ${gateway.catchmentCities.slice(0, 3).join(", ")} clear ${gateway.airportCode} check-in calmly.`,
+    },
+  ]
+
+  const faqs: FaqJsonLdItem[] = [
+    {
+      question: `Where are ${facet.label} Makkah and Madinah hotels located from ${gateway.cityName}?`,
+      answer: `${facet.label} itineraries departing ${gateway.cityName} (${gateway.airportCode}) anchor around ${tier.zoneSummary}, displaying verified meters and walking vs shuttle status upfront.`,
+    },
+    {
+      question: `How do room occupancies work on ${gateway.cityName} ${facet.label} Umrah packages?`,
+      answer: `${tier.occupancyAndVisaDetail} Unpublished room types across ${gateway.airportCode} packages honestly display On Request.`,
+    },
+    {
+      question: `What should ${gateway.cityName} elders inspect before picking ${facet.label} hotels?`,
+      answer: `${tier.hotelChecklistNote} Makkah-first flights land via Jeddah (JED) while Madinah-first services arrive directly at MED.`,
+    },
+    {
+      question: `Can ${gateway.cityName} families customize ${facet.label} stays with private transport?`,
+      answer: `${tier.plannerNote} Launch the ${gateway.cityName} (${gateway.airportCode}) builder to pair ${facet.label.toLowerCase()} stays with private sedans, Yukon SUVs, or Haramain High-Speed Rail.`,
+    },
+  ]
+
+  return {
+    h1,
+    heroLead,
+    nightSplitSummary,
+    visaGuidance,
+    gatewayBriefing,
+    editorialSections,
+    faqs,
+  }
+}
+
+export function getGatewayNavigationFacets(
+  gateway: PakistanGatewayCityInfo,
+  now: Date = new Date()
+): UmrahFacetNavLink[] {
+  const durations: UmrahFacetNavLink[] = UMRAH_DURATION_FACETS.map((d) => ({
+    slug: d.slug,
+    label: d.label,
+    kind: "duration",
+    href: `/umrah-packages/from-${gateway.slug}/${d.slug}`,
+    anchorText: `${d.label} Umrah from ${gateway.cityName}`,
+  }))
+
+  const months: UmrahFacetNavLink[] = getRollingMonthFacets(now, 4).map(
+    (m) => ({
+      slug: m.slug,
+      label: m.label,
+      kind: "month",
+      href: `/umrah-packages/from-${gateway.slug}/${m.slug}`,
+      anchorText: `${m.label} ${gateway.cityName} Umrah`,
+    })
+  )
+
+  const tiers: UmrahFacetNavLink[] = UMRAH_TIER_FACETS.map((t) => ({
+    slug: t.slug,
+    label: t.label,
+    kind: "tier",
+    href: `/umrah-packages/from-${gateway.slug}/${t.slug}`,
+    anchorText: `${t.label} ${gateway.cityName} Umrah`,
+  }))
+
+  return [...durations, ...months, ...tiers]
+}
+
+function buildFilteredBoardDto(
+  sourceBoard: UmrahBoardResultDto,
+  matchedFlights: PublicFlightGroupCardDto[],
+  page: number,
+  pageSize: number
+): UmrahBoardResultDto {
+  const start = (page - 1) * pageSize
+  const pagedFlights = matchedFlights.slice(start, start + pageSize)
+
+  const dateMap = new Map<string, UmrahBoardDateStripItem>()
+  for (const flight of matchedFlights) {
+    if (!flight.outboundDate) continue
+    const key = flight.returnDate
+      ? `${flight.outboundDate}::${flight.returnDate}`
+      : flight.outboundDate
+    const existing = dateMap.get(key)
+    if (existing) {
+      existing.flightCount += 1
+      if (
+        flight.lowestMatchingPkr !== null &&
+        (existing.lowestPkr === null ||
+          flight.lowestMatchingPkr < existing.lowestPkr)
+      ) {
+        existing.lowestPkr = flight.lowestMatchingPkr
+      }
+    } else {
+      dateMap.set(key, {
+        key,
+        label: flight.outboundDate,
+        departureDate: flight.outboundDate,
+        returnDate: flight.returnDate,
+        flightCount: 1,
+        lowestPkr: flight.lowestMatchingPkr,
+      })
+    }
+  }
+
+  return {
+    ...sourceBoard,
+    dateStrip: Array.from(dateMap.values()).sort((a, b) =>
+      a.departureDate.localeCompare(b.departureDate)
+    ),
+    flights: pagedFlights,
+    totalFlights: matchedFlights.length,
+    totalMatchingCombinations: matchedFlights.reduce(
+      (sum, f) => sum + f.matchingOptionsCount,
+      0
+    ),
+    page,
+    pageSize,
+    hasMore: start + pagedFlights.length < matchedFlights.length,
+  }
+}
+
+export const getUmrahFacetPageData = cache(
+  async (
+    rawCity: string,
+    rawFacet: string,
+    searchFilterOverrides?: Partial<UmrahBoardFilterInput>
+  ): Promise<UmrahFacetPageData | null> => {
+    const gateway = resolveUmrahFacetGatewayCity(rawCity)
+    const facet = parseUmrahFacetSlug(rawFacet)
+    if (!gateway || !facet) {
+      return null
+    }
+
+    const canonicalPath = `/umrah-packages/from-${gateway.slug}/${facet.slug}`
+    const canonicalUrl = `${CANONICAL_ORIGIN}${canonicalPath}`
+
+    const baseFilter: Partial<UmrahBoardFilterInput> = {
+      departureCities: [gateway.airportCode],
+      ...(facet.kind === "duration"
+        ? { durations: getDurationBoundsArray(facet) }
+        : {}),
+      ...(facet.kind === "month"
+        ? {
+            departureDateFrom: facet.monthStartIso,
+            departureDateTo: facet.monthEndIso,
+          }
+        : {}),
+      page: 1,
+      pageSize: 500,
+    }
+
+    const [canonicalRawBoard, cityPackages] = await Promise.all([
+      queryPublicUmrahFlightBoard(baseFilter),
+      facet.kind === "tier"
+        ? getPublicGroupPackagesSummary()
+        : Promise.resolve([] as PublicGroupPackageDto[]),
+    ])
+
+    const pkgById = new Map(cityPackages.map((p) => [p.id, p]))
+    const canonicalMatchedFlights =
+      facet.kind === "tier"
+        ? canonicalRawBoard.flights.filter((card) =>
+            doesFlightMatchFacet(card, facet, pkgById)
+          )
+        : canonicalRawBoard.flights
+
+    const stats = computeFacetStats(canonicalMatchedFlights)
+    const shouldIndex = stats.matchingFlightsCount >= 1
+    const airlineBreakdown = computeAirlineBreakdown(canonicalMatchedFlights)
+
+    const hasInteractiveOverride = Boolean(
+      searchFilterOverrides &&
+        (searchFilterOverrides.roomType !== "any" ||
+          (searchFilterOverrides.makkahDistanceBands?.length ?? 0) > 0 ||
+          (searchFilterOverrides.makkahRoads?.length ?? 0) > 0 ||
+          (searchFilterOverrides.makkahHotels?.length ?? 0) > 0 ||
+          (searchFilterOverrides.madinahDistanceBands?.length ?? 0) > 0 ||
+          (searchFilterOverrides.madinahRoads?.length ?? 0) > 0 ||
+          (searchFilterOverrides.madinahHotels?.length ?? 0) > 0 ||
+          (searchFilterOverrides.airlines?.length ?? 0) > 0 ||
+          (searchFilterOverrides.arrivalAirports?.length ?? 0) > 0 ||
+          (searchFilterOverrides.departureTimes?.length ?? 0) > 0 ||
+          searchFilterOverrides.dateWindow ||
+          searchFilterOverrides.hotelSearch ||
+          searchFilterOverrides.maxPricePkr !== null ||
+          (searchFilterOverrides.sort &&
+            searchFilterOverrides.sort !== "date_asc") ||
+          (searchFilterOverrides.page && searchFilterOverrides.page > 1))
+    )
+
+    const effectiveFilter: UmrahBoardFilterInput = {
+      departureCities: [gateway.airportCode],
+      dateWindow: searchFilterOverrides?.dateWindow ?? null,
+      departureDateFrom:
+        facet.kind === "month"
+          ? facet.monthStartIso
+          : (searchFilterOverrides?.departureDateFrom ?? null),
+      departureDateTo:
+        facet.kind === "month"
+          ? facet.monthEndIso
+          : (searchFilterOverrides?.departureDateTo ?? null),
+      roomType: searchFilterOverrides?.roomType ?? "any",
+      makkahDistanceBands: searchFilterOverrides?.makkahDistanceBands ?? [],
+      makkahRoads: searchFilterOverrides?.makkahRoads ?? [],
+      makkahHotels: searchFilterOverrides?.makkahHotels ?? [],
+      madinahDistanceBands: searchFilterOverrides?.madinahDistanceBands ?? [],
+      madinahRoads: searchFilterOverrides?.madinahRoads ?? [],
+      madinahHotels: searchFilterOverrides?.madinahHotels ?? [],
+      airlines: searchFilterOverrides?.airlines ?? [],
+      arrivalAirports: searchFilterOverrides?.arrivalAirports ?? [],
+      departureTimes: searchFilterOverrides?.departureTimes ?? [],
+      durations:
+        facet.kind === "duration"
+          ? getDurationBoundsArray(facet)
+          : (searchFilterOverrides?.durations ?? []),
+      packageMode: searchFilterOverrides?.packageMode ?? "all",
+      hotelSearch: searchFilterOverrides?.hotelSearch ?? "",
+      maxPricePkr: searchFilterOverrides?.maxPricePkr ?? null,
+      sort: searchFilterOverrides?.sort ?? "date_asc",
+      page: searchFilterOverrides?.page ?? 1,
+      pageSize: searchFilterOverrides?.pageSize ?? 20,
+    }
+
+    let boardData: UmrahBoardResultDto
+    if (hasInteractiveOverride) {
+      const interactiveRaw = await queryPublicUmrahFlightBoard({
+        ...effectiveFilter,
+        page: 1,
+        pageSize: 500,
+      })
+      const interactiveFlights =
+        facet.kind === "tier"
+          ? interactiveRaw.flights.filter((card) =>
+              doesFlightMatchFacet(card, facet, pkgById)
+            )
+          : interactiveRaw.flights
+      boardData = buildFilteredBoardDto(
+        interactiveRaw,
+        interactiveFlights,
+        effectiveFilter.page,
+        effectiveFilter.pageSize
+      )
+    } else {
+      boardData = buildFilteredBoardDto(
+        canonicalRawBoard,
+        canonicalMatchedFlights,
+        1,
+        20
+      )
+    }
+
+    const copy = buildFacetCopyAndFaqs(gateway, facet, stats)
+    const siblingFacets = getGatewayNavigationFacets(gateway).filter(
+      (link) => link.slug !== facet.slug
+    )
+
+    return {
+      gateway,
+      facet,
+      canonicalPath,
+      canonicalUrl,
+      shouldIndex,
+      ...copy,
+      stats,
+      boardData,
+      boardFilters: effectiveFilter,
+      airlineBreakdown,
+      siblingFacets,
+    }
+  }
+)
+
+export async function getAllIndexableUmrahFacetSitemapEntries(): Promise<
+  Array<{ url: string; lastModified: Date; priority: number }>
+> {
+  try {
+    const [allBoard, allPackages] = await Promise.all([
+      queryPublicUmrahFlightBoard({ page: 1, pageSize: 500 }),
+      getPublicGroupPackagesSummary(),
+    ])
+
+    const pkgById = new Map(allPackages.map((p) => [p.id, p]))
+    const rollingMonths = getRollingMonthFacets(new Date(), 12)
+    const allFacets: UmrahFacetDefinition[] = [
+      ...UMRAH_DURATION_FACETS,
+      ...rollingMonths,
+      ...UMRAH_TIER_FACETS,
+    ]
+
+    let latestUpdated = new Date("2026-11-15T00:00:00.000Z")
+    for (const pkg of allPackages) {
+      if (pkg.updatedAt && pkg.updatedAt.getTime() > latestUpdated.getTime()) {
+        latestUpdated = pkg.updatedAt
+      }
+    }
+
+    const flightsByGateway = new Map<string, PublicFlightGroupCardDto[]>()
+    for (const flight of allBoard.flights) {
+      const list = flightsByGateway.get(flight.gatewayCode) ?? []
+      list.push(flight)
+      flightsByGateway.set(flight.gatewayCode, list)
+    }
+
+    const entries: Array<{ url: string; lastModified: Date; priority: number }> =
+      []
+
+    for (const citySlug of ALL_PAKISTAN_GATEWAY_CITY_SLUGS) {
+      const gateway = ALL_PAKISTAN_GATEWAY_CITIES[citySlug]
+      const cityFlights = flightsByGateway.get(gateway.airportCode) ?? []
+      if (cityFlights.length === 0) continue
+
+      for (const facet of allFacets) {
+        const hasActiveMatch = cityFlights.some((flight) =>
+          doesFlightMatchFacet(flight, facet, pkgById)
+        )
+        if (!hasActiveMatch) continue
+
+        entries.push({
+          url: `${CANONICAL_ORIGIN}/umrah-packages/from-${gateway.slug}/${facet.slug}`,
+          lastModified: latestUpdated,
+          priority:
+            facet.kind === "duration"
+              ? 0.88
+              : facet.kind === "tier"
+                ? 0.85
+                : 0.82,
+        })
+      }
+    }
+
+    return entries
+  } catch {
+    return []
+  }
+}

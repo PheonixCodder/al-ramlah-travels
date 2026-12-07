@@ -74,7 +74,11 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 58  | Spec 0034 · Slice B Public Funnel, Portals, Vouchers & SEO Integrity                                                                                                                        | Slice 54   | done   |
 | 59  | Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle                                                                                                                     | Slice 55   | done   |
 | 60  | Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs                                                                                                                | Slice 56   | done   |
-| 61  | Spec 0037 · Slice E PII-Safe Production Observability & Funnel Analytics                                                                                                                    | Slice 57   | done   |
+| 61  | Spec 0037 · Slice E PII-Safe Production Observability & Funnel Analytics                                                                                                                    | Slice 57   | done        |
+| 62  | Spec 0038 · Entity Graph Repair, Search Console / IndexNow Verification & Canonical Package Sitemap Engine                                                                                  | Slice 58   | done   |
+| 63  | Spec 0039 · Programmatic Umrah Facet Spokes (City × Duration / Month / Tier) & Individual Haramain Hotel Pages                                                                              | Slice 59   | done   |
+| 64  | Spec 0040 · Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh                                                                                      | Slice 60   | done   |
+| 65  | Spec 0041 · SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel                                                                                        | Slice 61   | done   |
 
 ## Foundations
 
@@ -969,6 +973,70 @@ spec [0037](docs/specs/0037-pii-safe-observability-and-funnel-analytics.md) · c
   - [x] Milestone 4 (`M4` `<Suspense>` `PostHogPublicProvider` & 5 Non-PII Conversion Funnels)
 - [x] Verify it: `/check verify Slice E PII-Safe Production Observability & Funnel Analytics`
 - [x] Test it: `/test Slice E PII-Safe Production Observability & Funnel Analytics` ([slice-e-observability-and-privacy.test.tsx](tests/unit/slice-e-observability-and-privacy.test.tsx))
+
+## Slice 58: Entity Graph Repair, Search Console / IndexNow Verification & Canonical Package Sitemap Engine
+
+### 62. Slice 58 · Spec 0038 · Entity Graph Repair, Search Console / IndexNow Verification & Canonical Package Sitemap Engine · done · Beta
+
+Repair live `agency_settings` social and Google Business Profile CID URLs plus Askari 10 `GeoCoordinates` in `TravelAgency` JSON-LD `sameAs`, deduplicate `/group-tickets` corridor slugs in `sitemap.xml`, promote canonical-deduplicated vendor-synced Umrah package combinations into `sitemap.xml` with sibling date-clone canonicalization, and wire Google Search Console / Bing verification meta tags plus dynamic `/:key.txt` IndexNow verification and automated IndexNow pings on publish and sync.
+**Done when:** `TravelAgency` JSON-LD includes verified `sameAs` + GBP CID + 5-decimal `GeoCoordinates`, Migration `0011` heals stale social/maps rows, `sitemap.xml` has zero duplicate URLs and exposes canonical-deduplicated active packages, `/api/indexnow-key` serves `/:key.txt`, and `slices-58-61-seo-serp-and-social.test.tsx` passes.
+spec [0038](docs/specs/0038-entity-graph-search-console-and-canonical-sitemap.md) · code in `drizzle/0011_repair_agency_social_and_gbp_urls.sql`, `lib/constants/brand.ts`, `lib/seo/`, `app/sitemap.ts`, `app/api/indexnow-key/`, `next.config.ts`
+
+- [x] Design it (spec): `/architect Entity Graph Repair, Search Console / IndexNow Verification & Canonical Package Sitemap Engine` ([0038](docs/specs/0038-entity-graph-search-console-and-canonical-sitemap.md))
+- [x] Build it: `/develop Entity Graph Repair, Search Console / IndexNow Verification & Canonical Package Sitemap Engine`
+  - [x] Milestone 1 (`M1` Migration `0011`, Canonical `sameAs` Auto-Heal, GBP CID & Askari 10 `GeoCoordinates`)
+  - [x] Milestone 2 (`M2` GSC/Bing Verification Meta, `/:key.txt` IndexNow Route & Sync/Studio Auto-Pings)
+  - [x] Milestone 3 (`M3` Corridor Slug Dedup & Canonical-Deduplicated Synced Package Sitemap Promotion)
+- [x] Verify it: `/check verify Entity Graph Repair, Search Console / IndexNow Verification & Canonical Package Sitemap Engine`
+- [x] Test it: `/test Entity Graph Repair, Search Console / IndexNow Verification & Canonical Package Sitemap Engine` ([slices-58-61-seo-serp-and-social.test.tsx](tests/unit/slices-58-61-seo-serp-and-social.test.tsx))
+
+## Slice 59: Programmatic Umrah Facet Spokes & Individual Haramain Hotel Pages
+
+### 63. Slice 59 · Spec 0039 · Programmatic Umrah Facet Spokes (City × Duration / Month / Tier) & Individual Haramain Hotel Pages · done · Beta
+
+Launch whitelisted programmatic Umrah facet spokes (`/umrah-packages/from-[city]/[facet]` across Durations `7-days`, `10-days`, `15-days` [13–16d smart match], `21-days`, `28-days`, rolling active PKT Months, and Tiers `economy`, `3-star`, `4-star`, `5-star`) plus individual Haramain hotel spokes (`/hotels/[city]/[hotelSlug]`) with live DB PKR price floors, flight matrices, `>= 50%` 4-gram Jaccard content uniqueness, crawlable `<Link>` facet pill bars, and zero empty doorway indexing.
+**Done when:** `/umrah-packages/from-lahore/15-days` and all active `City × Facet` and `/hotels/[city]/[hotelSlug]` spokes render static/ISR (`revalidate = 3600`) with penalty-free JSON-LD, pass `GB-01`..`GB-06` and Hallmark `sloplint`, and `noIndex` empty facets cleanly.
+spec [0039](docs/specs/0039-programmatic-umrah-facets-and-hotel-spokes.md) · code in `lib/seo/umrah-facets.ts`, `lib/seo/hotel-spokes.ts`, `app/(public)/umrah-packages/from-[city]/[facet]/`, `app/(public)/hotels/[city]/[hotelSlug]/`, `components/seo/`
+
+- [x] Design it (spec): `/architect Programmatic Umrah Facet Spokes & Individual Haramain Hotel Pages` ([0039](docs/specs/0039-programmatic-umrah-facets-and-hotel-spokes.md))
+- [x] Build it: `/develop Programmatic Umrah Facet Spokes & Individual Haramain Hotel Pages`
+  - [x] Milestone 1 (`M1` Whitelisted `umrah-facets.ts` Taxonomy, `15-days` [13–16d] Smart Matcher & Anti-Doorway Guard)
+  - [x] Milestone 2 (`M2` `/umrah-packages/from-[city]/[facet]` Route, Upgraded Gateway CTR Titles & Facet `<Link>` Bars)
+  - [x] Milestone 3 (`M3` Individual `/hotels/[city]/[hotelSlug]` Pages with Live Package Cross-Links & `Hotel` JSON-LD)
+- [x] Verify it: `/check verify Programmatic Umrah Facet Spokes & Individual Haramain Hotel Pages`
+- [x] Test it: `/test Programmatic Umrah Facet Spokes & Individual Haramain Hotel Pages` ([slices-58-61-seo-serp-and-social.test.tsx](tests/unit/slices-58-61-seo-serp-and-social.test.tsx))
+
+## Slice 60: Topical Authority `/guides` Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh
+
+### 64. Slice 60 · Spec 0040 · Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh · done · Beta
+
+Build the Haramain `Read`-mode `/guides` hub and `/guides/[slug]` editorial authority cluster seeded with 15 non-cannibalizing Lahore, Pakistan, and Diaspora Umrah guides (`Article` + `FAQPage` + `BreadcrumbList` JSON-LD, `<ArabicText>`, live DB PKR rate snapshot sidebar, `1200×630` article OG cards, `llms.txt` citation index, and bidirectional spoke ↔ guide contextual links).
+**Done when:** `/guides` and all 15 `/guides/[slug]` routes prerender statically (`revalidate = 3600`), pass `GB-01`..`GB-06` and Hallmark `sloplint`, expose `llms.txt` entries, and push contextual `<Link>` anchors into `/umrah-packages/from-lahore/15-days`, `/umrah-packages/from-[city]`, and `/custom-umrah`.
+spec [0040](docs/specs/0040-topical-authority-guides-and-link-mesh.md) · code in `lib/seo/guides-catalog.ts`, `app/(public)/guides/`, `components/seo/`, `components/layout/`, `public/llms.txt`
+
+- [x] Design it (spec): `/architect Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh` ([0040](docs/specs/0040-topical-authority-guides-and-link-mesh.md))
+- [x] Build it: `/develop Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh`
+  - [x] Milestone 1 (`M1` 15-Guide Structured Catalog `guides-catalog.ts` & `Article` JSON-LD Builder)
+  - [x] Milestone 2 (`M2` `Read`-Mode `/guides` Hub, `/guides/[slug]` Article View, Live PKR Sidebar & `1200×630` OG Cards)
+  - [x] Milestone 3 (`M3` Header/Footer/`llms.txt`/Sitemap Integration & `<RelatedGuidesStrip />` Internal Link Mesh)
+- [x] Verify it: `/check verify Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh`
+- [x] Test it: `/test Topical Authority /guides Hub, 15 Seeded Lahore/Pakistan Umrah Guides & Internal Link Mesh` ([slices-58-61-seo-serp-and-social.test.tsx](tests/unit/slices-58-61-seo-serp-and-social.test.tsx))
+
+## Slice 61: SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel
+
+### 65. Slice 61 · Spec 0041 · SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel · done · Beta
+
+Add a 1-click *"SEO Package Spotlight"* generator in `/admin/campaigns?tab=social` turning live PostgreSQL Umrah facets (`15 Days from Lahore`, `21 Days Economy`, monthly departures) into Google-SERP-optimized Google Business Profile (`gmb`) Offer/Update posts and Instagram/Facebook/YouTube/TikTok captions with UTM-tagged canonical spoke URLs and Askari 10 NAP blocks, plus an `"seo_entity_graph"` readiness card on `/admin/settings?tab=health`.
+**Done when:** staff can generate wholesale-redacted Core 5 + GBP SEO spotlight drafts from live package inventory in `/admin/campaigns?tab=social`, `/admin/settings?tab=health` reports GSC/IndexNow/sameAs/OAuth readiness, and unit + `sloplint` checks pass.
+spec [0041](docs/specs/0041-seo-social-gbp-spotlight-and-readiness.md) · code in `lib/social/seo-social-spotlight.ts`, `app/actions/seo-social-spotlight.ts`, `components/admin/campaigns/`, `components/admin/hubs/campaigns-hub-client.tsx`, `components/admin/settings/`
+
+- [x] Design it (spec): `/architect SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel` ([0041](docs/specs/0041-seo-social-gbp-spotlight-and-readiness.md))
+- [x] Build it: `/develop SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel`
+  - [x] Milestone 1 (`M1` Wholesale-Safe `seo-social-spotlight.ts` Generator & Server Action)
+  - [x] Milestone 2 (`M2` 1-Click `"SEO Package Spotlight"` Dialog in `/admin/campaigns?tab=social`)
+  - [x] Milestone 3 (`M3` `"seo_entity_graph"` Readiness Audit Card in `/admin/settings?tab=health`)
+- [x] Verify it: `/check verify SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel`
+- [x] Test it: `/test SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel` ([slices-58-61-seo-serp-and-social.test.tsx](tests/unit/slices-58-61-seo-serp-and-social.test.tsx))
 
 ## Deferred
 

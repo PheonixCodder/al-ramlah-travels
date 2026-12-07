@@ -29,11 +29,12 @@ import {
 import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { getUmrahGatewayCorridorPageData } from "@/lib/seo/corridor-queries"
 import { buildUmrahPackageJsonLd, JsonLd } from "@/lib/seo/json-ld"
-import { buildPublicMetadata } from "@/lib/seo/metadata"
+import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
   getPublicGroupPackageBySlug,
   getPublicGroupPackageSlugs,
+  resolveUmrahPackageSeoIndexing,
   type PublicGroupPackageDto,
 } from "@/lib/seo/public-queries"
 import {
@@ -131,7 +132,44 @@ export async function generateMetadata({
     })
   }
 
-  return buildUmrahPackageSlugMetadata(pkg)
+  const baseMeta = buildUmrahPackageSlugMetadata(pkg)
+  const seoResolution = await resolveUmrahPackageSeoIndexing(pkg.slug, pkg)
+  const selfPath = `/umrah-packages/${pkg.slug}`
+
+  if (seoResolution.canonicalPath === selfPath && !seoResolution.noIndex) {
+    return baseMeta
+  }
+
+  const canonicalUrl = `${CANONICAL_ORIGIN}${seoResolution.canonicalPath}`
+  return {
+    ...baseMeta,
+    alternates: {
+      canonical: canonicalUrl,
+    },
+    ...(baseMeta.openGraph
+      ? {
+          openGraph: {
+            ...baseMeta.openGraph,
+            url: canonicalUrl,
+          },
+        }
+      : {}),
+    ...(seoResolution.noIndex
+      ? {
+          robots: {
+            index: false,
+            follow: false,
+            noarchive: true,
+            nosnippet: true,
+            googleBot: {
+              index: false,
+              follow: false,
+              noimageindex: true,
+            },
+          },
+        }
+      : {}),
+  }
 }
 
 function formatDateBadge(iso: string | null | undefined): string {

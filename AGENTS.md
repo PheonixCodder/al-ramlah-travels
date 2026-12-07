@@ -96,4 +96,4 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - [lib/social/AGENTS.md](lib/social/AGENTS.md): Core 5 Social OAuth, PKCE/HKDF state, `OD-11` vendor audit gates & live-only analytics
 - [trigger/AGENTS.md](trigger/AGENTS.md): Trigger.dev Cloud v4 (`1` `schemaTask`, `2` bounded queues, `5` PKT crons & realtime hooks)
 
-_Synchronized with Spec 0037 (`Accepted` — Slice E PII-Safe Production Observability & Funnel Analytics)._
+_Synchronized with Specs 0038–0041 (`Accepted` — Slices 58–61 Entity Graph, Programmatic Umrah Facets & Hotels, 15 Authority Guides & SEO Social/GBP Spotlight)._

@@ -1,5 +1,10 @@
 import * as React from "react"
 import {
+  BRAND_GEO,
+  BRAND_MAPS_EMBED_URL,
+  normalizeCanonicalAgencySocialUrls,
+} from "@/lib/constants/brand"
+import {
   DEFAULT_COMPANY_INFO,
   normalizeWhatsappNumber,
   type CompanyInfo,
@@ -116,12 +121,25 @@ export function buildTravelAgencyJsonLd(
     ? toE164Phone(info.secondaryPhone)
     : null
 
-  const sameAs = [
-    info.facebookUrl,
-    info.instagramUrl,
-    info.youtubeUrl,
-    info.tiktokUrl,
-  ].filter(isHttpsUrl)
+  const normalizedLinks = normalizeCanonicalAgencySocialUrls({
+    facebookUrl: info.facebookUrl,
+    instagramUrl: info.instagramUrl,
+    youtubeUrl: info.youtubeUrl,
+    tiktokUrl: info.tiktokUrl,
+    mapsEmbedUrl: info.mapsEmbedUrl,
+  })
+
+  const sameAs = Array.from(
+    new Set(
+      [
+        normalizedLinks.facebookUrl,
+        normalizedLinks.instagramUrl,
+        normalizedLinks.youtubeUrl,
+        normalizedLinks.tiktokUrl,
+        BRAND_MAPS_EMBED_URL,
+      ].filter(isHttpsUrl)
+    )
+  )
 
   const identifiers: Array<Record<string, string>> = []
   const pushIdentifier = (name: string, val: string | null | undefined) => {
@@ -140,7 +158,9 @@ export function buildTravelAgencyJsonLd(
   pushIdentifier("IATA Accreditation Code", info.iataCode)
   pushIdentifier("FBR NTN", info.ntnNumber ?? info.ntn)
 
-  const streetAddress = (info.officeAddress || DEFAULT_COMPANY_INFO.officeAddress)
+  const streetAddress = (
+    info.officeAddress || DEFAULT_COMPANY_INFO.officeAddress
+  )
     .replace(/,\s*Pakistan$/i, "")
     .trim()
 
@@ -179,7 +199,12 @@ export function buildTravelAgencyJsonLd(
       postalCode: "54810",
       addressCountry: "PK",
     },
-    hasMap: info.mapsEmbedUrl || DEFAULT_COMPANY_INFO.mapsEmbedUrl,
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: BRAND_GEO.latitude,
+      longitude: BRAND_GEO.longitude,
+    },
+    hasMap: normalizedLinks.mapsEmbedUrl,
     openingHoursSpecification: [
       {
         "@type": "OpeningHoursSpecification",
@@ -405,7 +430,9 @@ export function buildUmrahPackageJsonLd(
             priceCurrency: "PKR",
             availability: availabilityUrl,
             url: canonicalUrl,
-            ...(earliestUpcomingDate ? { validThrough: earliestUpcomingDate } : {}),
+            ...(earliestUpcomingDate
+              ? { validThrough: earliestUpcomingDate }
+              : {}),
           })),
         }
       : undefined

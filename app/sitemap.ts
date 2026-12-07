@@ -3,28 +3,24 @@ import { eq, sql } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
+import { getAllGuideSitemapEntries } from "@/lib/seo/guides-catalog"
+import { getAllIndexableHotelSpokeSitemapEntries } from "@/lib/seo/hotel-spokes"
 import { CANONICAL_ORIGIN } from "@/lib/seo/metadata"
+import {
+  isEphemeralDateHashPackageSlug,
+  selectCanonicalIndexablePackages,
+} from "@/lib/seo/public-queries"
 import {
   ALL_PAKISTAN_GATEWAY_CITIES,
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
 } from "@/lib/seo/slugs"
+import { getAllIndexableUmrahFacetSitemapEntries } from "@/lib/seo/umrah-facets"
+
+export { isEphemeralDateHashPackageSlug }
 
 export const revalidate = 3600
 
 const FALLBACK_LAST_MODIFIED = new Date("2026-11-15T00:00:00.000Z")
-
-/**
- * Vendor-synced daily flight-date packages use ephemeral slugs ending in
- * `-YYYY-MM-DD-<hexhash>` (e.g. `14-day-umrah-lahore-sv-733-2026-12-07-60a313`).
- * Excluding them from `sitemap.xml` protects crawl budget on new domains so
- * search engines focus on evergreen hubs, city gateways, corridors, guides,
- * and curated packages.
- */
-const EPHEMERAL_DATE_HASH_SLUG_RE = /-20\d{2}-\d{2}-\d{2}-[0-9a-f]{4,}$/i
-
-export function isEphemeralDateHashPackageSlug(slug: string): boolean {
-  return EPHEMERAL_DATE_HASH_SLUG_RE.test(slug.trim())
-}
 
 interface SitemapFreshnessSnapshot {
   agencyUpdatedAt: Date
@@ -75,8 +71,7 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
       hotelMaxRows,
       ziyaratMaxRows,
       faqMaxRows,
-      pkgRows,
-      depMaxRows,
+      canonicalPackages,
     ] = await Promise.all([
       db
         .select({ updatedAt: schema.agencySettings.updatedAt })
@@ -120,44 +115,13 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
         })
         .from(schema.faqs)
         .where(eq(schema.faqs.isActive, true)),
-      db
-        .select({
-          id: schema.groupPackages.id,
-          slug: schema.groupPackages.slug,
-          updatedAt: schema.groupPackages.updatedAt,
-        })
-        .from(schema.groupPackages)
-        .where(eq(schema.groupPackages.isActive, true)),
-      db
-        .select({
-          packageId: schema.groupDepartures.packageId,
-          latest: sql<Date | null>`MAX(${schema.groupDepartures.updatedAt})`,
-        })
-        .from(schema.groupDepartures)
-        .groupBy(schema.groupDepartures.packageId),
+      selectCanonicalIndexablePackages(),
     ])
 
-    const depMaxByPkg = new Map<string, Date>()
-    for (const row of depMaxRows) {
-      depMaxByPkg.set(
-        row.packageId,
-        toSafeDate(row.latest, FALLBACK_LAST_MODIFIED)
-      )
-    }
-
-    const activePackages = pkgRows
-      .filter((pkg) => {
-        const trimmed = pkg.slug?.trim()
-        return Boolean(trimmed) && !isEphemeralDateHashPackageSlug(trimmed)
-      })
-      .map((pkg) => {
-        const pkgDate = toSafeDate(pkg.updatedAt, FALLBACK_LAST_MODIFIED)
-        const depDate = depMaxByPkg.get(pkg.id) ?? FALLBACK_LAST_MODIFIED
-        return {
-          slug: pkg.slug.trim(),
-          lastModified: maxDate(pkgDate, depDate),
-        }
-      })
+    const activePackages = canonicalPackages.map((pkg) => ({
+      slug: pkg.slug,
+      lastModified: toSafeDate(pkg.lastModified, FALLBACK_LAST_MODIFIED),
+    }))
 
     const makkahHotelRow = hotelMaxRows.find((r) => r.city === "makkah")
     const madinahHotelRow = hotelMaxRows.find((r) => r.city === "madinah")
@@ -208,11 +172,33 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
   }
 }
 
+function deduplicateSitemapEntries(
+  entries: MetadataRoute.Sitemap
+): MetadataRoute.Sitemap {
+  const seen = new Set<string>()
+  const unique: MetadataRoute.Sitemap = []
+  for (const entry of entries) {
+    const normalizedUrl = entry.url.trim()
+    if (!normalizedUrl || seen.has(normalizedUrl)) {
+      continue
+    }
+    seen.add(normalizedUrl)
+    unique.push({ ...entry, url: normalizedUrl })
+  }
+  return unique
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [snap, corridors] = await Promise.all([
-    loadSitemapFreshness(),
-    getPopularPublicTicketCorridors(100).catch(() => []),
-  ])
+  const [snap, corridors, facetEntries, hotelDetailEntries] = await Promise.all(
+    [
+      loadSitemapFreshness(),
+      getPopularPublicTicketCorridors(100).catch(() => []),
+      getAllIndexableUmrahFacetSitemapEntries().catch(() => []),
+      getAllIndexableHotelSpokeSitemapEntries().catch(() => []),
+    ]
+  )
+
+  const guideEntries = getAllGuideSitemapEntries()
 
   const homeLastMod = maxDate(
     snap.agencyUpdatedAt,
@@ -354,6 +340,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ]
 
+  const mappedFacetEntries: MetadataRoute.Sitemap = facetEntries.map((f) => ({
+    url: f.url,
+    lastModified: toSafeDate(f.lastModified, snap.umrahUpdatedAt),
+    changeFrequency: "daily",
+    priority: f.priority,
+  }))
+
+  const mappedHotelEntries: MetadataRoute.Sitemap = hotelDetailEntries.map(
+    (h) => ({
+      url: h.url,
+      lastModified: toSafeDate(h.lastModified, snap.makkahHotelsUpdatedAt),
+      changeFrequency: "weekly",
+      priority: h.priority,
+    })
+  )
+
   const packageEntries: MetadataRoute.Sitemap = snap.activePackages.map(
     (pkg) => ({
       url: `${CANONICAL_ORIGIN}/umrah-packages/${encodeURIComponent(pkg.slug)}`,
@@ -370,5 +372,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.86,
   }))
 
-  return [...staticAndHubEntries, ...packageEntries, ...corridorEntries]
+  return deduplicateSitemapEntries([
+    ...staticAndHubEntries,
+    ...mappedFacetEntries,
+    ...mappedHotelEntries,
+    ...guideEntries,
+    ...packageEntries,
+    ...corridorEntries,
+  ])
 }

@@ -15,6 +15,7 @@ const Image = (
 ) as React.ComponentType<ImageProps>
 import {
   ArrowRight,
+  BookOpen,
   Building2,
   ChevronDown,
   Clock,
@@ -70,6 +71,7 @@ export const HEADER_NAV_LINKS = [
   { title: "Custom Umrah", href: "/custom-umrah", icon: Sparkles },
   { title: "Umrah Visa", href: "/umrah-visa", icon: FileCheck },
   { title: "Hotels", href: "/hotels/makkah", icon: Building2 },
+  { title: "Pilgrim Guides", href: "/guides", icon: BookOpen },
   { title: "Hajj 2027", href: "/hajj-2027", icon: Layers },
   { title: "FAQ", href: "/faq", icon: HelpCircle },
   { title: "Contact", href: "/contact", icon: MessageCircle },
@@ -98,6 +100,11 @@ const EXPLORE_DROPDOWN_LINKS = [
     title: "Haramain Ziyarat",
     href: "/ziyarat",
     icon: Compass,
+  },
+  {
+    title: "Pilgrim Guides",
+    href: "/guides",
+    icon: BookOpen,
   },
   {
     title: "Pilgrim FAQs",
@@ -164,6 +171,7 @@ export function PublicHeader({
     Boolean(pathname) &&
     (pathname!.startsWith("/hotels/") ||
       pathname!.startsWith("/ziyarat") ||
+      pathname!.startsWith("/guides") ||
       pathname!.startsWith("/faq") ||
       pathname!.startsWith("/contact") ||
       pathname!.startsWith("/about"))

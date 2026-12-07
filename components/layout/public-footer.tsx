@@ -70,6 +70,14 @@ const UMRAH_AND_DEPARTURES_LINKS = [
   { label: "Custom Umrah Builder", href: "/custom-umrah" },
   { label: "Umrah from Lahore (LHE)", href: "/umrah-packages/from-lahore" },
   {
+    label: "15-Day Lahore Umrah Cost Guide",
+    href: "/guides/15-days-umrah-from-lahore-itinerary-and-cost-guide",
+  },
+  {
+    label: "21-Day Economy Umrah Planner",
+    href: "/guides/21-days-economy-umrah-from-pakistan-budget-planner",
+  },
+  {
     label: "Umrah from Islamabad (ISB)",
     href: "/umrah-packages/from-islamabad",
   },
@@ -111,6 +119,15 @@ const HARAMAIN_HOTELS_AND_AGENCY_LINKS = [
   { label: "Haramain Ziyarat Guide", href: "/ziyarat" },
   { label: "Sacred Makkah Ziyarat", href: "/ziyarat/makkah" },
   { label: "Sacred Madinah Ziyarat", href: "/ziyarat/madinah" },
+  { label: "Pilgrim Guides", href: "/guides" },
+  {
+    label: "Saudi Visa Bio App Guide",
+    href: "/guides/saudi-visa-bio-app-fingerprint-guide-pakistan",
+  },
+  {
+    label: "Nusuk Rawdah Permit Guide",
+    href: "/guides/nusuk-rawdah-permit-booking-guide-pakistani-pilgrims",
+  },
   { label: "About Al Ramlah Travels", href: "/about" },
   { label: "Contact Lahore Office", href: "/contact" },
   { label: "Pilgrim FAQs", href: "/faq" },

@@ -1,4 +1,8 @@
-import { BRAND_SOCIAL_URLS } from "@/lib/constants/brand"
+import {
+  BRAND_MAPS_EMBED_URL,
+  BRAND_SOCIAL_URLS,
+  normalizeCanonicalAgencySocialUrls,
+} from "@/lib/constants/brand"
 import { formatWhatsAppPhone } from "./phone"
 
 export interface AgencySettingsInput {
@@ -137,8 +141,7 @@ export const DEFAULT_COMPANY_INFO: ResolvedCompanyInfo = {
   supportEmail: "alramlahtravels@gmail.com",
   officeAddress: DEFAULT_OFFICE_ADDRESS,
   workingHours: "Monday to Saturday: 9:00 AM to 8:00 PM PKT",
-  mapsEmbedUrl:
-    "https://maps.google.com/?q=Sector+C+Askari+10+Airport+Road+Lahore+Cantt",
+  mapsEmbedUrl: BRAND_MAPS_EMBED_URL,
   sarToPkrRate: 75,
   hotlineDisplay: "+92 327 4029701 · +92 319 0462638",
   normalizedWhatsapp: "923274029701",
@@ -190,8 +193,14 @@ export function getCompanyInfo(
     dbSettings?.officeAddress?.trim() || DEFAULT_COMPANY_INFO.officeAddress
   const workingHours =
     dbSettings?.workingHours?.trim() || DEFAULT_COMPANY_INFO.workingHours
-  const mapsEmbedUrl =
-    dbSettings?.mapsEmbedUrl?.trim() || DEFAULT_COMPANY_INFO.mapsEmbedUrl
+  const normalizedLinks = normalizeCanonicalAgencySocialUrls({
+    facebookUrl: dbSettings?.facebookUrl,
+    instagramUrl: dbSettings?.instagramUrl,
+    youtubeUrl: dbSettings?.youtubeUrl,
+    tiktokUrl: dbSettings?.tiktokUrl,
+    mapsEmbedUrl: dbSettings?.mapsEmbedUrl,
+  })
+  const mapsEmbedUrl = normalizedLinks.mapsEmbedUrl
   const sarToPkrRate =
     typeof dbSettings?.sarToPkrRate === "number" && dbSettings.sarToPkrRate > 0
       ? dbSettings.sarToPkrRate
@@ -201,7 +210,8 @@ export function getCompanyInfo(
   const moraLicense = cleanOptionalText(dbSettings?.moraLicense)
   const iataCode = cleanOptionalText(dbSettings?.iataCode)
   const ntnNumber =
-    cleanOptionalText(dbSettings?.ntnNumber) ?? cleanOptionalText(dbSettings?.ntn)
+    cleanOptionalText(dbSettings?.ntnNumber) ??
+    cleanOptionalText(dbSettings?.ntn)
   const bankName = cleanOptionalText(dbSettings?.bankName)
   const accountTitle = cleanOptionalText(dbSettings?.accountTitle)
   const ibanVerified = dbSettings?.ibanVerified === true
@@ -209,20 +219,10 @@ export function getCompanyInfo(
     cleanOptionalText(dbSettings?.officialIban) ??
     cleanOptionalText(dbSettings?.iban)
   const officialIban = rawIban
-  const facebookUrl =
-    cleanOptionalText(dbSettings?.facebookUrl) ?? DEFAULT_COMPANY_INFO.facebookUrl
-  const rawInstagram = cleanOptionalText(dbSettings?.instagramUrl)
-  const instagramUrl =
-    !rawInstagram ||
-    /^https?:\/\/(www\.)?instagram\.com\/alramlahtravels\/?$/i.test(
-      rawInstagram
-    )
-      ? DEFAULT_COMPANY_INFO.instagramUrl
-      : rawInstagram
-  const youtubeUrl =
-    cleanOptionalText(dbSettings?.youtubeUrl) ?? DEFAULT_COMPANY_INFO.youtubeUrl
-  const tiktokUrl =
-    cleanOptionalText(dbSettings?.tiktokUrl) ?? DEFAULT_COMPANY_INFO.tiktokUrl
+  const facebookUrl = normalizedLinks.facebookUrl
+  const instagramUrl = normalizedLinks.instagramUrl
+  const youtubeUrl = normalizedLinks.youtubeUrl
+  const tiktokUrl = normalizedLinks.tiktokUrl
 
   const primaryDisplay = formatPkPhoneDisplay(primaryWhatsapp)
   const secondaryDisplay = secondaryPhone

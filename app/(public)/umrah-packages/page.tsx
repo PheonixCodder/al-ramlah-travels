@@ -3,6 +3,7 @@ import Link from "next/link"
 import { ArrowRight, Compass, MoonStar } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
+import { RelatedGuidesStrip } from "@/components/seo/related-guides-strip"
 import {
   buildUmrahHubJsonLd,
   buildUmrahHubMetadata,
@@ -16,6 +17,11 @@ import {
   ALL_PAKISTAN_GATEWAY_CITIES,
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
 } from "@/lib/seo/slugs"
+import {
+  getRollingMonthFacets,
+  UMRAH_DURATION_FACETS,
+  UMRAH_TIER_FACETS,
+} from "@/lib/seo/umrah-facets"
 import {
   parseUmrahBoardSearchParams,
   queryPublicUmrahFlightBoard,
@@ -45,6 +51,8 @@ export default async function UmrahPackagesHubPage(
     { label: "Home", href: "/" },
     { label: "Umrah Packages", href: "/umrah-packages" },
   ])
+  const rollingMonths = getRollingMonthFacets(new Date(), 4)
+  const featuredFacetCities = ["lahore", "karachi", "islamabad"] as const
 
   return (
     <div className="min-h-screen bg-background">
@@ -117,6 +125,62 @@ export default async function UmrahPackagesHubPage(
                   </Link>
                 )
               })}
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-border pt-5">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-base font-bold tracking-[-0.02em] text-foreground">
+                  Browse Umrah by Duration, Departure Month &amp; Hotel Tier
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Jump straight into filtered flight durations, upcoming PKT
+                  monthly batches, and Economy to 5-Star courtyard stays across
+                  top Pakistani gateways.
+                </p>
+              </div>
+
+              <nav
+                aria-label="Umrah packages by duration, departure month, and hotel tier"
+                className="flex flex-col gap-2.5"
+              >
+                <div className="flex flex-wrap gap-2">
+                  {UMRAH_DURATION_FACETS.flatMap((dur) =>
+                    featuredFacetCities.map((citySlug) => {
+                      const cityInfo = ALL_PAKISTAN_GATEWAY_CITIES[citySlug]
+                      return (
+                        <Link
+                          key={`${citySlug}-${dur.slug}`}
+                          href={`/umrah-packages/from-${citySlug}/${dur.slug}`}
+                          className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                        >
+                          {dur.label} Umrah from {cityInfo.cityName}
+                        </Link>
+                      )
+                    })
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {rollingMonths.map((monthFacet) => (
+                    <Link
+                      key={`lahore-${monthFacet.slug}`}
+                      href={`/umrah-packages/from-lahore/${monthFacet.slug}`}
+                      className="inline-flex min-h-8 items-center rounded-xl border border-gold-border bg-accent/45 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                    >
+                      {monthFacet.label} Lahore Umrah
+                    </Link>
+                  ))}
+                  {UMRAH_TIER_FACETS.map((tierFacet) => (
+                    <Link
+                      key={`lahore-${tierFacet.slug}`}
+                      href={`/umrah-packages/from-lahore/${tierFacet.slug}`}
+                      className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                    >
+                      {tierFacet.label} Lahore Umrah
+                    </Link>
+                  ))}
+                </div>
+              </nav>
             </div>
 
             <div className="flex flex-col justify-between gap-4 rounded-xl border border-gold-border bg-secondary/70 p-4 sm:flex-row sm:items-center sm:p-5">
@@ -208,6 +272,7 @@ export default async function UmrahPackagesHubPage(
           </section>
         </HaramainSectionReveal>
       </main>
+      <RelatedGuidesStrip spokeKey="packages" />
     </div>
   )
 }

@@ -199,21 +199,21 @@ const CITY_METADATA_MAP: Record<
   { title: string; description: string; h1: string }
 > = {
   lahore: {
-    title: "Umrah Packages from Lahore (LHE) 2027 | Al Ramlah Travels",
+    title: "15 & 21 Days Umrah from Lahore (LHE) | Al Ramlah Travels",
     description:
-      "Book direct & 1-stop Umrah packages from Allama Iqbal Airport Lahore (LHE) to Jeddah & Madinah with Askari 10 concierge support and fixed PKR batches.",
+      "Compare 15 & 21 days Umrah packages from Lahore (LHE) to Jeddah & Madinah with verified Haramain hotels, Askari 10 support, Saudi visa & fixed PKR fares.",
     h1: "Umrah Packages from Lahore (Allama Iqbal International Airport — LHE)",
   },
   karachi: {
-    title: "Umrah Packages from Karachi (KHI) 2027 | Al Ramlah Travels",
+    title: "15 & 21 Days Umrah from Karachi (KHI) | Al Ramlah Travels",
     description:
-      "Explore Umrah packages from Jinnah International Airport Karachi (KHI) with Saudia, PIA & Gulf carriers, Haramain courtyard hotels, and live PKR seats.",
+      "Explore 15 & 21 days Umrah packages from Karachi (KHI) with Saudia, PIA & Gulf carriers, Haramain courtyard hotels, Saudi e-visa & transparent PKR tiers.",
     h1: "Umrah Packages from Karachi (Jinnah International Airport — KHI)",
   },
   islamabad: {
-    title: "Umrah Packages from Islamabad (ISB) | Al Ramlah Travels",
+    title: "15 & 21 Days Umrah from Islamabad (ISB) | Al Ramlah Travels",
     description:
-      "Depart from Islamabad International Airport (ISB) on curated family & executive Umrah packages with Madinah-first or Jeddah-entry routes & Saudi visas.",
+      "Book 15 & 21 days Umrah packages from Islamabad International (ISB) with direct flights, Madinah-first or Jeddah routes, Haramain stays & fixed PKR rates.",
     h1: "Umrah Packages from Islamabad & Rawalpindi (ISB Gateway)",
   },
 }

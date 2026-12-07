@@ -320,6 +320,10 @@ export function buildNextConfig(
           : "us"
       return [
         {
+          source: "/:key([A-Za-z0-9-]{16,128}).txt",
+          destination: "/api/indexnow-key?key=:key",
+        },
+        {
           source: "/ingest/static/:path*",
           destination: `https://${posthogRegion}-assets.i.posthog.com/static/:path*`,
         },

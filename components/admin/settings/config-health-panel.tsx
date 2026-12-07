@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Database,
   Cloud,
+  Globe,
   Mail,
   Share2,
   Cpu,
@@ -57,6 +58,8 @@ function getSubsystemIcon(id: ConfigSubsystemHealth["id"]) {
       return Server
     case "observability":
       return Activity
+    case "seo_entity_graph":
+      return Globe
   }
 }
 
@@ -112,8 +115,8 @@ export function ConfigHealthPanel({ initialSnapshot }: ConfigHealthPanelProps) {
           <p className="text-xs text-muted-foreground">
             Zero-secret readiness audit across PostgreSQL, AES-256-GCM Token
             Vault, Cloudflare R2, Resend, Core 5 Social OAuth, Trigger.dev, AI
-            Gateway, Multi-Vendor MCP Sync, and Production Observability. Secret
-            values are never transmitted to the browser.
+            Gateway, Multi-Vendor MCP Sync, Production Observability, and SEO
+            Entity Graph. Secret values are never transmitted to the browser.
           </p>
         </div>
 
@@ -122,7 +125,7 @@ export function ConfigHealthPanel({ initialSnapshot }: ConfigHealthPanelProps) {
           variant="outline"
           onClick={handleRefresh}
           disabled={isRefreshing}
-          className="shrink-0 cursor-pointer gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="shrink-0 cursor-pointer gap-2 active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <RefreshCw
             className={cn(
@@ -141,7 +144,7 @@ export function ConfigHealthPanel({ initialSnapshot }: ConfigHealthPanelProps) {
         </div>
       )}
 
-      {/* 8-Subsystem Grid */}
+      {/* Subsystem Readiness Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {snapshot.subsystems.map((sub) => {
           const Icon = getSubsystemIcon(sub.id)

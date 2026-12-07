@@ -6,6 +6,7 @@ import { recordAuditLog } from "@/lib/audit-log"
 import { getAuthenticatedAdminOrNull } from "@/lib/auth-guard"
 import { ingestVendorSyncPayloadTx } from "@/lib/domain/vendor-sync"
 import { enforceRateLimit, extractClientIp } from "@/lib/rate-limit"
+import { notifyIndexNow } from "@/lib/seo/indexnow"
 import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
 import { alRamlahVendorSyncPayloadV2Schema } from "@/lib/validations/vendor-sync"
 
@@ -177,6 +178,20 @@ export async function POST(request: Request) {
         // Safe no-op outside Next.js incremental cache runtime
       }
       revalidatePublicSeoPaths()
+
+      const indexNowPaths: string[] = []
+      if (
+        summary.autoPublishedPackages > 0 ||
+        summary.autoUpdatedPackages > 0
+      ) {
+        indexNowPaths.push("/umrah-packages")
+      }
+      if (summary.autoPublishedTickets > 0 || summary.autoUpdatedTickets > 0) {
+        indexNowPaths.push("/group-tickets")
+      }
+      if (indexNowPaths.length > 0) {
+        void notifyIndexNow(indexNowPaths).catch(() => undefined)
+      }
     }
 
     return NextResponse.json(

@@ -34,11 +34,14 @@ if (migrationDatabaseUrl) {
     host = ""
   }
   if (
-    (host === "neon.tech" || host.endsWith(".neon.tech")) &&
+    (host === "neon.tech" ||
+      host.endsWith(".neon.tech") ||
+      host === "aivencloud.com" ||
+      host.endsWith(".aivencloud.com")) &&
     process.env.ALLOW_PRODUCTION_MIGRATION !== "true"
   ) {
     throw new Error(
-      `REFUSED: drizzle.config.ts blocked target Neon host "${host}". ` +
+      `REFUSED: drizzle.config.ts blocked target production host "${host}". ` +
         `Use .env.audit (127.0.0.1:54329) or explicitly set ALLOW_PRODUCTION_MIGRATION=true.`
     )
   }

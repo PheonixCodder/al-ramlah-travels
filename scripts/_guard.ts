@@ -80,6 +80,8 @@ export function assertSafeScriptTarget(
   const isLocal =
     hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1"
   const isNeon = hostname.endsWith(".neon.tech") || hostname === "neon.tech"
+  const isAiven =
+    hostname.endsWith(".aivencloud.com") || hostname === "aivencloud.com"
   const isProdNodeEnv = process.env.NODE_ENV === "production"
 
   const confirmArg = argv.find((arg) => arg.startsWith("--confirm-env="))
@@ -87,13 +89,15 @@ export function assertSafeScriptTarget(
     ? confirmArg.slice("--confirm-env=".length).trim().toLowerCase()
     : ""
 
-  if (isNeon || !isLocal || isProdNodeEnv) {
+  if (isNeon || isAiven || !isLocal || isProdNodeEnv) {
     if (confirmedHost !== hostname) {
       const reason = isNeon
         ? "remote Neon database"
-        : isProdNodeEnv
-          ? "NODE_ENV=production"
-          : "non-local database host"
+        : isAiven
+          ? "remote Aiven database"
+          : isProdNodeEnv
+            ? "NODE_ENV=production"
+            : "non-local database host"
       throw new UnsafeScriptTargetError(hostname, reason)
     }
   }
@@ -159,11 +163,13 @@ export async function withScriptPgClient<T>(
   connectionString: string,
   fn: (client: pg.PoolClient) => Promise<T>
 ): Promise<T> {
-  const pool = new pg.Pool({
-    connectionString,
-    max: 2,
-    connectionTimeoutMillis: 10_000,
-  })
+  const { buildNodePgPoolConfig } = await import("../db/index")
+  const pool = new pg.Pool(
+    buildNodePgPoolConfig(connectionString, {
+      max: 2,
+      connectionTimeoutMillis: 15_000,
+    })
+  )
   try {
     const client = await pool.connect()
     try {

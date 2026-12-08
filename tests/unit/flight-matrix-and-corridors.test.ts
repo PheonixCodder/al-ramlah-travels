@@ -1,5 +1,6 @@
 import "../setup/hermetic-env"
 import { describe, expect, it } from "vitest"
+import { buildNodePgPoolConfig, isAivenCloudUrl } from "@/db"
 import {
   buildNeutralPackageBatchCode,
   buildNeutralTicketCode,
@@ -138,5 +139,24 @@ describe("Full-Catalog Flight-Matrix Engine, Corridor Routing & Vendor Anonymiza
     expect(
       sanitizeVendorFreeText("20 Days SAER.PK Package via UpSky")
     ).not.toMatch(/saer|upsky/i)
+  })
+
+  it("configures Aiven PostgreSQL pools with stripped sslmode, TLS encryption, and constrained max connections", () => {
+    const aivenSample =
+      "postgres://testuser:testpass@pg-fixture.example.aivencloud.com:11487/defaultdb?sslmode=require"
+    expect(isAivenCloudUrl(aivenSample)).toBe(true)
+
+    const aivenCfg = buildNodePgPoolConfig(aivenSample)
+    expect(aivenCfg.connectionString).not.toContain("sslmode=")
+    expect(aivenCfg.ssl).toEqual({ rejectUnauthorized: false })
+    expect(aivenCfg.max).toBe(2)
+    expect(aivenCfg.idleTimeoutMillis).toBe(5_000)
+    expect(aivenCfg.allowExitOnIdle).toBe(true)
+
+    const localCfg = buildNodePgPoolConfig(
+      "postgresql://postgres:postgres@127.0.0.1:54329/alramlah_audit"
+    )
+    expect(localCfg.ssl).toBeUndefined()
+    expect(localCfg.max).toBe(10)
   })
 })

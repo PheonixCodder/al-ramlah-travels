@@ -7,6 +7,7 @@ import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres"
 import { migrate as migrateNodePg } from "drizzle-orm/node-postgres/migrator"
 import pg from "pg"
 import ws from "ws"
+import { buildNodePgPoolConfig } from "./index"
 import {
   assertSafeScriptTarget,
   loadSafeScriptEnv,
@@ -57,11 +58,12 @@ export async function runMigrations(options?: {
       await pool.end()
     }
   } else {
-    const pool = new pg.Pool({
-      connectionString,
-      max: 1,
-      connectionTimeoutMillis: 15_000,
-    })
+    const pool = new pg.Pool(
+      buildNodePgPoolConfig(connectionString, {
+        max: 1,
+        connectionTimeoutMillis: 20_000,
+      })
+    )
     try {
       const db = drizzleNodePg(pool)
       await migrateNodePg(db, { migrationsFolder: MIGRATIONS_FOLDER })

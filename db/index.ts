@@ -24,6 +24,94 @@ export function isNeonServerlessUrl(connectionString: string): boolean {
   }
 }
 
+export function isAivenCloudUrl(connectionString: string): boolean {
+  try {
+    const parsed = new URL(connectionString)
+    const host = parsed.hostname.toLowerCase()
+    return host === "aivencloud.com" || host.endsWith(".aivencloud.com")
+  } catch {
+    return false
+  }
+}
+
+export function buildNodePgPoolConfig(
+  connectionString: string,
+  overrides?: Partial<pg.PoolConfig>
+): pg.PoolConfig {
+  let normalizedUrl = connectionString
+  let sslConfig: pg.PoolConfig["ssl"] = undefined
+  let isConstrainedPool = Boolean(process.env.VERCEL)
+
+  try {
+    const parsed = new URL(connectionString)
+    const host = parsed.hostname.toLowerCase()
+    const isLocal =
+      host === "127.0.0.1" || host === "localhost" || host === "::1"
+    const isAiven =
+      host === "aivencloud.com" || host.endsWith(".aivencloud.com")
+    const isManagedTlsHost =
+      isAiven ||
+      host.endsWith(".supabase.co") ||
+      host.endsWith(".supabase.com") ||
+      host.endsWith(".rlwy.net") ||
+      host.endsWith(".render.com")
+
+    if (isAiven) {
+      isConstrainedPool = true
+    }
+
+    const rawSslMode = parsed.searchParams.get("sslmode")?.trim().toLowerCase()
+    const wantsTls =
+      !isLocal &&
+      ((rawSslMode !== undefined && rawSslMode !== "disable") ||
+        isManagedTlsHost)
+
+    if (wantsTls) {
+      // Strip sslmode from URL so pg-connection-string does not overwrite explicit `ssl` options
+      parsed.searchParams.delete("sslmode")
+      parsed.searchParams.delete("sslrootcert")
+      normalizedUrl = parsed.toString()
+
+      const configuredCa = process.env.DATABASE_SSL_CA?.trim()
+      if (configuredCa) {
+        sslConfig = {
+          rejectUnauthorized: true,
+          ca: configuredCa,
+        }
+      } else if (rawSslMode === "verify-full" && !isAiven) {
+        sslConfig = { rejectUnauthorized: true }
+      } else {
+        sslConfig = { rejectUnauthorized: false }
+      }
+    }
+  } catch {
+    // Keep raw connectionString when URL parsing is not applicable
+  }
+
+  const envPoolMax = Number.parseInt(process.env.PG_POOL_MAX ?? "", 10)
+  const resolvedMax =
+    overrides?.max ??
+    (Number.isFinite(envPoolMax) && envPoolMax >= 1
+      ? envPoolMax
+      : isConstrainedPool
+        ? 2
+        : 10)
+
+  const resolvedSsl =
+    overrides?.ssl !== undefined ? overrides.ssl : sslConfig
+
+  return {
+    ...overrides,
+    connectionString: overrides?.connectionString ?? normalizedUrl,
+    ...(resolvedSsl !== undefined ? { ssl: resolvedSsl } : {}),
+    max: resolvedMax,
+    idleTimeoutMillis:
+      overrides?.idleTimeoutMillis ?? (isConstrainedPool ? 5_000 : 30_000),
+    connectionTimeoutMillis: overrides?.connectionTimeoutMillis ?? 15_000,
+    allowExitOnIdle: overrides?.allowExitOnIdle ?? isConstrainedPool,
+  }
+}
+
 function resolveConnectionString(): string {
   const configured =
     process.env.DATABASE_URL_POOLED?.trim() ||
@@ -77,12 +165,7 @@ export function createDatabaseClient(
     }
   }
 
-  const pool = new pg.Pool({
-    connectionString,
-    max: 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
-  })
+  const pool = new pg.Pool(buildNodePgPoolConfig(connectionString))
   // Prevent unhandled pool idle socket errors from crashing the Node process
   pool.on("error", () => {
     // Logged at query boundary if next query fails

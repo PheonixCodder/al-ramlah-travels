@@ -11,6 +11,13 @@
 export const BRAND_NAME = "Al Ramlah Travels"
 export const BRAND_LEGAL_NAME = "Al Ramlah Travels"
 export const BRAND_ARABIC_NAME = "سفريات الرملة"
+export const BRAND_ALTERNATE_NAMES = [
+  "Alramlah Travels",
+  "Al-Ramlah Travels",
+  "Al Ramlah Travel",
+  "Alramlah Travel",
+  "سفريات الرملة",
+] as const
 export const BRAND_TAGLINE = "Where Purpose Meets Excellence"
 
 export const BRAND_OFFICE_ADDRESS =

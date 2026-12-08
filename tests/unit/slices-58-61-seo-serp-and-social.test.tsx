@@ -29,7 +29,10 @@ import {
   slugifyHotelName,
   type HotelDetailSpokeData,
 } from "@/lib/seo/hotel-spokes"
-import { buildTravelAgencyJsonLd } from "@/lib/seo/json-ld"
+import {
+  buildTravelAgencyJsonLd,
+  buildWebSiteJsonLd,
+} from "@/lib/seo/json-ld"
 import { buildPublicMetadata } from "@/lib/seo/metadata"
 import {
   bucketUmrahDurationDays,
@@ -86,6 +89,9 @@ describe("Slices 58–61 (Specs 0038–0041): SERP Footprint, Facets, Authority 
     expect(sameAs).toContain(BRAND_SOCIAL_URLS.facebook)
     expect(sameAs).toContain(BRAND_MAPS_EMBED_URL)
     expect(sameAs).not.toContain("https://instagram.com/alramlahtravels")
+    expect(jsonLd.alternateName).toContain("Alramlah Travels")
+    expect(jsonLd.alternateName).toContain("Al-Ramlah Travels")
+    expect(buildWebSiteJsonLd().alternateName).toContain("Alramlah Travels")
 
     const migrationSqlPath = path.join(
       process.cwd(),
@@ -339,6 +345,10 @@ describe("Slices 58–61 (Specs 0038–0041): SERP Footprint, Facets, Authority 
     expect(dur15).toBeDefined()
     expect(dur15?.minDays).toBe(13)
     expect(dur15?.maxDays).toBe(16)
+    expect(facetsMod.isEvergreenCoreUmrahFacet("lahore", { kind: "duration" })).toBe(true)
+    expect(facetsMod.isEvergreenCoreUmrahFacet("karachi", { kind: "tier" })).toBe(true)
+    expect(facetsMod.isEvergreenCoreUmrahFacet("lahore", { kind: "month" })).toBe(false)
+    expect(facetsMod.isEvergreenCoreUmrahFacet("multan", { kind: "duration" })).toBe(false)
 
     const lahore = ALL_PAKISTAN_GATEWAY_CITIES.lahore
     expect(lahore.airportCode).toBe("LHE")

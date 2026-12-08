@@ -1,5 +1,6 @@
 import * as React from "react"
 import {
+  BRAND_ALTERNATE_NAMES,
   BRAND_GEO,
   BRAND_MAPS_EMBED_URL,
   normalizeCanonicalAgencySocialUrls,
@@ -169,6 +170,7 @@ export function buildTravelAgencyJsonLd(
     "@type": "TravelAgency",
     "@id": ORGANIZATION_JSONLD_ID,
     name: info.agencyName || DEFAULT_COMPANY_INFO.agencyName,
+    alternateName: [...BRAND_ALTERNATE_NAMES],
     legalName:
       info.legalEntityName ||
       info.agencyName ||
@@ -256,6 +258,7 @@ export function buildWebSiteJsonLd(): Record<string, unknown> {
     "@id": WEBSITE_JSONLD_ID,
     url: CANONICAL_ORIGIN,
     name: DEFAULT_COMPANY_INFO.agencyName,
+    alternateName: [...BRAND_ALTERNATE_NAMES],
     inLanguage: "en-PK",
     publisher: {
       "@id": ORGANIZATION_JSONLD_ID,

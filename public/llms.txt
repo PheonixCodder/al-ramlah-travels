@@ -5,6 +5,7 @@
 ## Canonical Entity & Verified Contact (NAP)
 
 - **Brand Name**: Al Ramlah Travels (سفريات الرملة)
+- **Also Known As**: Alramlah Travels, Al-Ramlah Travels, Al Ramlah Travel
 - **Tagline**: Where Purpose Meets Excellence
 - **Headquarters Address**: Office No. 38, Street 1, Sector C, Askari 10, Airport Road, Lahore Cantt, Pakistan
 - **Primary WhatsApp & Hotline**: +92 327 4029701 (`https://wa.me/923274029701`)

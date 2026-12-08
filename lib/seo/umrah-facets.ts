@@ -211,6 +211,25 @@ export const UMRAH_TIER_FACETS: readonly UmrahTierFacetDefinition[] = [
   },
 ] as const
 
+const EVERGREEN_TIER_1_GATEWAY_SLUGS: ReadonlySet<PakistanGatewayCitySlug> =
+  new Set<PakistanGatewayCitySlug>(["lahore", "karachi", "islamabad"])
+
+/**
+ * Core Tier-1 gateway duration & hotel-tier spokes (`from-lahore/15-days`, etc.)
+ * carry 800+ words of unique editorial + prefilled Custom Builder + 308 expired-package
+ * redirect targets, so they remain indexable even between fixed airline group blocks.
+ * Ephemeral monthly facets and Tier-2 regional airports still require >= 1 active flight.
+ */
+export function isEvergreenCoreUmrahFacet(
+  gatewaySlug: PakistanGatewayCitySlug,
+  facet: Pick<UmrahFacetDefinition, "kind">
+): boolean {
+  return (
+    EVERGREEN_TIER_1_GATEWAY_SLUGS.has(gatewaySlug) &&
+    (facet.kind === "duration" || facet.kind === "tier")
+  )
+}
+
 const MONTH_FACET_REGEX =
   /^(january|february|march|april|may|june|july|august|september|october|november|december)-20(2[6-9]|3[0-5])$/
 
@@ -1411,7 +1430,9 @@ export const getUmrahFacetPageData = cache(
         : canonicalRawBoard.flights
 
     const stats = computeFacetStats(canonicalMatchedFlights)
-    const shouldIndex = stats.matchingFlightsCount >= 1
+    const shouldIndex =
+      isEvergreenCoreUmrahFacet(gateway.slug, facet) ||
+      stats.matchingFlightsCount >= 1
     const airlineBreakdown = computeAirlineBreakdown(canonicalMatchedFlights)
 
     const hasInteractiveOverride = Boolean(
@@ -1553,13 +1574,16 @@ export async function getAllIndexableUmrahFacetSitemapEntries(): Promise<
     for (const citySlug of ALL_PAKISTAN_GATEWAY_CITY_SLUGS) {
       const gateway = ALL_PAKISTAN_GATEWAY_CITIES[citySlug]
       const cityFlights = flightsByGateway.get(gateway.airportCode) ?? []
-      if (cityFlights.length === 0) continue
 
       for (const facet of allFacets) {
-        const hasActiveMatch = cityFlights.some((flight) =>
-          doesFlightMatchFacet(flight, facet, pkgById)
-        )
-        if (!hasActiveMatch) continue
+        const hasActiveMatch =
+          cityFlights.length > 0 &&
+          cityFlights.some((flight) =>
+            doesFlightMatchFacet(flight, facet, pkgById)
+          )
+        if (!hasActiveMatch && !isEvergreenCoreUmrahFacet(gateway.slug, facet)) {
+          continue
+        }
 
         entries.push({
           url: `${CANONICAL_ORIGIN}/umrah-packages/from-${gateway.slug}/${facet.slug}`,
@@ -1576,6 +1600,27 @@ export async function getAllIndexableUmrahFacetSitemapEntries(): Promise<
 
     return entries
   } catch {
-    return []
+    const fallbackEntries: Array<{
+      url: string
+      lastModified: Date
+      priority: number
+    }> = []
+    const fallbackDate = new Date("2026-12-08T00:00:00.000Z")
+    const evergreenFacets: UmrahFacetDefinition[] = [
+      ...UMRAH_DURATION_FACETS,
+      ...UMRAH_TIER_FACETS,
+    ]
+    for (const citySlug of ALL_PAKISTAN_GATEWAY_CITY_SLUGS) {
+      const gateway = ALL_PAKISTAN_GATEWAY_CITIES[citySlug]
+      for (const facet of evergreenFacets) {
+        if (!isEvergreenCoreUmrahFacet(gateway.slug, facet)) continue
+        fallbackEntries.push({
+          url: `${CANONICAL_ORIGIN}/umrah-packages/from-${gateway.slug}/${facet.slug}`,
+          lastModified: fallbackDate,
+          priority: facet.kind === "duration" ? 0.88 : 0.85,
+        })
+      }
+    }
+    return fallbackEntries
   }
 }

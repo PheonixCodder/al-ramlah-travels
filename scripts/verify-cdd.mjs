@@ -10,6 +10,7 @@ const SCRIPT_DIR =
   )
 const WEB_DIR = path.resolve(SCRIPT_DIR, "..")
 const REPO_ROOT = path.resolve(WEB_DIR, "..")
+const CONTENT_DIR = path.join(REPO_ROOT, "content")
 
 const PER_AGENTS_MAX_BYTES = 24_000
 const TOTAL_AGENTS_MAX_BYTES = 120_000
@@ -20,6 +21,22 @@ const VALID_SCOPE_STATUSES = new Set([
   "existing",
   "dropped",
 ])
+const VALID_CONTENT_STATUSES = new Set([
+  "planned",
+  "scripted",
+  "rendered",
+  "approved",
+  "scheduled",
+  "published",
+  "archived",
+])
+const REQUIRED_CONTENT_PLATFORMS = [
+  "instagram",
+  "facebook",
+  "youtube",
+  "tiktok",
+  "gbp",
+]
 const WALK_SKIP_DIRS = new Set([
   "node_modules",
   ".next",
@@ -175,7 +192,7 @@ function checkRulesBudgetAndLinks() {
   const failures = []
   const dirMap = new Map()
 
-  for (const requiredDir of [REPO_ROOT, WEB_DIR]) {
+  for (const requiredDir of [REPO_ROOT, WEB_DIR, CONTENT_DIR]) {
     dirMap.set(requiredDir, {
       dirPath: requiredDir,
       hasAgents: hasExactCaseFile(requiredDir, "AGENTS.md"),
@@ -185,6 +202,7 @@ function checkRulesBudgetAndLinks() {
 
   const discoveredWeb = []
   collectGovernanceDirs(WEB_DIR, discoveredWeb)
+  collectGovernanceDirs(CONTENT_DIR, discoveredWeb)
   for (const item of discoveredWeb) {
     dirMap.set(item.dirPath, item)
   }
@@ -249,6 +267,7 @@ function checkSkillsRegistryAndFrontmatter() {
   const failures = []
   const skillsJsonPath = path.join(REPO_ROOT, ".agents", "skills.json")
   const canonicalSkillsDir = path.join(WEB_DIR, ".agents", "skills")
+  const mountedSkillDirs = []
 
   if (!fs.existsSync(skillsJsonPath)) {
     failures.push("Missing ../.agents/skills.json")
@@ -256,11 +275,15 @@ function checkSkillsRegistryAndFrontmatter() {
     try {
       const parsed = JSON.parse(readUtf8(skillsJsonPath))
       const entries = Array.isArray(parsed.entries) ? parsed.entries : []
-      const resolvesToCanonical = entries.some((entry) => {
-        if (!entry || typeof entry.path !== "string") return false
-        const resolved = path.resolve(REPO_ROOT, entry.path)
-        return path.normalize(resolved).toLowerCase() === path.normalize(canonicalSkillsDir).toLowerCase()
-      })
+      for (const entry of entries) {
+        if (!entry || typeof entry.path !== "string") continue
+        mountedSkillDirs.push(path.resolve(REPO_ROOT, entry.path))
+      }
+      const resolvesToCanonical = mountedSkillDirs.some(
+        (resolved) =>
+          path.normalize(resolved).toLowerCase() ===
+          path.normalize(canonicalSkillsDir).toLowerCase()
+      )
       if (!resolvesToCanonical) {
         failures.push(
           `../.agents/skills.json does not resolve to ${relToRepo(canonicalSkillsDir)}`
@@ -271,27 +294,35 @@ function checkSkillsRegistryAndFrontmatter() {
     }
   }
 
-  let skillDirs = []
-  if (!fs.existsSync(canonicalSkillsDir)) {
-    failures.push(`Missing canonical skills directory ${relToRepo(canonicalSkillsDir)}`)
-  } else {
-    skillDirs = fs
-      .readdirSync(canonicalSkillsDir, { withFileTypes: true })
+  const dirsToVerify =
+    mountedSkillDirs.length > 0 ? mountedSkillDirs : [canonicalSkillsDir]
+  let totalSkillsVerified = 0
+
+  for (const targetSkillsDir of dirsToVerify) {
+    if (!fs.existsSync(targetSkillsDir)) {
+      failures.push(`Missing mounted skills directory ${relToRepo(targetSkillsDir)}`)
+      continue
+    }
+
+    const skillDirs = fs
+      .readdirSync(targetSkillsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort()
 
     if (skillDirs.length === 0) {
-      failures.push(`No skill directories found in ${relToRepo(canonicalSkillsDir)}`)
+      failures.push(`No skill directories found in ${relToRepo(targetSkillsDir)}`)
+      continue
     }
 
     for (const dirName of skillDirs) {
-      const skillDir = path.join(canonicalSkillsDir, dirName)
+      const skillDir = path.join(targetSkillsDir, dirName)
       if (!hasExactCaseFile(skillDir, "SKILL.md")) {
         failures.push(`Missing SKILL.md in ${relToRepo(skillDir)}`)
         continue
       }
 
+      totalSkillsVerified++
       const md = readUtf8(path.join(skillDir, "SKILL.md"))
       const fm = parseYamlFrontmatter(md)
       if (!fm) {
@@ -319,7 +350,7 @@ function checkSkillsRegistryAndFrontmatter() {
     id: 2,
     name: "Skills Registry & Frontmatter",
     passed: failures.length === 0,
-    detail: `${skillDirs.length} skills verified`,
+    detail: `${totalSkillsVerified} skills verified across ${dirsToVerify.length} mount(s)`,
     failures,
   }
 }
@@ -769,6 +800,290 @@ function checkSpecLifecycleAndContract() {
   }
 }
 
+// =============================================================================
+// CHECK 8: Content OS Governance, Calendar & Receipt Parity
+// =============================================================================
+function parseCalendarPostStatuses(calendarText) {
+  const tableRows = new Map()
+  const atGlanceMatch = calendarText.match(/## At a glance\n([\s\S]*?)(?:\n## |\n$)/)
+  if (atGlanceMatch) {
+    for (const line of atGlanceMatch[1].split("\n")) {
+      const trimmed = line.trim()
+      if (!trimmed.startsWith("|")) continue
+      const cells = trimmed
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim())
+      if (cells.length < 7) continue
+      if (!/^\d+$/.test(cells[0])) continue
+      const id = Number(cells[0])
+      const ctaKeyword = cells[4].replace(/^`|`$/g, "").trim()
+      const targetSpoke = cells[5].replace(/^`|`$/g, "").trim()
+      const status = cells[6].toLowerCase()
+      tableRows.set(id, {
+        id,
+        title: cells[1],
+        format: cells[2].replace(/^`|`$/g, "").trim(),
+        pillar: cells[3],
+        ctaKeyword,
+        targetSpoke,
+        status,
+      })
+    }
+  }
+
+  const headingRows = new Map()
+  const lines = calendarText.split("\n")
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^###\s+(\d+)\.\s+(.+)$/)
+    if (!m) continue
+    const id = Number(m[1])
+    const parts = m[2]
+      .split("·")
+      .slice(1)
+      .map((p) => p.trim().toLowerCase())
+    const matchedStatuses = parts.filter((p) => VALID_CONTENT_STATUSES.has(p))
+    headingRows.set(id, {
+      id,
+      line: i + 1,
+      raw: lines[i],
+      status: matchedStatuses.length === 1 ? matchedStatuses[0] : null,
+      matchedStatuses,
+    })
+  }
+
+  return { tableRows, headingRows }
+}
+
+function checkContentOsGovernance() {
+  const failures = []
+  const requiredFiles = [
+    path.join(CONTENT_DIR, "docs", "CONSTITUTION.md"),
+    path.join(CONTENT_DIR, "docs", "INDEX.md"),
+    path.join(CONTENT_DIR, "docs", "CALENDAR.md"),
+    path.join(CONTENT_DIR, "docs", "templates", "_BRIEF.md"),
+    path.join(CONTENT_DIR, "docs", "templates", "_SCRIPT.md"),
+    path.join(CONTENT_DIR, "docs", "templates", "_CAPTION.md"),
+    path.join(CONTENT_DIR, "docs", "templates", "receipt.schema.json"),
+    path.join(CONTENT_DIR, "voice", "voice.md"),
+    path.join(CONTENT_DIR, "voice", "blacklist.md"),
+    path.join(CONTENT_DIR, "voice", "cta-keywords.md"),
+  ]
+
+  let present = 0
+  for (const filePath of requiredFiles) {
+    if (!fs.existsSync(filePath)) {
+      failures.push(`Missing Content OS artifact: ${relToRepo(filePath)}`)
+    } else {
+      present++
+    }
+  }
+
+  const schemaPath = path.join(
+    CONTENT_DIR,
+    "docs",
+    "templates",
+    "receipt.schema.json"
+  )
+  if (fs.existsSync(schemaPath)) {
+    try {
+      JSON.parse(readUtf8(schemaPath))
+    } catch (err) {
+      failures.push(`Invalid JSON in ${relToRepo(schemaPath)}: ${err.message}`)
+    }
+  }
+
+  let linksChecked = 0
+  for (const docRel of [
+    ["docs", "CONSTITUTION.md"],
+    ["docs", "INDEX.md"],
+    ["docs", "CALENDAR.md"],
+    ["voice", "cta-keywords.md"],
+  ]) {
+    const docPath = path.join(CONTENT_DIR, ...docRel)
+    if (!fs.existsSync(docPath)) continue
+    const docDir = path.dirname(docPath)
+    const links = extractRelativeMarkdownLinks(readUtf8(docPath))
+    for (const link of links) {
+      linksChecked++
+      const resolved = path.resolve(docDir, link.cleanTarget)
+      if (!fs.existsSync(resolved)) {
+        failures.push(
+          `${relToRepo(docPath)}:${link.line} broken link "${link.rawTarget}" -> ${relToRepo(resolved)}`
+        )
+      }
+    }
+  }
+
+  const calendarPath = path.join(CONTENT_DIR, "docs", "CALENDAR.md")
+  let postCount = 0
+  if (fs.existsSync(calendarPath)) {
+    const { tableRows, headingRows } = parseCalendarPostStatuses(
+      readUtf8(calendarPath)
+    )
+    if (tableRows.size === 0) {
+      failures.push(
+        "No rows parsed under ## At a glance in content/docs/CALENDAR.md"
+      )
+    }
+
+    for (const [id, row] of tableRows) {
+      if (!VALID_CONTENT_STATUSES.has(row.status)) {
+        failures.push(
+          `content/docs/CALENDAR.md table #${id} has invalid status "${row.status}"`
+        )
+      }
+      const heading = headingRows.get(id)
+      if (!heading) {
+        failures.push(
+          `content/docs/CALENDAR.md table #${id} has no matching ### ${id}. heading`
+        )
+        continue
+      }
+      if (!heading.status) {
+        failures.push(
+          `content/docs/CALENDAR.md:${heading.line} heading #${id} lacks unambiguous status`
+        )
+        continue
+      }
+      if (row.status !== heading.status) {
+        failures.push(
+          `content/docs/CALENDAR.md #${id} status mismatch: table="${row.status}" vs heading="${heading.status}"`
+        )
+      }
+    }
+
+    for (const [id, heading] of headingRows) {
+      if (!tableRows.has(id)) {
+        failures.push(
+          `content/docs/CALENDAR.md:${heading.line} heading #${id} missing from ## At a glance table`
+        )
+      }
+    }
+
+    const postsDir = path.join(CONTENT_DIR, "posts")
+    if (fs.existsSync(postsDir)) {
+      const postDirs = fs
+        .readdirSync(postsDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && /^\d{4}-/.test(e.name))
+        .map((e) => e.name)
+        .sort()
+
+      const seenCtaKeywords = new Map()
+      for (const dirName of postDirs) {
+        postCount++
+        const numId = Number.parseInt(dirName.slice(0, 4), 10)
+        const postDir = path.join(postsDir, dirName)
+        const briefPath = path.join(postDir, "BRIEF.md")
+        const receiptPath = path.join(postDir, "receipt.json")
+
+        if (!fs.existsSync(briefPath)) {
+          failures.push(`Missing BRIEF.md in content/posts/${dirName}`)
+        } else {
+          const briefText = readUtf8(briefPath)
+          if (!/Value Sourcing/i.test(briefText)) {
+            failures.push(
+              `content/posts/${dirName}/BRIEF.md missing required Value Sourcing section`
+            )
+          }
+          if (!/\bAC-1\b/.test(briefText)) {
+            failures.push(
+              `content/posts/${dirName}/BRIEF.md missing required AC-1 acceptance criterion`
+            )
+          }
+        }
+
+        if (!fs.existsSync(receiptPath)) {
+          failures.push(`Missing receipt.json in content/posts/${dirName}`)
+          continue
+        }
+
+        try {
+          const receipt = JSON.parse(readUtf8(receiptPath))
+          const expectedId = dirName.slice(0, 4)
+          if (receipt.id !== expectedId) {
+            failures.push(
+              `content/posts/${dirName}/receipt.json id "${receipt.id}" !== "${expectedId}"`
+            )
+          }
+          if (receipt.slug !== dirName) {
+            failures.push(
+              `content/posts/${dirName}/receipt.json slug "${receipt.slug}" !== "${dirName}"`
+            )
+          }
+          if (!VALID_CONTENT_STATUSES.has(receipt.status)) {
+            failures.push(
+              `content/posts/${dirName}/receipt.json invalid status "${receipt.status}"`
+            )
+          }
+
+          const calRow = tableRows.get(numId)
+          if (!calRow) {
+            failures.push(
+              `content/posts/${dirName} (#${numId}) is missing from content/docs/CALENDAR.md`
+            )
+          } else {
+            if (calRow.status !== receipt.status) {
+              failures.push(
+                `content/posts/${dirName}/receipt.json status "${receipt.status}" !== CALENDAR.md "${calRow.status}"`
+              )
+            }
+            if (
+              receipt.landingPagePath &&
+              calRow.targetSpoke &&
+              receipt.landingPagePath !== calRow.targetSpoke
+            ) {
+              failures.push(
+                `content/posts/${dirName}/receipt.json landingPagePath "${receipt.landingPagePath}" !== CALENDAR.md "${calRow.targetSpoke}"`
+              )
+            }
+          }
+
+          if (
+            typeof receipt.landingPagePath !== "string" ||
+            !receipt.landingPagePath.startsWith("/")
+          ) {
+            failures.push(
+              `content/posts/${dirName}/receipt.json landingPagePath must start with "/"`
+            )
+          }
+
+          if (receipt.ctaKeyword && receipt.status !== "archived") {
+            const prev = seenCtaKeywords.get(receipt.ctaKeyword)
+            if (prev) {
+              failures.push(
+                `Duplicate active ctaKeyword "${receipt.ctaKeyword}" across ${prev} and ${dirName}`
+              )
+            } else {
+              seenCtaKeywords.set(receipt.ctaKeyword, dirName)
+            }
+          }
+
+          for (const platform of REQUIRED_CONTENT_PLATFORMS) {
+            if (!receipt.platforms || typeof receipt.platforms[platform] !== "object") {
+              failures.push(
+                `content/posts/${dirName}/receipt.json missing platforms.${platform}`
+              )
+            }
+          }
+        } catch (err) {
+          failures.push(
+            `Invalid JSON in content/posts/${dirName}/receipt.json: ${err.message}`
+          )
+        }
+      }
+    }
+  }
+
+  return {
+    id: 8,
+    name: "Content OS Governance, Calendar & Receipts",
+    passed: failures.length === 0,
+    detail: `${present}/${requiredFiles.length} docs, ${postCount} posts, ${linksChecked} links`,
+    failures,
+  }
+}
+
 function main() {
   const results = [
     checkRulesBudgetAndLinks(),
@@ -778,6 +1093,7 @@ function main() {
     checkSddArtifactsPresence(),
     checkScopeParity(),
     checkSpecLifecycleAndContract(),
+    checkContentOsGovernance(),
   ]
 
   console.log("\nAl Ramlah Travels — CDD & SDD Governance Verification")
@@ -807,7 +1123,7 @@ function main() {
     process.exit(1)
   }
 
-  console.log("\nAll 7 CDD & SDD governance gates passed.\n")
+  console.log("\nAll 8 CDD, SDD & Content OS governance gates passed.\n")
   process.exit(0)
 }
 

@@ -9,10 +9,7 @@ import {
   buildUmrahHubMetadata,
 } from "@/components/seo/umrah-pricing-helpers"
 import { buildBreadcrumbJsonLd, JsonLd } from "@/lib/seo/json-ld"
-import {
-  getCachedCompanyInfo,
-  getPublicGroupPackagesSummary,
-} from "@/lib/seo/public-queries"
+import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 import {
   ALL_PAKISTAN_GATEWAY_CITIES,
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
@@ -25,6 +22,7 @@ import {
 import {
   parseUmrahBoardSearchParams,
   queryPublicUmrahFlightBoard,
+  queryPublicUmrahHubJsonLdPackages,
 } from "@/lib/umrah/flight-matrix-engine"
 
 export const revalidate = 1800
@@ -44,7 +42,7 @@ export default async function UmrahPackagesHubPage(
   const [board, company, packages] = await Promise.all([
     queryPublicUmrahFlightBoard(filters),
     getCachedCompanyInfo(),
-    getPublicGroupPackagesSummary(),
+    queryPublicUmrahHubJsonLdPackages(),
   ])
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([

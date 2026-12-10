@@ -33,6 +33,11 @@ import {
   deleteGroupPackage,
 } from "@/app/actions/groups"
 import {
+  queryStudioPackagesPageAction,
+  type StudioPackageStatusFilter,
+  type StudioPaginationMeta,
+} from "@/app/actions/studio-queries"
+import {
   getAdminFlightOptionsAction,
   toggleInventoryActiveAction,
 } from "@/app/actions/vendor-sync"
@@ -44,9 +49,11 @@ import type { PackageWithRelations } from "@/components/admin/catalog/groups-cli
 import { useSafeQueryClient } from "@/components/providers/query-provider"
 import {
   PackageBuilderSheet,
+  type StudioBuilderPackage,
   type StudioHotelOption,
 } from "@/components/admin/studio/package-builder-sheet"
 import type { AdminFlightHotelOptionDto } from "@/lib/umrah/flight-matrix-engine"
+import { maskPublicVendorCode } from "@/lib/umrah/display-formatters"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -107,14 +114,71 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
-export type StudioPackageRecord = PackageWithRelations & {
+export interface StudioHotelRecord
+  extends Omit<StudioHotelOption, "starRating" | "distanceMeters"> {
+  starRating: number | null
+  distanceMeters?: number | null
+  canonicalKey?: string
+  googleMapsUrl?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  isVerified?: boolean
+}
+
+export type StudioPackageRecord = Omit<
+  PackageWithRelations,
+  "makkahHotel" | "madinahHotel"
+> & {
   optionsCount?: number
+  multiOptionsDbCount?: number
+  isCuratedInStudio?: boolean
+  hasCustomMarkup?: boolean
+  makkahHotel?: {
+    id: string
+    name: string
+    city: string
+    starRating: number | null
+    distanceMeters: number | null
+    distanceLabel: string
+    accessType?: "walking" | "shuttle"
+  } | null
+  madinahHotel?: {
+    id: string
+    name: string
+    city: string
+    starRating: number | null
+    distanceMeters: number | null
+    distanceLabel: string
+    accessType?: "walking" | "shuttle"
+  } | null
+}
+
+function toBuilderPackage(pkg: StudioPackageRecord): StudioBuilderPackage {
+  return {
+    ...pkg,
+    makkahHotel: pkg.makkahHotel
+      ? {
+          ...pkg.makkahHotel,
+          starRating: pkg.makkahHotel.starRating ?? 0,
+          distanceMeters:
+            pkg.makkahHotel.distanceMeters ?? pkg.makkahDistanceMeters ?? 0,
+        }
+      : null,
+    madinahHotel: pkg.madinahHotel
+      ? {
+          ...pkg.madinahHotel,
+          starRating: pkg.madinahHotel.starRating ?? 0,
+          distanceMeters:
+            pkg.madinahHotel.distanceMeters ?? pkg.madinahDistanceMeters ?? 0,
+        }
+      : null,
+  }
 }
 
 export interface PackageWorkbenchClientProps {
   initialPackages: StudioPackageRecord[]
   airlines: { id: string; name: string; iataCode: string }[]
-  hotels: StudioHotelOption[]
+  hotels: StudioHotelRecord[]
   departureCities: { id: string; cityName: string; airportCode: string }[]
   todayPktIso: string
   isSuperAdmin?: boolean
@@ -123,6 +187,9 @@ export interface PackageWorkbenchClientProps {
   onBuilderOpenChange?: (open: boolean) => void
   editingPackage?: StudioPackageRecord | null
   onEditingPackageChange?: (pkg: StudioPackageRecord | null) => void
+  initialPagination?: StudioPaginationMeta
+  initialStatusFilter?: StudioPackageStatusFilter
+  suppliers?: Array<{ id: string; name: string }>
 }
 
 type VisibilityFilter = "all" | "live" | "hidden"
@@ -141,6 +208,7 @@ const GATEWAY_PILLS = [
   { code: "SKT", label: "SKT" },
   { code: "LYP", label: "LYP" },
   { code: "PEW", label: "PEW" },
+  { code: "UET", label: "UET" },
 ] as const
 
 const TIER_BADGE_META: Record<
@@ -182,14 +250,30 @@ const MODE_FILTER_ITEMS: Array<{ value: ModeFilter; label: string }> = [
   { value: "land_only", label: "Without Flight" },
 ]
 
-const VISIBILITY_FILTER_ITEMS: Array<{
+const STATUS_FILTER_PILLS: Array<{
   value: VisibilityFilter
   label: string
 }> = [
-  { value: "all", label: "All Visibility" },
-  { value: "live", label: "Live on Website" },
+  { value: "live", label: "Active" },
   { value: "hidden", label: "Hidden" },
+  { value: "all", label: "All" },
 ]
+
+function toServerStatusFilter(v: VisibilityFilter): StudioPackageStatusFilter {
+  if (v === "live") return "active"
+  if (v === "hidden") return "inactive"
+  return "all"
+}
+
+function fromServerStatusFilter(
+  s: StudioPackageStatusFilter | undefined,
+  fallback: VisibilityFilter
+): VisibilityFilter {
+  if (s === "active") return "live"
+  if (s === "inactive") return "hidden"
+  if (s === "all") return "all"
+  return fallback
+}
 
 function getOpenFutureBatches(pkg: StudioPackageRecord, todayPktIso: string) {
   return pkg.departures.filter(
@@ -883,10 +967,12 @@ function FlightPackageRowCard({
               />
               <span className="font-semibold text-primary">Makkah:</span>{" "}
               <span>{makkahName}</span>
-              {makkahMeters !== null && makkahMeters !== undefined && (
+              {makkahMeters !== null && makkahMeters !== undefined ? (
                 <span className="font-mono text-muted-foreground tabular-nums">
                   ({makkahMeters}m)
                 </span>
+              ) : (
+                <span className="text-muted-foreground">(Distance TBD)</span>
               )}
               {makkahShuttle && (
                 <Badge variant="secondary" className="text-[10px]">
@@ -902,10 +988,12 @@ function FlightPackageRowCard({
               />
               <span className="font-semibold text-gold-text">Madinah:</span>{" "}
               <span>{madinahName}</span>
-              {madinahMeters !== null && madinahMeters !== undefined && (
+              {madinahMeters !== null && madinahMeters !== undefined ? (
                 <span className="font-mono text-muted-foreground tabular-nums">
                   ({madinahMeters}m)
                 </span>
+              ) : (
+                <span className="text-muted-foreground">(Distance TBD)</span>
               )}
               {madinahShuttle && (
                 <Badge variant="secondary" className="text-[10px]">
@@ -1039,7 +1127,7 @@ function FlightPackageRowCard({
               variant="outline"
               aria-expanded={isExpanded}
               onClick={onToggleCombinations}
-              className="cursor-pointer gap-1 border-gold-border bg-background text-xs font-semibold text-primary hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="cursor-pointer gap-1 border-gold-border bg-background text-xs font-semibold text-primary hover:bg-accent/40 active:bg-accent/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
                 View{" "}
@@ -1062,7 +1150,7 @@ function FlightPackageRowCard({
                   size="sm"
                   variant="outline"
                   onClick={onEdit}
-                  className="cursor-pointer gap-1 text-xs font-semibold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="cursor-pointer gap-1 text-xs font-semibold text-foreground hover:bg-secondary active:bg-secondary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Edit2
                     className="size-3.5 text-gold-text"
@@ -1077,7 +1165,7 @@ function FlightPackageRowCard({
                   variant="ghost"
                   aria-label={`Delete ${pkg.title}`}
                   onClick={onDeletePackage}
-                  className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger active:bg-status-danger-bg/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
                 </Button>
@@ -1223,9 +1311,7 @@ function FlightPackageRowCard({
             ) : matrixError ? (
               <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4">
                 <p className="text-xs font-medium text-muted-foreground">
-                  {pkg.isActive
-                    ? matrixError
-                    : `Package is currently Hidden. Toggle it Live above to browse all ${optionsCount.toLocaleString("en-PK")} hotel combinations, or edit base hotels via Edit.`}
+                  {matrixError}
                 </p>
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <Table className="min-w-[720px] text-xs">
@@ -1335,7 +1421,7 @@ function FlightPackageRowCard({
                                     {opt.makkahHotelName}
                                   </span>
                                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                                    {opt.makkahStars && (
+                                    {opt.makkahStars ? (
                                       <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-gold-text tabular-nums">
                                         <Star
                                           className="size-3 fill-gold text-gold"
@@ -1343,9 +1429,11 @@ function FlightPackageRowCard({
                                         />
                                         {opt.makkahStars}★
                                       </span>
+                                    ) : (
+                                      <span>Unrated</span>
                                     )}
                                     <span className="font-mono tabular-nums">
-                                      {opt.makkahDistanceLabel}
+                                      {opt.makkahDistanceLabel || "Distance TBD"}
                                     </span>
                                     {opt.makkahIsShuttle && (
                                       <Badge
@@ -1369,7 +1457,7 @@ function FlightPackageRowCard({
                                       "Madinah Hotel TBA"}
                                   </span>
                                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                                    {opt.madinahStars && (
+                                    {opt.madinahStars ? (
                                       <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-gold-text tabular-nums">
                                         <Star
                                           className="size-3 fill-gold text-gold"
@@ -1377,12 +1465,12 @@ function FlightPackageRowCard({
                                         />
                                         {opt.madinahStars}★
                                       </span>
+                                    ) : (
+                                      <span>Unrated</span>
                                     )}
-                                    {opt.madinahDistanceLabel && (
-                                      <span className="font-mono tabular-nums">
-                                        {opt.madinahDistanceLabel}
-                                      </span>
-                                    )}
+                                    <span className="font-mono tabular-nums">
+                                      {opt.madinahDistanceLabel || "Distance TBD"}
+                                    </span>
                                     {opt.madinahIsShuttle && (
                                       <Badge
                                         variant="secondary"
@@ -1543,7 +1631,9 @@ function FlightPackageRowCard({
                       return (
                         <TableRow key={batch.id ?? batch.batchCode}>
                           <TableCell className="px-3 py-2.5 font-mono font-bold text-foreground tabular-nums">
-                            {batch.batchCode}
+                            {isSuperAdmin
+                              ? batch.batchCode
+                              : maskPublicVendorCode(batch.batchCode)}
                           </TableCell>
                           <TableCell className="px-3 py-2.5">
                             {batch.departureCity?.cityName || "Pakistan"}{" "}
@@ -1667,9 +1757,23 @@ export function PackageWorkbenchClient({
   onBuilderOpenChange,
   editingPackage: controlledEditingPackage,
   onEditingPackageChange,
+  initialPagination,
+  initialStatusFilter,
+  suppliers: supplierOptionsProp = [],
 }: PackageWorkbenchClientProps) {
   const queryClient = useSafeQueryClient()
   const router = useRouter()
+  const isServerPaginated = Boolean(initialPagination)
+
+  const builderHotels = React.useMemo<StudioHotelOption[]>(
+    () =>
+      hotels.map((h) => ({
+        ...h,
+        starRating: h.starRating ?? 0,
+        distanceMeters: h.distanceMeters ?? undefined,
+      })),
+    [hotels]
+  )
 
   const [packages, setPackages] =
     React.useState<StudioPackageRecord[]>(initialPackages)
@@ -1678,6 +1782,27 @@ export function PackageWorkbenchClient({
   if (prevInitialPackages !== initialPackages) {
     setPrevInitialPackages(initialPackages)
     setPackages(initialPackages)
+  }
+
+  const [serverMeta, setServerMeta] = React.useState<StudioPaginationMeta>(
+    () =>
+      initialPagination ?? {
+        page: 1,
+        pageSize: FLIGHTS_PER_PAGE,
+        totalCount: initialPackages.length,
+        totalPages: Math.max(
+          1,
+          Math.ceil(initialPackages.length / FLIGHTS_PER_PAGE)
+        ),
+      }
+  )
+  const [prevInitialPagination, setPrevInitialPagination] =
+    React.useState(initialPagination)
+  if (prevInitialPagination !== initialPagination) {
+    setPrevInitialPagination(initialPagination)
+    if (initialPagination) {
+      setServerMeta(initialPagination)
+    }
   }
 
   const [internalBuilderOpen, setInternalBuilderOpen] = React.useState(false)
@@ -1735,9 +1860,89 @@ export function PackageWorkbenchClient({
   const [airlineFilter, setAirlineFilter] = React.useState<string>("all")
   const [modeFilter, setModeFilter] = React.useState<ModeFilter>("all")
   const [visibilityFilter, setVisibilityFilter] =
-    React.useState<VisibilityFilter>("all")
+    React.useState<VisibilityFilter>(() =>
+      fromServerStatusFilter(
+        initialStatusFilter,
+        isServerPaginated ? "live" : "all"
+      )
+    )
   const [supplierFilter, setSupplierFilter] = React.useState<string>("all")
-  const [currentPage, setCurrentPage] = React.useState(1)
+  const [currentPage, setCurrentPage] = React.useState(
+    initialPagination?.page ?? 1
+  )
+  const [isFetchingPage, setIsFetchingPage] = React.useState(false)
+  const fetchRequestIdRef = React.useRef(0)
+  const searchDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  )
+
+  React.useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) {
+        clearTimeout(searchDebounceRef.current)
+      }
+    }
+  }, [])
+
+  const runServerQuery = React.useCallback(
+    async (params: {
+      page: number
+      search: string
+      gateway: string
+      airlineId: string
+      modeFilter: ModeFilter
+      visibility: VisibilityFilter
+      supplierId: string
+    }) => {
+      if (!isServerPaginated) return
+      const reqId = ++fetchRequestIdRef.current
+      setIsFetchingPage(true)
+      try {
+        const res = await queryStudioPackagesPageAction({
+          page: params.page,
+          pageSize: serverMeta.pageSize,
+          search: params.search,
+          gateway: params.gateway,
+          airlineId: params.airlineId,
+          modeFilter: params.modeFilter,
+          statusFilter: toServerStatusFilter(params.visibility),
+          supplierId: isSuperAdmin ? params.supplierId : "all",
+        })
+        if (reqId !== fetchRequestIdRef.current) return
+        if (!res.success) {
+          toast.add({
+            title: "Failed to load Umrah packages",
+            description: res.error,
+            type: "error",
+          })
+          return
+        }
+        setPackages(res.items)
+        setServerMeta({
+          page: res.page,
+          pageSize: res.pageSize,
+          totalCount: res.totalCount,
+          totalPages: res.totalPages,
+        })
+        setCurrentPage(res.page)
+      } catch (err: unknown) {
+        if (reqId !== fetchRequestIdRef.current) return
+        toast.add({
+          title: "Failed to load Umrah packages",
+          description:
+            err instanceof Error
+              ? err.message
+              : "Network error loading packages.",
+          type: "error",
+        })
+      } finally {
+        if (reqId === fetchRequestIdRef.current) {
+          setIsFetchingPage(false)
+        }
+      }
+    },
+    [isServerPaginated, isSuperAdmin, serverMeta.pageSize]
+  )
 
   const [expandedIds, setExpandedIds] = React.useState<Record<string, boolean>>(
     {}
@@ -1788,6 +1993,9 @@ export function PackageWorkbenchClient({
   const supplierFilterOptions = React.useMemo(() => {
     if (!isSuperAdmin) return []
     const map = new Map<string, { id: string; name: string }>()
+    for (const s of supplierOptionsProp) {
+      map.set(s.id, { id: s.id, name: s.name })
+    }
     for (const pkg of packages) {
       if (pkg.supplier) {
         map.set(pkg.supplier.id, {
@@ -1797,7 +2005,7 @@ export function PackageWorkbenchClient({
       }
     }
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
-  }, [packages, isSuperAdmin])
+  }, [supplierOptionsProp, packages, isSuperAdmin])
 
   const supplierSelectItems = React.useMemo(
     () => [
@@ -1809,6 +2017,9 @@ export function PackageWorkbenchClient({
   )
 
   const filteredPackages = React.useMemo(() => {
+    if (isServerPaginated) {
+      return packages
+    }
     const q = searchQuery.trim().toLowerCase()
     return packages.filter((pkg) => {
       if (visibilityFilter === "live" && !pkg.isActive) return false
@@ -1864,7 +2075,12 @@ export function PackageWorkbenchClient({
         ) ||
         pkg.departures.some(
           (d) =>
-            d.batchCode.toLowerCase().includes(q) ||
+            (isSuperAdmin
+              ? d.batchCode
+              : maskPublicVendorCode(d.batchCode)
+            )
+              .toLowerCase()
+              .includes(q) ||
             (d.outboundFlightNumber ?? "").toLowerCase().includes(q) ||
             (d.returnFlightNumber ?? "").toLowerCase().includes(q) ||
             (d.departureCity?.cityName ?? "").toLowerCase().includes(q) ||
@@ -1873,6 +2089,7 @@ export function PackageWorkbenchClient({
       )
     })
   }, [
+    isServerPaginated,
     packages,
     searchQuery,
     visibilityFilter,
@@ -1883,23 +2100,95 @@ export function PackageWorkbenchClient({
     isSuperAdmin,
   ])
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredPackages.length / FLIGHTS_PER_PAGE)
-  )
-  const safePage = Math.min(currentPage, totalPages)
+  const effectivePageSize = isServerPaginated
+    ? serverMeta.pageSize
+    : FLIGHTS_PER_PAGE
+  const totalDisplayCount = isServerPaginated
+    ? serverMeta.totalCount
+    : filteredPackages.length
+  const totalPages = isServerPaginated
+    ? serverMeta.totalPages
+    : Math.max(1, Math.ceil(filteredPackages.length / FLIGHTS_PER_PAGE))
+  const safePage = isServerPaginated
+    ? serverMeta.page
+    : Math.min(currentPage, totalPages)
   const paginatedPackages = React.useMemo(() => {
+    if (isServerPaginated) {
+      return packages
+    }
     const start = (safePage - 1) * FLIGHTS_PER_PAGE
     return filteredPackages.slice(start, start + FLIGHTS_PER_PAGE)
-  }, [filteredPackages, safePage])
+  }, [isServerPaginated, packages, filteredPackages, safePage])
 
+  const defaultVisibility: VisibilityFilter = isServerPaginated ? "live" : "all"
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
     gatewayFilter !== "all" ||
     airlineFilter !== "all" ||
     modeFilter !== "all" ||
-    visibilityFilter !== "all" ||
+    visibilityFilter !== defaultVisibility ||
     supplierFilter !== "all"
+
+  function resetAllFilters() {
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current)
+    }
+    setSearchQuery("")
+    setGatewayFilter("all")
+    setAirlineFilter("all")
+    setModeFilter("all")
+    setVisibilityFilter(defaultVisibility)
+    setSupplierFilter("all")
+    setCurrentPage(1)
+    if (isServerPaginated) {
+      void runServerQuery({
+        page: 1,
+        search: "",
+        gateway: "all",
+        airlineId: "all",
+        modeFilter: "all",
+        visibility: defaultVisibility,
+        supplierId: "all",
+      })
+    }
+  }
+
+  function handleSearchInputChange(nextVal: string) {
+    setSearchQuery(nextVal)
+    setCurrentPage(1)
+    if (!isServerPaginated) return
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current)
+    }
+    searchDebounceRef.current = setTimeout(() => {
+      void runServerQuery({
+        page: 1,
+        search: nextVal,
+        gateway: gatewayFilter,
+        airlineId: airlineFilter,
+        modeFilter,
+        visibility: visibilityFilter,
+        supplierId: supplierFilter,
+      })
+    }, 280)
+  }
+
+  function handlePageNavigation(targetPage: number) {
+    const clamped = Math.max(1, Math.min(totalPages, targetPage))
+    if (isServerPaginated) {
+      void runServerQuery({
+        page: clamped,
+        search: searchQuery,
+        gateway: gatewayFilter,
+        airlineId: airlineFilter,
+        modeFilter,
+        visibility: visibilityFilter,
+        supplierId: supplierFilter,
+      })
+      return
+    }
+    setCurrentPage(clamped)
+  }
 
   function handleToggleCombinations(pkg: StudioPackageRecord) {
     const pkgId = pkg.id ?? pkg.slug
@@ -1951,6 +2240,17 @@ export function PackageWorkbenchClient({
           description: text,
           type: "success",
         })
+        if (isServerPaginated) {
+          void runServerQuery({
+            page: safePage,
+            search: searchQuery,
+            gateway: gatewayFilter,
+            airlineId: airlineFilter,
+            modeFilter,
+            visibility: visibilityFilter,
+            supplierId: supplierFilter,
+          })
+        }
         router.refresh()
       },
       onError: (err) => {
@@ -2010,6 +2310,17 @@ export function PackageWorkbenchClient({
               type: "info",
             })
             setDeleteTarget(null)
+            if (isServerPaginated) {
+              void runServerQuery({
+                page: safePage,
+                search: searchQuery,
+                gateway: gatewayFilter,
+                airlineId: airlineFilter,
+                modeFilter,
+                visibility: visibilityFilter,
+                supplierId: supplierFilter,
+              })
+            }
             router.refresh()
             return
           }
@@ -2028,6 +2339,17 @@ export function PackageWorkbenchClient({
           setNotice({ type: "success", text })
           toast.add({ title: "Package deleted", description: text, type: "success" })
           setDeleteTarget(null)
+          if (isServerPaginated) {
+            void runServerQuery({
+              page: safePage,
+              search: searchQuery,
+              gateway: gatewayFilter,
+              airlineId: airlineFilter,
+              modeFilter,
+              visibility: visibilityFilter,
+              supplierId: supplierFilter,
+            })
+          }
           router.refresh()
           return
         }
@@ -2053,6 +2375,17 @@ export function PackageWorkbenchClient({
               type: "info",
             })
             setDeleteTarget(null)
+            if (isServerPaginated) {
+              void runServerQuery({
+                page: safePage,
+                search: searchQuery,
+                gateway: gatewayFilter,
+                airlineId: airlineFilter,
+                modeFilter,
+                visibility: visibilityFilter,
+                supplierId: supplierFilter,
+              })
+            }
             router.refresh()
             return
           }
@@ -2077,6 +2410,17 @@ export function PackageWorkbenchClient({
           setNotice({ type: "success", text })
           toast.add({ title: "Batch deleted", description: text, type: "success" })
           setDeleteTarget(null)
+          if (isServerPaginated) {
+            void runServerQuery({
+              page: safePage,
+              search: searchQuery,
+              gateway: gatewayFilter,
+              airlineId: airlineFilter,
+              modeFilter,
+              visibility: visibilityFilter,
+              supplierId: supplierFilter,
+            })
+          }
           router.refresh()
         }
       },
@@ -2116,13 +2460,15 @@ export function PackageWorkbenchClient({
             {notice.text}
           </AlertDescription>
           <AlertAction>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => setNotice(null)}
-              className="cursor-pointer text-[11px] font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="cursor-pointer text-[11px] font-semibold underline"
             >
               Dismiss
-            </button>
+            </Button>
           </AlertAction>
         </Alert>
       )}
@@ -2139,10 +2485,7 @@ export function PackageWorkbenchClient({
               aria-label="Search flight #, city, hotel, slug, or batch"
               placeholder="Flight #, city, hotel, slug…"
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value)
-                setCurrentPage(1)
-              }}
+              onChange={(e) => handleSearchInputChange(e.target.value)}
               className="text-xs"
             />
             {searchQuery && (
@@ -2150,10 +2493,7 @@ export function PackageWorkbenchClient({
                 <InputGroupButton
                   size="icon-xs"
                   aria-label="Clear package search"
-                  onClick={() => {
-                    setSearchQuery("")
-                    setCurrentPage(1)
-                  }}
+                  onClick={() => handleSearchInputChange("")}
                 >
                   <X aria-hidden="true" />
                 </InputGroupButton>
@@ -2162,6 +2502,50 @@ export function PackageWorkbenchClient({
           </InputGroup>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Active / Hidden / All Status Toggle */}
+            <div
+              role="group"
+              aria-label="Filter packages by status"
+              className="inline-flex h-9 items-center gap-0.5 rounded-lg border border-border bg-secondary/70 p-1"
+            >
+              {STATUS_FILTER_PILLS.map((opt) => {
+                const active = visibilityFilter === opt.value
+                return (
+                  <Button
+                    key={opt.value}
+                    type="button"
+                    size="xs"
+                    variant={active ? "default" : "ghost"}
+                    aria-pressed={active}
+                    disabled={isFetchingPage}
+                    onClick={() => {
+                      setVisibilityFilter(opt.value)
+                      setCurrentPage(1)
+                      if (isServerPaginated) {
+                        void runServerQuery({
+                          page: 1,
+                          search: searchQuery,
+                          gateway: gatewayFilter,
+                          airlineId: airlineFilter,
+                          modeFilter,
+                          visibility: opt.value,
+                          supplierId: supplierFilter,
+                        })
+                      }
+                    }}
+                    className={cn(
+                      "h-7 cursor-pointer px-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50",
+                      active
+                        ? "bg-primary text-primary-foreground shadow-2xs active:bg-primary/85"
+                        : "text-foreground hover:bg-background/80 active:bg-background/60"
+                    )}
+                  >
+                    {opt.label}
+                  </Button>
+                )
+              })}
+            </div>
+
             <Select
               items={airlineSelectItems}
               value={airlineFilter}
@@ -2169,6 +2553,17 @@ export function PackageWorkbenchClient({
                 if (value !== null) {
                   setAirlineFilter(value)
                   setCurrentPage(1)
+                  if (isServerPaginated) {
+                    void runServerQuery({
+                      page: 1,
+                      search: searchQuery,
+                      gateway: gatewayFilter,
+                      airlineId: value,
+                      modeFilter,
+                      visibility: visibilityFilter,
+                      supplierId: supplierFilter,
+                    })
+                  }
                 }
               }}
             >
@@ -2200,6 +2595,17 @@ export function PackageWorkbenchClient({
                 ) {
                   setModeFilter(value)
                   setCurrentPage(1)
+                  if (isServerPaginated) {
+                    void runServerQuery({
+                      page: 1,
+                      search: searchQuery,
+                      gateway: gatewayFilter,
+                      airlineId: airlineFilter,
+                      modeFilter: value,
+                      visibility: visibilityFilter,
+                      supplierId: supplierFilter,
+                    })
+                  }
                 }
               }}
             >
@@ -2220,33 +2626,6 @@ export function PackageWorkbenchClient({
               </SelectContent>
             </Select>
 
-            <Select
-              items={VISIBILITY_FILTER_ITEMS}
-              value={visibilityFilter}
-              onValueChange={(value) => {
-                if (value === "all" || value === "live" || value === "hidden") {
-                  setVisibilityFilter(value)
-                  setCurrentPage(1)
-                }
-              }}
-            >
-              <SelectTrigger
-                aria-label="Filter by visibility"
-                className="cursor-pointer bg-background text-xs font-medium data-[size=default]:h-9"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {VISIBILITY_FILTER_ITEMS.map((v) => (
-                    <SelectItem key={v.value} value={v.value}>
-                      {v.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-
             {isSuperAdmin && (
               <Select
                 items={supplierSelectItems}
@@ -2255,6 +2634,17 @@ export function PackageWorkbenchClient({
                   if (value !== null) {
                     setSupplierFilter(value)
                     setCurrentPage(1)
+                    if (isServerPaginated) {
+                      void runServerQuery({
+                        page: 1,
+                        search: searchQuery,
+                        gateway: gatewayFilter,
+                        airlineId: airlineFilter,
+                        modeFilter,
+                        visibility: visibilityFilter,
+                        supplierId: value,
+                      })
+                    }
                   }
                 }}
               >
@@ -2281,7 +2671,7 @@ export function PackageWorkbenchClient({
                 type="button"
                 size="sm"
                 onClick={openCreateBuilder}
-                className="h-9 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="h-9 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 active:bg-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="size-3.5 text-gold" aria-hidden="true" />
                 <span>New Manual Package</span>
@@ -2299,58 +2689,72 @@ export function PackageWorkbenchClient({
             {GATEWAY_PILLS.map((gw) => {
               const active = gatewayFilter === gw.code
               return (
-                <button
+                <Button
                   key={gw.code}
                   type="button"
+                  size="xs"
+                  variant={active ? "default" : "secondary"}
                   aria-pressed={active}
+                  disabled={isFetchingPage}
                   onClick={() => {
                     setGatewayFilter(gw.code)
                     setCurrentPage(1)
+                    if (isServerPaginated) {
+                      void runServerQuery({
+                        page: 1,
+                        search: searchQuery,
+                        gateway: gw.code,
+                        airlineId: airlineFilter,
+                        modeFilter,
+                        visibility: visibilityFilter,
+                        supplierId: supplierFilter,
+                      })
+                    }
                   }}
                   className={cn(
-                    "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                    "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50",
                     gw.code !== "all" && "font-mono",
                     active
-                      ? "bg-primary font-semibold text-primary-foreground"
-                      : "bg-secondary text-foreground hover:bg-accent"
+                      ? "bg-primary font-semibold text-primary-foreground active:bg-primary/85"
+                      : "bg-secondary text-foreground hover:bg-accent active:bg-accent/80"
                   )}
                 >
                   {gw.label}
-                </button>
+                </Button>
               )
             })}
           </div>
 
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            {isFetchingPage && (
+              <Loader2
+                className="size-3.5 animate-spin text-primary motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            )}
             <span>
               <span className="font-mono font-semibold text-foreground tabular-nums">
-                {filteredPackages.length.toLocaleString("en-PK")}
+                {totalDisplayCount.toLocaleString("en-PK")}
               </span>{" "}
               flight groups
             </span>
             {hasActiveFilters && (
-              <button
+              <Button
                 type="button"
-                onClick={() => {
-                  setSearchQuery("")
-                  setGatewayFilter("all")
-                  setAirlineFilter("all")
-                  setModeFilter("all")
-                  setVisibilityFilter("all")
-                  setSupplierFilter("all")
-                  setCurrentPage(1)
-                }}
-                className="cursor-pointer font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                variant="link"
+                size="xs"
+                onClick={resetAllFilters}
+                className="cursor-pointer px-1 text-xs font-semibold text-primary underline"
               >
                 Clear
-              </button>
+              </Button>
             )}
           </div>
         </div>
       </div>
 
       {/* Empty States */}
-      {packages.length === 0 ? (
+      {totalDisplayCount === 0 && !hasActiveFilters && visibilityFilter === defaultVisibility && !isServerPaginated ? (
         <Empty className="border border-dashed border-border bg-card p-10">
           <EmptyHeader>
             <EmptyMedia variant="icon" className="size-11 rounded-xl bg-accent/50 text-gold-text">
@@ -2361,7 +2765,7 @@ export function PackageWorkbenchClient({
             </EmptyTitle>
             <EmptyDescription className="text-xs">
               Create a manual Umrah package or sync live flights from SAER.PK,
-              UpSky, and TFC Tours.
+              UpSky, The Flight Centre, and Jinnah Travels (JNH).
             </EmptyDescription>
           </EmptyHeader>
           {isSuperAdmin && (
@@ -2378,38 +2782,54 @@ export function PackageWorkbenchClient({
             </EmptyContent>
           )}
         </Empty>
-      ) : filteredPackages.length === 0 ? (
+      ) : paginatedPackages.length === 0 ? (
         <Empty className="border border-dashed border-border bg-card p-8">
           <EmptyHeader>
+            <EmptyMedia variant="icon" className="size-11 rounded-xl bg-accent/50 text-gold-text">
+              <Building2 className="size-6" aria-hidden="true" />
+            </EmptyMedia>
             <EmptyTitle className="text-sm font-semibold text-foreground">
-              No Umrah flight groups match your current filters
+              {hasActiveFilters || isServerPaginated
+                ? "No Umrah flight groups match your current filters"
+                : "No Umrah Packages Loaded Yet"}
             </EmptyTitle>
             <EmptyDescription className="text-xs">
-              Clear active search or gateway filters to view all loaded Umrah packages.
+              {hasActiveFilters
+                ? "Switch status (Active / Hidden / All) or clear active search and gateway filters."
+                : "Create a manual Umrah package or sync live flights from SAER.PK, UpSky, The Flight Centre, and Jinnah Travels (JNH)."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setSearchQuery("")
-                setGatewayFilter("all")
-                setAirlineFilter("all")
-                setModeFilter("all")
-                setVisibilityFilter("all")
-                setSupplierFilter("all")
-                setCurrentPage(1)
-              }}
-              className="cursor-pointer text-xs font-semibold"
-            >
-              Clear All Filters
-            </Button>
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={resetAllFilters}
+                className="cursor-pointer text-xs font-semibold"
+              >
+                Clear All Filters
+              </Button>
+            ) : isSuperAdmin ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={openCreateBuilder}
+                className="cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Plus className="size-3.5 text-gold" aria-hidden="true" />
+                <span>New Manual Package</span>
+              </Button>
+            ) : null}
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div
+          className={cn(
+            "flex flex-col gap-3 transition-opacity motion-reduce:transition-none",
+            isFetchingPage && "opacity-75"
+          )}
+        >
           {paginatedPackages.map((pkg) => {
             const pkgId = pkg.id ?? pkg.slug
             const isTogglingThis =
@@ -2461,6 +2881,17 @@ export function PackageWorkbenchClient({
                     description: `Updated departures for "${pkg.title}".`,
                     type: "success",
                   })
+                  if (isServerPaginated) {
+                    void runServerQuery({
+                      page: safePage,
+                      search: searchQuery,
+                      gateway: gatewayFilter,
+                      airlineId: airlineFilter,
+                      modeFilter,
+                      visibility: visibilityFilter,
+                      supplierId: supplierFilter,
+                    })
+                  }
                   router.refresh()
                 }}
               />
@@ -2468,23 +2899,33 @@ export function PackageWorkbenchClient({
           })}
 
           {/* Pagination Footer */}
-          {totalPages > 1 && (
+          {(isServerPaginated ? totalDisplayCount > 0 : totalPages > 1) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-2xs">
               <span className="text-muted-foreground">
-                Showing{" "}
+                Page{" "}
                 <span className="font-mono font-semibold text-foreground tabular-nums">
-                  {((safePage - 1) * FLIGHTS_PER_PAGE + 1).toLocaleString(
+                  {safePage}
+                </span>{" "}
+                of{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {totalPages}
+                </span>{" "}
+                · Showing{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {((safePage - 1) * effectivePageSize + 1).toLocaleString(
                     "en-PK"
                   )}
-                  -
+                </span>{" "}
+                to{" "}
+                <span className="font-mono font-semibold text-foreground tabular-nums">
                   {Math.min(
-                    safePage * FLIGHTS_PER_PAGE,
-                    filteredPackages.length
+                    safePage * effectivePageSize,
+                    totalDisplayCount
                   ).toLocaleString("en-PK")}
                 </span>{" "}
                 of{" "}
                 <span className="font-mono font-semibold text-foreground tabular-nums">
-                  {filteredPackages.length.toLocaleString("en-PK")}
+                  {totalDisplayCount.toLocaleString("en-PK")}
                 </span>{" "}
                 flight groups
               </span>
@@ -2494,27 +2935,24 @@ export function PackageWorkbenchClient({
                   type="button"
                   size="xs"
                   variant="outline"
-                  disabled={safePage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="cursor-pointer gap-1 text-xs"
+                  disabled={safePage <= 1 || isFetchingPage}
+                  onClick={() => handlePageNavigation(safePage - 1)}
+                  className="cursor-pointer gap-1 text-xs active:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ChevronLeft className="size-3.5" aria-hidden="true" />
                   <span>Prev</span>
                 </Button>
                 <span className="text-xs font-semibold text-foreground">
-                  Page{" "}
-                  <span className="font-mono tabular-nums">{safePage}</span> of{" "}
+                  <span className="font-mono tabular-nums">{safePage}</span> /{" "}
                   <span className="font-mono tabular-nums">{totalPages}</span>
                 </span>
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
-                  disabled={safePage >= totalPages}
-                  onClick={() =>
-                    setCurrentPage((p) => Math.min(totalPages, p + 1))
-                  }
-                  className="cursor-pointer gap-1 text-xs"
+                  disabled={safePage >= totalPages || isFetchingPage}
+                  onClick={() => handlePageNavigation(safePage + 1)}
+                  className="cursor-pointer gap-1 text-xs active:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span>Next</span>
                   <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -2531,9 +2969,9 @@ export function PackageWorkbenchClient({
           <PackageBuilderSheet
             open={isBuilderOpen}
             onOpenChange={setBuilderOpenState}
-            pkg={currentEditingPkg}
+            pkg={currentEditingPkg ? toBuilderPackage(currentEditingPkg) : null}
             airlines={airlines}
-            hotels={hotels}
+            hotels={builderHotels}
             departureCities={departureCities}
             todayPktIso={todayPktIso}
             onSaved={(savedPkg) => {
@@ -2573,6 +3011,17 @@ export function PackageWorkbenchClient({
                 description: savedMsg,
                 type: "success",
               })
+              if (isServerPaginated) {
+                void runServerQuery({
+                  page: safePage,
+                  search: searchQuery,
+                  gateway: gatewayFilter,
+                  airlineId: airlineFilter,
+                  modeFilter,
+                  visibility: visibilityFilter,
+                  supplierId: supplierFilter,
+                })
+              }
               router.refresh()
             }}
           />
@@ -2612,6 +3061,17 @@ export function PackageWorkbenchClient({
                       description: cloneMsg,
                       type: "success",
                     })
+                    if (isServerPaginated) {
+                      void runServerQuery({
+                        page: safePage,
+                        search: searchQuery,
+                        gateway: gatewayFilter,
+                        airlineId: airlineFilter,
+                        modeFilter,
+                        visibility: visibilityFilter,
+                        supplierId: supplierFilter,
+                      })
+                    }
                     router.refresh()
                   }}
                 />

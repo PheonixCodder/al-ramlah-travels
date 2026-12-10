@@ -32,6 +32,7 @@ import { buildUmrahPackageJsonLd, JsonLd } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
+  getInactiveUmrahPackageRedirectBySlug,
   getPublicGroupPackageBySlug,
   getPublicGroupPackageSlugs,
   resolveUmrahPackageSeoIndexing,
@@ -43,6 +44,7 @@ import {
   type PakistanGatewayCityInfo,
 } from "@/lib/seo/slugs"
 import {
+  buildOptionCode,
   classifyUmrahDistanceBand,
   parseUmrahBoardSearchParams,
   queryPublicFlightHotelOptions,
@@ -79,6 +81,49 @@ export async function generateStaticParams(): Promise<Array<{ slug: string }>> {
 export interface UmrahPackageDetailPageProps {
   params: Promise<{ slug: string }>
   searchParams?: Promise<Record<string, string | string[] | undefined>>
+}
+
+export type UmrahPackagePageProps = UmrahPackageDetailPageProps
+
+const UUID_PARAM_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function sanitizeAirlineIataBadge(
+  iataCode: string | null | undefined,
+  airlineName: string | null | undefined
+): string | null {
+  const cleaned = (iataCode ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase()
+  if (cleaned.length >= 2 && cleaned.length <= 3) {
+    return cleaned
+  }
+  const nameTokens = (airlineName ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (nameTokens.length >= 2) {
+    return `${nameTokens[0]![0] ?? ""}${nameTokens[1]![0] ?? ""}`.toUpperCase() || null
+  }
+  const fallback = (airlineName ?? "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 2)
+    .toUpperCase()
+  return fallback.length >= 2 ? fallback : null
+}
+
+function formatHeroArrivalTime(
+  rawTime: string | null | undefined,
+  arrivesNextDay?: boolean
+): { timeText: string | null; isNextDay: boolean } {
+  const trimmed = (rawTime ?? "").trim()
+  if (!trimmed) {
+    return { timeText: null, isNextDay: Boolean(arrivesNextDay) }
+  }
+  const hasPlusOne = /\(\s*\+1\s*\)|\+1\b/.test(trimmed)
+  const cleanTime = trimmed.replace(/\s*\(?\s*\+1\s*\)?/g, "").trim()
+  return {
+    timeText: cleanTime || null,
+    isNextDay: Boolean(arrivesNextDay || hasPlusOne),
+  }
 }
 
 function buildGatewayMetadata(gateway: PakistanGatewayCityInfo): Metadata {
@@ -123,12 +168,16 @@ export async function generateMetadata({
 
   const pkg = await getPublicGroupPackageBySlug(normalizedSlug)
   if (!pkg || !pkg.isActive) {
+    const inactiveRedirect =
+      await getInactiveUmrahPackageRedirectBySlug(normalizedSlug)
     return buildPublicMetadata({
-      path: "/umrah-packages",
-      title: "Umrah Package Not Found | Al Ramlah Travels",
+      path: inactiveRedirect ?? "/umrah-packages",
+      title: inactiveRedirect
+        ? "Umrah Departures & Packages | Al Ramlah Travels"
+        : "Umrah Package Not Found | Al Ramlah Travels",
       description:
         "This Umrah group package is no longer active. Browse current 2026-2027 fixed-departure Umrah packages from Lahore, Karachi, and Islamabad in PKR.",
-      noIndex: true,
+      noIndex: !inactiveRedirect,
     })
   }
 
@@ -213,7 +262,7 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
   const firstDep = pkg.departures[0] ?? null
 
   const leadOption: PublicFlightHotelOptionDto = {
-    optionCode: "LEAD-OPTION",
+    optionCode: buildOptionCode(pkg.id, "base"),
     title: madinahName ? `${makkahName} & ${madinahName}` : makkahName,
     makkahNights: pkg.makkahNights,
     madinahNights: pkg.madinahNights,
@@ -226,6 +275,9 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
     makkahDistanceBand: classifyUmrahDistanceBand(makkahMeters, makkahShuttle),
     makkahRoad: pkg.makkahHotel?.locationNotes ?? null,
     makkahIsShuttle: makkahShuttle,
+    makkahHotelId: pkg.makkahHotel?.id ?? null,
+    makkahHotelImageUrl: pkg.makkahHotel?.imageUrl ?? null,
+    makkahGoogleMapsUrl: pkg.makkahHotel?.googleMapsUrl ?? null,
     madinahHotelName: madinahName,
     madinahStars: pkg.madinahHotel?.starRating ?? pkg.madinahStars ?? null,
     madinahDistanceMeters: madinahMeters,
@@ -237,6 +289,11 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
       : null,
     madinahRoad: pkg.madinahHotel?.locationNotes ?? null,
     madinahIsShuttle: madinahShuttle,
+    madinahHotelId: pkg.madinahHotel?.id ?? null,
+    madinahHotelImageUrl: pkg.madinahHotel?.imageUrl ?? null,
+    madinahGoogleMapsUrl: pkg.madinahHotel?.googleMapsUrl ?? null,
+    sourcePackageId: pkg.id,
+    sourceDepartureId: firstDep?.id ?? null,
     sharingPricePkr: pkg.sharingPricePkr,
     quintPricePkr: pkg.quintPricePkr,
     quadPricePkr: pkg.quadPricePkr,
@@ -311,6 +368,7 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
     includesVisa: pkg.includesVisa,
     includesTransport: pkg.includesTransport,
     includesZiyarat: pkg.includesZiyarat,
+    giftedInclusions: pkg.giftedInclusions,
     totalOptionsCount: 1,
     matchingOptionsCount: 1,
     lowestMatchingPkr: lowest,
@@ -326,9 +384,11 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
 
 export default async function UmrahPackageDetailPage({
   params,
+  searchParams,
 }: UmrahPackageDetailPageProps) {
   const { slug } = await params
   const normalizedSlug = (slug ?? "").trim().toLowerCase()
+  const rawSearchParams = searchParams ? await searchParams : {}
 
   // Route `/umrah-packages/from-*` across all 8 gateways identically to `from-[city]/page.tsx`
   if (normalizedSlug.startsWith("from-")) {
@@ -336,7 +396,7 @@ export default async function UmrahPackageDetailPage({
     if (!gateway) {
       notFound()
     }
-    const parsedFilters = parseUmrahBoardSearchParams({})
+    const parsedFilters = parseUmrahBoardSearchParams(rawSearchParams)
     const lockedFilters: UmrahBoardFilterInput = {
       ...parsedFilters,
       departureCities: [gateway.airportCode],
@@ -362,13 +422,29 @@ export default async function UmrahPackageDetailPage({
     )
   }
 
+  const rawDepartureParam =
+    typeof rawSearchParams.departureId === "string"
+      ? rawSearchParams.departureId.trim()
+      : ""
+  const requestedDepartureId = UUID_PARAM_RE.test(rawDepartureParam)
+    ? rawDepartureParam
+    : undefined
+
   const [pkg, optionsResult, company] = await Promise.all([
     getPublicGroupPackageBySlug(normalizedSlug),
-    queryPublicFlightHotelOptions(normalizedSlug, { limit: 600 }),
+    queryPublicFlightHotelOptions(normalizedSlug, {
+      ...(requestedDepartureId ? { departureId: requestedDepartureId } : {}),
+      limit: 600,
+    }),
     getCachedCompanyInfo(),
   ])
 
   if (!pkg || !pkg.isActive) {
+    const inactiveRedirect =
+      await getInactiveUmrahPackageRedirectBySlug(normalizedSlug)
+    if (inactiveRedirect) {
+      permanentRedirect(inactiveRedirect)
+    }
     notFound()
   }
 
@@ -399,15 +475,80 @@ export default async function UmrahPackageDetailPage({
     flight.airlineName,
     flight.airlineIataCode
   )
+  const safeAirlineIata = sanitizeAirlineIataBadge(
+    flight.airlineIataCode,
+    shortAirlineName
+  )
   const airlineDisplayLabel =
-    flight.airlineName || flight.airlineIataCode
-      ? flight.airlineIataCode && shortAirlineName !== flight.airlineIataCode
-        ? `${shortAirlineName} (${flight.airlineIataCode})`
+    flight.airlineName || safeAirlineIata
+      ? safeAirlineIata && shortAirlineName !== safeAirlineIata
+        ? `${shortAirlineName} (${safeAirlineIata})`
         : shortAirlineName
       : "Group Airline"
 
+  const outboundArrivalDisplay = formatHeroArrivalTime(
+    flight.outboundArrivalTime,
+    flight.outboundArrivesNextDay
+  )
+  const returnArrivalDisplay = formatHeroArrivalTime(
+    flight.returnArrivalTime,
+    flight.returnArrivesNextDay
+  )
+
+  const dynamicServiceInclusions = Array.from(
+    new Set(
+      [
+        pkg.includesVisa ? "Saudi E-Visa" : null,
+        pkg.includesTransport ? "Ground Transfers" : null,
+        pkg.includesZiyarat ? "Ziyarat Tours" : null,
+        ...pkg.giftedInclusions,
+      ].filter((item): item is string => Boolean(item && item.trim()))
+    )
+  )
+
+  const landOnlyHotelLabel =
+    pkg.madinahNights > 0
+      ? "Makkah and Madinah hotels"
+      : "Makkah hotel accommodation"
+  const landOnlyInclusionParts = Array.from(
+    new Set(
+      [
+        pkg.includesVisa ? "Saudi e-visa" : null,
+        pkg.includesTransport ? "ground transfers" : null,
+        pkg.includesZiyarat ? "Ziyarat tours" : null,
+        ...pkg.giftedInclusions,
+      ].filter((item): item is string => Boolean(item && item.trim()))
+    )
+  )
+
   const lowestStartingPkr =
     flight.lowestMatchingPkr ?? computeLowestPositivePackagePrice(pkg)
+
+  const matrixPositivePrices = options.flatMap((opt) =>
+    [
+      opt.sharingPricePkr,
+      opt.quintPricePkr,
+      opt.quadPricePkr,
+      opt.triplePricePkr,
+      opt.doublePricePkr,
+    ].filter(
+      (price) =>
+        typeof price === "number" && Number.isFinite(price) && price > 0
+    )
+  )
+  const positiveOptionsCount = options.filter(
+    (opt) =>
+      typeof opt.lowestPositivePricePkr === "number" &&
+      opt.lowestPositivePricePkr > 0
+  ).length
+  const matrixPriceRange =
+    matrixPositivePrices.length > 0
+      ? {
+          lowPricePkr: Math.min(...matrixPositivePrices),
+          highPricePkr: Math.max(...matrixPositivePrices),
+          offerCount: Math.max(positiveOptionsCount, 1),
+        }
+      : undefined
 
   const packageJsonLd = buildUmrahPackageJsonLd({
     slug: pkg.slug,
@@ -424,6 +565,7 @@ export default async function UmrahPackageDetailPage({
     doublePricePkr: pkg.doublePricePkr,
     isActive: pkg.isActive,
     departures: pkg.departures,
+    ...(matrixPriceRange ? { matrixPriceRange } : {}),
   })
 
   const whatsappHref = toWaMeUrl(
@@ -512,7 +654,7 @@ export default async function UmrahPackageDetailPage({
                   <div className="flex items-center justify-between gap-2 border-b border-sidebar-border pb-2">
                     <span className="inline-flex items-center gap-2 font-semibold text-gold">
                       <AirlineLogo
-                        iataCode={flight.airlineIataCode}
+                        iataCode={safeAirlineIata}
                         airlineName={shortAirlineName}
                         logoUrl={flight.airlineLogoUrl}
                         size="xs"
@@ -549,8 +691,17 @@ export default async function UmrahPackageDetailPage({
                       <span className="block font-mono text-[11px] text-sidebar-foreground/80 tabular-nums">
                         {formatDateBadge(flight.outboundDate)}
                         {flight.outboundDepartureTime
-                          ? ` (${flight.outboundDepartureTime})`
+                          ? ` (${flight.outboundDepartureTime}${
+                              outboundArrivalDisplay.timeText
+                                ? ` to ${outboundArrivalDisplay.timeText}`
+                                : ""
+                            })`
                           : ""}
+                        {outboundArrivalDisplay.isNextDay ? (
+                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-[10px] font-bold text-gold">
+                            (+1)
+                          </span>
+                        ) : null}
                       </span>
                     </div>
 
@@ -572,8 +723,17 @@ export default async function UmrahPackageDetailPage({
                       <span className="block font-mono text-[11px] text-sidebar-foreground/80 tabular-nums">
                         {formatDateBadge(flight.returnDate)}
                         {flight.returnDepartureTime
-                          ? ` (${flight.returnDepartureTime})`
+                          ? ` (${flight.returnDepartureTime}${
+                              returnArrivalDisplay.timeText
+                                ? ` to ${returnArrivalDisplay.timeText}`
+                                : ""
+                            })`
                           : ""}
+                        {returnArrivalDisplay.isNextDay ? (
+                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-[10px] font-bold text-gold">
+                            (+1)
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                   </div>
@@ -584,8 +744,11 @@ export default async function UmrahPackageDetailPage({
                     Land-Only Ground &amp; Hotel Package
                   </span>
                   <p className="leading-relaxed text-sidebar-foreground/85">
-                    Includes Makkah and Madinah hotels, Saudi e-visa, and ground
-                    transfers.
+                    Includes {landOnlyHotelLabel}
+                    {landOnlyInclusionParts.length > 0
+                      ? `, ${landOnlyInclusionParts.join(", ")}`
+                      : " (visa and ground transfers available on request)"}
+                    .
                   </p>
                 </div>
               )}
@@ -615,7 +778,7 @@ export default async function UmrahPackageDetailPage({
                 ) : (
                   <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                     <AirlineLogo
-                      iataCode={flight.airlineIataCode}
+                      iataCode={safeAirlineIata}
                       airlineName={shortAirlineName}
                       logoUrl={flight.airlineLogoUrl}
                       size="xs"
@@ -664,13 +827,7 @@ export default async function UmrahPackageDetailPage({
                   Included Services
                 </span>
                 <span className="text-sm font-bold text-primary">
-                  {[
-                    pkg.includesVisa ? "Saudi E-Visa" : null,
-                    pkg.includesTransport ? "Transport" : null,
-                    pkg.includesZiyarat ? "Ziyarat" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(", ") || "Verified Ground Desk"}
+                  {dynamicServiceInclusions.join(", ") || "Verified Hotel Stay"}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   Askari 10 Lahore Concierge

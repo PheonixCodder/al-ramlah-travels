@@ -24,11 +24,18 @@ import { toast } from "@/components/ui/toast"
 import { upsertHotel } from "@/app/actions/catalog"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import {
+  buildFallbackGoogleMapsUrl,
+  computeHaramDistanceMeters,
+  isAllowedGoogleMapsUrl,
+} from "@/lib/domain/hotel-canonical"
+import {
   Building2,
   Calendar,
   ChevronDown,
   ChevronUp,
   Coins,
+  Compass,
+  ExternalLink,
   ImagePlus,
   Images,
   Link2,
@@ -213,10 +220,15 @@ export interface HotelData {
   id?: string
   name: string
   city: "makkah" | "madinah"
-  starRating: number
-  distanceMeters: number
+  starRating: number | null
+  distanceMeters: number | null
   distanceLabel: string
   accessType: "walking" | "shuttle"
+  canonicalKey?: string
+  googleMapsUrl?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  isVerified?: boolean
   imageUrl: string
   galleryUrls?: string[]
   amenities?: string[]
@@ -261,15 +273,42 @@ function HotelFormBody({
   const [city, setCity] = useState<"makkah" | "madinah">(
     hotel?.city ?? "makkah"
   )
-  const [starRating, setStarRating] = useState<number>(hotel?.starRating ?? 5)
-  const [distanceMeters, setDistanceMeters] = useState<number>(
-    hotel?.distanceMeters ?? 150
+  const [starRatingStr, setStarRatingStr] = useState<string>(
+    hotel
+      ? hotel.starRating !== null &&
+        hotel.starRating >= 1 &&
+        hotel.starRating <= 5
+        ? String(hotel.starRating)
+        : "unrated"
+      : "5"
+  )
+  const [distanceMetersStr, setDistanceMetersStr] = useState<string>(
+    hotel
+      ? hotel.distanceMeters !== null && hotel.distanceMeters !== undefined
+        ? String(hotel.distanceMeters)
+        : ""
+      : "150"
   )
   const [distanceLabel, setDistanceLabel] = useState(
-    hotel?.distanceLabel ?? "150m from Haram Courtyard"
+    hotel?.distanceLabel ??
+      (hotel ? "Distance TBD" : "150m from Haram Courtyard")
   )
   const [accessType, setAccessType] = useState<"walking" | "shuttle">(
     hotel?.accessType ?? "walking"
+  )
+  const [googleMapsUrl, setGoogleMapsUrl] = useState(hotel?.googleMapsUrl ?? "")
+  const [latitudeStr, setLatitudeStr] = useState(
+    hotel?.latitude !== null && hotel?.latitude !== undefined
+      ? String(hotel.latitude)
+      : ""
+  )
+  const [longitudeStr, setLongitudeStr] = useState(
+    hotel?.longitude !== null && hotel?.longitude !== undefined
+      ? String(hotel.longitude)
+      : ""
+  )
+  const [isVerified, setIsVerified] = useState<boolean>(
+    hotel?.isVerified ?? true
   )
   const [imageUrl, setImageUrl] = useState(hotel?.imageUrl ?? "")
   const [showCoverUrlInput, setShowCoverUrlInput] = useState(false)
@@ -567,10 +606,121 @@ function HotelFormBody({
     setNewGalleryUrl("")
   }
 
+  const trimmedMapsUrl = googleMapsUrl.trim()
+  const mapsUrlInvalid =
+    trimmedMapsUrl.length > 0 && !isAllowedGoogleMapsUrl(trimmedMapsUrl)
+
+  const trimmedLat = latitudeStr.trim()
+  const trimmedLng = longitudeStr.trim()
+  const hasLat = trimmedLat.length > 0
+  const hasLng = trimmedLng.length > 0
+  const partialCoordinates = hasLat !== hasLng
+  const parsedLat = hasLat ? Number(trimmedLat) : null
+  const parsedLng = hasLng ? Number(trimmedLng) : null
+  const latInvalid =
+    parsedLat !== null &&
+    (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90)
+  const lngInvalid =
+    parsedLng !== null &&
+    (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180)
+  const hasValidCoordinates =
+    hasLat &&
+    hasLng &&
+    parsedLat !== null &&
+    parsedLng !== null &&
+    !latInvalid &&
+    !lngInvalid
+
+  const previewMapHref =
+    !mapsUrlInvalid && trimmedMapsUrl
+      ? trimmedMapsUrl
+      : buildFallbackGoogleMapsUrl(
+          name.trim() ||
+            (city === "makkah" ? "Masjid al-Haram" : "Masjid an-Nabawi"),
+          city
+        )
+
+  function handleCalculateHaramDistance() {
+    if (partialCoordinates) {
+      setError(
+        "Both latitude and longitude must be provided together to calculate Haram distance."
+      )
+      return
+    }
+    if (!hasValidCoordinates || parsedLat === null || parsedLng === null) {
+      setError(
+        "Enter valid numeric coordinates (Latitude -90 to 90, Longitude -180 to 180)."
+      )
+      return
+    }
+
+    const computedMeters = computeHaramDistanceMeters(
+      city,
+      parsedLat,
+      parsedLng
+    )
+    setDistanceMetersStr(String(computedMeters))
+    setDistanceLabel(
+      city === "makkah"
+        ? `${computedMeters}m from Haram`
+        : `${computedMeters}m from Masjid an-Nabawi`
+    )
+    setError(null)
+    toast.add({
+      title: "Haram distance calculated",
+      description: `${computedMeters} m`,
+      type: "success",
+    })
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (coverUploading || galleryUploading) {
       setError("Please wait for active image uploads to finish before saving.")
+      return
+    }
+
+    if (mapsUrlInvalid) {
+      setError(
+        "Google Maps URL must be an https:// link on google.com/maps, maps.google.com, maps.app.goo.gl, or goo.gl/maps."
+      )
+      return
+    }
+
+    if (partialCoordinates) {
+      setError(
+        "Both latitude and longitude must be provided together (or leave both blank)."
+      )
+      return
+    }
+
+    if (latInvalid || lngInvalid) {
+      setError(
+        "Latitude must be between -90 and 90, and longitude must be between -180 and 180."
+      )
+      return
+    }
+
+    const trimmedDist = distanceMetersStr.trim()
+    let parsedDist: number | null = null
+    if (trimmedDist.length > 0) {
+      const distNum = Number(trimmedDist)
+      if (!Number.isInteger(distNum) || distNum < 0 || distNum > 50_000) {
+        setError(
+          "Distance to Haram must be a whole number between 0 and 50,000 meters (or leave blank if unknown)."
+        )
+        return
+      }
+      parsedDist = distNum
+    }
+
+    const parsedStar =
+      starRatingStr === "unrated" ? null : Number(starRatingStr)
+    if (
+      parsedStar !== null &&
+      (!Number.isInteger(parsedStar) || parsedStar < 1 || parsedStar > 5)
+    ) {
+      setError("Select a valid star rating (1 to 5 stars) or Unrated.")
       return
     }
 
@@ -592,10 +742,14 @@ function HotelFormBody({
         id: hotel?.id,
         name,
         city,
-        starRating,
-        distanceMeters,
+        starRating: parsedStar,
+        distanceMeters: parsedDist,
         distanceLabel,
         accessType,
+        googleMapsUrl: trimmedMapsUrl || null,
+        latitude: parsedLat,
+        longitude: parsedLng,
+        isVerified,
         imageUrl: imageUrl.trim(),
         galleryUrls,
         amenities: amenitiesList,
@@ -713,10 +867,13 @@ function HotelFormBody({
             <Label htmlFor="hotel-stars">Star Rating</Label>
             <NativeSelect
               id="hotel-stars"
-              value={starRating}
-              onChange={(e) => setStarRating(Number(e.target.value))}
+              value={starRatingStr}
+              onChange={(e) => setStarRatingStr(e.target.value)}
               className="w-full [&_select]:h-9 [&_select]:bg-background"
             >
+              <NativeSelectOption value="unrated">
+                Unrated (null)
+              </NativeSelectOption>
               <NativeSelectOption value="5">
                 5 Stars (Luxury)
               </NativeSelectOption>
@@ -736,10 +893,11 @@ function HotelFormBody({
               id="hotel-meters"
               type="number"
               min="0"
-              value={distanceMeters}
-              onChange={(e) => setDistanceMeters(Number(e.target.value))}
+              max="50000"
+              value={distanceMetersStr}
+              onChange={(e) => setDistanceMetersStr(e.target.value)}
+              placeholder="Unknown / TBD"
               className="font-mono tabular-nums"
-              required
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -769,9 +927,149 @@ function HotelFormBody({
             id="distance-label"
             value={distanceLabel}
             onChange={(e) => setDistanceLabel(e.target.value)}
-            placeholder="e.g. 50m from King Abdulaziz Gate"
+            placeholder="e.g. 450m from Haram or Distance TBD"
             required
           />
+        </div>
+
+        {/* Public Verification Toggle */}
+        <div className="flex items-start gap-3 rounded-xl border border-border bg-secondary/40 p-3.5">
+          <Checkbox
+            id="hotel-is-verified"
+            checked={isVerified}
+            onCheckedChange={(checked) => setIsVerified(checked === true)}
+            className="mt-0.5"
+          />
+          <div className="flex flex-col gap-0.5">
+            <Label
+              htmlFor="hotel-is-verified"
+              className="cursor-pointer text-xs font-semibold text-foreground"
+            >
+              Verified for Public /hotels &amp; Sitemap
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Unverified vendor-synced hotels stay hidden from public /hotels
+              pages and sitemap.xml until verified here.
+            </p>
+          </div>
+        </div>
+
+        {/* Google Maps Location & Coordinates */}
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-secondary/45 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2">
+            <div className="flex items-center gap-2">
+              <MapPin className="size-4 text-gold-text" aria-hidden="true" />
+              <span className="text-xs font-semibold text-foreground">
+                Google Maps Location &amp; Haram Coordinates
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              nativeButton={false}
+              render={
+                <a
+                  href={previewMapHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                />
+              }
+              className="cursor-pointer bg-background"
+            >
+              <ExternalLink data-icon="inline-start" aria-hidden="true" />
+              <span>Open Map</span>
+            </Button>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label
+              htmlFor="hotel-google-maps-url"
+              className="text-xs font-medium"
+            >
+              Google Maps URL (Optional)
+            </Label>
+            <Input
+              id="hotel-google-maps-url"
+              type="text"
+              inputMode="url"
+              value={googleMapsUrl}
+              onChange={(e) => setGoogleMapsUrl(e.target.value)}
+              placeholder="https://maps.google.com/..."
+              aria-invalid={mapsUrlInvalid}
+              className="bg-background text-xs"
+            />
+            {mapsUrlInvalid ? (
+              <p role="alert" className="text-xs text-destructive">
+                Enter an https:// link on google.com/maps, maps.google.com,
+                maps.app.goo.gl, or goo.gl/maps.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Use Open Map to locate the pin in{" "}
+                {city === "makkah" ? "Makkah" : "Madinah"} and paste its share
+                URL.
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="hotel-latitude" className="text-xs font-medium">
+                Latitude
+              </Label>
+              <Input
+                id="hotel-latitude"
+                type="number"
+                step="any"
+                min="-90"
+                max="90"
+                value={latitudeStr}
+                onChange={(e) => setLatitudeStr(e.target.value)}
+                placeholder={city === "makkah" ? "21.4188" : "24.4686"}
+                aria-invalid={partialCoordinates || latInvalid}
+                className="bg-background font-mono text-xs tabular-nums"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="hotel-longitude" className="text-xs font-medium">
+                Longitude
+              </Label>
+              <Input
+                id="hotel-longitude"
+                type="number"
+                step="any"
+                min="-180"
+                max="180"
+                value={longitudeStr}
+                onChange={(e) => setLongitudeStr(e.target.value)}
+                placeholder={city === "makkah" ? "39.8256" : "39.6112"}
+                aria-invalid={partialCoordinates || lngInvalid}
+                className="bg-background font-mono text-xs tabular-nums"
+              />
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isBusy || (!hasLat && !hasLng)}
+              onClick={handleCalculateHaramDistance}
+              className="h-8 cursor-pointer bg-background"
+            >
+              <Compass data-icon="inline-start" aria-hidden="true" />
+              <span>Calculate Haram Distance</span>
+            </Button>
+          </div>
+
+          {(partialCoordinates || latInvalid || lngInvalid) && (
+            <p role="alert" className="text-xs text-destructive">
+              {partialCoordinates
+                ? "Provide both latitude and longitude together (or leave both blank)."
+                : "Latitude must be between -90 and 90, and longitude must be between -180 and 180."}
+            </p>
+          )}
         </div>
 
         {/* Primary Cover Photo (Cloudflare R2 Upload + Optional URL Fallback) */}

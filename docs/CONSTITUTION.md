@@ -1,8 +1,8 @@
 # Al Ramlah Travels — Constitutional Invariants & Non-Negotiable Ground Truth
 
-**Version**: `1.1.0` (Updated for [`Spec 0032`](specs/0032-platform-simplification-and-vendor-mcp-sync/index.md) & `OD-12`, building on Gate A [`Spec 0024`](specs/0024-production-readiness-audit-and-hardening.md) & Gate B [`Spec 0025`](specs/0025-public-site-seo-readiness.md))  
+**Version**: `1.2.1` (Updated for [`Spec 0045`](specs/0045-jinnah-travels-mcp-and-fourth-vendor-drip-sync.md), [`Spec 0044`](specs/0044-centralized-drip-vendor-sync.md) & `OD-13`, building on [`Spec 0032`](specs/0032-platform-simplification-and-vendor-mcp-sync/index.md), Gate A [`Spec 0024`](specs/0024-production-readiness-audit-and-hardening.md) & Gate B [`Spec 0025`](specs/0025-public-site-seo-readiness.md))  
 **Canonical Domain**: `https://alramlahtravels.com`  
-**Owner Decisions Baseline**: [`OWNER_DECISIONS.md`](audit/OWNER_DECISIONS.md) (`OD-01`–`OD-12`)  
+**Owner Decisions Baseline**: [`OWNER_DECISIONS.md`](audit/OWNER_DECISIONS.md) (`OD-01`–`OD-13`)  
 **Enforcement Gate**: `node scripts/verify-cdd.mjs` (`npm run cdd:check`)
 
 > [!IMPORTANT]
@@ -73,3 +73,13 @@
 | **`CONST-UI-03`** | **Accessible Sacred Arabic & RTL Typography (`OD-08`, `OD-12`)** | Every Arabic phrase or sacred script (`سفريات الرملة`, Quranic/Haramain expressions) MUST render via `<ArabicText lang="ar" dir="rtl">` (`components/public/arabic-text.tsx`) with `unicodeBidi: "isolate"`. |
 | **`CONST-UI-04`** | **Base UI (`@base-ui/react`) `render` Prop Composition** | All `components/ui/*` primitives (`shadcn` `base-nova` preset) wrap `@base-ui/react`. Overlay and trigger components MUST compose via `render={<Component />}` (with `nativeButton={false}` for non-`<button>` targets), NEVER legacy Radix `asChild`. |
 | **`CONST-UI-05`** | **Tabular Numerals, LCP Image Discipline & Zero Axe Violations** | All PKR/SAR prices, meter distances, dates, and `ART-...` codes use `tabular-nums` (`font-mono` for codes/figures). Above-the-fold hero images use Next.js 16 `preload` instead of deprecated `priority`. Desktop (`1440×900`) and Mobile (`375×812`, `320×640`) viewports MUST maintain `0` horizontal overflow and `0` critical/serious `@axe-core/playwright` WCAG 2.2 AA violations. |
+
+---
+
+## 6. Vendor Sync & Anti-Ban Invariants (`CONST-SYNC-01`..`CONST-SYNC-03`)
+
+| ID | Rule | Enforced Invariants & Authoritative Anchors |
+| :--- | :--- | :--- |
+| **`CONST-SYNC-01`** | **Single Canonical Sync Entrypoint & Zero Script Sprawl (`OD-13`, `Spec 0044`, `Spec 0045`)** | All local and scheduled multi-vendor inventory synchronization (`upsky`, `saer`, `tfc`, `jinnah`) MUST execute exclusively through `web/scripts/vendor-sync.ts` (`npm run vendor:sync` backed by `web/lib/vendor-sync-runner/*` and documented in `docs/audit/runbooks/RB-11-vendor-drip-sync-ops.md`). Ad-hoc or duplicate sync scripts under `scripts/` or `web/scripts/` are strictly forbidden and deterministically blocked by `scripts/verify-cdd.mjs`. |
+| **`CONST-SYNC-02`** | **Strict `concurrency = 1` Human-Jittered Pacing & 60-Minute Circuit Breaker (`OD-13`, `Spec 0045`)** | Both the sync runner and all four vendor MCP cores (`upsky-mcp`, `saer-mcp`, `tfctours-mcp`, `jinnah-travels-mcp`) MUST enforce `concurrency = 1` sequential portal/API access (`0` parallel batch workers, `0` `Promise.all` bursts, `0` unpaced multi-tab sweeps, `GET`-only public API allowlist on `jinnah-travels-mcp`), randomized human jitter (`4–8s` API calls, `5–9s` PHP navigations, `8–14s` SAER `?flight=` deep expansions), bounded `maxFlightsToExpand <= 15` (`0` / unbounded forbidden), and **0 automatic retries** on HTTP `429`, `403`, `502`, `503`, `504`, or CAPTCHA/Turnstile/2FA challenges — immediately tripping a persistent 60-minute per-vendor cooldown lock. |
+| **`CONST-SYNC-03`** | **Paused-by-Default PKT Window (`09:00–23:00`), Delta-Only Paced Ingestion & Safe Reconciliation (`OD-13`, `Spec 0045`)** | `~/.alramlah-vendor-sync/config.json` initializes paused (`enabled: false`) with no scheduled task installed until explicitly enabled by the Owner. Automated scheduled cycles execute strictly within `09:00–23:00 Asia/Karachi` (`PKT`) with random startup jitter and a PID file mutex (`sync.lock`). Payloads filter through per-item SHA-256 delta hashes (`0` POSTs when unchanged), space multi-chunk POSTs to `/api/admin/vendor-sync` by `>= 2,600ms` (staying safely under `30 req/min`), and include `reconciliation` ONLY when a vendor's full scan (or full `1..totalPages` `/packages` sweep for `jinnah`) succeeded cleanly with `> 0` records. |

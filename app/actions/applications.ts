@@ -18,7 +18,10 @@ import {
 import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin } from "@/lib/auth-guard"
 import { getCompanyInfo } from "@/lib/company-info"
-import { computeDefaultDepositRequiredPkr } from "@/lib/domain/payment-ledger"
+import {
+  computeDefaultDepositRequiredPkr,
+  summarizeLedgerEntries,
+} from "@/lib/domain/payment-ledger"
 import {
   decryptDocumentPortalPath,
   evaluateDocumentPortalUnlockGate,
@@ -47,6 +50,7 @@ import {
   strictAttributionSchema,
   type AttributionPayload,
 } from "@/lib/seo/utm"
+import { resolveServerBookingOptionPricing } from "@/lib/umrah/flight-matrix-engine"
 
 // ==========================================
 // PUBLIC TYPES & RESULT CONTRACTS
@@ -184,12 +188,16 @@ export interface PublicStatusApplicationDto {
     checkOutDate: string
     roomCategory: "shared" | "private"
     sharedRoomType: "sharing" | "quint" | "double" | "triple" | "quad" | null
-    privateRoomAllocation: { double: number; triple: number; quad: number } | null
+    privateRoomAllocation: {
+      double: number
+      triple: number
+      quad: number
+    } | null
     mealPlan: string
     hotel: {
       name: string
       city: "makkah" | "madinah"
-      starRating: number
+      starRating: number | null
       distanceLabel: string
     } | null
   }>
@@ -302,7 +310,9 @@ function buildCsprngApplicationReference(now: Date = new Date()): string {
   return `ART-${datePart}-${code}`
 }
 
-async function allocateUniqueReferenceNumber(executor: DbOrTx): Promise<string> {
+async function allocateUniqueReferenceNumber(
+  executor: DbOrTx
+): Promise<string> {
   for (let attempt = 0; attempt < 6; attempt++) {
     const candidate = buildCsprngApplicationReference()
     const existing = await executor.query.applications.findFirst({
@@ -389,9 +399,11 @@ function hasTriggeredHoneypot(rawInput: unknown): boolean {
   if (!rawInput || typeof rawInput !== "object") return false
   const record = rawInput as Record<string, unknown>
   const topLevel =
-    (typeof record.honeypot === "string" && record.honeypot.trim().length > 0) ||
+    (typeof record.honeypot === "string" &&
+      record.honeypot.trim().length > 0) ||
     (typeof record.website === "string" && record.website.trim().length > 0) ||
-    (typeof record.websiteUrl === "string" && record.websiteUrl.trim().length > 0)
+    (typeof record.websiteUrl === "string" &&
+      record.websiteUrl.trim().length > 0)
   if (topLevel) return true
 
   if (record.contact && typeof record.contact === "object") {
@@ -435,13 +447,18 @@ function isUniqueViolationOnColumn(err: unknown, columnHint: string): boolean {
     constraint?: unknown
   }): boolean => {
     if (obj.code !== "23505") return false
-    const text = `${String(obj.constraint ?? "")} ${String(obj.detail ?? "")}`.toLowerCase()
+    const text =
+      `${String(obj.constraint ?? "")} ${String(obj.detail ?? "")}`.toLowerCase()
     return text.includes(columnHint.toLowerCase())
   }
   if (checkSingle(candidate)) return true
   if (candidate.cause && typeof candidate.cause === "object") {
     return checkSingle(
-      candidate.cause as { code?: unknown; detail?: unknown; constraint?: unknown }
+      candidate.cause as {
+        code?: unknown
+        detail?: unknown
+        constraint?: unknown
+      }
     )
   }
   return false
@@ -467,7 +484,9 @@ function isVoucherUnlocked(
   )
 }
 
-function coerceAirportCode(val: string | null | undefined): "JED" | "MED" | null {
+function coerceAirportCode(
+  val: string | null | undefined
+): "JED" | "MED" | null {
   if (val === "JED" || val === "MED") return val
   return null
 }
@@ -535,7 +554,8 @@ async function insertInitialTravellerSlotsTx(
     .onConflictDoNothing()
     .returning({ id: schema.applicationTravellers.id })
 
-  const docsToInsert: Array<typeof schema.applicationDocuments.$inferInsert> = []
+  const docsToInsert: Array<typeof schema.applicationDocuments.$inferInsert> =
+    []
   for (const trav of insertedTravellers) {
     for (const docType of PILGRIM_DOCUMENT_TYPES) {
       docsToInsert.push({
@@ -656,11 +676,16 @@ const strictPassengerSchema = z
       .min(1, "At least 1 adult pilgrim is required")
       .max(30, "For groups over 30 adults, please use our group desk"),
     children: z.number().int().min(0).max(20).default(0),
+    childrenWithoutBed: z.number().int().min(0).max(20).default(0),
     infants: z.number().int().min(0).max(10).default(0),
   })
   .refine((p) => p.infants <= p.adults, {
     message: "Number of infants (<2 yrs) cannot exceed accompanying adults",
     path: ["infants"],
+  })
+  .refine((p) => p.children + p.childrenWithoutBed <= 20, {
+    message: "Total children (with and without bed) cannot exceed 20",
+    path: ["childrenWithoutBed"],
   })
 
 const clientSubmissionIdSchema = z
@@ -880,11 +905,16 @@ const strictGroupBookingSchema = z
     selectedRoomType: z
       .enum(["sharing", "quint", "quad", "triple", "double"])
       .optional(),
-    selectedHotelOptionCode: z.string().trim().max(80).optional().or(z.literal("")),
+    selectedHotelOptionCode: z
+      .string()
+      .trim()
+      .max(160)
+      .optional()
+      .or(z.literal("")),
     selectedMultiHotelOptionCode: z
       .string()
       .trim()
-      .max(80)
+      .max(160)
       .optional()
       .or(z.literal("")),
     passengers: strictPassengerSchema,
@@ -915,9 +945,7 @@ const strictHajjInquirySchema = z.object({
   hajjConsultationType: z.string().trim().min(2).max(160),
   hajjPackageSlug: z.string().trim().max(120).optional().or(z.literal("")),
   maktabTier: z.string().trim().max(24).optional().or(z.literal("")),
-  roomType: z
-    .enum(["sharing", "quint", "quad", "triple", "double"])
-    .optional(),
+  roomType: z.enum(["sharing", "quint", "quad", "triple", "double"]).optional(),
   indicativePricePkr: z.number().int().nonnegative().optional(),
   durationLabel: z.string().trim().max(60).optional().or(z.literal("")),
   includeQurbani: z.boolean().optional(),
@@ -940,10 +968,7 @@ const strictStatusLookupSchema = z.object({
     .trim()
     .min(8, "Reference number is required")
     .max(32, "Reference number is too long")
-    .regex(
-      /^ART(?:-[A-Z0-9]{2,14}){2,4}$/i,
-      "Invalid reference number format"
-    ),
+    .regex(/^ART(?:-[A-Z0-9]{2,14}){2,4}$/i, "Invalid reference number format"),
   customerPhone: z.string().trim().min(1).max(32),
 })
 
@@ -1023,7 +1048,8 @@ export async function submitCustomApplication(
     const fieldErrors = collectZodFieldErrors(parsed.error)
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid application parameters.",
+      error:
+        parsed.error.issues[0]?.message ?? "Invalid application parameters.",
       fieldErrors,
     }
   }
@@ -1048,7 +1074,10 @@ export async function submitCustomApplication(
 
   if (data.clientSubmissionId) {
     const existing = await execDb.query.applications.findFirst({
-      where: eq(schema.applications.clientSubmissionId, data.clientSubmissionId),
+      where: eq(
+        schema.applications.clientSubmissionId,
+        data.clientSubmissionId
+      ),
     })
     if (existing) {
       return buildIdempotentCustomReplay(existing, agencyWhatsapp)
@@ -1073,7 +1102,9 @@ export async function submitCustomApplication(
     return {
       success: false,
       error: "Please enter a valid phone number.",
-      fieldErrors: { "contact.customerPhone": "Please enter a valid phone number." },
+      fieldErrors: {
+        "contact.customerPhone": "Please enter a valid phone number.",
+      },
     }
   }
   const normalizedWhatsapp = data.contact.customerWhatsapp
@@ -1161,7 +1192,8 @@ export async function submitCustomApplication(
         longTermPricePkr: longTermRow?.pricePkr ?? requiredRow.pricePkr,
         longTermPriceSar: longTermRow?.priceSar ?? requiredRow.priceSar,
         withoutMasarPriceSar:
-          shortTermRow?.withoutMasarPriceSar ?? requiredRow.withoutMasarPriceSar,
+          shortTermRow?.withoutMasarPriceSar ??
+          requiredRow.withoutMasarPriceSar,
         withMasar10DaysSar:
           shortTermRow?.withMasar10DaysSar ?? requiredRow.withMasar10DaysSar,
         withMasar15DaysSar:
@@ -1206,17 +1238,16 @@ export async function submitCustomApplication(
     resolvedCitySequence && resolvedCitySequence.startsWith("makkah")
   )
 
-  if (
-    data.includeHotels &&
-    data.hotelStays &&
-    data.hotelStays.length > 0
-  ) {
+  if (data.includeHotels && data.hotelStays && data.hotelStays.length > 0) {
     if (arrivalIso && departureIso) {
       const expectedStayNights = Math.max(
         0,
         computeInclusiveDaysStrict(arrivalIso, departureIso) - 1
       )
-      const sumStayNights = data.hotelStays.reduce((acc, s) => acc + s.nights, 0)
+      const sumStayNights = data.hotelStays.reduce(
+        (acc, s) => acc + s.nights,
+        0
+      )
       if (expectedStayNights <= 0 || sumStayNights !== expectedStayNights) {
         return {
           success: false,
@@ -1237,8 +1268,7 @@ export async function submitCustomApplication(
           triple: 0,
           quad: 0,
         }
-        const privateBeds =
-          alloc.double * 2 + alloc.triple * 3 + alloc.quad * 4
+        const privateBeds = alloc.double * 2 + alloc.triple * 3 + alloc.quad * 4
         if (privateBeds <= 0 || privateBeds < bedAndSeatCount) {
           return {
             success: false,
@@ -1360,7 +1390,9 @@ export async function submitCustomApplication(
     }
   }
 
-  const resolvedAttribution = await resolvePersistedAttribution(data.attribution)
+  const resolvedAttribution = await resolvePersistedAttribution(
+    data.attribution
+  )
 
   try {
     const txResult = await runAtomic(async (tx) => {
@@ -1433,7 +1465,9 @@ export async function submitCustomApplication(
             data.includeFlights && data.preferredAirlineId
               ? data.preferredAirlineId
               : null,
-          ziyaratScope: data.includeZiyarat ? (data.ziyaratScope ?? "both") : null,
+          ziyaratScope: data.includeZiyarat
+            ? (data.ziyaratScope ?? "both")
+            : null,
           ziyaratVehicleId:
             data.includeZiyarat && data.ziyaratVehicleId
               ? data.ziyaratVehicleId
@@ -1547,7 +1581,12 @@ export async function submitCustomApplication(
         await tx.insert(schema.applicationTransportSegments).values(segmentRows)
       }
 
-      await insertInitialTravellerSlotsTx(tx, insertedApp.id, data.passengers, now)
+      await insertInitialTravellerSlotsTx(
+        tx,
+        insertedApp.id,
+        data.passengers,
+        now
+      )
 
       return insertedApp
     })
@@ -1624,7 +1663,8 @@ export async function submitGroupBookingApplication(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid group booking details.",
+      error:
+        parsed.error.issues[0]?.message ?? "Invalid group booking details.",
       fieldErrors: collectZodFieldErrors(parsed.error),
     }
   }
@@ -1644,7 +1684,10 @@ export async function submitGroupBookingApplication(
 
   if (data.clientSubmissionId) {
     const existing = await db.query.applications.findFirst({
-      where: eq(schema.applications.clientSubmissionId, data.clientSubmissionId),
+      where: eq(
+        schema.applications.clientSubmissionId,
+        data.clientSubmissionId
+      ),
     })
     if (existing) {
       const existingTotal = existing.agreedTotalPkr ?? 0
@@ -1681,18 +1724,29 @@ export async function submitGroupBookingApplication(
     return {
       success: false,
       error: "Please enter a valid phone number.",
-      fieldErrors: { "contact.customerPhone": "Please enter a valid phone number." },
+      fieldErrors: {
+        "contact.customerPhone": "Please enter a valid phone number.",
+      },
     }
   }
   const normalizedWhatsapp = data.contact.customerWhatsapp
     ? normalizePublicPhone(data.contact.customerWhatsapp)
     : normalizedPhone
 
-  const { adults, children, infants } = data.passengers
-  const totalPassportCount = adults + children + infants
-  const bedAndSeatCount = adults + children
+  const {
+    adults,
+    children: childrenWithBed,
+    childrenWithoutBed,
+    infants,
+  } = data.passengers
+  const totalChildren = childrenWithBed + childrenWithoutBed
+  const hotelBedCount = adults + childrenWithBed
+  const bedAndSeatCount = adults + totalChildren
+  const totalPassportCount = bedAndSeatCount + infants
   const todayPktIso = getTodayPktIso()
-  const resolvedAttribution = await resolvePersistedAttribution(data.attribution)
+  const resolvedAttribution = await resolvePersistedAttribution(
+    data.attribution
+  )
 
   try {
     const txOut = await withTransaction(async (tx) => {
@@ -1779,40 +1833,100 @@ export async function submitGroupBookingApplication(
 
       let selectedHotelOptionLabel: string | null = null
       let resolvedHotelOptionCode: string | null = null
-      let ratePerPersonPkr = pkg.quadPricePkr
+      let ratePerPersonPkr = 0
       let netUnitCostPkr: number | null = null
+      let effectiveChildWithoutBedRetailPkr = Math.max(
+        0,
+        Math.floor(Number(pkg.childWithoutBedPricePkr ?? 0))
+      )
+      let effectiveChildWithoutBedNetPkr: number | null =
+        pkg.netChildWithoutBedPkr ?? null
+      let effectiveInfantRetailPkr = Math.max(
+        0,
+        Math.floor(Number(pkg.infantPricePkr ?? 0))
+      )
+      let effectiveInfantNetPkr: number | null = pkg.netInfantPkr ?? null
 
-      if (
-        requestedHotelOptionCode &&
-        pkg.multiHotelOptions &&
-        pkg.multiHotelOptions.length > 0
-      ) {
-        const matchedOpt = pkg.multiHotelOptions.find(
-          (opt) =>
-            opt.pkgCode === requestedHotelOptionCode ||
-            opt.label === requestedHotelOptionCode
-        )
-        if (!matchedOpt) {
-          throw new Error("Selected hotel package tier option is invalid.")
-        }
-        selectedHotelOptionLabel = `${matchedOpt.label} (${matchedOpt.makkahHotelName} / ${matchedOpt.madinahHotelName})`
-        resolvedHotelOptionCode = matchedOpt.pkgCode
+      if (requestedHotelOptionCode) {
+        const matchedOpt =
+          pkg.multiHotelOptions && pkg.multiHotelOptions.length > 0
+            ? pkg.multiHotelOptions.find(
+                (opt) =>
+                  opt.pkgCode === requestedHotelOptionCode ||
+                  opt.label === requestedHotelOptionCode ||
+                  opt.vendorExternalRef === requestedHotelOptionCode
+              )
+            : undefined
 
-        if (roomOccupancyTier === "sharing") {
-          ratePerPersonPkr = matchedOpt.sharingPricePkr
-          netUnitCostPkr = matchedOpt.netSharingPkr ?? pkg.netSharingPkr ?? null
-        } else if (roomOccupancyTier === "quint") {
-          ratePerPersonPkr = matchedOpt.quintPricePkr ?? pkg.quintPricePkr ?? 0
-          netUnitCostPkr = matchedOpt.netQuintPkr ?? pkg.netQuintPkr ?? null
-        } else if (roomOccupancyTier === "quad") {
-          ratePerPersonPkr = matchedOpt.quadPricePkr
-          netUnitCostPkr = matchedOpt.netQuadPkr ?? pkg.netQuadPkr ?? null
-        } else if (roomOccupancyTier === "triple") {
-          ratePerPersonPkr = matchedOpt.triplePricePkr
-          netUnitCostPkr = matchedOpt.netTriplePkr ?? pkg.netTriplePkr ?? null
+        if (matchedOpt) {
+          selectedHotelOptionLabel = `${matchedOpt.label} (${matchedOpt.makkahHotelName} / ${matchedOpt.madinahHotelName})`
+          resolvedHotelOptionCode = (
+            matchedOpt.pkgCode ||
+            matchedOpt.vendorExternalRef ||
+            requestedHotelOptionCode
+          ).slice(0, 160)
+
+          if (roomOccupancyTier === "sharing") {
+            ratePerPersonPkr = matchedOpt.sharingPricePkr
+            netUnitCostPkr =
+              matchedOpt.netSharingPkr ??
+              (matchedOpt.vendorExternalRef ? null : pkg.netSharingPkr) ??
+              null
+          } else if (roomOccupancyTier === "quint") {
+            ratePerPersonPkr = matchedOpt.quintPricePkr ?? 0
+            netUnitCostPkr =
+              matchedOpt.netQuintPkr ??
+              (matchedOpt.vendorExternalRef ? null : pkg.netQuintPkr) ??
+              null
+          } else if (roomOccupancyTier === "quad") {
+            ratePerPersonPkr = matchedOpt.quadPricePkr
+            netUnitCostPkr =
+              matchedOpt.netQuadPkr ??
+              (matchedOpt.vendorExternalRef ? null : pkg.netQuadPkr) ??
+              null
+          } else if (roomOccupancyTier === "triple") {
+            ratePerPersonPkr = matchedOpt.triplePricePkr
+            netUnitCostPkr =
+              matchedOpt.netTriplePkr ??
+              (matchedOpt.vendorExternalRef ? null : pkg.netTriplePkr) ??
+              null
+          } else {
+            ratePerPersonPkr = matchedOpt.doublePricePkr
+            netUnitCostPkr =
+              matchedOpt.netDoublePkr ??
+              (matchedOpt.vendorExternalRef ? null : pkg.netDoublePkr) ??
+              null
+          }
         } else {
-          ratePerPersonPkr = matchedOpt.doublePricePkr
-          netUnitCostPkr = matchedOpt.netDoublePkr ?? pkg.netDoublePkr ?? null
+          const matrixOption = await resolveServerBookingOptionPricing({
+            packageId: pkg.id,
+            departureId: selectedDeparture?.id ?? null,
+            optionCode: requestedHotelOptionCode,
+            roomType: roomOccupancyTier,
+          })
+          if (!matrixOption) {
+            throw new Error(
+              "Selected hotel package tier option is invalid or no longer available. Please refresh and pick an active hotel tier."
+            )
+          }
+
+          const matrixHotelPair = matrixOption.madinahHotelName
+            ? `${matrixOption.makkahHotelName} & ${matrixOption.madinahHotelName}`
+            : matrixOption.makkahHotelName
+          selectedHotelOptionLabel = matrixHotelPair
+          resolvedHotelOptionCode = matrixOption.optionCode.slice(0, 160)
+          ratePerPersonPkr = matrixOption.unitRetailPkr
+          netUnitCostPkr = matrixOption.unitNetPkr
+          effectiveChildWithoutBedRetailPkr = Math.max(
+            0,
+            Math.floor(Number(matrixOption.childWithoutBedRetailPkr ?? 0))
+          )
+          effectiveChildWithoutBedNetPkr = matrixOption.childWithoutBedNetPkr
+          effectiveInfantRetailPkr = Math.max(
+            0,
+            Math.floor(Number(matrixOption.infantRetailPkr ?? 0))
+          )
+          effectiveInfantNetPkr = matrixOption.infantNetPkr
         }
       } else {
         if (roomOccupancyTier === "sharing") {
@@ -1850,14 +1964,35 @@ export async function submitGroupBookingApplication(
         )
       }
 
-      const infantTotalPkr = infants * (pkg.infantPricePkr ?? 0)
-      const estimatedTotalPkr =
-        bedAndSeatCount * ratePerPersonPkr + infantTotalPkr
+      if (childrenWithoutBed > 0 && effectiveChildWithoutBedRetailPkr <= 0) {
+        throw new Error(
+          "Child-Without-Bed pricing is not available for this option. Please add children with bed or request a custom quote."
+        )
+      }
 
+      const hasUnpricedInfant = infants > 0 && effectiveInfantRetailPkr <= 0
+      const childWithoutBedTotalPkr =
+        childrenWithoutBed * effectiveChildWithoutBedRetailPkr
+      const infantTotalPkr = infants * effectiveInfantRetailPkr
+      const estimatedTotalPkr =
+        hotelBedCount * ratePerPersonPkr +
+        childWithoutBedTotalPkr +
+        infantTotalPkr
+
+      const resolvedInfantNetPkr =
+        effectiveInfantNetPkr !== null && effectiveInfantNetPkr > 0
+          ? effectiveInfantNetPkr
+          : effectiveInfantRetailPkr
+      const resolvedChildWithoutBedNetPkr =
+        effectiveChildWithoutBedNetPkr !== null &&
+        effectiveChildWithoutBedNetPkr > 0
+          ? effectiveChildWithoutBedNetPkr
+          : effectiveChildWithoutBedRetailPkr
       const supplierNetCostPkr =
         netUnitCostPkr && netUnitCostPkr > 0
-          ? bedAndSeatCount * netUnitCostPkr +
-            infants * Math.max(0, pkg.netInfantPkr ?? 0)
+          ? hotelBedCount * netUnitCostPkr +
+            childrenWithoutBed * resolvedChildWithoutBedNetPkr +
+            infants * resolvedInfantNetPkr
           : 0
       const commissionPkr =
         supplierNetCostPkr > 0
@@ -1888,17 +2023,34 @@ export async function submitGroupBookingApplication(
           : pkg.durationDays
 
       const minBedsRequired = getMinHotelBedsForRoomType(roomOccupancyTier)
-      const requiresSupplementReview = bedAndSeatCount < minBedsRequired
+      const requiresSupplementReview = hotelBedCount < minBedsRequired
+      const requiresPendingQuote = requiresSupplementReview || hasUnpricedInfant
+      const infantNoteSuffix = hasUnpricedInfant
+        ? " Excl. On-Request Infant Fare — concierge confirmation required."
+        : ""
+      const optionNoteToken =
+        resolvedHotelOptionCode && selectedHotelOptionLabel
+          ? ` [Option ${resolvedHotelOptionCode}: ${selectedHotelOptionLabel}]`
+          : selectedHotelOptionLabel
+            ? ` [${selectedHotelOptionLabel}]`
+            : ""
+
+      const paxBreakdownParts = [
+        `${adults} adult(s)`,
+        childrenWithBed > 0 ? `${childrenWithBed} child(ren) with bed` : null,
+        childrenWithoutBed > 0
+          ? `${childrenWithoutBed} child(ren) without bed`
+          : null,
+        infants > 0 ? `${infants} infant(s)` : null,
+      ].filter(Boolean)
 
       const customerPriceNotes = requiresSupplementReview
-        ? `Group Package: ${pkg.title}${
-            selectedHotelOptionLabel ? ` [${selectedHotelOptionLabel}]` : ""
-          } (${roomOccupancyTier.toUpperCase()} tier) — Under-occupied private room supplement review required (${bedAndSeatCount} seated pilgrim(s), minimum ${minBedsRequired} hotel beds). Indicative room rate reference: PKR ${estimatedTotalPkr.toLocaleString()}.`
-        : `Group Package: ${pkg.title}${
-            selectedHotelOptionLabel ? ` [${selectedHotelOptionLabel}]` : ""
-          } (${roomOccupancyTier.toUpperCase()} tier) — ${bedAndSeatCount} seated pilgrim(s)${
-            infants > 0 ? ` + ${infants} infant(s)` : ""
-          }. Seats are soft-held pending deposit verification.`
+        ? `Group Package: ${pkg.title}${optionNoteToken} (${roomOccupancyTier.toUpperCase()} tier) — Under-occupied private room supplement review required (${hotelBedCount} hotel bed(s), ${bedAndSeatCount} flight seat(s), minimum ${minBedsRequired} hotel beds; ${paxBreakdownParts.join(", ")}). Indicative room rate reference: PKR ${estimatedTotalPkr.toLocaleString()}.${infantNoteSuffix}`
+        : `Group Package: ${pkg.title}${optionNoteToken} (${roomOccupancyTier.toUpperCase()} tier) — ${paxBreakdownParts.join(", ")} (${hotelBedCount} hotel bed(s), ${bedAndSeatCount} flight seat(s)).${
+            hasUnpricedInfant
+              ? infantNoteSuffix
+              : " Seats are soft-held pending deposit verification."
+          }`
 
       // OD-09d: Do NOT increment bookedSeats on unverified web inquiry; deferred to admin 'approved'
       const [insertedApp] = await tx
@@ -1908,7 +2060,7 @@ export async function submitGroupBookingApplication(
           clientSubmissionId: data.clientSubmissionId || null,
           source: "group_booking",
           presetMode: "group_package",
-          status: requiresSupplementReview ? "pending_quote" : "quoted",
+          status: requiresPendingQuote ? "pending_quote" : "quoted",
           customerName: data.contact.customerName,
           customerPhone: normalizedPhone.e164,
           customerWhatsapp: (normalizedWhatsapp ?? normalizedPhone).e164,
@@ -1922,7 +2074,7 @@ export async function submitGroupBookingApplication(
           landingPage: resolvedAttribution.landingPage,
           httpReferrer: resolvedAttribution.httpReferrer,
           adults,
-          children,
+          children: totalChildren,
           infants,
           totalPassportCount,
           bedAndSeatCount,
@@ -1942,7 +2094,7 @@ export async function submitGroupBookingApplication(
           selectedHotelOptionCode: resolvedHotelOptionCode,
           supplierId: pkg.supplierId ?? null,
           agreedTotalPkr: requiresSupplementReview ? 0 : estimatedTotalPkr,
-          depositRequiredPkr: requiresSupplementReview
+          depositRequiredPkr: requiresPendingQuote
             ? 0
             : computeDefaultDepositRequiredPkr(estimatedTotalPkr),
           supplierNetCostPkr: requiresSupplementReview ? 0 : supplierNetCostPkr,
@@ -1950,7 +2102,7 @@ export async function submitGroupBookingApplication(
           paymentStatus: "unpaid",
           customerPriceNotes,
           specialRequests: combinedRequests || null,
-          quoteSentAt: requiresSupplementReview ? null : now,
+          quoteSentAt: requiresPendingQuote ? null : now,
         })
         .returning()
 
@@ -1958,13 +2110,26 @@ export async function submitGroupBookingApplication(
         throw new Error("Failed to persist group booking dossier.")
       }
 
-      await insertInitialTravellerSlotsTx(tx, insertedApp.id, data.passengers, now)
+      await insertInitialTravellerSlotsTx(
+        tx,
+        insertedApp.id,
+        { adults, children: totalChildren, infants },
+        now
+      )
 
-      return { insertedApp, pkg, selectedDeparture, estimatedTotalPkr }
+      return {
+        insertedApp,
+        pkg,
+        selectedDeparture,
+        estimatedTotalPkr,
+        hasUnpricedInfant,
+      }
     })
 
     const waSuffix = formatWhatsAppAttributionSuffix(resolvedAttribution)
-    const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have submitted a Group Umrah Reservation.\nReference: *${txOut.insertedApp.referenceNumber}*\nPackage: ${txOut.pkg.title}\nRoom Tier: ${roomOccupancyTier.toUpperCase()}\nPilgrim: ${data.contact.customerName}\nTravellers: ${adults} Adults, ${children} Children, ${infants} Infants\nEstimated Total: PKR ${txOut.estimatedTotalPkr.toLocaleString()}${waSuffix}`
+    const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have submitted a Group Umrah Reservation.\nReference: *${txOut.insertedApp.referenceNumber}*\nPackage: ${txOut.pkg.title}\nRoom Tier: ${roomOccupancyTier.toUpperCase()}\nPilgrim: ${data.contact.customerName}\nTravellers: ${adults} Adults, ${childrenWithBed} Children${childrenWithoutBed > 0 ? `, ${childrenWithoutBed} Children (No Bed)` : ""}, ${infants} Infants\nEstimated Total: PKR ${txOut.estimatedTotalPkr.toLocaleString()}${
+      txOut.hasUnpricedInfant ? " (Excl. On-Request Infant Fare)" : ""
+    }${waSuffix}`
 
     return {
       success: true,
@@ -1975,6 +2140,32 @@ export async function submitGroupBookingApplication(
       whatsappUrl: toWaMeUrl(agencyWhatsapp, waMessage),
     }
   } catch (err: unknown) {
+    if (
+      data.clientSubmissionId &&
+      isUniqueViolationOnColumn(err, "client_submission_id")
+    ) {
+      const existing = await db.query.applications.findFirst({
+        where: eq(
+          schema.applications.clientSubmissionId,
+          data.clientSubmissionId
+        ),
+      })
+      if (existing) {
+        const existingTotal = existing.agreedTotalPkr ?? 0
+        return {
+          success: true,
+          idempotentReplay: true,
+          referenceNumber: existing.referenceNumber,
+          applicationId: existing.id,
+          estimatedTotalPkr: existingTotal,
+          grandTotalPkr: existingTotal,
+          whatsappUrl: toWaMeUrl(
+            agencyWhatsapp,
+            `Assalam-o-Alaikum Al Ramlah Travels! I have submitted a Group Umrah Reservation.\nReference: *${existing.referenceNumber}*\nPilgrim: ${existing.customerName}`
+          ),
+        }
+      }
+    }
     return {
       success: false,
       error:
@@ -2003,7 +2194,9 @@ export async function submitGroupTicketApplication(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid group ticket booking details.",
+      error:
+        parsed.error.issues[0]?.message ??
+        "Invalid group ticket booking details.",
       fieldErrors: collectZodFieldErrors(parsed.error),
     }
   }
@@ -2014,7 +2207,10 @@ export async function submitGroupTicketApplication(
 
   if (data.clientSubmissionId) {
     const existing = await db.query.applications.findFirst({
-      where: eq(schema.applications.clientSubmissionId, data.clientSubmissionId),
+      where: eq(
+        schema.applications.clientSubmissionId,
+        data.clientSubmissionId
+      ),
     })
     if (existing) {
       const existingTotal = existing.agreedTotalPkr ?? 0
@@ -2053,7 +2249,9 @@ export async function submitGroupTicketApplication(
     return {
       success: false,
       error: "Please enter a valid phone number.",
-      fieldErrors: { "contact.customerPhone": "Please enter a valid phone number." },
+      fieldErrors: {
+        "contact.customerPhone": "Please enter a valid phone number.",
+      },
     }
   }
   const normalizedWhatsapp = data.contact.customerWhatsapp
@@ -2064,7 +2262,9 @@ export async function submitGroupTicketApplication(
   const totalPassportCount = adults + children + infants
   const bedAndSeatCount = adults + children
   const todayPktIso = getTodayPktIso()
-  const resolvedAttribution = await resolvePersistedAttribution(data.attribution)
+  const resolvedAttribution = await resolvePersistedAttribution(
+    data.attribution
+  )
 
   try {
     const txOut = await withTransaction(async (tx) => {
@@ -2104,10 +2304,15 @@ export async function submitGroupTicketApplication(
 
       const childUnitPkr =
         ticket.childPricePkr > 0 ? ticket.childPricePkr : ticket.adultPricePkr
+      const infantUnitPkr = Math.max(
+        0,
+        Math.floor(Number(ticket.infantPricePkr ?? 0))
+      )
+      const hasUnpricedInfant = infants > 0 && infantUnitPkr <= 0
       const estimatedTotalPkr =
         adults * ticket.adultPricePkr +
         children * childUnitPkr +
-        infants * ticket.infantPricePkr
+        infants * infantUnitPkr
 
       let supplierNetCostPkr = 0
       let commissionPkr = 0
@@ -2117,7 +2322,9 @@ export async function submitGroupTicketApplication(
             ? ticket.netChildPkr
             : ticket.netAdultPkr
         const netInfantPkr =
-          ticket.netInfantPkr && ticket.netInfantPkr > 0 ? ticket.netInfantPkr : 0
+          ticket.netInfantPkr && ticket.netInfantPkr > 0
+            ? ticket.netInfantPkr
+            : infantUnitPkr
         supplierNetCostPkr =
           adults * ticket.netAdultPkr +
           children * netChildPkr +
@@ -2144,7 +2351,11 @@ export async function submitGroupTicketApplication(
           : ""
       } — ${adults} Adult(s)${children > 0 ? `, ${children} Child(ren)` : ""}${
         infants > 0 ? `, ${infants} Infant(s)` : ""
-      }.`
+      }.${
+        hasUnpricedInfant
+          ? " Excl. On-Request Infant Fare — concierge confirmation required."
+          : ""
+      }`
 
       const [insertedApp] = await tx
         .insert(schema.applications)
@@ -2153,7 +2364,7 @@ export async function submitGroupTicketApplication(
           clientSubmissionId: data.clientSubmissionId || null,
           source: "group_ticket",
           presetMode: "group_ticket",
-          status: "quoted",
+          status: hasUnpricedInfant ? "pending_quote" : "quoted",
           customerName: data.contact.customerName,
           customerPhone: normalizedPhone.e164,
           customerWhatsapp: (normalizedWhatsapp ?? normalizedPhone).e164,
@@ -2191,14 +2402,15 @@ export async function submitGroupTicketApplication(
           groupTicketId: ticket.id,
           supplierId: ticket.supplierId ?? null,
           agreedTotalPkr: estimatedTotalPkr,
-          depositRequiredPkr:
-            computeDefaultDepositRequiredPkr(estimatedTotalPkr),
+          depositRequiredPkr: hasUnpricedInfant
+            ? 0
+            : computeDefaultDepositRequiredPkr(estimatedTotalPkr),
           supplierNetCostPkr,
           commissionPkr,
           paymentStatus: "unpaid",
           customerPriceNotes,
           specialRequests: data.contact.specialRequests?.trim() || null,
-          quoteSentAt: now,
+          quoteSentAt: hasUnpricedInfant ? null : now,
         })
         .returning()
 
@@ -2206,13 +2418,20 @@ export async function submitGroupTicketApplication(
         throw new Error("Failed to persist group ticket reservation.")
       }
 
-      await insertInitialTravellerSlotsTx(tx, insertedApp.id, data.passengers, now)
+      await insertInitialTravellerSlotsTx(
+        tx,
+        insertedApp.id,
+        data.passengers,
+        now
+      )
 
-      return { insertedApp, ticket, estimatedTotalPkr }
+      return { insertedApp, ticket, estimatedTotalPkr, hasUnpricedInfant }
     })
 
     const waSuffix = formatWhatsAppAttributionSuffix(resolvedAttribution)
-    const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have submitted a Group Ticket Booking.\nReference: *${txOut.insertedApp.referenceNumber}*\nRoute: ${txOut.ticket.sector} (${txOut.ticket.airlineNameSnapshot})\nFlight: ${txOut.ticket.outboundFlightNumber} on ${txOut.ticket.outboundDate}\nPassenger: ${data.contact.customerName}\nTravellers: ${adults} Adults, ${children} Children, ${infants} Infants\nEstimated Total: PKR ${txOut.estimatedTotalPkr.toLocaleString()}${waSuffix}`
+    const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have submitted a Group Ticket Booking.\nReference: *${txOut.insertedApp.referenceNumber}*\nRoute: ${txOut.ticket.sector} (${txOut.ticket.airlineNameSnapshot})\nFlight: ${txOut.ticket.outboundFlightNumber} on ${txOut.ticket.outboundDate}\nPassenger: ${data.contact.customerName}\nTravellers: ${adults} Adults, ${children} Children, ${infants} Infants\nEstimated Total: PKR ${txOut.estimatedTotalPkr.toLocaleString()}${
+      txOut.hasUnpricedInfant ? " (Excl. On-Request Infant Fare)" : ""
+    }${waSuffix}`
     const whatsappLink = toWaMeUrl(agencyWhatsapp, waMessage)
 
     return {
@@ -2294,7 +2513,10 @@ export async function submitHajjInquiryApplication(
 
   if (data.clientSubmissionId) {
     const existing = await db.query.applications.findFirst({
-      where: eq(schema.applications.clientSubmissionId, data.clientSubmissionId),
+      where: eq(
+        schema.applications.clientSubmissionId,
+        data.clientSubmissionId
+      ),
     })
     if (existing) {
       return {
@@ -2328,7 +2550,9 @@ export async function submitHajjInquiryApplication(
     return {
       success: false,
       error: "Please enter a valid phone number.",
-      fieldErrors: { "contact.customerPhone": "Please enter a valid phone number." },
+      fieldErrors: {
+        "contact.customerPhone": "Please enter a valid phone number.",
+      },
     }
   }
   const normalizedWhatsapp = data.contact.customerWhatsapp
@@ -2405,7 +2629,9 @@ export async function submitHajjInquiryApplication(
   )
     .trim()
     .slice(0, 1000)
-  const resolvedAttribution = await resolvePersistedAttribution(data.attribution)
+  const resolvedAttribution = await resolvePersistedAttribution(
+    data.attribution
+  )
 
   try {
     const insertedApp = await withTransaction(async (tx) => {
@@ -2464,6 +2690,29 @@ export async function submitHajjInquiryApplication(
       whatsappUrl: toWaMeUrl(agencyWhatsapp, waMessage),
     }
   } catch (err: unknown) {
+    if (
+      data.clientSubmissionId &&
+      isUniqueViolationOnColumn(err, "client_submission_id")
+    ) {
+      const existing = await db.query.applications.findFirst({
+        where: eq(
+          schema.applications.clientSubmissionId,
+          data.clientSubmissionId
+        ),
+      })
+      if (existing) {
+        return {
+          success: true,
+          idempotentReplay: true,
+          referenceNumber: existing.referenceNumber,
+          applicationId: existing.id,
+          whatsappUrl: toWaMeUrl(
+            agencyWhatsapp,
+            `Assalam-o-Alaikum Al Ramlah Travels! I have registered for Hajj 2027 Consultation.\nReference: *${existing.referenceNumber}*\nPilgrim: ${existing.customerName}`
+          ),
+        }
+      }
+    }
     return {
       success: false,
       error:
@@ -2572,31 +2821,27 @@ export async function lookupApplicationStatus(
     }
   }
 
-  const [paidSumRow] = await db
+  const paymentRows = await db
     .select({
-      verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+      amountPkr: schema.applicationPayments.amountPkr,
+      entryType: schema.applicationPayments.entryType,
+      verifiedAt: schema.applicationPayments.verifiedAt,
+      voidedAt: schema.applicationPayments.voidedAt,
     })
     .from(schema.applicationPayments)
-    .where(
-      and(
-        eq(schema.applicationPayments.applicationId, app.id),
-        sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-      )
-    )
+    .where(eq(schema.applicationPayments.applicationId, app.id))
 
-  const verifiedPaidSumPkr = Math.max(
-    0,
-    Math.floor(Number(paidSumRow?.verifiedTotal ?? 0))
-  )
+  const ledgerSummary = summarizeLedgerEntries(paymentRows)
+  const verifiedPaidSumPkr = ledgerSummary.netVerifiedPaidPkr
   const effectivePaidPkr =
-    verifiedPaidSumPkr > 0
+    paymentRows.length > 0
       ? verifiedPaidSumPkr
       : Math.max(0, Math.floor(Number(app.amountPaidPkr ?? 0)))
 
   const quoteAcceptedByCustomer = Boolean(
     app.status === "quoted" &&
-      app.decisionAt &&
-      (!app.quoteSentAt || app.decisionAt >= app.quoteSentAt)
+    app.decisionAt &&
+    (!app.quoteSentAt || app.decisionAt >= app.quoteSentAt)
   )
 
   const unlocked =
@@ -2604,10 +2849,7 @@ export async function lookupApplicationStatus(
     isVoucherUnlocked(app.status, app.voucherToken, app.paymentStatus)
 
   const voucherGateState:
-    | "unlocked"
-    | "awaiting_deposit"
-    | "locked"
-    | "unapproved" = unlocked
+    "unlocked" | "awaiting_deposit" | "locked" | "unapproved" = unlocked
     ? "unlocked"
     : app.status === "approved"
       ? "awaiting_deposit"
@@ -2694,7 +2936,10 @@ export async function lookupApplicationStatus(
         })
       : null
 
-  const agreedTotalPkr = Math.max(0, Math.floor(Number(app.agreedTotalPkr ?? 0)))
+  const agreedTotalPkr = Math.max(
+    0,
+    Math.floor(Number(app.agreedTotalPkr ?? 0))
+  )
   let sanitizedQuote: PublicStatusQuoteSummary | null = null
   if (agreedTotalPkr > 0) {
     const isTicketOnly =
@@ -2705,7 +2950,10 @@ export async function lookupApplicationStatus(
       : isVisaOnlyApp
         ? agreedTotalPkr
         : app.includeVisa
-          ? Math.min(agreedTotalPkr, Math.max(0, app.calculatedVisaTotalPkr ?? 0))
+          ? Math.min(
+              agreedTotalPkr,
+              Math.max(0, app.calculatedVisaTotalPkr ?? 0)
+            )
           : 0
     const remainder = Math.max(0, agreedTotalPkr - visaComponent)
 
@@ -2930,10 +3178,7 @@ async function dispatchPortalUnlockedEmailNonFatal(
   }
 
   try {
-    const [settingsRow] = await db
-      .select()
-      .from(schema.agencySettings)
-      .limit(1)
+    const [settingsRow] = await db.select().from(schema.agencySettings).limit(1)
     const companyInfo = getCompanyInfo(settingsRow ?? null)
     const portalUrl = `${getCanonicalSiteUrl().origin}${portalUnlock.portalPath}`
     await sendPilgrimDocumentPortalEmail({
@@ -2963,7 +3208,8 @@ export async function respondToApplicationQuoteAction(
   if (!rl.allowed) {
     return {
       success: false,
-      error: "Too many attempts. Please wait a few minutes before trying again.",
+      error:
+        "Too many attempts. Please wait a few minutes before trying again.",
     }
   }
 
@@ -3013,7 +3259,10 @@ export async function respondToApplicationQuoteAction(
     }
   }
 
-  const agreedTotalPkr = Math.max(0, Math.floor(Number(app.agreedTotalPkr ?? 0)))
+  const agreedTotalPkr = Math.max(
+    0,
+    Math.floor(Number(app.agreedTotalPkr ?? 0))
+  )
   if (decision === "accept" && agreedTotalPkr <= 0) {
     return {
       success: false,
@@ -3039,7 +3288,8 @@ export async function respondToApplicationQuoteAction(
       success: true,
       status: "approved",
       quoteAcceptedByCustomer: true,
-      voucherUrl: unlocked && token ? `/voucher/${encodeURIComponent(token)}` : null,
+      voucherUrl:
+        unlocked && token ? `/voucher/${encodeURIComponent(token)}` : null,
       voucherGateState: unlocked ? "unlocked" : "awaiting_deposit",
     }
   }
@@ -3116,9 +3366,8 @@ export async function respondToApplicationQuoteAction(
               unlocked && lockedRow.voucher_token
                 ? `/voucher/${encodeURIComponent(lockedRow.voucher_token)}`
                 : null,
-            voucherGateState: (unlocked
-              ? "unlocked"
-              : "awaiting_deposit") as "unlocked" | "awaiting_deposit",
+            voucherGateState: (unlocked ? "unlocked" : "awaiting_deposit") as
+              "unlocked" | "awaiting_deposit",
             portalUnlock,
           }
         }
@@ -3419,7 +3668,8 @@ export async function submitPublicContactInquiryAction(
     return {
       success: false,
       code: "VALIDATION_ERROR",
-      error: parsed.error.issues[0]?.message ?? "Please check your message details.",
+      error:
+        parsed.error.issues[0]?.message ?? "Please check your message details.",
       fieldErrors: collectZodFieldErrors(parsed.error),
     }
   }

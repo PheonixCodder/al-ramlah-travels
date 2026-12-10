@@ -1,5 +1,6 @@
 import { cache } from "react"
 import type { Metadata } from "next"
+import { eq } from "drizzle-orm"
 import {
   FALLBACK_PUBLIC_HOTELS_BY_CITY,
   isValidHotelSpokeCity,
@@ -9,7 +10,10 @@ import {
   computeLowestPositivePackagePrice,
   TIER_DISPLAY_LABELS,
 } from "@/components/seo/umrah-pricing-helpers"
+import { db } from "@/db"
+import * as schema from "@/db/schema"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
+import { canonicalizeHotelName } from "@/lib/domain/hotel-canonical"
 import type { FaqJsonLdItem } from "@/lib/seo/json-ld"
 import {
   buildPublicMetadata,
@@ -28,6 +32,10 @@ import {
   formatAirlineShortName,
   formatHotelDisplayName,
 } from "@/lib/umrah/display-formatters"
+import {
+  findMatrixFlightsForHotel,
+  type PublicFlightGroupCardDto,
+} from "@/lib/umrah/flight-matrix-engine"
 
 export interface HotelMatchedPackageItem {
   id: string
@@ -51,7 +59,7 @@ export interface HotelSiblingLink {
   name: string
   slug: string
   href: string
-  starRating: number
+  starRating: number | null
   distanceLabel: string
   accessType: "walking" | "shuttle"
 }
@@ -127,8 +135,7 @@ function buildMatchedPackageItem(
   hotel: PublicHotelDto,
   hotelSlug: string
 ): HotelMatchedPackageItem | null {
-  const directCityHotel =
-    city === "makkah" ? pkg.makkahHotel : pkg.madinahHotel
+  const directCityHotel = city === "makkah" ? pkg.makkahHotel : pkg.madinahHotel
   const snapshotName =
     city === "makkah"
       ? pkg.makkahHotelNameSnapshot
@@ -154,7 +161,10 @@ function buildMatchedPackageItem(
   let bestOptionLowest: number | null = null
   for (const opt of matchingOptions) {
     const lowest = computeLowestPositivePackagePrice(opt)
-    if (lowest !== null && (bestOptionLowest === null || lowest < bestOptionLowest)) {
+    if (
+      lowest !== null &&
+      (bestOptionLowest === null || lowest < bestOptionLowest)
+    ) {
       bestOptionLowest = lowest
       bestOption = opt
     }
@@ -207,7 +217,8 @@ function buildMatchedPackageItem(
     airlineName: pkg.airline
       ? formatAirlineShortName(pkg.airline.name, pkg.airline.iataCode)
       : null,
-    quadPricePkr: quadSource !== null && quadSource > 0 ? Math.round(quadSource) : null,
+    quadPricePkr:
+      quadSource !== null && quadSource > 0 ? Math.round(quadSource) : null,
     lowestPricePkr:
       lowestPricePkr !== null && lowestPricePkr > 0
         ? Math.round(lowestPricePkr)
@@ -255,6 +266,155 @@ function buildHotelFaqs(
   ]
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Filters strictly to `hotel.isVerified === true` and deduplicates by canonical city + slug
+ * so unverified vendor rows and duplicate names never enter hotel directory listings,
+ * `generateStaticParams`, or `sitemap.xml` (`E-055`).
+ */
+export function deduplicateVerifiedHotels(
+  hotels: ReadonlyArray<PublicHotelDto>
+): PublicHotelDto[] {
+  const seen = new Set<string>()
+  const unique: PublicHotelDto[] = []
+  for (const hotel of hotels) {
+    if (hotel.isVerified !== true) continue
+    const slug = slugifyHotelName(hotel.name)
+    const key = `${hotel.city}:${slug}`
+    if (!slug || seen.has(key)) continue
+    seen.add(key)
+    unique.push(hotel)
+  }
+  return unique
+}
+
+function buildMatchedItemFromMatrixFlight(
+  card: PublicFlightGroupCardDto
+): HotelMatchedPackageItem {
+  const opt = card.previewOption
+  const quadPricePkr =
+    opt && opt.quadPricePkr > 0 ? Math.round(opt.quadPricePkr) : null
+  const rawLowest =
+    card.lowestMatchingPkr ?? opt?.lowestPositivePricePkr ?? null
+  const lowestPricePkr =
+    rawLowest !== null && rawLowest > 0 ? Math.round(rawLowest) : null
+
+  return {
+    id: card.packageId,
+    slug: card.slug,
+    title: card.title,
+    tier: card.tier,
+    tierLabel: TIER_DISPLAY_LABELS[card.tier],
+    durationDays: card.durationDays,
+    makkahNights: opt?.makkahNights ?? card.makkahNights,
+    madinahNights: opt?.madinahNights ?? card.madinahNights,
+    packageMode: card.packageMode,
+    airlineName: card.airlineName
+      ? formatAirlineShortName(card.airlineName, card.airlineIataCode)
+      : null,
+    quadPricePkr,
+    lowestPricePkr,
+    matchedOptionLabel: opt?.title ?? null,
+    nextDepartureDate: card.outboundDate ?? null,
+    gatewayCodes:
+      card.gatewayCode && card.gatewayCode !== "KSA"
+        ? [card.gatewayCode.toUpperCase()]
+        : [],
+  }
+}
+
+function mergeHotelMatchedPackageItem(
+  existing: HotelMatchedPackageItem,
+  incoming: HotelMatchedPackageItem
+): void {
+  if (incoming.gatewayCodes.length > 0) {
+    existing.gatewayCodes = Array.from(
+      new Set([...existing.gatewayCodes, ...incoming.gatewayCodes])
+    ).sort()
+  }
+  if (
+    incoming.quadPricePkr !== null &&
+    incoming.quadPricePkr > 0 &&
+    (existing.quadPricePkr === null ||
+      incoming.quadPricePkr < existing.quadPricePkr)
+  ) {
+    existing.quadPricePkr = incoming.quadPricePkr
+  }
+  if (
+    incoming.lowestPricePkr !== null &&
+    incoming.lowestPricePkr > 0 &&
+    (existing.lowestPricePkr === null ||
+      incoming.lowestPricePkr < existing.lowestPricePkr)
+  ) {
+    existing.lowestPricePkr = incoming.lowestPricePkr
+  }
+  if (
+    incoming.nextDepartureDate &&
+    (!existing.nextDepartureDate ||
+      incoming.nextDepartureDate.localeCompare(existing.nextDepartureDate) < 0)
+  ) {
+    existing.nextDepartureDate = incoming.nextDepartureDate
+  }
+  if (!existing.matchedOptionLabel && incoming.matchedOptionLabel) {
+    existing.matchedOptionLabel = incoming.matchedOptionLabel
+  }
+  if (!existing.airlineName && incoming.airlineName) {
+    existing.airlineName = incoming.airlineName
+  }
+}
+
+async function resolveHotelMatrixLookupIdentifiers(
+  city: HotelSpokeCity,
+  hotel: PublicHotelDto,
+  displayName: string
+): Promise<{
+  canonicalKey: string
+  aliases: string[]
+}> {
+  const canonical = canonicalizeHotelName(city, hotel.name)
+  let dbCanonicalKey: string | null = null
+  const aliases = new Set<string>([
+    hotel.name,
+    displayName,
+    ...(canonical.normalizedAlias ? [canonical.normalizedAlias] : []),
+    ...(canonical.primaryCandidateName ? [canonical.primaryCandidateName] : []),
+  ])
+
+  if (UUID_RE.test(hotel.id)) {
+    try {
+      const [hotelRows, aliasRows] = await Promise.all([
+        db
+          .select({ canonicalKey: schema.hotels.canonicalKey })
+          .from(schema.hotels)
+          .where(eq(schema.hotels.id, hotel.id))
+          .limit(1),
+        db
+          .select({
+            aliasName: schema.hotelAliases.aliasName,
+            normalizedAlias: schema.hotelAliases.normalizedAlias,
+          })
+          .from(schema.hotelAliases)
+          .where(eq(schema.hotelAliases.hotelId, hotel.id)),
+      ])
+      const key = hotelRows[0]?.canonicalKey?.trim()
+      if (key) dbCanonicalKey = key
+      for (const row of aliasRows) {
+        if (row.aliasName.trim()) aliases.add(row.aliasName.trim())
+        if (row.normalizedAlias.trim()) aliases.add(row.normalizedAlias.trim())
+      }
+    } catch {
+      // Safe fallback to in-memory canonicalization outside DB runtime
+    }
+  }
+
+  return {
+    canonicalKey: dbCanonicalKey ?? canonical.canonicalKey,
+    aliases: Array.from(aliases),
+  }
+}
+
 export const getHotelDetailSpokeData = cache(
   async (
     rawCity: string,
@@ -275,15 +435,16 @@ export const getHotelDetailSpokeData = cache(
       getPublicGroupPackages(),
     ])
 
+    const verifiedCatalog = deduplicateVerifiedHotels(catalogHotels)
     const effectiveHotels =
-      catalogHotels.length > 0
-        ? catalogHotels
+      verifiedCatalog.length > 0
+        ? verifiedCatalog
         : FALLBACK_PUBLIC_HOTELS_BY_CITY[cleanedCity]
 
     const matchedHotel = effectiveHotels.find(
       (h) => slugifyHotelName(h.name) === normalizedSlug
     )
-    if (!matchedHotel) {
+    if (!matchedHotel || matchedHotel.isVerified !== true) {
       return null
     }
 
@@ -294,31 +455,107 @@ export const getHotelDetailSpokeData = cache(
     const canonicalUrl = `${CANONICAL_ORIGIN}${canonicalPath}`
 
     const distanceMetricLabel =
-      matchedHotel.distanceMeters === 0
-        ? "0 m (Direct Courtyard)"
-        : `${matchedHotel.distanceMeters.toLocaleString()} m`
+      matchedHotel.distanceMeters === null
+        ? matchedHotel.distanceLabel || "Distance on request"
+        : matchedHotel.distanceMeters === 0
+          ? "0 m (Direct Courtyard)"
+          : `${matchedHotel.distanceMeters.toLocaleString()} m`
 
     const accessSummary =
       matchedHotel.accessType === "shuttle"
         ? "24/7 Haram Shuttle Service"
-        : matchedHotel.distanceMeters <= 250
+        : matchedHotel.distanceMeters !== null &&
+            matchedHotel.distanceMeters <= 250
           ? "Zero-Step Haram Courtyard Access"
           : "Direct Walking Corridor"
 
-    const matchingPackages = allPackages
-      .map((pkg) =>
-        buildMatchedPackageItem(pkg, cleanedCity, matchedHotel, hotelSlug)
+    let matrixFlights: PublicFlightGroupCardDto[] = []
+    try {
+      const lookupIds = await resolveHotelMatrixLookupIdentifiers(
+        cleanedCity,
+        matchedHotel,
+        displayName
       )
-      .filter((item): item is HotelMatchedPackageItem => item !== null)
-      .sort(
-        (a, b) =>
-          (a.lowestPricePkr ?? Number.MAX_SAFE_INTEGER) -
-            (b.lowestPricePkr ?? Number.MAX_SAFE_INTEGER) ||
-          a.durationDays - b.durationDays
+      matrixFlights = await findMatrixFlightsForHotel(
+        cleanedCity,
+        matchedHotel.id,
+        lookupIds.canonicalKey,
+        lookupIds.aliases
       )
+    } catch {
+      matrixFlights = []
+    }
+
+    const matchingPackages: HotelMatchedPackageItem[] = []
+    const itemByPkgId = new Map<string, HotelMatchedPackageItem>()
+    const itemBySlug = new Map<string, HotelMatchedPackageItem>()
+
+    for (const card of matrixFlights) {
+      const candidate = buildMatchedItemFromMatrixFlight(card)
+      const slugKey = card.slug.toLowerCase()
+      const contributorIds = card.contributingPackageIds ?? [card.packageId]
+      let existing =
+        itemByPkgId.get(card.packageId) ?? itemBySlug.get(slugKey)
+      if (!existing) {
+        for (const cid of contributorIds) {
+          const hit = itemByPkgId.get(cid)
+          if (hit) {
+            existing = hit
+            break
+          }
+        }
+      }
+
+      if (existing) {
+        mergeHotelMatchedPackageItem(existing, candidate)
+        itemByPkgId.set(card.packageId, existing)
+        itemBySlug.set(slugKey, existing)
+        for (const cid of contributorIds) {
+          itemByPkgId.set(cid, existing)
+        }
+      } else {
+        matchingPackages.push(candidate)
+        itemByPkgId.set(card.packageId, candidate)
+        itemBySlug.set(slugKey, candidate)
+        for (const cid of contributorIds) {
+          itemByPkgId.set(cid, candidate)
+        }
+      }
+    }
+
+    for (const pkg of allPackages) {
+      const directItem = buildMatchedPackageItem(
+        pkg,
+        cleanedCity,
+        matchedHotel,
+        hotelSlug
+      )
+      if (!directItem) continue
+
+      const slugKey = directItem.slug.toLowerCase()
+      const existing =
+        itemByPkgId.get(directItem.id) ?? itemBySlug.get(slugKey)
+      if (existing) {
+        mergeHotelMatchedPackageItem(existing, directItem)
+      } else {
+        matchingPackages.push(directItem)
+        itemByPkgId.set(directItem.id, directItem)
+        itemBySlug.set(slugKey, directItem)
+      }
+    }
+
+    matchingPackages.sort(
+      (a, b) =>
+        (a.lowestPricePkr ?? Number.MAX_SAFE_INTEGER) -
+          (b.lowestPricePkr ?? Number.MAX_SAFE_INTEGER) ||
+        a.durationDays - b.durationDays ||
+        (a.nextDepartureDate ?? "9999-12-31").localeCompare(
+          b.nextDepartureDate ?? "9999-12-31"
+        )
+    )
 
     const siblingHotels: HotelSiblingLink[] = effectiveHotels
-      .filter((h) => slugifyHotelName(h.name) !== hotelSlug)
+      .filter((h) => h.isVerified === true && slugifyHotelName(h.name) !== hotelSlug)
       .slice(0, 8)
       .map((h) => ({
         name: formatHotelDisplayName(h.name),
@@ -366,7 +603,9 @@ export function buildHotelDetailSeoMetadata(
   const candidates = [
     `${name} Distance & Umrah Packages | Al Ramlah Travels`,
     `${name} ${cityLabel} Distance & Packages | Al Ramlah`,
-    `${name} (${data.hotel.distanceMeters}m Haram) | Al Ramlah Travels`,
+    ...(data.hotel.distanceMeters !== null
+      ? [`${name} (${data.hotel.distanceMeters}m Haram) | Al Ramlah Travels`]
+      : []),
     `${name} (${cityLabel} Umrah Stay) | Al Ramlah Travels`,
     `${name} (${cityLabel} Umrah Hotel) | Al Ramlah`,
   ]
@@ -400,13 +639,19 @@ export function buildHotelDetailSeoMetadata(
   }
 
   const cleanDist =
-    data.hotel.distanceMeters === 0
-      ? "0m courtyard"
-      : `${data.hotel.distanceMeters}m`
+    data.hotel.distanceMeters === null
+      ? data.hotel.distanceLabel || "distance on request"
+      : data.hotel.distanceMeters === 0
+        ? "0m courtyard"
+        : `${data.hotel.distanceMeters}m`
   const accessWord =
     data.hotel.accessType === "shuttle" ? "24/7 shuttle" : "walking"
+  const starSummary =
+    data.hotel.starRating !== null && data.hotel.starRating > 0
+      ? `${data.hotel.starRating}-star stay`
+      : "Haramain stay"
 
-  const rawDesc = `${name} in ${cityLabel}: ${data.hotel.starRating}-star stay at ${cleanDist} (${accessWord}) from ${data.sacredMosqueName}. View active Umrah packages & live quotes.`
+  const rawDesc = `${name} in ${cityLabel}: ${starSummary} at ${cleanDist} (${accessWord}) from ${data.sacredMosqueName}. View active Umrah packages & live quotes.`
 
   return buildPublicMetadata({
     path: data.canonicalPath,
@@ -425,14 +670,18 @@ export async function getAllIndexableHotelSpokeSitemapEntries(): Promise<
     ])
 
     const seenUrls = new Set<string>()
-    const entries: Array<{ url: string; lastModified: Date; priority: number }> =
-      []
+    const entries: Array<{
+      url: string
+      lastModified: Date
+      priority: number
+    }> = []
 
     for (const [city, list] of [
-      ["makkah", makkahHotels],
-      ["madinah", madinahHotels],
+      ["makkah", deduplicateVerifiedHotels(makkahHotels)],
+      ["madinah", deduplicateVerifiedHotels(madinahHotels)],
     ] as const) {
       for (const hotel of list) {
+        if (hotel.isVerified !== true) continue
         const path = buildHotelDetailPath(city, hotel.name)
         const url = `${CANONICAL_ORIGIN}${path}`
         if (seenUrls.has(url)) continue

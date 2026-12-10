@@ -122,33 +122,35 @@ export function sanitizeHomePlannerCatalog<
     updatedAt: row.updatedAt,
   })) as unknown as (typeof schema.visaRates.$inferSelect)[]
 
-  const hotels = input.hotels.map((hotel) => ({
-    id: hotel.id,
-    name: hotel.name,
-    city: hotel.city,
-    starRating: hotel.starRating,
-    distanceMeters: hotel.distanceMeters,
-    distanceLabel: hotel.distanceLabel,
-    accessType: hotel.accessType,
-    imageUrl: hotel.imageUrl ?? "",
-    galleryUrls: Array.isArray(hotel.galleryUrls) ? hotel.galleryUrls : [],
-    amenities: Array.isArray(hotel.amenities) ? hotel.amenities : [],
-    allowsSharedRooms: hotel.allowsSharedRooms,
-    allowsPrivateRooms: hotel.allowsPrivateRooms,
-    availableRoomTypes: Array.isArray(hotel.availableRoomTypes)
-      ? hotel.availableRoomTypes
-      : ["double", "triple", "quad"],
-    offersDining: hotel.offersDining,
-    availableMealPlans: Array.isArray(hotel.availableMealPlans)
-      ? hotel.availableMealPlans
-      : ["room_only", "breakfast", "half_board", "full_board"],
-    validFrom: hotel.validFrom ?? null,
-    validUntil: hotel.validUntil ?? null,
-    locationNotes: hotel.locationNotes ?? null,
-    isFeatured: hotel.isFeatured,
-    isActive: true,
-    sortOrder: hotel.sortOrder,
-  })) as unknown as (typeof schema.hotels.$inferSelect)[]
+  const hotels = input.hotels
+    .filter((hotel) => hotel.isVerified !== false)
+    .map((hotel) => ({
+      id: hotel.id,
+      name: hotel.name,
+      city: hotel.city,
+      starRating: hotel.starRating,
+      distanceMeters: hotel.distanceMeters,
+      distanceLabel: hotel.distanceLabel,
+      accessType: hotel.accessType,
+      imageUrl: hotel.imageUrl ?? "",
+      galleryUrls: Array.isArray(hotel.galleryUrls) ? hotel.galleryUrls : [],
+      amenities: Array.isArray(hotel.amenities) ? hotel.amenities : [],
+      allowsSharedRooms: hotel.allowsSharedRooms,
+      allowsPrivateRooms: hotel.allowsPrivateRooms,
+      availableRoomTypes: Array.isArray(hotel.availableRoomTypes)
+        ? hotel.availableRoomTypes
+        : ["double", "triple", "quad"],
+      offersDining: hotel.offersDining,
+      availableMealPlans: Array.isArray(hotel.availableMealPlans)
+        ? hotel.availableMealPlans
+        : ["room_only", "breakfast", "half_board", "full_board"],
+      validFrom: hotel.validFrom ?? null,
+      validUntil: hotel.validUntil ?? null,
+      locationNotes: hotel.locationNotes ?? null,
+      isFeatured: hotel.isFeatured,
+      isActive: true,
+      sortOrder: hotel.sortOrder,
+    })) as unknown as CustomJourneyBuilderProps["hotels"]
 
   const vehicles = input.vehicles.map((vehicle) => ({
     id: vehicle.id,
@@ -314,12 +316,12 @@ export function TrustHomeOverview(): React.ReactElement {
   return (
     <section
       aria-labelledby="haramain-service-overview-heading"
-      className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-12 lg:px-8"
+      className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 px-4 py-10 sm:px-6 sm:py-12 lg:px-8"
     >
       <div className="flex max-w-3xl flex-col gap-2.5">
         <h2
           id="haramain-service-overview-heading"
-          className="font-display text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
+          className="font-display text-2xl font-bold tracking-tight text-balance text-primary sm:text-3xl lg:text-4xl"
         >
           Umrah Packages, Saudi Visas &amp; Haramain Services from Pakistan
         </h2>

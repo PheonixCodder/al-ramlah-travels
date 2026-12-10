@@ -62,7 +62,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-import { HotelsClient } from "@/components/admin/catalog/hotels-client"
+import {
+  HotelsClient,
+  type CatalogHotelRecord,
+} from "@/components/admin/catalog/hotels-client"
 import {
   VisaClient,
   type VisaRateData,
@@ -101,12 +104,13 @@ export interface SupplierRecord {
   name: string
   slug: string
   codePrefix: string
-  vendorAdapter: "manual" | "upsky_mcp" | "saer_mcp" | "tfc_mcp"
+  vendorAdapter: "manual" | "upsky_mcp" | "saer_mcp" | "tfc_mcp" | "jinnah_mcp"
   umrahMarkupMode: "fixed_pkr" | "percent"
   umrahMarkupValue: number
   ticketMarkupMode: "fixed_pkr" | "percent"
   ticketMarkupValue: number
-  upskyCommissionDeductionPkr: number
+  commissionDeductionPkr: number
+  upskyCommissionDeductionPkr?: number
   autoUpdatePublishedOnSync: boolean
   contactPerson: string | null
   whatsappNumber: string | null
@@ -166,7 +170,7 @@ export function resolveCatalogTab(rawTab?: string | null): {
 
 export interface CatalogHubClientProps {
   initialTab?: string
-  hotels: HotelData[]
+  hotels: CatalogHotelRecord[]
   visaRates: VisaRateData[]
   sarToPkrRate?: number
   vehicles: VehicleData[]
@@ -189,6 +193,7 @@ const ADAPTER_LABELS: Record<SupplierRecord["vendorAdapter"], string> = {
   upsky_mcp: "UpSky MCP (:8788)",
   saer_mcp: "SAER.PK MCP (:8789)",
   tfc_mcp: "TFC Tours MCP (:8790)",
+  jinnah_mcp: "Jinnah Travels MCP (:8791)",
 }
 
 const TAB_CONFIG: Array<{
@@ -244,7 +249,7 @@ const TAB_CONFIG: Array<{
     label: "B2B Suppliers",
     icon: Coins,
     description:
-      "MCP vendor adapters, Umrah & Group Ticket markup rules, and UpSky deductions",
+      "MCP vendor adapters, Umrah & Group Ticket markup rules, and commission deductions",
   },
   {
     key: "cms",
@@ -304,6 +309,16 @@ export function CatalogHubClient({
     params.set("tab", key)
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
   }
+
+  const legacyHotelsForCms = React.useMemo<HotelData[]>(
+    () =>
+      hotels.map((h) => ({
+        ...h,
+        starRating: h.starRating ?? 0,
+        distanceMeters: h.distanceMeters ?? 0,
+      })),
+    [hotels]
+  )
 
   const tabCounts: Record<CatalogTabKey, number> = {
     hotels: hotels.length,
@@ -534,7 +549,7 @@ export function CatalogHubClient({
               initialSlides={heroSlides}
               initialTestimonials={testimonials}
               initialFaqs={faqs}
-              initialHotels={hotels}
+              initialHotels={legacyHotelsForCms}
               initialSubTab={resolvedTab.cmsSubTab ?? "slides"}
               canManageCms={canManageCms}
             />
@@ -561,9 +576,10 @@ function SupplierFormBody({
   const [name, setName] = React.useState(supplier?.name ?? "")
   const [slug, setSlug] = React.useState(supplier?.slug ?? "")
   const [codePrefix, setCodePrefix] = React.useState(supplier?.codePrefix ?? "")
-  const [vendorAdapter, setVendorAdapter] = React.useState<
-    SupplierRecord["vendorAdapter"]
-  >(supplier?.vendorAdapter ?? "manual")
+  const initialAdapter: SupplierRecord["vendorAdapter"] =
+    supplier?.vendorAdapter ?? "manual"
+  const [vendorAdapter, setVendorAdapter] =
+    React.useState<SupplierRecord["vendorAdapter"]>(initialAdapter)
   const [umrahMarkupMode, setUmrahMarkupMode] = React.useState<
     "fixed_pkr" | "percent"
   >(supplier?.umrahMarkupMode ?? "fixed_pkr")
@@ -576,8 +592,15 @@ function SupplierFormBody({
   const [ticketMarkupValue, setTicketMarkupValue] = React.useState(
     supplier?.ticketMarkupValue ?? 4000
   )
-  const [upskyCommissionDeductionPkr, setUpskyCommissionDeductionPkr] =
-    React.useState(supplier?.upskyCommissionDeductionPkr ?? 22000)
+  const [commissionDeductionPkr, setCommissionDeductionPkr] = React.useState(
+    supplier
+      ? (supplier.commissionDeductionPkr ??
+          supplier.upskyCommissionDeductionPkr ??
+          (supplier.vendorAdapter === "upsky_mcp" ? 22000 : 0))
+      : 0
+  )
+  const supportsCommissionInput =
+    vendorAdapter === "upsky_mcp" || vendorAdapter === "jinnah_mcp"
   const [autoUpdatePublishedOnSync, setAutoUpdatePublishedOnSync] =
     React.useState(supplier?.autoUpdatePublishedOnSync ?? true)
   const [contactPerson, setContactPerson] = React.useState(
@@ -631,7 +654,9 @@ function SupplierFormBody({
         umrahMarkupValue: Math.max(0, umrahMarkupValue),
         ticketMarkupMode,
         ticketMarkupValue: Math.max(0, ticketMarkupValue),
-        upskyCommissionDeductionPkr: Math.max(0, upskyCommissionDeductionPkr),
+        commissionDeductionPkr: supportsCommissionInput
+          ? Math.max(0, commissionDeductionPkr)
+          : 0,
         autoUpdatePublishedOnSync,
         contactPerson: contactPerson.trim() || null,
         whatsappNumber: whatsappNumber.trim() || null,
@@ -735,11 +760,20 @@ function SupplierFormBody({
           <NativeSelect
             id="sup-adapter"
             value={vendorAdapter}
-            onChange={(e) =>
-              setVendorAdapter(
-                e.target.value as SupplierRecord["vendorAdapter"]
-              )
-            }
+            onChange={(e) => {
+              const nextAdapter = e.target
+                .value as SupplierRecord["vendorAdapter"]
+              setVendorAdapter(nextAdapter)
+              if (nextAdapter === "upsky_mcp") {
+                setCommissionDeductionPkr((prev) => (prev > 0 ? prev : 22000))
+              } else if (nextAdapter === "jinnah_mcp") {
+                if (!supplier || supplier.vendorAdapter !== "jinnah_mcp") {
+                  setCommissionDeductionPkr(0)
+                }
+              } else {
+                setCommissionDeductionPkr(0)
+              }
+            }}
             className="mt-1 w-full [&_select]:h-8 [&_select]:bg-background [&_select]:text-xs"
           >
             <NativeSelectOption value="manual">
@@ -753,6 +787,9 @@ function SupplierFormBody({
             </NativeSelectOption>
             <NativeSelectOption value="tfc_mcp">
               TFC Tours MCP (:8790)
+            </NativeSelectOption>
+            <NativeSelectOption value="jinnah_mcp">
+              Jinnah Travels MCP (:8791)
             </NativeSelectOption>
           </NativeSelect>
         </div>
@@ -831,23 +868,27 @@ function SupplierFormBody({
           />
         </div>
 
-        <div className="sm:col-span-2">
-          <Label htmlFor="sup-upsky-ded" className="text-xs font-semibold">
-            UpSky Commission Deduction Reference (PKR)
-          </Label>
-          <Input
-            id="sup-upsky-ded"
-            type="number"
-            min={0}
-            value={upskyCommissionDeductionPkr}
-            onChange={(e) =>
-              setUpskyCommissionDeductionPkr(
-                Math.max(0, Number(e.target.value) || 0)
-              )
-            }
-            className="mt-1 h-8 font-mono text-xs tabular-nums"
-          />
-        </div>
+        {supportsCommissionInput && (
+          <div className="sm:col-span-2">
+            <Label htmlFor="sup-commission-ded" className="text-xs font-semibold">
+              {vendorAdapter === "upsky_mcp"
+                ? "UpSky Commission Deduction (PKR)"
+                : "Jinnah Commission Deduction (PKR)"}
+            </Label>
+            <Input
+              id="sup-commission-ded"
+              type="number"
+              min={0}
+              value={commissionDeductionPkr}
+              onChange={(e) =>
+                setCommissionDeductionPkr(
+                  Math.max(0, Number(e.target.value) || 0)
+                )
+              }
+              className="mt-1 h-8 font-mono text-xs tabular-nums"
+            />
+          </div>
+        )}
 
         <div>
           <Label htmlFor="sup-contact" className="text-xs font-semibold">
@@ -1041,7 +1082,10 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
         umrahMarkupValue: s.umrahMarkupValue,
         ticketMarkupMode: s.ticketMarkupMode,
         ticketMarkupValue: s.ticketMarkupValue,
-        upskyCommissionDeductionPkr: s.upskyCommissionDeductionPkr,
+        commissionDeductionPkr:
+          s.vendorAdapter === "upsky_mcp" || s.vendorAdapter === "jinnah_mcp"
+            ? (s.commissionDeductionPkr ?? s.upskyCommissionDeductionPkr ?? 0)
+            : 0,
         autoUpdatePublishedOnSync: s.autoUpdatePublishedOnSync,
         contactPerson: s.contactPerson,
         whatsappNumber: s.whatsappNumber,
@@ -1126,6 +1170,7 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
               { value: "upsky_mcp", label: "UpSky MCP" },
               { value: "saer_mcp", label: "SAER.PK MCP" },
               { value: "tfc_mcp", label: "TFC Tours MCP" },
+              { value: "jinnah_mcp", label: "Jinnah Travels MCP" },
             ]}
             value={adapterFilter}
             onValueChange={(v) => {
@@ -1145,6 +1190,7 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
                 <SelectItem value="upsky_mcp">UpSky MCP</SelectItem>
                 <SelectItem value="saer_mcp">SAER.PK MCP</SelectItem>
                 <SelectItem value="tfc_mcp">TFC Tours MCP</SelectItem>
+                <SelectItem value="jinnah_mcp">Jinnah Travels MCP</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -1263,17 +1309,21 @@ function B2BSuppliersTab({ initialSuppliers }: B2BSuppliersTabProps) {
                   </div>
 
                   {(s.vendorAdapter === "upsky_mcp" ||
-                    s.upskyCommissionDeductionPkr > 0) && (
+                    s.vendorAdapter === "jinnah_mcp") && (
                     <div className="flex items-center justify-between">
                       <span className="text-muted-foreground">
-                        UpSky Deduction:
+                        {s.vendorAdapter === "upsky_mcp"
+                          ? "UpSky Deduction:"
+                          : "Jinnah Deduction:"}
                       </span>
                       <span className="text-[11px] font-semibold text-muted-foreground">
                         PKR{" "}
                         <span className="font-mono tabular-nums">
-                          {s.upskyCommissionDeductionPkr.toLocaleString(
-                            "en-PK"
-                          )}
+                          {(
+                            s.commissionDeductionPkr ??
+                            s.upskyCommissionDeductionPkr ??
+                            0
+                          ).toLocaleString("en-PK")}
                         </span>
                       </span>
                     </div>

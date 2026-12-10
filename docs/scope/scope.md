@@ -81,6 +81,11 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 65  | Spec 0041 · SEO-Driven Social & Google Business Profile Spotlight Generator & Entity Readiness Panel                                                                                        | Slice 61   | done   |
 | 66  | Spec 0042 · Post-Trip Google Review Engine, Printable Askari 10 Desk QR & Pakistan NAP Citation Kit                                                                                          | Slice 62   | done   |
 | 67  | Spec 0043 · Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation                                                                              | Slice 63   | done   |
+| 68  | Spec 0044 · Centralized Anti-Burst Two-Phase Drip Vendor Sync & MCP Rate-Limit Hardening                                                                                                     | Slice 64   | done   |
+| 69  | Spec 0045 · Jinnah Travels Public API MCP (`jinnah-travels-mcp`) & Fourth-Vendor Drip Sync Integration                                                                                       | Slice 65   | done   |
+| 70  | Spec 0046 · Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels                                                                                                    | Slice 66   | done   |
+| 71  | Spec 0047 · 4-Vendor MCPs & Centralized Drip Sync Runner Hardening                                                                                                                          | Slice 67   | done   |
+| 72  | Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene                                                                                        | Slice 68   | done   |
 
 ## Foundations
 
@@ -1071,6 +1076,89 @@ spec [0043](docs/specs/0043-gsc-indexing-hygiene-and-canonical-consolidation.md)
   - [x] Milestone 3 (`M3` `rel="nofollow"` Audit on Internal `/custom-umrah?...` Prefill & `/track` Utility Links)
 - [x] Verify it: `/check verify Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation`
 - [x] Test it: `/test Google Search Console Indexing Hygiene, Crawl-Budget Guard & Expired-Package Redirect Consolidation` ([slice-63-gsc-indexing-hygiene.test.tsx](tests/unit/slice-63-gsc-indexing-hygiene.test.tsx))
+
+### 68. Slice 64 · Spec 0044 · Centralized Anti-Burst Two-Phase Drip Vendor Sync & MCP Rate-Limit Hardening · done · Beta
+
+Consolidate four scattered vendor sync scripts into a single canonical, paused-by-default CLI (`npm run vendor:sync` inside `web/` backed by `~/.alramlah-vendor-sync/`) and harden all three B2B vendor MCPs (`upsky-mcp`, `saer-mcp`, `tfctours-mcp`) with `concurrency = 1` human jitter, `maxFlightsToExpand <= 15`, zero `429/5xx` retry storms, and persistent 60-minute circuit breakers across a Two-Phase Snapshot + Priority Drip Queue (`09:00–23:00 PKT`, SHA-256 delta pushes, `autoPublish: true`, and healthy-scan reconciliation).
+**Done when:** the 4 redundant sync scripts are retired and blocked by `verify-cdd.mjs`, all 3 sibling MCPs enforce `concurrency = 1` jittered pacing and 60-minute cooldowns (`npm test` & `npm run build` green), `npm run vendor:sync` defaults to `enabled: false` (paused) and passes all priority-queue, seat-patch, delta-pacing, and reconciliation unit tests, and `npm run cdd:check`, `typecheck`, `lint`, and `npm test` pass.
+spec [0044](docs/specs/0044-centralized-drip-vendor-sync.md) · code in `scripts/vendor-sync.ts`, `lib/vendor-sync-runner/`, `scripts/verify-cdd.mjs`
+
+- [x] Design it (spec): `/architect Centralized Anti-Burst Two-Phase Drip Vendor Sync & MCP Rate-Limit Hardening` ([0044](docs/specs/0044-centralized-drip-vendor-sync.md))
+- [x] Build it: `/develop Centralized Anti-Burst Two-Phase Drip Vendor Sync & MCP Rate-Limit Hardening`
+  - [x] Milestone 1 (`M1` Governance Lock-In: `OD-13`, `CONST-SYNC-01`..`03`, `Spec 0044`, and Runbook `RB-11`)
+  - [x] Milestone 2 (`M2` Hardened `concurrency = 1` Human Jitter & 60-Minute Circuit Breakers in `saer-mcp`, `upsky-mcp` & `tfctours-mcp`)
+  - [x] Milestone 3 (`M3` Unified `web/scripts/vendor-sync.ts` Two-Phase Drip Engine, `~/.alramlah-vendor-sync/` Store & 4-Script Retirement)
+  - [x] Milestone 4 (`M4` `verify-cdd.mjs` Script-Sprawl Gate & `AGENTS.md` / `INDEX.md` / `scope.md` Rollup)
+- [x] Verify it: `/check verify Centralized Anti-Burst Two-Phase Drip Vendor Sync & MCP Rate-Limit Hardening`
+- [x] Test it: `/test Centralized Anti-Burst Two-Phase Drip Vendor Sync & MCP Rate-Limit Hardening` ([vendor-drip-sync-runner.test.ts](tests/unit/vendor-drip-sync-runner.test.ts))
+
+### 69. Slice 65 · Spec 0045 · Jinnah Travels Public API MCP (`jinnah-travels-mcp`) & Fourth-Vendor Drip Sync Integration · done · Beta
+
+Build `C:\dev\jinnah-travels-mcp` as a pure Node 22 `fetch()` MCP server, CLI, and localhost coordinator (`127.0.0.1:8791`) over Jinnah International Travel & Tours' public `GET`-only API v1 (`https://api.jinnahtravel.com/api/v1`) with `4–8s` human jitter, `ratelimit-remaining` guard, and 60-minute circuit breaker, and wire `jinnah` (`jinnah_mcp`, `JNH`, `+PKR 10,000` default Umrah markup) into Drizzle (`0012` migration), `/admin/studio`, all 6 workspace MCP configs, and `npm run vendor:sync` (Phase 1 `/groups` + `/hotels` snapshot + Phase 2 `5`-page `/packages` drip cursor with full-sweep reconciliation, paused by default).
+**Done when:** `C:\dev\jinnah-travels-mcp` passes `8/8` CDD gates, `typecheck`, `lint`, hermetic Vitest tests, and `npm run build` (`dist/`), `jinnah_mcp` is registered across Drizzle, seed, Studio, `.mcp.json` configs, and `vendor-sync-runner`, and all `web/` CDD, TypeScript, ESLint, and Vitest gates pass.
+spec [0045](docs/specs/0045-jinnah-travels-mcp-and-fourth-vendor-drip-sync.md) · code in `db/schema/suppliers.ts`, `drizzle/0012_add_jinnah_vendor_adapter.sql`, `lib/domain/vendor-sync.ts`, `lib/vendor-sync-runner/`
+
+- [x] Design it (spec): `/architect Jinnah Travels Public API MCP & Fourth-Vendor Drip Sync Integration` ([0045](docs/specs/0045-jinnah-travels-mcp-and-fourth-vendor-drip-sync.md))
+- [x] Build it: `/develop Jinnah Travels Public API MCP & Fourth-Vendor Drip Sync Integration`
+  - [x] Milestone 1 (`M1` Standalone `C:\dev\jinnah-travels-mcp` Pure Node 22 `GET`-Only MCP, `:8791` Coordinator, Pacer & 8-Gate CDD Repo)
+  - [x] Milestone 2 (`M2` Drizzle `jinnah_mcp` Enum + Migration `0012`, `seed.ts` `+PKR 10k` Markup, Studio Badge & 6-Config MCP Mounts)
+  - [x] Milestone 3 (`M3` Two-Phase `/groups` Snapshot + Paginated `/packages` Drip Cursor & Full-Sweep Reconciliation in `vendor-sync-runner`)
+- [x] Verify it: `/check verify Jinnah Travels Public API MCP & Fourth-Vendor Drip Sync Integration`
+- [x] Test it: `/test Jinnah Travels Public API MCP & Fourth-Vendor Drip Sync Integration` ([vendor-drip-sync-runner.test.ts](tests/unit/vendor-drip-sync-runner.test.ts))
+
+## Slice 66: Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels
+
+### 70. Slice 66 · Spec 0046 · Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels · done · Beta
+
+Close all 34 Phase 1 audit findings (`E-001`–`E-029`, `E-045`, `E-047`, `E-048`, `E-052`, `E-059`) via Drizzle migration `0013` (`hotel_aliases`, `vendor_catalog_rates`, `commission_deduction_pkr`, `inventory_closed_reason`, nullable hotel stars/distance, `removed_upstream`, widened `selected_hotel_option_code`, `ON DELETE RESTRICT` FKs), `verify-cdd.mjs` Check 9 Drizzle parity gate, canonical Haramain hotel normalization & `mergeHotelsAction`, advisory/row-locked reconciliation with scope flags & zero-double-subtraction seat math, refund/void-netted voucher ledger lookups, `super_admin` toggle & `upstreamSource` redaction guards, `?autoPublish=false`/`3.5 MB`/`GET /config` sync endpoints, booking cache bypass & `0`-infant `pending_quote` safety, and `308` permanent redirects for deactivated vendor packages.
+**Done when:** migration `0013` & Check 9 parity gate pass cleanly, canonical hotels & catalog rates link without polluting public sitemaps with unverified entries, all hardened reconciliation/booking/ledger invariants hold under adversarial tests, and CDD, lint, and Vitest suites pass.
+spec [0046](docs/specs/0046-platform-core-reconciliation-booking-and-canonical-hotels.md) · code in `db/schema/`, `drizzle/0013_platform_hardening_canonical_hotels_and_vendor_rates.sql`, `lib/domain/{hotel-canonical,vendor-sync,vendor-sync-compact,payment-ledger}.ts`, `lib/seo/package-redirects.ts`, `app/api/admin/vendor-sync/`, `app/actions/`, `scripts/verify-cdd.mjs`
+
+- [x] Design it (spec): `/architect Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels` ([0046](docs/specs/0046-platform-core-reconciliation-booking-and-canonical-hotels.md))
+- [x] Build it: `/develop Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels`
+  - [x] Milestone 1 (`M1` Migration `0013` & `verify-cdd.mjs` Check 9 Drizzle Journal↔Snapshot Parity Gate)
+  - [x] Milestone 2 (`M2` Canonical Hotel Normalizer, `hotel_aliases`, `vendor_catalog_rates`, Non-Destructive Seed & `mergeHotelsAction`)
+  - [x] Milestone 3 (`M3` Advisory/Row-Locked Reconciliation, Seat/Commission Normalization, Curated Option Pruning & Keyset Backfill)
+  - [x] Milestone 4 (`M4` Ledger Refund/Void Lock, RBAC/`upstreamSource` Redaction, `/api/admin/vendor-sync` Stage/`413`/`/config`, Booking & `308` Redirect Fidelity)
+- [x] Verify it: `/check verify Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels`
+- [x] Test it: `/test Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels` ([platform-hardening-spec0046.test.ts](tests/unit/platform-hardening-spec0046.test.ts))
+
+## Slice 67: 4-Vendor MCPs & Centralized Drip Sync Runner Hardening
+
+### 71. Slice 67 · Spec 0047 · 4-Vendor MCPs & Centralized Drip Sync Runner Hardening · done · Beta
+
+Remediate all 87 verified Phase 2 audit findings (`E-030`–`E-043`, `E-066`–`E-138`) across the centralized drip sync runner (`web/lib/vendor-sync-runner/**`, `scripts/vendor-sync.ts`), platform supplier defaults (`web/lib/domain/vendor-sync.ts`, `db/seed.ts`), and all four standalone B2B vendor MCP repositories (`C:\dev\saer-mcp`, `C:\dev\upsky-mcp`, `C:\dev\tfctours-mcp`, `C:\dev\jinnah-travels-mcp`): atomic `linkSync` locking & `state.json.bak` recovery, `>50%` 2-scan drop-ratio breaker + `--force-reconcile`, HTTPS `GET /api/admin/vendor-sync/config`, hidden `PT42M` Win32 Task Scheduler (`38m` soft budget), shared `:8788–:8791` coordinator allowlists & `COOLDOWN_ACTIVE` HTTP `429` symmetry, SAER content-hashed `optionRef` / `SAER_RAW_ALREADY_NET` / complete ticket pagination, UpSky `minSeats: 0` / AJAX settle / `includeCallNow: false` / `includeIncompleteStays: false`, TFC live `selectedGroupTicketId` seat join / `+1,000` `/api/sector/getMargin` / `upsky` Studio staging (`E-111`), and Jinnah `"Fly Jinnah"` redaction preservation / `0` default Umrah markup (`+2,500` infant floor, `E-125`) / `paginationReliable` sweeps.
+**Done when:** all 4 MCP repositories pass offline Vitest suites (`184/184` total) + `32/32` CDD gates and `dist/` builds, `web/` runner/engine tests (`vendor-sync-engine.test.ts`, `vendor-drip-sync-runner.test.ts`, `phase2-runner-hardening.test.ts`), `eslint`, `cdd:check` (`9/9`), and `npm run vendor:sync -- status` (`paused`) pass with `0` live vendor requests.
+spec [0047](docs/specs/0047-vendor-mcps-and-drip-sync-runner-hardening.md) · code in `lib/vendor-sync-runner/`, `scripts/vendor-sync.ts`, `lib/domain/vendor-sync.ts`, `lib/validations/vendor-sync.ts`, `db/seed.ts`, `C:/dev/{saer,upsky,tfctours,jinnah-travels}-mcp/src/`
+
+- [x] Design it (spec): `/architect 4-Vendor MCPs & Centralized Drip Sync Runner Hardening` ([0047](docs/specs/0047-vendor-mcps-and-drip-sync-runner-hardening.md))
+- [x] Build it: `/develop 4-Vendor MCPs & Centralized Drip Sync Runner Hardening`
+  - [x] Milestone 1 (`P2-W1` Drip Runner & Platform Seams: `sync.lock`, `state.json.bak`, `>50%` Breaker, HTTPS `/config`, Hidden `PT42M` Scheduler, Jinnah `0` Markup & TFC-UpSky Staging)
+  - [x] Milestone 2 (`P2-W2` SAER MCP Hardening: SHA-256 `optionRef`, `failedFlightIds`, Complete Ticket Pagination, `SAER_RAW_ALREADY_NET`, `quint`, WhatsApp Infant Retail & `:8789` Daemon)
+  - [x] Milestone 3 (`P2-W3` UpSky MCP Hardening: `minSeats: 0`, AJAX Settle, Row Isolation, Dual-Haram Leads, `compact_view.php` Fare/Sector, Hotel Cleaning & `:8788` Daemon)
+  - [x] Milestone 4 (`P2-W4` TFC MCP Hardening: Live Ticket Seat Join, `/api/sector/getMargin`, `"Public"` Filter, `flightGroupKey`, `rateSlabs`, `al-haider` Baggage, Whole-Room Units & `:8790` Daemon)
+  - [x] Milestone 5 (`P2-W5` Jinnah MCP Hardening: `"Fly Jinnah"` & Multi-Option Redaction, `public_retail` `portalMeta`, `?group=UG-*` & Pagination, Upstream Alias Normalization, `sold_out`, `orSimilar` & `:8791` Daemon)
+  - [x] Milestone 6 (`P2-W6` Governance, Runbook `RB-11`, `scope.md`, `INDEX.md`, `AGENTS.md` & `vendor-sync-engine.test.ts` Alignment)
+- [x] Verify it: `/check verify 4-Vendor MCPs & Centralized Drip Sync Runner Hardening`
+- [x] Test it: `/test 4-Vendor MCPs & Centralized Drip Sync Runner Hardening` ([phase2-runner-hardening.test.ts](tests/unit/phase2-runner-hardening.test.ts))
+
+## Slice 68: Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene
+
+### 72. Slice 68 · Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene · done · Beta
+
+Remediate all **18 remaining Phase 3 audit findings** (`E-016`, `E-044`, `E-046`, `E-048` UI, `E-049`–`E-051`, `E-053`, `E-055`–`E-058`, `E-060`–`E-065`) — completing **138/138 (100%)** closure across Specs `0046`–`0048` — and ship all 3 confirmed UX/product upgrades: dynamic cross-vendor canonical flight & group-ticket deduplication (`lib/umrah/flight-matrix-engine.ts`, `lib/seo/public-queries.ts`) with cheapest active supplier failover and `Math.max` non-summed seats (`E-016`), full Haramain Google Maps links (`googleMapsUrl`, `latitude`/`longitude`, `geo`/`hasMap` JSON-LD) and client `<HotelGalleryLightbox />` R2 photo galleries (`components/public/hotel-gallery-lightbox.tsx`, `E-048` UI, `E-051`, `E-057`), gateway/facet `searchParams` wiring (`E-044`), unified `ART-` vendor code masking (`E-046`), `"unknown"` distance band + `maxPricePkr` + `30s` slim fallback cache (`E-049`, `E-050`), SEO sitemap/`revalidateInventorySeoPaths`/`getPublicUmrahMatrixSnapshot()` hygiene (`E-053`, `E-055`, `E-056`, `E-063`), and server-paginated Admin Studio + Staged Review Queue (`app/actions/studio-queries.ts`), Catalog Unverified/Merge/Swap (`swapCatalogEntityOrderAction`), `UET` corridor badge, CWB stepper, and 4-vendor Inbox parity (`E-058`, `E-060`, `E-061`, `E-064`, `E-065`).
+**Done when:** all 3 confirmed UX/product features and 18 Phase 3 findings pass end-to-end verification, `server-actions-authz.test.ts` registers `studio-queries.ts`, and `verify-cdd.mjs` (`9/9`), `eslint` (`0` errors), and Vitest (`phase3-storefront-studio-seo-spec0048.test.ts`, `flight-matrix-and-corridors.test.ts`, `umrah-flight-matrix-resilience.test.ts`) pass cleanly.
+spec [0048](docs/specs/0048-storefront-ux-hotel-maps-dedup-studio-scale-and-seo.md) · code in `lib/umrah/{flight-matrix-engine,display-formatters,hotel-availability}.ts`, `lib/domain/hotel-canonical.ts`, `lib/seo/{json-ld,public-queries,package-redirects,revalidate-public,hotel-spokes,umrah-facets}.ts`, `app/(public)/`, `components/public/`, `app/actions/{studio-queries,catalog,vendor-sync}.ts`, `components/admin/{studio,catalog}/`, `app/api/admin/vendor-sync/route.ts`
+
+- [x] Design it (spec): `/architect Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene` ([0048](docs/specs/0048-storefront-ux-hotel-maps-dedup-studio-scale-and-seo.md))
+- [x] Build it: `/develop Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene`
+  - [x] Milestone 1 (`P3-W1` Cross-Vendor Flight & Ticket Dedup, Distance/Budget Filter, Photo Hydration & Cache Hardening: `E-016`, `E-046`, `E-049`, `E-050`, `E-051`)
+  - [x] Milestone 2 (`P3-W2` Storefront UX, Hotel Maps & R2 Lightbox Gallery, Gateway `searchParams`, SEO & JSON-LD Hygiene: `E-044`, `E-048` UI, `E-053`, `E-055`–`E-057`, `E-063`)
+  - [x] Milestone 3 (`P3-W3` Admin Studio Scale & Server Pagination, Staged Review Queue, CWB Stepper & 4-Vendor Inbox Parity: `E-058`, `E-060`, `E-064`, `E-065`)
+  - [x] Milestone 4 (`P3-W4` Admin Catalog Unverified/Merge/Swap Order & Admin Hidden Flight Option Parity: `E-061`, `E-062`)
+  - [x] Milestone 5 (`P3-W5` Spec `0048` Governance, AuthZ Registry & Regression Test Suite: `server-actions-authz.test.ts`, `phase3-storefront-studio-seo-spec0048.test.ts`)
+- [x] Verify it: `/check verify Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene`
+- [x] Test it: `/test Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene` ([phase3-storefront-studio-seo-spec0048.test.ts](tests/unit/phase3-storefront-studio-seo-spec0048.test.ts))
 
 ## Deferred
 

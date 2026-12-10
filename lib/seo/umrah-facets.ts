@@ -14,11 +14,17 @@ import {
   type PakistanGatewayCitySlug,
 } from "@/lib/seo/slugs"
 import {
+  getPublicUmrahMatrixIndexEntries,
+  getPublicUmrahMatrixSnapshot,
   queryPublicUmrahFlightBoard,
   type PublicFlightGroupCardDto,
+  type PublicFlightHotelOptionDto,
   type UmrahBoardDateStripItem,
+  type UmrahBoardFacetItem,
   type UmrahBoardFilterInput,
   type UmrahBoardResultDto,
+  type UmrahBoardSort,
+  type UmrahRoomOccupancyKey,
 } from "@/lib/umrah/flight-matrix-engine"
 
 export type UmrahDurationFacetSlug =
@@ -1330,14 +1336,297 @@ export function getGatewayNavigationFacets(
   return [...durations, ...months, ...tiers]
 }
 
+function sortUmrahBoardCards(
+  cards: PublicFlightGroupCardDto[],
+  sort: UmrahBoardSort
+): PublicFlightGroupCardDto[] {
+  return cards.sort((a, b) => {
+    if (sort === "price_asc") {
+      const pa = a.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+      const pb = b.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+      if (pa !== pb) return pa - pb
+    } else if (sort === "distance_asc") {
+      const da = a.closestMakkahMeters ?? Number.MAX_SAFE_INTEGER
+      const db = b.closestMakkahMeters ?? Number.MAX_SAFE_INTEGER
+      if (da !== db) return da - db
+    } else if (sort === "duration_asc") {
+      if (a.durationDays !== b.durationDays) {
+        return a.durationDays - b.durationDays
+      }
+    } else {
+      const da = a.outboundDate ?? "9999-12-31"
+      const db = b.outboundDate ?? "9999-12-31"
+      if (da !== db) return da.localeCompare(db)
+    }
+
+    const pa = a.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+    const pb = b.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+    if (pa !== pb) return pa - pb
+    return (a.outboundDate ?? "9999-12-31").localeCompare(
+      b.outboundDate ?? "9999-12-31"
+    )
+  })
+}
+
+function getDateWindowKey(
+  outboundDate: string | null,
+  returnDate: string | null
+): string | null {
+  if (!outboundDate) return null
+  return returnDate ? `${outboundDate}::${returnDate}` : outboundDate
+}
+
+function doesCardMatchFlightFilters(
+  b: PublicFlightGroupCardDto,
+  f: UmrahBoardFilterInput
+): boolean {
+  if (f.packageMode !== "all" && b.packageMode !== f.packageMode) {
+    return false
+  }
+  if (
+    f.departureCities.length > 0 &&
+    !f.departureCities.includes(b.gatewayCode)
+  ) {
+    return false
+  }
+  if (f.dateWindow) {
+    const win = f.dateWindow.trim()
+    const key = getDateWindowKey(b.outboundDate, b.returnDate)
+    const pipeKey = b.outboundDate
+      ? b.returnDate
+        ? `${b.outboundDate}|${b.returnDate}`
+        : b.outboundDate
+      : null
+    const isMonthMatch =
+      /^\d{4}-\d{2}$/.test(win) &&
+      Boolean(b.outboundDate?.startsWith(`${win}-`))
+    if (
+      key !== win &&
+      pipeKey !== win &&
+      b.outboundDate !== win &&
+      !isMonthMatch
+    ) {
+      return false
+    }
+  }
+  if (
+    f.departureDateFrom &&
+    (!b.outboundDate || b.outboundDate < f.departureDateFrom)
+  ) {
+    return false
+  }
+  if (
+    f.departureDateTo &&
+    (!b.outboundDate || b.outboundDate > f.departureDateTo)
+  ) {
+    return false
+  }
+  if (f.airlines.length > 0) {
+    const airlineKey = (b.airlineIataCode ?? b.airlineName ?? "").toUpperCase()
+    if (!airlineKey || !f.airlines.includes(airlineKey)) {
+      return false
+    }
+  }
+  if (f.arrivalAirports.length > 0) {
+    if (
+      !b.arrivalAirportCode ||
+      !f.arrivalAirports.includes(b.arrivalAirportCode)
+    ) {
+      return false
+    }
+  }
+  if (f.departureTimes.length > 0) {
+    if (
+      !b.outboundTimeWindow ||
+      !f.departureTimes.includes(b.outboundTimeWindow)
+    ) {
+      return false
+    }
+  }
+  if (f.durations.length > 0 && !f.durations.includes(b.durationDays)) {
+    return false
+  }
+  return true
+}
+
+function getOptionPriceForRoomFilter(
+  opt: PublicFlightHotelOptionDto,
+  roomType: UmrahBoardFilterInput["roomType"]
+): number | null {
+  if (roomType === "any") {
+    return opt.lowestPositivePricePkr
+  }
+  const raw =
+    roomType === "sharing"
+      ? opt.sharingPricePkr
+      : roomType === "quint"
+        ? opt.quintPricePkr
+        : roomType === "quad"
+          ? opt.quadPricePkr
+          : roomType === "triple"
+            ? opt.triplePricePkr
+            : opt.doublePricePkr
+  return raw > 0 ? raw : null
+}
+
+function doesOptionMatchBoardCriteria(
+  opt: PublicFlightHotelOptionDto,
+  f: UmrahBoardFilterInput
+): boolean {
+  if (f.roomType !== "any") {
+    const p = getOptionPriceForRoomFilter(opt, f.roomType)
+    if (p === null || p <= 0) return false
+    if (f.maxPricePkr !== null && p > f.maxPricePkr) return false
+  } else if (f.maxPricePkr !== null) {
+    if (
+      opt.lowestPositivePricePkr === null ||
+      opt.lowestPositivePricePkr > f.maxPricePkr
+    ) {
+      return false
+    }
+  }
+
+  if (
+    f.makkahDistanceBands.length > 0 &&
+    !f.makkahDistanceBands.includes(opt.makkahDistanceBand)
+  ) {
+    return false
+  }
+  if (f.makkahRoads.length > 0) {
+    const road = (opt.makkahRoad ?? "").trim().toLowerCase()
+    const allowed = new Set(f.makkahRoads.map((r) => r.trim().toLowerCase()))
+    if (!road || !allowed.has(road)) return false
+  }
+  if (f.makkahHotels.length > 0) {
+    const allowed = new Set(f.makkahHotels.map((h) => h.trim().toLowerCase()))
+    if (!allowed.has(opt.makkahHotelName.trim().toLowerCase())) return false
+  }
+
+  if (f.madinahDistanceBands.length > 0) {
+    if (
+      !opt.madinahDistanceBand ||
+      !f.madinahDistanceBands.includes(opt.madinahDistanceBand)
+    ) {
+      return false
+    }
+  }
+  if (f.madinahRoads.length > 0) {
+    const road = (opt.madinahRoad ?? "").trim().toLowerCase()
+    const allowed = new Set(f.madinahRoads.map((r) => r.trim().toLowerCase()))
+    if (!road || !allowed.has(road)) return false
+  }
+  if (f.madinahHotels.length > 0) {
+    const name = (opt.madinahHotelName ?? "").trim().toLowerCase()
+    const allowed = new Set(f.madinahHotels.map((h) => h.trim().toLowerCase()))
+    if (!name || !allowed.has(name)) return false
+  }
+
+  if (f.hotelSearch) {
+    const q = f.hotelSearch.trim().toLowerCase()
+    const hay = [
+      opt.makkahHotelName,
+      opt.makkahRoad ?? "",
+      opt.madinahHotelName ?? "",
+      opt.madinahRoad ?? "",
+    ]
+      .join(" ")
+      .toLowerCase()
+    if (!hay.includes(q)) return false
+  }
+
+  return true
+}
+
+function buildFallbackFacetsFromFlights(
+  flights: ReadonlyArray<PublicFlightGroupCardDto>
+): UmrahBoardResultDto["facets"] {
+  const depCities = new Map<string, { label: string; count: number }>()
+  const airlines = new Map<string, { label: string; count: number }>()
+  const arrivals = new Map<string, { label: string; count: number }>()
+  const durations = new Map<number, number>()
+
+  for (const b of flights) {
+    const curCity = depCities.get(b.gatewayCode)
+    if (curCity) curCity.count += 1
+    else {
+      depCities.set(b.gatewayCode, {
+        label:
+          b.gatewayCode === "KSA"
+            ? "Land-Only"
+            : `${b.gatewayCityName} (${b.gatewayCode})`,
+        count: 1,
+      })
+    }
+
+    if (b.airlineName) {
+      const aVal = (b.airlineIataCode ?? b.airlineName).toUpperCase()
+      const aLabel = b.airlineIataCode
+        ? `${b.airlineName} (${b.airlineIataCode})`
+        : b.airlineName
+      const curAir = airlines.get(aVal)
+      if (curAir) curAir.count += 1
+      else airlines.set(aVal, { label: aLabel, count: 1 })
+    }
+
+    if (b.arrivalAirportCode) {
+      const curArr = arrivals.get(b.arrivalAirportCode)
+      if (curArr) curArr.count += 1
+      else {
+        arrivals.set(b.arrivalAirportCode, {
+          label:
+            b.arrivalAirportCode === "JED"
+              ? "Jeddah (JED)"
+              : b.arrivalAirportCode === "MED"
+                ? "Madinah (MED)"
+                : b.arrivalAirportCode,
+          count: 1,
+        })
+      }
+    }
+
+    durations.set(b.durationDays, (durations.get(b.durationDays) ?? 0) + 1)
+  }
+
+  const toList = (
+    m: Map<string, { label: string; count: number }>
+  ): UmrahBoardFacetItem[] =>
+    Array.from(m.entries())
+      .map(([value, info]) => ({ value, label: info.label, count: info.count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+
+  return {
+    departureCities: toList(depCities),
+    makkahDistanceBands: [],
+    makkahRoads: [],
+    makkahHotels: [],
+    madinahDistanceBands: [],
+    madinahRoads: [],
+    madinahHotels: [],
+    airlines: toList(airlines),
+    arrivalAirports: toList(arrivals),
+    departureTimes: [],
+    durations: Array.from(durations.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([days, count]) => ({
+        value: String(days),
+        label: `${days} Days`,
+        count,
+      })),
+  }
+}
+
 function buildFilteredBoardDto(
-  sourceBoard: UmrahBoardResultDto,
+  facets: UmrahBoardResultDto["facets"],
   matchedFlights: PublicFlightGroupCardDto[],
+  totalAllFlights: number,
+  updatedAtIso: string,
   page: number,
   pageSize: number
 ): UmrahBoardResultDto {
-  const start = (page - 1) * pageSize
-  const pagedFlights = matchedFlights.slice(start, start + pageSize)
+  const safePage = Math.max(1, page)
+  const safePageSize = Math.max(1, pageSize)
+  const start = (safePage - 1) * safePageSize
+  const pagedFlights = matchedFlights.slice(start, start + safePageSize)
 
   const dateMap = new Map<string, UmrahBoardDateStripItem>()
   for (const flight of matchedFlights) {
@@ -1368,19 +1657,21 @@ function buildFilteredBoardDto(
   }
 
   return {
-    ...sourceBoard,
     dateStrip: Array.from(dateMap.values()).sort((a, b) =>
       a.departureDate.localeCompare(b.departureDate)
     ),
+    facets,
     flights: pagedFlights,
     totalFlights: matchedFlights.length,
     totalMatchingCombinations: matchedFlights.reduce(
       (sum, f) => sum + f.matchingOptionsCount,
       0
     ),
-    page,
-    pageSize,
+    totalAllFlights,
+    page: safePage,
+    pageSize: safePageSize,
     hasMore: start + pagedFlights.length < matchedFlights.length,
+    updatedAtIso,
   }
 }
 
@@ -1410,24 +1701,24 @@ export const getUmrahFacetPageData = cache(
             departureDateTo: facet.monthEndIso,
           }
         : {}),
-      page: 1,
-      pageSize: 500,
     }
 
-    const [canonicalRawBoard, cityPackages] = await Promise.all([
-      queryPublicUmrahFlightBoard(baseFilter),
+    const [snapshot, cityPackages] = await Promise.all([
+      getPublicUmrahMatrixSnapshot(),
       facet.kind === "tier"
         ? getPublicGroupPackagesSummary()
         : Promise.resolve([] as PublicGroupPackageDto[]),
     ])
 
     const pkgById = new Map(cityPackages.map((p) => [p.id, p]))
-    const canonicalMatchedFlights =
-      facet.kind === "tier"
-        ? canonicalRawBoard.flights.filter((card) =>
-            doesFlightMatchFacet(card, facet, pkgById)
-          )
-        : canonicalRawBoard.flights
+    const canonicalMatchedFlights = sortUmrahBoardCards(
+      snapshot.flights.filter(
+        (card) =>
+          card.gatewayCode === gateway.airportCode &&
+          doesFlightMatchFacet(card, facet, pkgById)
+      ),
+      "date_asc"
+    )
 
     const stats = computeFacetStats(canonicalMatchedFlights)
     const shouldIndex =
@@ -1435,9 +1726,36 @@ export const getUmrahFacetPageData = cache(
       stats.matchingFlightsCount >= 1
     const airlineBreakdown = computeAirlineBreakdown(canonicalMatchedFlights)
 
+    const intrinsicDurations =
+      facet.kind === "duration" ? getDurationBoundsArray(facet) : []
+    const uniqueOverrideDurations = Array.from(
+      new Set(searchFilterOverrides?.durations ?? [])
+    )
+    const hasDurationOverride =
+      uniqueOverrideDurations.length > 0 &&
+      !(
+        facet.kind === "duration" &&
+        uniqueOverrideDurations.length === intrinsicDurations.length &&
+        uniqueOverrideDurations.every((d) => intrinsicDurations.includes(d))
+      )
+    const hasPackageModeOverride = Boolean(
+      searchFilterOverrides?.packageMode &&
+        searchFilterOverrides.packageMode !== "all"
+    )
+    const hasDepartureDateRangeOverride = Boolean(
+      searchFilterOverrides?.departureDateFrom ||
+        searchFilterOverrides?.departureDateTo
+    )
+    const hasPageSizeOverride = Boolean(
+      typeof searchFilterOverrides?.pageSize === "number" &&
+        searchFilterOverrides.pageSize > 0 &&
+        searchFilterOverrides.pageSize !== 20
+    )
+
     const hasInteractiveOverride = Boolean(
       searchFilterOverrides &&
-        (searchFilterOverrides.roomType !== "any" ||
+        ((searchFilterOverrides.roomType &&
+          searchFilterOverrides.roomType !== "any") ||
           (searchFilterOverrides.makkahDistanceBands?.length ?? 0) > 0 ||
           (searchFilterOverrides.makkahRoads?.length ?? 0) > 0 ||
           (searchFilterOverrides.makkahHotels?.length ?? 0) > 0 ||
@@ -1447,12 +1765,17 @@ export const getUmrahFacetPageData = cache(
           (searchFilterOverrides.airlines?.length ?? 0) > 0 ||
           (searchFilterOverrides.arrivalAirports?.length ?? 0) > 0 ||
           (searchFilterOverrides.departureTimes?.length ?? 0) > 0 ||
+          hasDurationOverride ||
+          hasPackageModeOverride ||
+          hasDepartureDateRangeOverride ||
           searchFilterOverrides.dateWindow ||
           searchFilterOverrides.hotelSearch ||
-          searchFilterOverrides.maxPricePkr !== null ||
+          (searchFilterOverrides.maxPricePkr !== undefined &&
+            searchFilterOverrides.maxPricePkr !== null) ||
           (searchFilterOverrides.sort &&
             searchFilterOverrides.sort !== "date_asc") ||
-          (searchFilterOverrides.page && searchFilterOverrides.page > 1))
+          (searchFilterOverrides.page && searchFilterOverrides.page > 1) ||
+          hasPageSizeOverride)
     )
 
     const effectiveFilter: UmrahBoardFilterInput = {
@@ -1460,11 +1783,17 @@ export const getUmrahFacetPageData = cache(
       dateWindow: searchFilterOverrides?.dateWindow ?? null,
       departureDateFrom:
         facet.kind === "month"
-          ? facet.monthStartIso
+          ? searchFilterOverrides?.departureDateFrom &&
+            searchFilterOverrides.departureDateFrom > facet.monthStartIso
+            ? searchFilterOverrides.departureDateFrom
+            : facet.monthStartIso
           : (searchFilterOverrides?.departureDateFrom ?? null),
       departureDateTo:
         facet.kind === "month"
-          ? facet.monthEndIso
+          ? searchFilterOverrides?.departureDateTo &&
+            searchFilterOverrides.departureDateTo < facet.monthEndIso
+            ? searchFilterOverrides.departureDateTo
+            : facet.monthEndIso
           : (searchFilterOverrides?.departureDateTo ?? null),
       roomType: searchFilterOverrides?.roomType ?? "any",
       makkahDistanceBands: searchFilterOverrides?.makkahDistanceBands ?? [],
@@ -1476,10 +1805,11 @@ export const getUmrahFacetPageData = cache(
       airlines: searchFilterOverrides?.airlines ?? [],
       arrivalAirports: searchFilterOverrides?.arrivalAirports ?? [],
       departureTimes: searchFilterOverrides?.departureTimes ?? [],
-      durations:
-        facet.kind === "duration"
-          ? getDurationBoundsArray(facet)
-          : (searchFilterOverrides?.durations ?? []),
+      durations: hasDurationOverride
+        ? uniqueOverrideDurations
+        : facet.kind === "duration"
+          ? intrinsicDurations
+          : [],
       packageMode: searchFilterOverrides?.packageMode ?? "all",
       hotelSearch: searchFilterOverrides?.hotelSearch ?? "",
       maxPricePkr: searchFilterOverrides?.maxPricePkr ?? null,
@@ -1488,33 +1818,115 @@ export const getUmrahFacetPageData = cache(
       pageSize: searchFilterOverrides?.pageSize ?? 20,
     }
 
-    let boardData: UmrahBoardResultDto
-    if (hasInteractiveOverride) {
-      const interactiveRaw = await queryPublicUmrahFlightBoard({
-        ...effectiveFilter,
-        page: 1,
-        pageSize: 500,
-      })
-      const interactiveFlights =
-        facet.kind === "tier"
-          ? interactiveRaw.flights.filter((card) =>
-              doesFlightMatchFacet(card, facet, pkgById)
-            )
-          : interactiveRaw.flights
-      boardData = buildFilteredBoardDto(
-        interactiveRaw,
-        interactiveFlights,
-        effectiveFilter.page,
-        effectiveFilter.pageSize
+    const hasHotelLevelOverride = Boolean(
+      hasInteractiveOverride &&
+        (effectiveFilter.roomType !== "any" ||
+          effectiveFilter.makkahDistanceBands.length > 0 ||
+          effectiveFilter.makkahRoads.length > 0 ||
+          effectiveFilter.makkahHotels.length > 0 ||
+          effectiveFilter.madinahDistanceBands.length > 0 ||
+          effectiveFilter.madinahRoads.length > 0 ||
+          effectiveFilter.madinahHotels.length > 0 ||
+          effectiveFilter.hotelSearch.trim().length > 0 ||
+          effectiveFilter.maxPricePkr !== null)
+    )
+
+    let matchedInteractiveFlights: PublicFlightGroupCardDto[]
+    if (!hasInteractiveOverride) {
+      matchedInteractiveFlights = canonicalMatchedFlights
+    } else if (!hasHotelLevelOverride) {
+      matchedInteractiveFlights = sortUmrahBoardCards(
+        canonicalMatchedFlights.filter((card) =>
+          doesCardMatchFlightFilters(card, effectiveFilter)
+        ),
+        effectiveFilter.sort
       )
     } else {
-      boardData = buildFilteredBoardDto(
-        canonicalRawBoard,
-        canonicalMatchedFlights,
-        1,
-        20
+      const indexEntries = await getPublicUmrahMatrixIndexEntries()
+      const rebuiltCards: PublicFlightGroupCardDto[] = []
+      for (const entry of indexEntries) {
+        if (!doesCardMatchFlightFilters(entry.flight, effectiveFilter)) continue
+        if (!doesFlightMatchFacet(entry.flight, facet, pkgById)) continue
+        const matchingOptions = entry.options.filter((opt) =>
+          doesOptionMatchBoardCriteria(opt, effectiveFilter)
+        )
+        if (matchingOptions.length === 0) continue
+
+        let lowestMatchingPkr: number | null = null
+        let lowestMatchingRoomType: UmrahRoomOccupancyKey | null = null
+        let previewOption: PublicFlightHotelOptionDto | null = null
+        let bestSortKey = Number.MAX_SAFE_INTEGER
+        let closestMakkahMeters: number | null = null
+
+        for (const opt of matchingOptions) {
+          if (opt.makkahDistanceMeters !== null) {
+            if (
+              closestMakkahMeters === null ||
+              opt.makkahDistanceMeters < closestMakkahMeters
+            ) {
+              closestMakkahMeters = opt.makkahDistanceMeters
+            }
+          }
+          const optPrice = getOptionPriceForRoomFilter(
+            opt,
+            effectiveFilter.roomType
+          )
+          const effectiveRoom: UmrahRoomOccupancyKey | null =
+            effectiveFilter.roomType === "any"
+              ? opt.lowestPositiveRoomType
+              : effectiveFilter.roomType
+          const score = optPrice ?? Number.MAX_SAFE_INTEGER
+          if (
+            previewOption === null ||
+            score < bestSortKey ||
+            (score === bestSortKey &&
+              (opt.makkahDistanceMeters ?? 999_999) <
+                (previewOption.makkahDistanceMeters ?? 999_999))
+          ) {
+            bestSortKey = score
+            previewOption = opt
+            if (optPrice !== null && optPrice > 0) {
+              lowestMatchingPkr = optPrice
+              lowestMatchingRoomType = effectiveRoom
+            }
+          }
+        }
+
+        rebuiltCards.push({
+          ...entry.flight,
+          matchingOptionsCount: matchingOptions.length,
+          lowestMatchingPkr,
+          lowestMatchingRoomType,
+          previewOption,
+          closestMakkahMeters,
+        })
+      }
+      matchedInteractiveFlights = sortUmrahBoardCards(
+        rebuiltCards,
+        effectiveFilter.sort
       )
     }
+
+    let resolvedFacets: UmrahBoardResultDto["facets"]
+    try {
+      const facetBoard = await queryPublicUmrahFlightBoard({
+        ...(hasInteractiveOverride ? effectiveFilter : baseFilter),
+        page: 1,
+        pageSize: 1,
+      })
+      resolvedFacets = facetBoard.facets
+    } catch {
+      resolvedFacets = buildFallbackFacetsFromFlights(matchedInteractiveFlights)
+    }
+
+    const boardData = buildFilteredBoardDto(
+      resolvedFacets,
+      matchedInteractiveFlights,
+      snapshot.totalFlights,
+      snapshot.generatedAtIso,
+      hasInteractiveOverride ? effectiveFilter.page : 1,
+      hasInteractiveOverride ? effectiveFilter.pageSize : 20
+    )
 
     const copy = buildFacetCopyAndFaqs(gateway, facet, stats)
     const siblingFacets = getGatewayNavigationFacets(gateway).filter(
@@ -1541,8 +1953,8 @@ export async function getAllIndexableUmrahFacetSitemapEntries(): Promise<
   Array<{ url: string; lastModified: Date; priority: number }>
 > {
   try {
-    const [allBoard, allPackages] = await Promise.all([
-      queryPublicUmrahFlightBoard({ page: 1, pageSize: 500 }),
+    const [snapshot, allPackages] = await Promise.all([
+      getPublicUmrahMatrixSnapshot(),
       getPublicGroupPackagesSummary(),
     ])
 
@@ -1562,7 +1974,7 @@ export async function getAllIndexableUmrahFacetSitemapEntries(): Promise<
     }
 
     const flightsByGateway = new Map<string, PublicFlightGroupCardDto[]>()
-    for (const flight of allBoard.flights) {
+    for (const flight of snapshot.flights) {
       const list = flightsByGateway.get(flight.gatewayCode) ?? []
       list.push(flight)
       flightsByGateway.set(flight.gatewayCode, list)

@@ -1,6 +1,4 @@
 {
-  "id": "105a0540-9408-485c-ab1a-9aa2b8455b5c",
-  "prevId": "f374a09f-e1ea-417d-8e6f-814b887bcc21",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -101,24 +99,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -162,10 +160,10 @@
       "uniqueConstraints": {
         "rate_limit_key_unique": {
           "name": "rate_limit_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "key"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -239,9 +237,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_session_expires_at": {
           "name": "idx_session_expires_at",
@@ -254,34 +252,34 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
+          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "session_token_unique": {
           "name": "session_token_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -372,9 +370,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -382,10 +380,10 @@
       "uniqueConstraints": {
         "user_email_unique": {
           "name": "user_email_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -447,9 +445,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_verification_expires_at": {
           "name": "idx_verification_expires_at",
@@ -462,9 +460,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -565,9 +563,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_audit_logs_actor_created": {
           "name": "idx_audit_logs_actor_created",
@@ -586,9 +584,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_audit_logs_action_created": {
           "name": "idx_audit_logs_action_created",
@@ -607,9 +605,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -662,9 +660,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -855,15 +853,15 @@
         "agency_settings_updated_by_user_id_user_id_fk": {
           "name": "agency_settings_updated_by_user_id_user_id_fk",
           "tableFrom": "agency_settings",
+          "tableTo": "user",
           "columnsFrom": [
             "updated_by_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -965,9 +963,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_airline_sort": {
           "name": "idx_airline_sort",
@@ -980,9 +978,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -990,10 +988,10 @@
       "uniqueConstraints": {
         "airlines_iata_code_unique": {
           "name": "airlines_iata_code_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "iata_code"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1070,9 +1068,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_departure_city_sort": {
           "name": "idx_departure_city_sort",
@@ -1085,9 +1083,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1095,10 +1093,10 @@
       "uniqueConstraints": {
         "departure_cities_airport_code_unique": {
           "name": "departure_cities_airport_code_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "airport_code"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1338,9 +1336,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_hotel_rating": {
           "name": "idx_hotel_rating",
@@ -1353,9 +1351,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_hotel_active": {
           "name": "idx_hotel_active",
@@ -1368,9 +1366,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_hotel_featured": {
           "name": "idx_hotel_featured",
@@ -1383,9 +1381,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1467,9 +1465,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_transport_rate_vehicle": {
           "name": "idx_transport_rate_vehicle",
@@ -1482,37 +1480,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "transport_rates_sector_id_transport_sectors_id_fk": {
           "name": "transport_rates_sector_id_transport_sectors_id_fk",
           "tableFrom": "transport_rates",
+          "tableTo": "transport_sectors",
           "columnsFrom": [
             "sector_id"
           ],
-          "tableTo": "transport_sectors",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "transport_rates_vehicle_id_vehicles_id_fk": {
           "name": "transport_rates_vehicle_id_vehicles_id_fk",
           "tableFrom": "transport_rates",
+          "tableTo": "vehicles",
           "columnsFrom": [
             "vehicle_id"
           ],
-          "tableTo": "vehicles",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1656,9 +1654,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1666,10 +1664,10 @@
       "uniqueConstraints": {
         "transport_sectors_code_unique": {
           "name": "transport_sectors_code_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1793,9 +1791,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_vehicle_active": {
           "name": "idx_vehicle_active",
@@ -1808,9 +1806,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_vehicle_sort": {
           "name": "idx_vehicle_sort",
@@ -1823,9 +1821,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1943,25 +1941,25 @@
         "visa_rates_updated_by_user_id_user_id_fk": {
           "name": "visa_rates_updated_by_user_id_user_id_fk",
           "tableFrom": "visa_rates",
+          "tableTo": "user",
           "columnsFrom": [
             "updated_by_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "visa_rates_tier_unique": {
           "name": "visa_rates_tier_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "tier"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2056,9 +2054,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_ziyarat_active": {
           "name": "idx_ziyarat_active",
@@ -2071,9 +2069,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -2169,6 +2167,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "quint_price_override_pkr": {
+          "name": "quint_price_override_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vendor_external_ref": {
+          "name": "vendor_external_ref",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_synced_at": {
+          "name": "last_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "outbound_flight_number": {
           "name": "outbound_flight_number",
           "type": "text",
@@ -2227,9 +2243,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_departure_date": {
           "name": "idx_departure_date",
@@ -2242,9 +2258,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_departure_status": {
           "name": "idx_departure_status",
@@ -2257,47 +2273,47 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "group_departures_package_id_group_packages_id_fk": {
           "name": "group_departures_package_id_group_packages_id_fk",
           "tableFrom": "group_departures",
+          "tableTo": "group_packages",
           "columnsFrom": [
             "package_id"
           ],
-          "tableTo": "group_packages",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "group_departures_departure_city_id_departure_cities_id_fk": {
           "name": "group_departures_departure_city_id_departure_cities_id_fk",
           "tableFrom": "group_departures",
+          "tableTo": "departure_cities",
           "columnsFrom": [
             "departure_city_id"
           ],
-          "tableTo": "departure_cities",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "group_departures_batch_code_unique": {
           "name": "group_departures_batch_code_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "batch_code"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2339,6 +2355,14 @@
           "primaryKey": false,
           "notNull": true
         },
+        "package_mode": {
+          "name": "package_mode",
+          "type": "umrah_package_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'with_flight'"
+        },
         "duration_days": {
           "name": "duration_days",
           "type": "integer",
@@ -2374,6 +2398,56 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "makkah_hotel_name_snapshot": {
+          "name": "makkah_hotel_name_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "makkah_distance_meters": {
+          "name": "makkah_distance_meters",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "makkah_stars": {
+          "name": "makkah_stars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "makkah_is_shuttle": {
+          "name": "makkah_is_shuttle",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "madinah_hotel_name_snapshot": {
+          "name": "madinah_hotel_name_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "madinah_distance_meters": {
+          "name": "madinah_distance_meters",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "madinah_stars": {
+          "name": "madinah_stars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "madinah_is_shuttle": {
+          "name": "madinah_is_shuttle",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "includes_visa": {
           "name": "includes_visa",
@@ -2421,12 +2495,99 @@
           "notNull": true,
           "default": 258299
         },
+        "quint_price_pkr": {
+          "name": "quint_price_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "child_without_bed_price_pkr": {
+          "name": "child_without_bed_price_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "infant_price_pkr": {
           "name": "infant_price_pkr",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 65000
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vendor_external_ref": {
+          "name": "vendor_external_ref",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_sharing_pkr": {
+          "name": "net_sharing_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_quint_pkr": {
+          "name": "net_quint_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_quad_pkr": {
+          "name": "net_quad_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_triple_pkr": {
+          "name": "net_triple_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_double_pkr": {
+          "name": "net_double_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_child_without_bed_pkr": {
+          "name": "net_child_without_bed_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_infant_pkr": {
+          "name": "net_infant_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "markup_mode": {
+          "name": "markup_mode",
+          "type": "markup_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "markup_value": {
+          "name": "markup_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_synced_at": {
+          "name": "last_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "gifted_inclusions": {
           "name": "gifted_inclusions",
@@ -2448,24 +2609,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "banner_url": {
-          "name": "banner_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cover_image_url": {
-          "name": "cover_image_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "internal_poster_url": {
-          "name": "internal_poster_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "is_featured": {
           "name": "is_featured",
@@ -2515,9 +2658,39 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
+        },
+        "idx_package_mode": {
+          "name": "idx_package_mode",
+          "columns": [
+            {
+              "expression": "package_mode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_package_supplier": {
+          "name": "idx_package_supplier",
+          "columns": [
+            {
+              "expression": "supplier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "idx_package_active": {
           "name": "idx_package_active",
@@ -2530,9 +2703,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_package_featured": {
           "name": "idx_package_featured",
@@ -2545,67 +2718,470 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "group_packages_airline_id_airlines_id_fk": {
           "name": "group_packages_airline_id_airlines_id_fk",
           "tableFrom": "group_packages",
+          "tableTo": "airlines",
           "columnsFrom": [
             "airline_id"
           ],
-          "tableTo": "airlines",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "group_packages_makkah_hotel_id_hotels_id_fk": {
           "name": "group_packages_makkah_hotel_id_hotels_id_fk",
           "tableFrom": "group_packages",
+          "tableTo": "hotels",
           "columnsFrom": [
             "makkah_hotel_id"
           ],
-          "tableTo": "hotels",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "group_packages_madinah_hotel_id_hotels_id_fk": {
           "name": "group_packages_madinah_hotel_id_hotels_id_fk",
           "tableFrom": "group_packages",
+          "tableTo": "hotels",
           "columnsFrom": [
             "madinah_hotel_id"
           ],
-          "tableTo": "hotels",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "group_packages_supplier_id_suppliers_id_fk": {
+          "name": "group_packages_supplier_id_suppliers_id_fk",
+          "tableFrom": "group_packages",
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "group_packages_slug_unique": {
           "name": "group_packages_slug_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
       "checkConstraints": {
         "chk_group_packages_durations_and_prices": {
           "name": "chk_group_packages_durations_and_prices",
-          "value": "\"group_packages\".\"duration_days\" >= 1 AND \"group_packages\".\"makkah_nights\" >= 0 AND \"group_packages\".\"madinah_nights\" >= 0 AND \"group_packages\".\"quad_price_pkr\" >= 0 AND \"group_packages\".\"triple_price_pkr\" >= 0 AND \"group_packages\".\"double_price_pkr\" >= 0 AND \"group_packages\".\"sharing_price_pkr\" >= 0 AND \"group_packages\".\"infant_price_pkr\" >= 0"
+          "value": "\"group_packages\".\"duration_days\" >= 1 AND \"group_packages\".\"makkah_nights\" >= 0 AND \"group_packages\".\"madinah_nights\" >= 0 AND \"group_packages\".\"quad_price_pkr\" >= 0 AND \"group_packages\".\"triple_price_pkr\" >= 0 AND \"group_packages\".\"double_price_pkr\" >= 0 AND \"group_packages\".\"sharing_price_pkr\" >= 0 AND \"group_packages\".\"quint_price_pkr\" >= 0 AND \"group_packages\".\"child_without_bed_price_pkr\" >= 0 AND \"group_packages\".\"infant_price_pkr\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.group_tickets": {
+      "name": "group_tickets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_code": {
+          "name": "ticket_code",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "group_ticket_category",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'umrah'"
+        },
+        "is_round_trip": {
+          "name": "is_round_trip",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "departure_city_id": {
+          "name": "departure_city_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "origin_code": {
+          "name": "origin_code",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "destination_code": {
+          "name": "destination_code",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sector": {
+          "name": "sector",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "airline_id": {
+          "name": "airline_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "airline_name_snapshot": {
+          "name": "airline_name_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outbound_flight_number": {
+          "name": "outbound_flight_number",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outbound_date": {
+          "name": "outbound_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outbound_time": {
+          "name": "outbound_time",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "return_flight_number": {
+          "name": "return_flight_number",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "return_date": {
+          "name": "return_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "return_time": {
+          "name": "return_time",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "baggage_allowance": {
+          "name": "baggage_allowance",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "meal_included": {
+          "name": "meal_included",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "total_seats": {
+          "name": "total_seats",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booked_seats": {
+          "name": "booked_seats",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "status": {
+          "name": "status",
+          "type": "group_departure_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "adult_price_pkr": {
+          "name": "adult_price_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "child_price_pkr": {
+          "name": "child_price_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "infant_price_pkr": {
+          "name": "infant_price_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vendor_external_ref": {
+          "name": "vendor_external_ref",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "upstream_source": {
+          "name": "upstream_source",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_adult_pkr": {
+          "name": "net_adult_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_child_pkr": {
+          "name": "net_child_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_infant_pkr": {
+          "name": "net_infant_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "markup_mode": {
+          "name": "markup_mode",
+          "type": "markup_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "markup_value": {
+          "name": "markup_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_synced_at": {
+          "name": "last_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_featured": {
+          "name": "is_featured",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_group_tickets_category_active": {
+          "name": "idx_group_tickets_category_active",
+          "columns": [
+            {
+              "expression": "category",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "is_active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_group_tickets_outbound_date": {
+          "name": "idx_group_tickets_outbound_date",
+          "columns": [
+            {
+              "expression": "outbound_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_group_tickets_status": {
+          "name": "idx_group_tickets_status",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_group_tickets_supplier": {
+          "name": "idx_group_tickets_supplier",
+          "columns": [
+            {
+              "expression": "supplier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "group_tickets_departure_city_id_departure_cities_id_fk": {
+          "name": "group_tickets_departure_city_id_departure_cities_id_fk",
+          "tableFrom": "group_tickets",
+          "tableTo": "departure_cities",
+          "columnsFrom": [
+            "departure_city_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "group_tickets_airline_id_airlines_id_fk": {
+          "name": "group_tickets_airline_id_airlines_id_fk",
+          "tableFrom": "group_tickets",
+          "tableTo": "airlines",
+          "columnsFrom": [
+            "airline_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "group_tickets_supplier_id_suppliers_id_fk": {
+          "name": "group_tickets_supplier_id_suppliers_id_fk",
+          "tableFrom": "group_tickets",
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "group_tickets_slug_unique": {
+          "name": "group_tickets_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        },
+        "group_tickets_ticket_code_unique": {
+          "name": "group_tickets_ticket_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ticket_code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "chk_group_tickets_seats_and_prices": {
+          "name": "chk_group_tickets_seats_and_prices",
+          "value": "\"group_tickets\".\"total_seats\" > 0 AND \"group_tickets\".\"booked_seats\" >= 0 AND \"group_tickets\".\"booked_seats\" <= \"group_tickets\".\"total_seats\" AND \"group_tickets\".\"adult_price_pkr\" > 0 AND \"group_tickets\".\"child_price_pkr\" >= 0 AND \"group_tickets\".\"infant_price_pkr\" >= 0 AND (\"group_tickets\".\"return_date\" IS NULL OR \"group_tickets\".\"return_date\" >= \"group_tickets\".\"outbound_date\")"
         }
       },
       "isRLSEnabled": false
@@ -2783,9 +3359,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -2793,10 +3369,10 @@
       "uniqueConstraints": {
         "hajj_packages_slug_unique": {
           "name": "hajj_packages_slug_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2933,9 +3509,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_app_docs_app_status": {
           "name": "idx_app_docs_app_status",
@@ -2954,50 +3530,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "application_documents_application_id_applications_id_fk": {
           "name": "application_documents_application_id_applications_id_fk",
           "tableFrom": "application_documents",
+          "tableTo": "applications",
           "columnsFrom": [
             "application_id"
           ],
-          "tableTo": "applications",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "application_documents_traveller_id_application_travellers_id_fk": {
           "name": "application_documents_traveller_id_application_travellers_id_fk",
           "tableFrom": "application_documents",
+          "tableTo": "application_travellers",
           "columnsFrom": [
             "traveller_id"
           ],
-          "tableTo": "application_travellers",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "application_documents_reviewed_by_user_id_user_id_fk": {
           "name": "application_documents_reviewed_by_user_id_user_id_fk",
           "tableFrom": "application_documents",
+          "tableTo": "user",
           "columnsFrom": [
             "reviewed_by_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3151,9 +3727,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_stay_hotel_id": {
           "name": "idx_stay_hotel_id",
@@ -3166,37 +3742,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "application_hotel_stays_application_id_applications_id_fk": {
           "name": "application_hotel_stays_application_id_applications_id_fk",
           "tableFrom": "application_hotel_stays",
+          "tableTo": "applications",
           "columnsFrom": [
             "application_id"
           ],
-          "tableTo": "applications",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "application_hotel_stays_hotel_id_hotels_id_fk": {
           "name": "application_hotel_stays_hotel_id_hotels_id_fk",
           "tableFrom": "application_hotel_stays",
+          "tableTo": "hotels",
           "columnsFrom": [
             "hotel_id"
           ],
-          "tableTo": "hotels",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3223,12 +3799,6 @@
         },
         "application_id": {
           "name": "application_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quote_id": {
-          "name": "quote_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -3309,78 +3879,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
-        },
-        "idx_payment_quote_id": {
-          "name": "idx_payment_quote_id",
-          "columns": [
-            {
-              "expression": "quote_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "application_payments_application_id_applications_id_fk": {
           "name": "application_payments_application_id_applications_id_fk",
           "tableFrom": "application_payments",
+          "tableTo": "applications",
           "columnsFrom": [
             "application_id"
           ],
-          "tableTo": "applications",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "application_payments_quote_id_application_quotes_id_fk": {
-          "name": "application_payments_quote_id_application_quotes_id_fk",
-          "tableFrom": "application_payments",
-          "columnsFrom": [
-            "quote_id"
-          ],
-          "tableTo": "application_quotes",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "application_payments_recorded_by_id_user_id_fk": {
           "name": "application_payments_recorded_by_id_user_id_fk",
           "tableFrom": "application_payments",
+          "tableTo": "user",
           "columnsFrom": [
             "recorded_by_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "application_payments_verified_by_id_user_id_fk": {
           "name": "application_payments_verified_by_id_user_id_fk",
           "tableFrom": "application_payments",
+          "tableTo": "user",
           "columnsFrom": [
             "verified_by_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3390,288 +3932,6 @@
         "chk_application_payments_positive_amount": {
           "name": "chk_application_payments_positive_amount",
           "value": "\"application_payments\".\"amount_pkr\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.application_quotes": {
-      "name": "application_quotes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "application_id": {
-          "name": "application_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "visa_total_pkr": {
-          "name": "visa_total_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "flights_total_pkr": {
-          "name": "flights_total_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "makkah_hotel_total_pkr": {
-          "name": "makkah_hotel_total_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "madinah_hotel_total_pkr": {
-          "name": "madinah_hotel_total_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "transport_total_pkr": {
-          "name": "transport_total_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "ziyarat_total_pkr": {
-          "name": "ziyarat_total_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "discount_pkr": {
-          "name": "discount_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "grand_total_pkr": {
-          "name": "grand_total_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "supplier_id": {
-          "name": "supplier_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "supplier_net_cost_pkr": {
-          "name": "supplier_net_cost_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "commission_pkr": {
-          "name": "commission_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 25000
-        },
-        "deposit_required_pkr": {
-          "name": "deposit_required_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "quotation_pdf_url": {
-          "name": "quotation_pdf_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quotation_pdf_generated_at": {
-          "name": "quotation_pdf_generated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency": {
-          "name": "currency",
-          "type": "varchar(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'PKR'"
-        },
-        "quote_notes_customer": {
-          "name": "quote_notes_customer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "internal_notes_admin": {
-          "name": "internal_notes_admin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_status": {
-          "name": "payment_status",
-          "type": "payment_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'unpaid'"
-        },
-        "amount_paid_pkr": {
-          "name": "amount_paid_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "quoted_by_user_id": {
-          "name": "quoted_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quoted_at": {
-          "name": "quoted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_at": {
-          "name": "approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "valid_until": {
-          "name": "valid_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_quote_app_version": {
-          "name": "idx_quote_app_version",
-          "columns": [
-            {
-              "expression": "application_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_quote_payment_status": {
-          "name": "idx_quote_payment_status",
-          "columns": [
-            {
-              "expression": "payment_status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "application_quotes_application_id_applications_id_fk": {
-          "name": "application_quotes_application_id_applications_id_fk",
-          "tableFrom": "application_quotes",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "tableTo": "applications",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "application_quotes_supplier_id_suppliers_id_fk": {
-          "name": "application_quotes_supplier_id_suppliers_id_fk",
-          "tableFrom": "application_quotes",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "tableTo": "suppliers",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "application_quotes_quoted_by_user_id_user_id_fk": {
-          "name": "application_quotes_quoted_by_user_id_user_id_fk",
-          "tableFrom": "application_quotes",
-          "columnsFrom": [
-            "quoted_by_user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "chk_application_quotes_non_negative": {
-          "name": "chk_application_quotes_non_negative",
-          "value": "\"application_quotes\".\"version\" >= 1 AND \"application_quotes\".\"visa_total_pkr\" >= 0 AND \"application_quotes\".\"flights_total_pkr\" >= 0 AND \"application_quotes\".\"makkah_hotel_total_pkr\" >= 0 AND \"application_quotes\".\"madinah_hotel_total_pkr\" >= 0 AND \"application_quotes\".\"transport_total_pkr\" >= 0 AND \"application_quotes\".\"ziyarat_total_pkr\" >= 0 AND \"application_quotes\".\"discount_pkr\" >= 0 AND \"application_quotes\".\"grand_total_pkr\" >= 0 AND \"application_quotes\".\"deposit_required_pkr\" >= 0 AND \"application_quotes\".\"amount_paid_pkr\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -3771,9 +4031,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_segment_sector_id": {
           "name": "idx_segment_sector_id",
@@ -3786,50 +4046,50 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "application_transport_segments_application_id_applications_id_fk": {
           "name": "application_transport_segments_application_id_applications_id_fk",
           "tableFrom": "application_transport_segments",
+          "tableTo": "applications",
           "columnsFrom": [
             "application_id"
           ],
-          "tableTo": "applications",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "application_transport_segments_sector_id_transport_sectors_id_fk": {
           "name": "application_transport_segments_sector_id_transport_sectors_id_fk",
           "tableFrom": "application_transport_segments",
+          "tableTo": "transport_sectors",
           "columnsFrom": [
             "sector_id"
           ],
-          "tableTo": "transport_sectors",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "application_transport_segments_vehicle_id_vehicles_id_fk": {
           "name": "application_transport_segments_vehicle_id_vehicles_id_fk",
           "tableFrom": "application_transport_segments",
+          "tableTo": "vehicles",
           "columnsFrom": [
             "vehicle_id"
           ],
-          "tableTo": "vehicles",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3955,9 +4215,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "uq_app_traveller_cat_ord": {
           "name": "uq_app_traveller_cat_ord",
@@ -3982,24 +4242,24 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "application_travellers_application_id_applications_id_fk": {
           "name": "application_travellers_application_id_applications_id_fk",
           "tableFrom": "application_travellers",
+          "tableTo": "applications",
           "columnsFrom": [
             "application_id"
           ],
-          "tableTo": "applications",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4290,10 +4550,22 @@
           "primaryKey": false,
           "notNull": false
         },
+        "group_ticket_id": {
+          "name": "group_ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "selected_room_type": {
           "name": "selected_room_type",
           "type": "room_type",
           "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "selected_hotel_option_code": {
+          "name": "selected_hotel_option_code",
+          "type": "varchar(64)",
           "primaryKey": false,
           "notNull": false
         },
@@ -4309,21 +4581,70 @@
           "primaryKey": false,
           "notNull": false
         },
-        "source_post_code": {
-          "name": "source_post_code",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source_channel_id": {
-          "name": "source_channel_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "supplier_id": {
           "name": "supplier_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agreed_total_pkr": {
+          "name": "agreed_total_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "deposit_required_pkr": {
+          "name": "deposit_required_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "amount_paid_pkr": {
+          "name": "amount_paid_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "payment_status": {
+          "name": "payment_status",
+          "type": "payment_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unpaid'"
+        },
+        "supplier_net_cost_pkr": {
+          "name": "supplier_net_cost_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "commission_pkr": {
+          "name": "commission_pkr",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "customer_price_notes": {
+          "name": "customer_price_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "internal_admin_notes": {
+          "name": "internal_admin_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -4446,9 +4767,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_app_status_created": {
           "name": "idx_app_status_created",
@@ -4467,9 +4788,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_app_created": {
           "name": "idx_app_created",
@@ -4482,9 +4803,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_app_assigned_staff": {
           "name": "idx_app_assigned_staff",
@@ -4497,9 +4818,39 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
+        },
+        "idx_app_payment_status": {
+          "name": "idx_app_payment_status",
+          "columns": [
+            {
+              "expression": "payment_status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_app_group_ticket": {
+          "name": "idx_app_group_ticket",
+          "columns": [
+            {
+              "expression": "group_ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "idx_applications_utm_source_campaign": {
           "name": "idx_applications_utm_source_campaign",
@@ -4518,146 +4869,146 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "applications_departure_city_id_departure_cities_id_fk": {
           "name": "applications_departure_city_id_departure_cities_id_fk",
           "tableFrom": "applications",
+          "tableTo": "departure_cities",
           "columnsFrom": [
             "departure_city_id"
           ],
-          "tableTo": "departure_cities",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "applications_preferred_airline_id_airlines_id_fk": {
           "name": "applications_preferred_airline_id_airlines_id_fk",
           "tableFrom": "applications",
+          "tableTo": "airlines",
           "columnsFrom": [
             "preferred_airline_id"
           ],
-          "tableTo": "airlines",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "applications_group_package_id_group_packages_id_fk": {
           "name": "applications_group_package_id_group_packages_id_fk",
           "tableFrom": "applications",
+          "tableTo": "group_packages",
           "columnsFrom": [
             "group_package_id"
           ],
-          "tableTo": "group_packages",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "applications_group_departure_id_group_departures_id_fk": {
           "name": "applications_group_departure_id_group_departures_id_fk",
           "tableFrom": "applications",
+          "tableTo": "group_departures",
           "columnsFrom": [
             "group_departure_id"
           ],
-          "tableTo": "group_departures",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
-        "applications_source_channel_id_marketing_channels_id_fk": {
-          "name": "applications_source_channel_id_marketing_channels_id_fk",
+        "applications_group_ticket_id_group_tickets_id_fk": {
+          "name": "applications_group_ticket_id_group_tickets_id_fk",
           "tableFrom": "applications",
+          "tableTo": "group_tickets",
           "columnsFrom": [
-            "source_channel_id"
+            "group_ticket_id"
           ],
-          "tableTo": "marketing_channels",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "applications_supplier_id_suppliers_id_fk": {
           "name": "applications_supplier_id_suppliers_id_fk",
           "tableFrom": "applications",
+          "tableTo": "suppliers",
           "columnsFrom": [
             "supplier_id"
           ],
-          "tableTo": "suppliers",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "applications_ziyarat_vehicle_id_vehicles_id_fk": {
           "name": "applications_ziyarat_vehicle_id_vehicles_id_fk",
           "tableFrom": "applications",
+          "tableTo": "vehicles",
           "columnsFrom": [
             "ziyarat_vehicle_id"
           ],
-          "tableTo": "vehicles",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "applications_assigned_staff_user_id_user_id_fk": {
           "name": "applications_assigned_staff_user_id_user_id_fk",
           "tableFrom": "applications",
+          "tableTo": "user",
           "columnsFrom": [
             "assigned_staff_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "applications_reference_number_unique": {
           "name": "applications_reference_number_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "reference_number"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "applications_client_submission_id_unique": {
           "name": "applications_client_submission_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "client_submission_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "applications_voucher_token_unique": {
           "name": "applications_voucher_token_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "voucher_token"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "applications_document_portal_token_hash_unique": {
           "name": "applications_document_portal_token_hash_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "document_portal_token_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4665,6 +5016,10 @@
         "chk_applications_traveller_invariants": {
           "name": "chk_applications_traveller_invariants",
           "value": "\"applications\".\"adults\" >= 1 AND \"applications\".\"children\" >= 0 AND \"applications\".\"infants\" >= 0 AND \"applications\".\"total_passport_count\" = (\"applications\".\"adults\" + \"applications\".\"children\" + \"applications\".\"infants\") AND \"applications\".\"bed_and_seat_count\" = (\"applications\".\"adults\" + \"applications\".\"children\") AND (\"applications\".\"ksa_arrival_date\" IS NULL OR \"applications\".\"ksa_departure_date\" IS NULL OR \"applications\".\"ksa_departure_date\" >= \"applications\".\"ksa_arrival_date\")"
+        },
+        "chk_applications_financials_non_negative": {
+          "name": "chk_applications_financials_non_negative",
+          "value": "\"applications\".\"agreed_total_pkr\" >= 0 AND \"applications\".\"deposit_required_pkr\" >= 0 AND \"applications\".\"amount_paid_pkr\" >= 0 AND \"applications\".\"supplier_net_cost_pkr\" >= 0 AND \"applications\".\"commission_pkr\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -4799,9 +5154,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_contact_created": {
           "name": "idx_contact_created",
@@ -4814,9 +5169,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_contact_messages_utm_source": {
           "name": "idx_contact_messages_utm_source",
@@ -4829,9 +5184,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -4913,9 +5268,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_faq_active": {
           "name": "idx_faq_active",
@@ -4928,9 +5283,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -5050,9 +5405,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_hero_sort": {
           "name": "idx_hero_sort",
@@ -5065,9 +5420,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -5178,9 +5533,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_testimonial_featured": {
           "name": "idx_testimonial_featured",
@@ -5193,9 +5548,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -5208,1654 +5563,6 @@
           "value": "\"testimonials\".\"rating\" BETWEEN 1 AND 5"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.daily_post_distributions": {
-      "name": "daily_post_distributions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "scheduled_date": {
-          "name": "scheduled_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "channel_id": {
-          "name": "channel_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "post_asset_id": {
-          "name": "post_asset_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paired_follow_up_asset_id": {
-          "name": "paired_follow_up_asset_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stage": {
-          "name": "stage",
-          "type": "distribution_stage",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'step_1_spotlight_hook'"
-        },
-        "status": {
-          "name": "status",
-          "type": "distribution_dispatch_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'sent'"
-        },
-        "sender_whatsapp_line": {
-          "name": "sender_whatsapp_line",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "caption_used": {
-          "name": "caption_used",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_queue_job_id": {
-          "name": "external_queue_job_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "posted_at": {
-          "name": "posted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inquiries_generated_count": {
-          "name": "inquiries_generated_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "posted_by_user_id": {
-          "name": "posted_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_dist_date": {
-          "name": "idx_dist_date",
-          "columns": [
-            {
-              "expression": "scheduled_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_dist_channel": {
-          "name": "idx_dist_channel",
-          "columns": [
-            {
-              "expression": "channel_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_dist_asset": {
-          "name": "idx_dist_asset",
-          "columns": [
-            {
-              "expression": "post_asset_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "daily_post_distributions_channel_id_marketing_channels_id_fk": {
-          "name": "daily_post_distributions_channel_id_marketing_channels_id_fk",
-          "tableFrom": "daily_post_distributions",
-          "columnsFrom": [
-            "channel_id"
-          ],
-          "tableTo": "marketing_channels",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "daily_post_distributions_post_asset_id_post_assets_id_fk": {
-          "name": "daily_post_distributions_post_asset_id_post_assets_id_fk",
-          "tableFrom": "daily_post_distributions",
-          "columnsFrom": [
-            "post_asset_id"
-          ],
-          "tableTo": "post_assets",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "daily_post_distributions_paired_follow_up_asset_id_post_assets_id_fk": {
-          "name": "daily_post_distributions_paired_follow_up_asset_id_post_assets_id_fk",
-          "tableFrom": "daily_post_distributions",
-          "columnsFrom": [
-            "paired_follow_up_asset_id"
-          ],
-          "tableTo": "post_assets",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "daily_post_distributions_posted_by_user_id_user_id_fk": {
-          "name": "daily_post_distributions_posted_by_user_id_user_id_fk",
-          "tableFrom": "daily_post_distributions",
-          "columnsFrom": [
-            "posted_by_user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.marketing_channels": {
-      "name": "marketing_channels",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "channel_platform",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "area_tag": {
-          "name": "area_tag",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'Lahore'"
-        },
-        "sender_whatsapp_number": {
-          "name": "sender_whatsapp_number",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_group_id_or_handle": {
-          "name": "external_group_id_or_handle",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invite_link_or_url": {
-          "name": "invite_link_or_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "member_count": {
-          "name": "member_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "daily_target_posts": {
-          "name": "daily_target_posts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "last_posted_at": {
-          "name": "last_posted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_channel_platform": {
-          "name": "idx_channel_platform",
-          "columns": [
-            {
-              "expression": "platform",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_channel_area": {
-          "name": "idx_channel_area",
-          "columns": [
-            {
-              "expression": "area_tag",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_channel_active": {
-          "name": "idx_channel_active",
-          "columns": [
-            {
-              "expression": "is_active",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_marketing_channels_external_handle": {
-          "name": "idx_marketing_channels_external_handle",
-          "columns": [
-            {
-              "expression": "external_group_id_or_handle",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outreach_contacts": {
-      "name": "outreach_contacts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "full_name": {
-          "name": "full_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "whatsapp_number": {
-          "name": "whatsapp_number",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "secondary_phone": {
-          "name": "secondary_phone",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "city": {
-          "name": "city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'Lahore'"
-        },
-        "area_community": {
-          "name": "area_community",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'Askari 10'"
-        },
-        "source_group_or_channel": {
-          "name": "source_group_or_channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "assigned_whatsapp_line": {
-          "name": "assigned_whatsapp_line",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'03274029701'"
-        },
-        "interest_status": {
-          "name": "interest_status",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'prospect'"
-        },
-        "last_outreach_at": {
-          "name": "last_outreach_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cooldown_until": {
-          "name": "cooldown_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_inbound_reply_at": {
-          "name": "last_inbound_reply_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opted_out_at": {
-          "name": "opted_out_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "total_outreach_count": {
-          "name": "total_outreach_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "packages_shared_history": {
-          "name": "packages_shared_history",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "tags": {
-          "name": "tags",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_outreach_status": {
-          "name": "idx_outreach_status",
-          "columns": [
-            {
-              "expression": "interest_status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_outreach_cooldown": {
-          "name": "idx_outreach_cooldown",
-          "columns": [
-            {
-              "expression": "cooldown_until",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_outreach_last_outreach_name": {
-          "name": "idx_outreach_last_outreach_name",
-          "columns": [
-            {
-              "expression": "last_outreach_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "full_name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outreach_contacts_whatsapp_number_unique": {
-          "name": "outreach_contacts_whatsapp_number_unique",
-          "columns": [
-            "whatsapp_number"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "chk_outreach_interest_status": {
-          "name": "chk_outreach_interest_status",
-          "value": "\"outreach_contacts\".\"interest_status\" IN ('prospect', 'interested', 'active_conversation', 'contacted_cooldown', 'replied_active', 'quoted', 'booked_client', 'do_not_contact')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outreach_logs": {
-      "name": "outreach_logs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "post_asset_id": {
-          "name": "post_asset_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "flyer_id": {
-          "name": "flyer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "application_id": {
-          "name": "application_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "direction": {
-          "name": "direction",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'outbound'"
-        },
-        "sender_whatsapp_line": {
-          "name": "sender_whatsapp_line",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "message_text": {
-          "name": "message_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "delivery_status": {
-          "name": "delivery_status",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'sent'"
-        },
-        "cooldown_locked_until": {
-          "name": "cooldown_locked_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_by_user_id": {
-          "name": "sent_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_outreach_log_contact": {
-          "name": "idx_outreach_log_contact",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_outreach_log_sent_at": {
-          "name": "idx_outreach_log_sent_at",
-          "columns": [
-            {
-              "expression": "sent_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "outreach_logs_contact_id_outreach_contacts_id_fk": {
-          "name": "outreach_logs_contact_id_outreach_contacts_id_fk",
-          "tableFrom": "outreach_logs",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "tableTo": "outreach_contacts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "outreach_logs_post_asset_id_post_assets_id_fk": {
-          "name": "outreach_logs_post_asset_id_post_assets_id_fk",
-          "tableFrom": "outreach_logs",
-          "columnsFrom": [
-            "post_asset_id"
-          ],
-          "tableTo": "post_assets",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "outreach_logs_flyer_id_supplier_flyers_id_fk": {
-          "name": "outreach_logs_flyer_id_supplier_flyers_id_fk",
-          "tableFrom": "outreach_logs",
-          "columnsFrom": [
-            "flyer_id"
-          ],
-          "tableTo": "supplier_flyers",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "outreach_logs_application_id_applications_id_fk": {
-          "name": "outreach_logs_application_id_applications_id_fk",
-          "tableFrom": "outreach_logs",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "tableTo": "applications",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "outreach_logs_sent_by_user_id_user_id_fk": {
-          "name": "outreach_logs_sent_by_user_id_user_id_fk",
-          "tableFrom": "outreach_logs",
-          "columnsFrom": [
-            "sent_by_user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.post_assets": {
-      "name": "post_assets",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "post_code": {
-          "name": "post_code",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "poster_asset_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "supplier_id": {
-          "name": "supplier_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "flyer_id": {
-          "name": "flyer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "flyer_package_id": {
-          "name": "flyer_package_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image_url": {
-          "name": "image_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pdf_url": {
-          "name": "pdf_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "caption_whatsapp": {
-          "name": "caption_whatsapp",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "caption_instagram": {
-          "name": "caption_instagram",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "searchable_text": {
-          "name": "searchable_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_post_asset_flyer": {
-          "name": "idx_post_asset_flyer",
-          "columns": [
-            {
-              "expression": "flyer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_post_asset_kind": {
-          "name": "idx_post_asset_kind",
-          "columns": [
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_post_asset_created": {
-          "name": "idx_post_asset_created",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "post_assets_supplier_id_suppliers_id_fk": {
-          "name": "post_assets_supplier_id_suppliers_id_fk",
-          "tableFrom": "post_assets",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "tableTo": "suppliers",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "post_assets_flyer_id_supplier_flyers_id_fk": {
-          "name": "post_assets_flyer_id_supplier_flyers_id_fk",
-          "tableFrom": "post_assets",
-          "columnsFrom": [
-            "flyer_id"
-          ],
-          "tableTo": "supplier_flyers",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "post_assets_flyer_package_id_supplier_flyer_packages_id_fk": {
-          "name": "post_assets_flyer_package_id_supplier_flyer_packages_id_fk",
-          "tableFrom": "post_assets",
-          "columnsFrom": [
-            "flyer_package_id"
-          ],
-          "tableTo": "supplier_flyer_packages",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "post_assets_post_code_unique": {
-          "name": "post_assets_post_code_unique",
-          "columns": [
-            "post_code"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.supplier_flyer_packages": {
-      "name": "supplier_flyer_packages",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "flyer_id": {
-          "name": "flyer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "supplier_id": {
-          "name": "supplier_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "card_number": {
-          "name": "card_number",
-          "type": "varchar(8)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "post_code": {
-          "name": "post_code",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sheet_index": {
-          "name": "sheet_index",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "outbound_flight_no": {
-          "name": "outbound_flight_no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outbound_date_label": {
-          "name": "outbound_date_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outbound_route": {
-          "name": "outbound_route",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outbound_dep_time": {
-          "name": "outbound_dep_time",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outbound_arr_time": {
-          "name": "outbound_arr_time",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_flight_no": {
-          "name": "return_flight_no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_date_label": {
-          "name": "return_date_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_route": {
-          "name": "return_route",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_dep_time": {
-          "name": "return_dep_time",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_arr_time": {
-          "name": "return_arr_time",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "makkah_nights": {
-          "name": "makkah_nights",
-          "type": "varchar(8)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "makkah_hotel_name": {
-          "name": "makkah_hotel_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "makkah_distance_label": {
-          "name": "makkah_distance_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "madinah_nights": {
-          "name": "madinah_nights",
-          "type": "varchar(8)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "madinah_hotel_name": {
-          "name": "madinah_hotel_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "madinah_distance_label": {
-          "name": "madinah_distance_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meal_plan_label": {
-          "name": "meal_plan_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'Room Only'"
-        },
-        "raw_sharing_pkr": {
-          "name": "raw_sharing_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raw_quad_pkr": {
-          "name": "raw_quad_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raw_triple_pkr": {
-          "name": "raw_triple_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raw_double_pkr": {
-          "name": "raw_double_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "net_sharing_pkr": {
-          "name": "net_sharing_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "net_quad_pkr": {
-          "name": "net_quad_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "net_triple_pkr": {
-          "name": "net_triple_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "net_double_pkr": {
-          "name": "net_double_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "commission_pkr": {
-          "name": "commission_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 22000
-        },
-        "retail_sharing_pkr": {
-          "name": "retail_sharing_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retail_quad_pkr": {
-          "name": "retail_quad_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retail_triple_pkr": {
-          "name": "retail_triple_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retail_double_pkr": {
-          "name": "retail_double_pkr",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "spotlight_poster_url": {
-          "name": "spotlight_poster_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "spotlight_pdf_url": {
-          "name": "spotlight_pdf_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_group_package_id": {
-          "name": "published_group_package_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_group_departure_id": {
-          "name": "published_group_departure_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_pkg_item_flyer": {
-          "name": "idx_pkg_item_flyer",
-          "columns": [
-            {
-              "expression": "flyer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_pkg_item_supplier": {
-          "name": "idx_pkg_item_supplier",
-          "columns": [
-            {
-              "expression": "supplier_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_pkg_item_sharing_price": {
-          "name": "idx_pkg_item_sharing_price",
-          "columns": [
-            {
-              "expression": "retail_sharing_pkr",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_pkg_item_created": {
-          "name": "idx_pkg_item_created",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "supplier_flyer_packages_flyer_id_supplier_flyers_id_fk": {
-          "name": "supplier_flyer_packages_flyer_id_supplier_flyers_id_fk",
-          "tableFrom": "supplier_flyer_packages",
-          "columnsFrom": [
-            "flyer_id"
-          ],
-          "tableTo": "supplier_flyers",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "supplier_flyer_packages_supplier_id_suppliers_id_fk": {
-          "name": "supplier_flyer_packages_supplier_id_suppliers_id_fk",
-          "tableFrom": "supplier_flyer_packages",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "tableTo": "suppliers",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "supplier_flyer_packages_published_group_package_id_group_packages_id_fk": {
-          "name": "supplier_flyer_packages_published_group_package_id_group_packages_id_fk",
-          "tableFrom": "supplier_flyer_packages",
-          "columnsFrom": [
-            "published_group_package_id"
-          ],
-          "tableTo": "group_packages",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "supplier_flyer_packages_published_group_departure_id_group_departures_id_fk": {
-          "name": "supplier_flyer_packages_published_group_departure_id_group_departures_id_fk",
-          "tableFrom": "supplier_flyer_packages",
-          "columnsFrom": [
-            "published_group_departure_id"
-          ],
-          "tableTo": "group_departures",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "supplier_flyer_packages_post_code_unique": {
-          "name": "supplier_flyer_packages_post_code_unique",
-          "columns": [
-            "post_code"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.supplier_flyers": {
-      "name": "supplier_flyers",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "flyer_code": {
-          "name": "flyer_code",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "supplier_id": {
-          "name": "supplier_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raw_flyer_image_url": {
-          "name": "raw_flyer_image_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "airline_name": {
-          "name": "airline_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "airline_iata_code": {
-          "name": "airline_iata_code",
-          "type": "varchar(8)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "airline_logo_url": {
-          "name": "airline_logo_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "duration_days": {
-          "name": "duration_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 15
-        },
-        "days_title": {
-          "name": "days_title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'15 DAYS'"
-        },
-        "route_pill": {
-          "name": "route_pill",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'LHE - JED | JED - LHE'"
-        },
-        "departure_city_code": {
-          "name": "departure_city_code",
-          "type": "varchar(8)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'LHE'"
-        },
-        "arrival_airport_code": {
-          "name": "arrival_airport_code",
-          "type": "varchar(8)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'JED'"
-        },
-        "return_airport_code": {
-          "name": "return_airport_code",
-          "type": "varchar(8)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'JED'"
-        },
-        "outbound_baggage": {
-          "name": "outbound_baggage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inbound_baggage": {
-          "name": "inbound_baggage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gifted_inclusions": {
-          "name": "gifted_inclusions",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "commission_mode": {
-          "name": "commission_mode",
-          "type": "commission_mode",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'included_in_flyer'"
-        },
-        "commission_pkr": {
-          "name": "commission_pkr",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 22000
-        },
-        "multi_sheet_image_url": {
-          "name": "multi_sheet_image_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "multi_sheet_pdf_url": {
-          "name": "multi_sheet_pdf_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "social_ready_sheet_jpeg_url": {
-          "name": "social_ready_sheet_jpeg_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ingestion_source": {
-          "name": "ingestion_source",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'raw_supplier_flyer'"
-        },
-        "extraction_status": {
-          "name": "extraction_status",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'completed'"
-        },
-        "extracted_cards_count": {
-          "name": "extracted_cards_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "status": {
-          "name": "status",
-          "type": "flyer_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'extracted'"
-        },
-        "received_date": {
-          "name": "received_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_flyer_supplier": {
-          "name": "idx_flyer_supplier",
-          "columns": [
-            {
-              "expression": "supplier_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_flyer_status": {
-          "name": "idx_flyer_status",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_flyer_created": {
-          "name": "idx_flyer_created",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "supplier_flyers_supplier_id_suppliers_id_fk": {
-          "name": "supplier_flyers_supplier_id_suppliers_id_fk",
-          "tableFrom": "supplier_flyers",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "tableTo": "suppliers",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "supplier_flyers_created_by_user_id_user_id_fk": {
-          "name": "supplier_flyers_created_by_user_id_user_id_fk",
-          "tableFrom": "supplier_flyers",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.suppliers": {
@@ -6887,28 +5594,57 @@
           "primaryKey": false,
           "notNull": true
         },
-        "category": {
-          "name": "category",
-          "type": "supplier_category",
+        "vendor_adapter": {
+          "name": "vendor_adapter",
+          "type": "vendor_adapter",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'group_packages'"
+          "default": "'manual'"
         },
-        "default_commission_mode": {
-          "name": "default_commission_mode",
-          "type": "commission_mode",
+        "umrah_markup_mode": {
+          "name": "umrah_markup_mode",
+          "type": "markup_mode",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'included_in_flyer'"
+          "default": "'fixed_pkr'"
         },
-        "default_commission_pkr": {
-          "name": "default_commission_pkr",
+        "umrah_markup_value": {
+          "name": "umrah_markup_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 20000
+        },
+        "ticket_markup_mode": {
+          "name": "ticket_markup_mode",
+          "type": "markup_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'fixed_pkr'"
+        },
+        "ticket_markup_value": {
+          "name": "ticket_markup_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 4000
+        },
+        "upsky_commission_deduction_pkr": {
+          "name": "upsky_commission_deduction_pkr",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 22000
+        },
+        "auto_update_published_on_sync": {
+          "name": "auto_update_published_on_sync",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "contact_person": {
           "name": "contact_person",
@@ -6968,9 +5704,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -6978,18 +5714,23 @@
       "uniqueConstraints": {
         "suppliers_slug_unique": {
           "name": "suppliers_slug_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "chk_suppliers_markups_non_negative": {
+          "name": "chk_suppliers_markups_non_negative",
+          "value": "\"suppliers\".\"umrah_markup_value\" >= 0 AND \"suppliers\".\"ticket_markup_value\" >= 0 AND \"suppliers\".\"upsky_commission_deduction_pkr\" >= 0"
+        }
+      },
       "isRLSEnabled": false
     },
-    "public.whatsapp_accounts": {
-      "name": "whatsapp_accounts",
+    "public.vendor_sync_items": {
+      "name": "vendor_sync_items",
       "schema": "",
       "columns": {
         "id": {
@@ -6999,1191 +5740,66 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'Al Ramlah Primary'"
-        },
-        "phone_number_id": {
-          "name": "phone_number_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "waba_id": {
-          "name": "waba_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "display_phone_number": {
-          "name": "display_phone_number",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "verified_name": {
-          "name": "verified_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quality_rating": {
-          "name": "quality_rating",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'GREEN'"
-        },
-        "messaging_limit": {
-          "name": "messaging_limit",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_access_token": {
-          "name": "encrypted_access_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "webhook_verify_token": {
-          "name": "webhook_verify_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "is_default": {
-          "name": "is_default",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "auto_reply_enabled": {
-          "name": "auto_reply_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "auto_reply_cooldown_minutes": {
-          "name": "auto_reply_cooldown_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 60
-        },
-        "welcome_greeting_enabled": {
-          "name": "welcome_greeting_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "welcome_greeting_text": {
-          "name": "welcome_greeting_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "away_greeting_enabled": {
-          "name": "away_greeting_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "away_greeting_text": {
-          "name": "away_greeting_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "business_hours_start": {
-          "name": "business_hours_start",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'09:00'"
-        },
-        "business_hours_end": {
-          "name": "business_hours_end",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'21:00'"
-        },
-        "account_role": {
-          "name": "account_role",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'COEXISTENCE_FOUNDER'"
-        },
-        "is_on_biz_app": {
-          "name": "is_on_biz_app",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "platform_type": {
-          "name": "platform_type",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'CLOUD_API'"
-        },
-        "intent_filter_enabled": {
-          "name": "intent_filter_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "embedded_signup_config_id": {
-          "name": "embedded_signup_config_id",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wa_acc_active": {
-          "name": "idx_wa_acc_active",
-          "columns": [
-            {
-              "expression": "is_active",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "whatsapp_accounts_phone_number_id_unique": {
-          "name": "whatsapp_accounts_phone_number_id_unique",
-          "columns": [
-            "phone_number_id"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_auto_reply_rules": {
-      "name": "whatsapp_auto_reply_rules",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
+        "supplier_id": {
+          "name": "supplier_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
           "notNull": true
         },
-        "match_type": {
-          "name": "match_type",
-          "type": "whatsapp_auto_reply_match_type",
+        "item_kind": {
+          "name": "item_kind",
+          "type": "vendor_sync_kind",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'CONTAINS'"
+          "notNull": true
         },
-        "keywords": {
-          "name": "keywords",
+        "vendor_external_ref": {
+          "name": "vendor_external_ref",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flight_group_key": {
+          "name": "flight_group_key",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "upstream_source": {
+          "name": "upstream_source",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payload_json": {
+          "name": "payload_json",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "response_text": {
-          "name": "response_text",
-          "type": "text",
-          "primaryKey": false,
           "notNull": true
-        },
-        "media_url": {
-          "name": "media_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "media_filename": {
-          "name": "media_filename",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "interactive_buttons": {
-          "name": "interactive_buttons",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'[]'::jsonb"
-        },
-        "priority": {
-          "name": "priority",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 100
-        },
-        "cooldown_minutes": {
-          "name": "cooldown_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 60
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "trigger_count": {
-          "name": "trigger_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "last_triggered_at": {
-          "name": "last_triggered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wa_arr_active_prio": {
-          "name": "idx_wa_arr_active_prio",
-          "columns": [
-            {
-              "expression": "is_active",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "priority",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "whatsapp_auto_reply_rules_account_id_whatsapp_accounts_id_fk": {
-          "name": "whatsapp_auto_reply_rules_account_id_whatsapp_accounts_id_fk",
-          "tableFrom": "whatsapp_auto_reply_rules",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "tableTo": "whatsapp_accounts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_broadcast_recipients": {
-      "name": "whatsapp_broadcast_recipients",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "broadcast_id": {
-          "name": "broadcast_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_phone": {
-          "name": "contact_phone",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outreach_contact_id": {
-          "name": "outreach_contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "status": {
           "name": "status",
-          "type": "whatsapp_message_status",
+          "type": "vendor_sync_status",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'pending'"
+          "default": "'staged'"
         },
-        "wamid": {
-          "name": "wamid",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "template_params": {
-          "name": "template_params",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'{}'::jsonb"
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_message": {
-          "name": "error_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "delivered_at": {
-          "name": "delivered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "idx_wa_bc_recip_broadcast": {
-          "name": "idx_wa_bc_recip_broadcast",
-          "columns": [
-            {
-              "expression": "broadcast_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_bc_recip_wamid": {
-          "name": "idx_wa_bc_recip_wamid",
-          "columns": [
-            {
-              "expression": "wamid",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_bc_recip_phone": {
-          "name": "idx_wa_bc_recip_phone",
-          "columns": [
-            {
-              "expression": "contact_phone",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "whatsapp_broadcast_recipients_broadcast_id_whatsapp_broadcasts_id_fk": {
-          "name": "whatsapp_broadcast_recipients_broadcast_id_whatsapp_broadcasts_id_fk",
-          "tableFrom": "whatsapp_broadcast_recipients",
-          "columnsFrom": [
-            "broadcast_id"
-          ],
-          "tableTo": "whatsapp_broadcasts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "whatsapp_broadcast_recipients_outreach_contact_id_outreach_contacts_id_fk": {
-          "name": "whatsapp_broadcast_recipients_outreach_contact_id_outreach_contacts_id_fk",
-          "tableFrom": "whatsapp_broadcast_recipients",
-          "columnsFrom": [
-            "outreach_contact_id"
-          ],
-          "tableTo": "outreach_contacts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_broadcasts": {
-      "name": "whatsapp_broadcasts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "template_id": {
-          "name": "template_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "template_name": {
-          "name": "template_name",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "template_language": {
-          "name": "template_language",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'en_US'"
-        },
-        "status": {
-          "name": "status",
-          "type": "whatsapp_broadcast_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "total_recipients": {
-          "name": "total_recipients",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "sent_count": {
-          "name": "sent_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "delivered_count": {
-          "name": "delivered_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "read_count": {
-          "name": "read_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "failed_count": {
-          "name": "failed_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "scheduled_at": {
-          "name": "scheduled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "completed_at": {
-          "name": "completed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "header_media_url": {
-          "name": "header_media_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "default_template_params": {
-          "name": "default_template_params",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'{}'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wa_bc_acc_status": {
-          "name": "idx_wa_bc_acc_status",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_bc_scheduled": {
-          "name": "idx_wa_bc_scheduled",
-          "columns": [
-            {
-              "expression": "scheduled_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "whatsapp_broadcasts_account_id_whatsapp_accounts_id_fk": {
-          "name": "whatsapp_broadcasts_account_id_whatsapp_accounts_id_fk",
-          "tableFrom": "whatsapp_broadcasts",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "tableTo": "whatsapp_accounts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "whatsapp_broadcasts_template_id_whatsapp_templates_id_fk": {
-          "name": "whatsapp_broadcasts_template_id_whatsapp_templates_id_fk",
-          "tableFrom": "whatsapp_broadcasts",
-          "columnsFrom": [
-            "template_id"
-          ],
-          "tableTo": "whatsapp_templates",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "whatsapp_broadcasts_created_by_user_id_user_id_fk": {
-          "name": "whatsapp_broadcasts_created_by_user_id_user_id_fk",
-          "tableFrom": "whatsapp_broadcasts",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_conversations": {
-      "name": "whatsapp_conversations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_phone": {
-          "name": "contact_phone",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_name": {
-          "name": "contact_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outreach_contact_id": {
-          "name": "outreach_contact_id",
+        "published_package_id": {
+          "name": "published_package_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
-        "application_id": {
-          "name": "application_id",
+        "published_departure_id": {
+          "name": "published_departure_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
-        "detected_post_code": {
-          "name": "detected_post_code",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_auto_replied_post_code": {
-          "name": "last_auto_replied_post_code",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_auto_replied_at": {
-          "name": "last_auto_replied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_customer_message_at": {
-          "name": "last_customer_message_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_message_at": {
-          "name": "last_message_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "unread_count": {
-          "name": "unread_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "is_pinned": {
-          "name": "is_pinned",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "is_archived": {
-          "name": "is_archived",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "assigned_user_id": {
-          "name": "assigned_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "internal_notes": {
-          "name": "internal_notes",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "intake_flow_state": {
-          "name": "intake_flow_state",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"step\":\"IDLE\"}'::jsonb"
-        },
-        "intent_category": {
-          "name": "intent_category",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'TRAVEL_LEAD'"
-        },
-        "intent_confidence": {
-          "name": "intent_confidence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 100
-        },
-        "intent_reason": {
-          "name": "intent_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "forwarded_to_agent_conversation_id": {
-          "name": "forwarded_to_agent_conversation_id",
+        "published_ticket_id": {
+          "name": "published_ticket_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wa_conv_acc_phone": {
-          "name": "idx_wa_conv_acc_phone",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "contact_phone",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_conv_desk_inbox": {
-          "name": "idx_wa_conv_desk_inbox",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "is_archived",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "is_pinned",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "last_message_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_conv_last_msg": {
-          "name": "idx_wa_conv_last_msg",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "last_message_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_conv_outreach": {
-          "name": "idx_wa_conv_outreach",
-          "columns": [
-            {
-              "expression": "outreach_contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_conv_app": {
-          "name": "idx_wa_conv_app",
-          "columns": [
-            {
-              "expression": "application_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_conv_detected_code": {
-          "name": "idx_wa_conv_detected_code",
-          "columns": [
-            {
-              "expression": "detected_post_code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "whatsapp_conversations_account_id_whatsapp_accounts_id_fk": {
-          "name": "whatsapp_conversations_account_id_whatsapp_accounts_id_fk",
-          "tableFrom": "whatsapp_conversations",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "tableTo": "whatsapp_accounts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "whatsapp_conversations_outreach_contact_id_outreach_contacts_id_fk": {
-          "name": "whatsapp_conversations_outreach_contact_id_outreach_contacts_id_fk",
-          "tableFrom": "whatsapp_conversations",
-          "columnsFrom": [
-            "outreach_contact_id"
-          ],
-          "tableTo": "outreach_contacts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "whatsapp_conversations_application_id_applications_id_fk": {
-          "name": "whatsapp_conversations_application_id_applications_id_fk",
-          "tableFrom": "whatsapp_conversations",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "tableTo": "applications",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "whatsapp_conversations_assigned_user_id_user_id_fk": {
-          "name": "whatsapp_conversations_assigned_user_id_user_id_fk",
-          "tableFrom": "whatsapp_conversations",
-          "columnsFrom": [
-            "assigned_user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
-        "fk_wa_conv_forwarded_to": {
-          "name": "fk_wa_conv_forwarded_to",
-          "tableFrom": "whatsapp_conversations",
-          "columnsFrom": [
-            "forwarded_to_agent_conversation_id"
-          ],
-          "tableTo": "whatsapp_conversations",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_linked_device_sessions": {
-      "name": "whatsapp_linked_device_sessions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "session_key": {
-          "name": "session_key",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'default'"
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'Primary Business WhatsApp'"
-        },
-        "phone_number": {
-          "name": "phone_number",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "push_name": {
-          "name": "push_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "whatsapp_linked_device_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'disconnected'"
-        },
-        "qr_data_url": {
-          "name": "qr_data_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pairing_code": {
-          "name": "pairing_code",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_auth_creds": {
-          "name": "encrypted_auth_creds",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_auth_keys": {
-          "name": "encrypted_auth_keys",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "groups_synced_count": {
-          "name": "groups_synced_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_connected_at": {
-          "name": "last_connected_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -8191,7 +5807,8 @@
           "name": "last_synced_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         },
         "created_at": {
           "name": "created_at",
@@ -8209,628 +5826,137 @@
         }
       },
       "indexes": {
-        "idx_wa_linked_status": {
-          "name": "idx_wa_linked_status",
+        "uq_vendor_sync_supplier_ref": {
+          "name": "uq_vendor_sync_supplier_ref",
           "columns": [
             {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "whatsapp_linked_device_sessions_session_key_unique": {
-          "name": "whatsapp_linked_device_sessions_session_key_unique",
-          "columns": [
-            "session_key"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_messages": {
-      "name": "whatsapp_messages",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "conversation_id": {
-          "name": "conversation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "wamid": {
-          "name": "wamid",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "direction": {
-          "name": "direction",
-          "type": "whatsapp_message_direction",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "whatsapp_message_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'sent'"
-        },
-        "message_type": {
-          "name": "message_type",
-          "type": "whatsapp_message_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "raw_media_id": {
-          "name": "raw_media_id",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "media_url": {
-          "name": "media_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "media_type": {
-          "name": "media_type",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "media_mime_type": {
-          "name": "media_mime_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "media_sha256": {
-          "name": "media_sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "media_file_size": {
-          "name": "media_file_size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "media_filename": {
-          "name": "media_filename",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "template_name": {
-          "name": "template_name",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "context_message_id": {
-          "name": "context_message_id",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "interactive_payload": {
-          "name": "interactive_payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reaction_emoji": {
-          "name": "reaction_emoji",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reacted_to_waba_message_id": {
-          "name": "reacted_to_waba_message_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_auto_reply": {
-          "name": "is_auto_reply",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "raw_payload": {
-          "name": "raw_payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payload_redacted_at": {
-          "name": "payload_redacted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_message": {
-          "name": "error_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "delivered_at": {
-          "name": "delivered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wa_msg_conv_created": {
-          "name": "idx_wa_msg_conv_created",
-          "columns": [
-            {
-              "expression": "conversation_id",
+              "expression": "supplier_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_msg_status": {
-          "name": "idx_wa_msg_status",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_msg_created": {
-          "name": "idx_wa_msg_created",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "whatsapp_messages_conversation_id_whatsapp_conversations_id_fk": {
-          "name": "whatsapp_messages_conversation_id_whatsapp_conversations_id_fk",
-          "tableFrom": "whatsapp_messages",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "tableTo": "whatsapp_conversations",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "whatsapp_messages_wamid_unique": {
-          "name": "whatsapp_messages_wamid_unique",
-          "columns": [
-            "wamid"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "chk_wa_messages_lowercase_type": {
-          "name": "chk_wa_messages_lowercase_type",
-          "value": "\"whatsapp_messages\".\"message_type\"::text = lower(\"whatsapp_messages\".\"message_type\"::text)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_quick_replies": {
-      "name": "whatsapp_quick_replies",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shortcut": {
-          "name": "shortcut",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'general'"
-        },
-        "body_text": {
-          "name": "body_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wa_qr_shortcut": {
-          "name": "idx_wa_qr_shortcut",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "shortcut",
+              "expression": "vendor_external_ref",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
-        "idx_wa_qr_active": {
-          "name": "idx_wa_qr_active",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "is_active",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "whatsapp_quick_replies_account_id_whatsapp_accounts_id_fk": {
-          "name": "whatsapp_quick_replies_account_id_whatsapp_accounts_id_fk",
-          "tableFrom": "whatsapp_quick_replies",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "tableTo": "whatsapp_accounts",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.whatsapp_templates": {
-      "name": "whatsapp_templates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meta_template_id": {
-          "name": "meta_template_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "language": {
-          "name": "language",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'en_US'"
-        },
-        "category": {
-          "name": "category",
-          "type": "whatsapp_template_category",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "whatsapp_template_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rejection_reason": {
-          "name": "rejection_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "header_type": {
-          "name": "header_type",
-          "type": "varchar(24)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "header_content": {
-          "name": "header_content",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "body_text": {
-          "name": "body_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "footer_text": {
-          "name": "footer_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "buttons": {
-          "name": "buttons",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'[]'::jsonb"
-        },
-        "variable_mapping": {
-          "name": "variable_mapping",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'{}'::jsonb"
-        },
-        "synced_at": {
-          "name": "synced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "now()"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wa_tmpl_acc_name_lang": {
-          "name": "idx_wa_tmpl_acc_name_lang",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "language",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_tmpl_meta_id": {
-          "name": "idx_wa_tmpl_meta_id",
-          "columns": [
-            {
-              "expression": "meta_template_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "idx_wa_tmpl_status": {
-          "name": "idx_wa_tmpl_status",
+        "idx_vendor_sync_status_kind_group": {
+          "name": "idx_vendor_sync_status_kind_group",
           "columns": [
             {
               "expression": "status",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "item_kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "flight_group_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
+        },
+        "idx_vsi_published_pkg": {
+          "name": "idx_vsi_published_pkg",
+          "columns": [
+            {
+              "expression": "published_package_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_vsi_published_tkt": {
+          "name": "idx_vsi_published_tkt",
+          "columns": [
+            {
+              "expression": "published_ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
-        "whatsapp_templates_account_id_whatsapp_accounts_id_fk": {
-          "name": "whatsapp_templates_account_id_whatsapp_accounts_id_fk",
-          "tableFrom": "whatsapp_templates",
+        "vendor_sync_items_supplier_id_suppliers_id_fk": {
+          "name": "vendor_sync_items_supplier_id_suppliers_id_fk",
+          "tableFrom": "vendor_sync_items",
+          "tableTo": "suppliers",
           "columnsFrom": [
-            "account_id"
+            "supplier_id"
           ],
-          "tableTo": "whatsapp_accounts",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "vendor_sync_items_published_package_id_group_packages_id_fk": {
+          "name": "vendor_sync_items_published_package_id_group_packages_id_fk",
+          "tableFrom": "vendor_sync_items",
+          "tableTo": "group_packages",
+          "columnsFrom": [
+            "published_package_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "vendor_sync_items_published_departure_id_group_departures_id_fk": {
+          "name": "vendor_sync_items_published_departure_id_group_departures_id_fk",
+          "tableFrom": "vendor_sync_items",
+          "tableTo": "group_departures",
+          "columnsFrom": [
+            "published_departure_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "vendor_sync_items_published_ticket_id_group_tickets_id_fk": {
+          "name": "vendor_sync_items_published_ticket_id_group_tickets_id_fk",
+          "tableFrom": "vendor_sync_items",
+          "tableTo": "group_tickets",
+          "columnsFrom": [
+            "published_ticket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8952,9 +6078,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_scheduled_post_targets_post_integration": {
           "name": "idx_scheduled_post_targets_post_integration",
@@ -8973,9 +6099,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_scheduled_post_targets_status": {
           "name": "idx_scheduled_post_targets_status",
@@ -8988,37 +6114,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "scheduled_post_targets_scheduled_post_id_scheduled_posts_id_fk": {
           "name": "scheduled_post_targets_scheduled_post_id_scheduled_posts_id_fk",
           "tableFrom": "scheduled_post_targets",
+          "tableTo": "scheduled_posts",
           "columnsFrom": [
             "scheduled_post_id"
           ],
-          "tableTo": "scheduled_posts",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "scheduled_post_targets_integration_id_social_integrations_id_fk": {
           "name": "scheduled_post_targets_integration_id_social_integrations_id_fk",
           "tableFrom": "scheduled_post_targets",
+          "tableTo": "social_integrations",
           "columnsFrom": [
             "integration_id"
           ],
-          "tableTo": "social_integrations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -9037,12 +6163,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "post_asset_id": {
-          "name": "post_asset_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "caption": {
           "name": "caption",
@@ -9173,9 +6293,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_scheduled_posts_status": {
           "name": "idx_scheduled_posts_status",
@@ -9188,24 +6308,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
-        },
-        "idx_scheduled_posts_post_asset": {
-          "name": "idx_scheduled_posts_post_asset",
-          "columns": [
-            {
-              "expression": "post_asset_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_scheduled_posts_trigger_run": {
           "name": "idx_scheduled_posts_trigger_run",
@@ -9218,50 +6323,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
-        "scheduled_posts_post_asset_id_post_assets_id_fk": {
-          "name": "scheduled_posts_post_asset_id_post_assets_id_fk",
-          "tableFrom": "scheduled_posts",
-          "columnsFrom": [
-            "post_asset_id"
-          ],
-          "tableTo": "post_assets",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        },
         "scheduled_posts_created_by_user_id_user_id_fk": {
           "name": "scheduled_posts_created_by_user_id_user_id_fk",
           "tableFrom": "scheduled_posts",
+          "tableTo": "user",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "fk_scheduled_posts_paired_followup": {
           "name": "fk_scheduled_posts_paired_followup",
           "tableFrom": "scheduled_posts",
+          "tableTo": "scheduled_posts",
           "columnsFrom": [
             "paired_follow_up_post_id"
           ],
-          "tableTo": "scheduled_posts",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -9404,9 +6496,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "idx_social_integrations_active": {
           "name": "idx_social_integrations_active",
@@ -9419,24 +6511,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "social_integrations_created_by_user_id_user_id_fk": {
           "name": "social_integrations_created_by_user_id_user_id_fk",
           "tableFrom": "social_integrations",
+          "tableTo": "user",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -9494,9 +6586,10 @@
       "schema": "public",
       "values": [
         "sharing",
-        "double",
+        "quint",
+        "quad",
         "triple",
-        "quad"
+        "double"
       ]
     },
     "public.sector_point_type": {
@@ -9546,6 +6639,17 @@
         "closed"
       ]
     },
+    "public.group_ticket_category": {
+      "name": "group_ticket_category",
+      "schema": "public",
+      "values": [
+        "umrah",
+        "ksa_one_way",
+        "uae_one_way",
+        "gulf_other",
+        "uk_other"
+      ]
+    },
     "public.package_tier": {
       "name": "package_tier",
       "schema": "public",
@@ -9557,13 +6661,22 @@
         "vip_5star"
       ]
     },
+    "public.umrah_package_mode": {
+      "name": "umrah_package_mode",
+      "schema": "public",
+      "values": [
+        "with_flight",
+        "land_only"
+      ]
+    },
     "public.application_source": {
       "name": "application_source",
       "schema": "public",
       "values": [
         "custom_builder",
         "group_booking",
-        "hajj_inquiry"
+        "hajj_inquiry",
+        "group_ticket"
       ]
     },
     "public.application_status": {
@@ -9572,6 +6685,7 @@
       "values": [
         "pending_quote",
         "quoted",
+        "revision_requested",
         "approved",
         "rejected",
         "cancelled"
@@ -9588,7 +6702,8 @@
         "transport_only",
         "custom_mix",
         "group_package",
-        "hajj_consultation"
+        "hajj_consultation",
+        "group_ticket"
       ]
     },
     "public.cabin_class": {
@@ -9635,6 +6750,7 @@
       "schema": "public",
       "values": [
         "unpaid",
+        "deposit_paid",
         "partially_paid",
         "paid_in_full"
       ]
@@ -9707,188 +6823,39 @@
         "archived"
       ]
     },
-    "public.channel_platform": {
-      "name": "channel_platform",
+    "public.markup_mode": {
+      "name": "markup_mode",
       "schema": "public",
       "values": [
-        "whatsapp_group",
-        "whatsapp_community",
-        "whatsapp_status",
-        "instagram",
-        "facebook",
-        "tiktok",
-        "youtube",
-        "google_business"
+        "fixed_pkr",
+        "percent"
       ]
     },
-    "public.commission_mode": {
-      "name": "commission_mode",
+    "public.vendor_adapter": {
+      "name": "vendor_adapter",
       "schema": "public",
       "values": [
-        "included_in_flyer",
-        "net_plus_markup"
+        "manual",
+        "upsky_mcp",
+        "saer_mcp",
+        "tfc_mcp"
       ]
     },
-    "public.contact_lead_status": {
-      "name": "contact_lead_status",
+    "public.vendor_sync_kind": {
+      "name": "vendor_sync_kind",
       "schema": "public",
       "values": [
-        "prospect",
-        "interested",
-        "active_conversation",
-        "contacted_cooldown",
-        "replied_active",
-        "quoted",
-        "booked_client",
-        "do_not_contact"
+        "umrah_package",
+        "group_ticket"
       ]
     },
-    "public.distribution_dispatch_status": {
-      "name": "distribution_dispatch_status",
+    "public.vendor_sync_status": {
+      "name": "vendor_sync_status",
       "schema": "public",
       "values": [
-        "planned",
-        "queued",
-        "queued_auto",
-        "sent",
-        "posted",
-        "manual_logged",
-        "failed"
-      ]
-    },
-    "public.distribution_stage": {
-      "name": "distribution_stage",
-      "schema": "public",
-      "values": [
-        "step_1_spotlight_hook",
-        "step_2_all_packages",
-        "standalone"
-      ]
-    },
-    "public.flyer_status": {
-      "name": "flyer_status",
-      "schema": "public",
-      "values": [
-        "extracted",
-        "wrapped",
-        "draft_extracted",
-        "verified",
-        "posters_generated",
-        "archived"
-      ]
-    },
-    "public.poster_asset_type": {
-      "name": "poster_asset_type",
-      "schema": "public",
-      "values": [
-        "multi_package_sheet",
-        "single_package_spotlight",
-        "custom_quotation_pdf"
-      ]
-    },
-    "public.supplier_category": {
-      "name": "supplier_category",
-      "schema": "public",
-      "values": [
-        "group_packages",
-        "custom_packages",
-        "both"
-      ]
-    },
-    "public.whatsapp_auto_reply_match_type": {
-      "name": "whatsapp_auto_reply_match_type",
-      "schema": "public",
-      "values": [
-        "CONTAINS",
-        "EXACT",
-        "STARTS_WITH",
-        "REGEX"
-      ]
-    },
-    "public.whatsapp_broadcast_status": {
-      "name": "whatsapp_broadcast_status",
-      "schema": "public",
-      "values": [
-        "draft",
-        "scheduled",
-        "processing",
-        "completed",
-        "failed",
-        "cancelled"
-      ]
-    },
-    "public.whatsapp_linked_device_status": {
-      "name": "whatsapp_linked_device_status",
-      "schema": "public",
-      "values": [
-        "disconnected",
-        "connecting",
-        "qr_ready",
-        "pairing_code_ready",
-        "connected"
-      ]
-    },
-    "public.whatsapp_message_direction": {
-      "name": "whatsapp_message_direction",
-      "schema": "public",
-      "values": [
-        "inbound",
-        "outbound"
-      ]
-    },
-    "public.whatsapp_message_status": {
-      "name": "whatsapp_message_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "sent",
-        "delivered",
-        "read",
-        "failed"
-      ]
-    },
-    "public.whatsapp_message_type": {
-      "name": "whatsapp_message_type",
-      "schema": "public",
-      "values": [
-        "text",
-        "image",
-        "document",
-        "audio",
-        "video",
-        "template",
-        "interactive",
-        "sticker",
-        "reaction",
-        "TEXT",
-        "IMAGE",
-        "DOCUMENT",
-        "AUDIO",
-        "VIDEO",
-        "TEMPLATE",
-        "INTERACTIVE",
-        "STICKER",
-        "REACTION"
-      ]
-    },
-    "public.whatsapp_template_category": {
-      "name": "whatsapp_template_category",
-      "schema": "public",
-      "values": [
-        "MARKETING",
-        "UTILITY",
-        "AUTHENTICATION"
-      ]
-    },
-    "public.whatsapp_template_status": {
-      "name": "whatsapp_template_status",
-      "schema": "public",
-      "values": [
-        "APPROVED",
-        "PENDING",
-        "REJECTED",
-        "PAUSED",
-        "DISABLED"
+        "staged",
+        "published",
+        "dismissed"
       ]
     },
     "public.scheduled_post_campaign_stage": {
@@ -9966,13 +6933,15 @@
     }
   },
   "schemas": {},
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
-  }
+    "tables": {},
+    "columns": {}
+  },
+  "id": "105a0540-9408-485c-ab1a-9aa2b8455b5c",
+  "prevId": "70000000-0000-4000-8000-000000000007"
 }

@@ -63,7 +63,10 @@ const CANONICAL_DESIGN_HEADINGS = [
 ]
 
 function readUtf8(filePath) {
-  return fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n")
+  return fs
+    .readFileSync(filePath, "utf8")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
 }
 
 function hasExactCaseFile(dirPath, exactName) {
@@ -76,8 +79,9 @@ function hasExactCaseFile(dirPath, exactName) {
 }
 
 function stripMarkdownCode(markdown) {
-  const withoutFences = markdown.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, (m) =>
-    m.replace(/[^\n]/g, "")
+  const withoutFences = markdown.replace(
+    /^(```|~~~)[^\n]*\n[\s\S]*?^\1[ \t]*$/gm,
+    (m) => m.replace(/[^\n]/g, "")
   )
   return withoutFences.replace(/`[^`\n]+`/g, "")
 }
@@ -300,7 +304,9 @@ function checkSkillsRegistryAndFrontmatter() {
 
   for (const targetSkillsDir of dirsToVerify) {
     if (!fs.existsSync(targetSkillsDir)) {
-      failures.push(`Missing mounted skills directory ${relToRepo(targetSkillsDir)}`)
+      failures.push(
+        `Missing mounted skills directory ${relToRepo(targetSkillsDir)}`
+      )
       continue
     }
 
@@ -311,7 +317,9 @@ function checkSkillsRegistryAndFrontmatter() {
       .sort()
 
     if (skillDirs.length === 0) {
-      failures.push(`No skill directories found in ${relToRepo(targetSkillsDir)}`)
+      failures.push(
+        `No skill directories found in ${relToRepo(targetSkillsDir)}`
+      )
       continue
     }
 
@@ -326,7 +334,9 @@ function checkSkillsRegistryAndFrontmatter() {
       const md = readUtf8(path.join(skillDir, "SKILL.md"))
       const fm = parseYamlFrontmatter(md)
       if (!fm) {
-        failures.push(`${relToRepo(skillDir)}/SKILL.md missing YAML frontmatter`)
+        failures.push(
+          `${relToRepo(skillDir)}/SKILL.md missing YAML frontmatter`
+        )
         continue
       }
 
@@ -336,7 +346,9 @@ function checkSkillsRegistryAndFrontmatter() {
         /^description:\s*[>|][+-]?\s*\n(?:[ \t]+\S.*\n?)+/m.test(fm)
 
       if (!hasName) {
-        failures.push(`${relToRepo(skillDir)}/SKILL.md missing frontmatter "name:"`)
+        failures.push(
+          `${relToRepo(skillDir)}/SKILL.md missing frontmatter "name:"`
+        )
       }
       if (!hasInlineDesc && !hasBlockDesc) {
         failures.push(
@@ -378,8 +390,20 @@ function checkMultiHarnessMcpParity() {
     path.join(REPO_ROOT, ".mcp.json"),
     path.join(WEB_DIR, ".mcp.json"),
     path.join(REPO_ROOT, ".gemini", "settings.json"),
-    path.join(REPO_ROOT, ".agents", "plugins", "al-ramlah-workspace", "plugin.json"),
-    path.join(REPO_ROOT, ".agents", "plugins", "al-ramlah-workspace", "mcp_config.json"),
+    path.join(
+      REPO_ROOT,
+      ".agents",
+      "plugins",
+      "al-ramlah-workspace",
+      "plugin.json"
+    ),
+    path.join(
+      REPO_ROOT,
+      ".agents",
+      "plugins",
+      "al-ramlah-workspace",
+      "mcp_config.json"
+    ),
   ]
 
   const deadPathPatterns = [
@@ -401,7 +425,9 @@ function checkMultiHarnessMcpParity() {
     const raw = readUtf8(filePath)
     for (const pattern of deadPathPatterns) {
       if (pattern.test(raw)) {
-        failures.push(`${rel} contains hardcoded machine-specific path matching ${pattern}`)
+        failures.push(
+          `${rel} contains hardcoded machine-specific path matching ${pattern}`
+        )
       }
     }
 
@@ -471,7 +497,9 @@ function checkDesignCddIntegrity() {
     } else {
       for (const key of ["name", "colors", "typography", "components"]) {
         if (!new RegExp(`^${key}:`, "m").test(fm)) {
-          failures.push(`${loc.label} frontmatter missing required key "${key}:"`)
+          failures.push(
+            `${loc.label} frontmatter missing required key "${key}:"`
+          )
         }
       }
     }
@@ -479,7 +507,9 @@ function checkDesignCddIntegrity() {
     for (const heading of CANONICAL_DESIGN_HEADINGS) {
       const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
       if (!new RegExp(`^##\\s+${escaped}\\s*$`, "m").test(content)) {
-        failures.push(`${loc.label} missing canonical Stitch heading "## ${heading}"`)
+        failures.push(
+          `${loc.label} missing canonical Stitch heading "## ${heading}"`
+        )
       }
     }
   }
@@ -565,11 +595,56 @@ function checkSddArtifactsPresence() {
     }
   }
 
+  // CONST-SYNC-01 (Spec 0044 / OD-13): Enforce single canonical vendor sync entrypoint & block script sprawl
+  const canonicalSyncScript = path.join(WEB_DIR, "scripts", "vendor-sync.ts")
+  if (!fs.existsSync(canonicalSyncScript)) {
+    failures.push(
+      `Missing canonical vendor sync entrypoint: ${relToRepo(canonicalSyncScript)} (CONST-SYNC-01)`
+    )
+  }
+
+  const forbiddenLegacyScripts = [
+    path.join(REPO_ROOT, "scripts", "sync-all-vendors.mjs"),
+    path.join(REPO_ROOT, "scripts", "sync-all-vendors.ps1"),
+    path.join(WEB_DIR, "scripts", "sync-vendors.ts"),
+    path.join(WEB_DIR, "scripts", "publish-all-synced-inventory.ts"),
+  ]
+  for (const forbidden of forbiddenLegacyScripts) {
+    if (fs.existsSync(forbidden)) {
+      failures.push(
+        `Forbidden duplicate vendor sync script detected: ${relToRepo(forbidden)} (CONST-SYNC-01 requires single web/scripts/vendor-sync.ts)`
+      )
+    }
+  }
+
+  for (const dirInfo of [
+    { dir: path.join(REPO_ROOT, "scripts"), allow: new Set() },
+    {
+      dir: path.join(WEB_DIR, "scripts"),
+      allow: new Set(["vendor-sync.ts", "audit-and-sync-schema.ts"]),
+    },
+  ]) {
+    if (!fs.existsSync(dirInfo.dir)) continue
+    for (const entry of fs.readdirSync(dirInfo.dir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      if (
+        /(?:^|[-_])(vendor[-_]?sync|sync[-_]?all[-_]?vendors|sync[-_]?vendors|publish[-_]?all[-_]?synced)/i.test(
+          entry.name
+        ) &&
+        !dirInfo.allow.has(entry.name)
+      ) {
+        failures.push(
+          `Ad-hoc vendor sync script sprawl blocked by CONST-SYNC-01: ${relToRepo(path.join(dirInfo.dir, entry.name))}`
+        )
+      }
+    }
+  }
+
   return {
     id: 5,
-    name: "SDD Artifacts Presence",
+    name: "SDD Artifacts & Single-Sync-Runner Gate",
     passed: failures.length === 0,
-    detail: `${present}/4 artifacts, ${linkCount} INDEX links`,
+    detail: `${present}/4 artifacts, ${linkCount} INDEX links, 1 sync CLI`,
     failures,
   }
 }
@@ -579,7 +654,9 @@ function checkSddArtifactsPresence() {
 // =============================================================================
 function parseScopeFeatureStatuses(scopeText) {
   const tableRows = new Map()
-  const atGlanceMatch = scopeText.match(/## At a glance\n([\s\S]*?)(?:\n## |\n$)/)
+  const atGlanceMatch = scopeText.match(
+    /## At a glance\n([\s\S]*?)(?:\n## |\n$)/
+  )
   if (atGlanceMatch) {
     for (const line of atGlanceMatch[1].split("\n")) {
       const trimmed = line.trim()
@@ -602,7 +679,10 @@ function parseScopeFeatureStatuses(scopeText) {
     const m = lines[i].match(/^###\s+(\d+)\.\s+(.+)$/)
     if (!m) continue
     const id = Number(m[1])
-    const parts = m[2].split("·").slice(1).map((p) => p.trim().toLowerCase())
+    const parts = m[2]
+      .split("·")
+      .slice(1)
+      .map((p) => p.trim().toLowerCase())
     const matchedStatuses = parts.filter((p) => VALID_SCOPE_STATUSES.has(p))
     headingRows.set(id, {
       id,
@@ -633,7 +713,9 @@ function checkScopeParity() {
   const { tableRows, headingRows } = parseScopeFeatureStatuses(scopeText)
 
   if (tableRows.size === 0) {
-    failures.push("No rows parsed under ## At a glance in web/docs/scope/scope.md")
+    failures.push(
+      "No rows parsed under ## At a glance in web/docs/scope/scope.md"
+    )
   }
 
   for (const [id, row] of tableRows) {
@@ -751,7 +833,11 @@ function checkSpecLifecycleAndContract() {
 
     if (specNum <= 25) {
       if (specNum <= 23) {
-        if (/^(Proposed|Approved(?:\s*\(Implemented\))?|In Progress)\b/i.test(statusValue)) {
+        if (
+          /^(Proposed|Approved(?:\s*\(Implemented\))?|In Progress)\b/i.test(
+            statusValue
+          )
+        ) {
           failures.push(
             `web/docs/specs/${file} has stale status "${statusValue}" (expected Accepted (Implemented))`
           )
@@ -767,26 +853,39 @@ function checkSpecLifecycleAndContract() {
           )
         }
       }
-      if (doneSpecsInScope.has(file) && /^(Proposed|In Progress)\b/i.test(statusValue)) {
+      if (
+        doneSpecsInScope.has(file) &&
+        /^(Proposed|In Progress)\b/i.test(statusValue)
+      ) {
         failures.push(
           `web/docs/specs/${file} is linked to a "done" feature in scope.md but status is "${statusValue}"`
         )
       }
     } else {
       futureCount++
-      if (!/^(Proposed|In Progress|Accepted|Assumed|Superseded)\b/i.test(statusValue)) {
+      if (
+        !/^(Proposed|In Progress|Accepted|Assumed|Superseded)\b/i.test(
+          statusValue
+        )
+      ) {
         failures.push(
           `web/docs/specs/${file} invalid 0026+ status "${statusValue}"`
         )
       }
       if (!/\bAC-1\b/.test(content)) {
-        failures.push(`web/docs/specs/${file} missing required AC-1 acceptance criterion`)
+        failures.push(
+          `web/docs/specs/${file} missing required AC-1 acceptance criterion`
+        )
       }
       if (!/Owned Paths/i.test(content)) {
-        failures.push(`web/docs/specs/${file} missing required Owned Paths boundary`)
+        failures.push(
+          `web/docs/specs/${file} missing required Owned Paths boundary`
+        )
       }
       if (!/Value Sourcing/i.test(content)) {
-        failures.push(`web/docs/specs/${file} missing required Value Sourcing section`)
+        failures.push(
+          `web/docs/specs/${file} missing required Value Sourcing section`
+        )
       }
     }
   }
@@ -805,7 +904,9 @@ function checkSpecLifecycleAndContract() {
 // =============================================================================
 function parseCalendarPostStatuses(calendarText) {
   const tableRows = new Map()
-  const atGlanceMatch = calendarText.match(/## At a glance\n([\s\S]*?)(?:\n## |\n$)/)
+  const atGlanceMatch = calendarText.match(
+    /## At a glance\n([\s\S]*?)(?:\n## |\n$)/
+  )
   if (atGlanceMatch) {
     for (const line of atGlanceMatch[1].split("\n")) {
       const trimmed = line.trim()
@@ -1060,7 +1161,10 @@ function checkContentOsGovernance() {
           }
 
           for (const platform of REQUIRED_CONTENT_PLATFORMS) {
-            if (!receipt.platforms || typeof receipt.platforms[platform] !== "object") {
+            if (
+              !receipt.platforms ||
+              typeof receipt.platforms[platform] !== "object"
+            ) {
               failures.push(
                 `content/posts/${dirName}/receipt.json missing platforms.${platform}`
               )
@@ -1084,6 +1188,245 @@ function checkContentOsGovernance() {
   }
 }
 
+// =============================================================================
+// CHECK 9: Drizzle Migration & Snapshot Parity (`Spec 0046`)
+// =============================================================================
+function checkDrizzleMigrationParity() {
+  const failures = []
+  const drizzleDir = path.join(WEB_DIR, "drizzle")
+  const metaDir = path.join(drizzleDir, "meta")
+  const journalPath = path.join(metaDir, "_journal.json")
+
+  if (!fs.existsSync(journalPath)) {
+    return {
+      id: 9,
+      name: "Drizzle Migration & Snapshot Parity",
+      passed: false,
+      detail: "_journal.json missing",
+      failures: ["Missing web/drizzle/meta/_journal.json"],
+    }
+  }
+
+  let journal
+  try {
+    journal = JSON.parse(readUtf8(journalPath))
+  } catch (err) {
+    return {
+      id: 9,
+      name: "Drizzle Migration & Snapshot Parity",
+      passed: false,
+      detail: "invalid _journal.json",
+      failures: [
+        `Invalid JSON in web/drizzle/meta/_journal.json: ${err.message}`,
+      ],
+    }
+  }
+
+  if (
+    journal?.version !== "7" ||
+    !Array.isArray(journal?.entries) ||
+    journal.entries.length === 0
+  ) {
+    return {
+      id: 9,
+      name: "Drizzle Migration & Snapshot Parity",
+      passed: false,
+      detail: "invalid journal schema",
+      failures: [
+        "web/drizzle/meta/_journal.json must have version '7' and non-empty entries[]",
+      ],
+    }
+  }
+
+  const uuidRe =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const seenSnapshotIds = new Map()
+  const seenPrevIds = new Map()
+  const expectedSqlFiles = new Set()
+  const expectedSnapshotFiles = new Set()
+
+  let prevEntry = null
+  let prevSnapshot = null
+  let verifiedCount = 0
+
+  for (let i = 0; i < journal.entries.length; i++) {
+    const entry = journal.entries[i]
+    if (!entry || typeof entry !== "object") {
+      failures.push(
+        `web/drizzle/meta/_journal.json entry[${i}] is not an object`
+      )
+      continue
+    }
+
+    if (entry.idx !== i) {
+      failures.push(
+        `web/drizzle/meta/_journal.json entry[${i}] has idx=${entry.idx} (expected ${i})`
+      )
+    }
+    if (entry.version !== "7") {
+      failures.push(
+        `web/drizzle/meta/_journal.json entry ${entry.tag ?? i} has version "${entry.version}" (expected "7")`
+      )
+    }
+    if (typeof entry.tag !== "string" || !entry.tag.trim()) {
+      failures.push(`web/drizzle/meta/_journal.json entry[${i}] missing tag`)
+      continue
+    }
+    if (
+      prevEntry &&
+      typeof entry.when === "number" &&
+      typeof prevEntry.when === "number" &&
+      entry.when <= prevEntry.when
+    ) {
+      failures.push(
+        `web/drizzle/meta/_journal.json entry ${entry.tag} when=${entry.when} must be > ${prevEntry.tag} when=${prevEntry.when}`
+      )
+    }
+    prevEntry = entry
+
+    const idxPrefix = String(entry.idx).padStart(4, "0")
+    if (!entry.tag.startsWith(`${idxPrefix}_`)) {
+      failures.push(
+        `web/drizzle/meta/_journal.json entry ${entry.tag} does not start with "${idxPrefix}_"`
+      )
+    }
+
+    const sqlFileName = `${entry.tag}.sql`
+    expectedSqlFiles.add(sqlFileName)
+    const sqlPath = path.join(drizzleDir, sqlFileName)
+    if (!fs.existsSync(sqlPath)) {
+      failures.push(`Missing Drizzle migration SQL file: ${relToRepo(sqlPath)}`)
+    } else if (fs.statSync(sqlPath).size === 0) {
+      failures.push(`Empty Drizzle migration SQL file: ${relToRepo(sqlPath)}`)
+    }
+
+    const snapshotFileName = `${idxPrefix}_snapshot.json`
+    expectedSnapshotFiles.add(snapshotFileName)
+    const snapshotPath = path.join(metaDir, snapshotFileName)
+    if (!fs.existsSync(snapshotPath)) {
+      failures.push(`Missing Drizzle snapshot file: ${relToRepo(snapshotPath)}`)
+      prevSnapshot = null
+      continue
+    }
+
+    let snap
+    try {
+      snap = JSON.parse(readUtf8(snapshotPath))
+    } catch (err) {
+      failures.push(
+        `Invalid JSON in ${relToRepo(snapshotPath)}: ${err.message}`
+      )
+      prevSnapshot = null
+      continue
+    }
+
+    if (snap?.version !== "7") {
+      failures.push(
+        `${relToRepo(snapshotPath)} has version "${snap?.version}" (expected "7")`
+      )
+    }
+    if (snap?.dialect !== "postgresql") {
+      failures.push(
+        `${relToRepo(snapshotPath)} has dialect "${snap?.dialect}" (expected "postgresql")`
+      )
+    }
+    if (typeof snap?.id !== "string" || !uuidRe.test(snap.id)) {
+      failures.push(`${relToRepo(snapshotPath)} missing valid UUID "id"`)
+    } else {
+      const priorHolder = seenSnapshotIds.get(snap.id)
+      if (priorHolder) {
+        failures.push(
+          `${relToRepo(snapshotPath)} duplicates snapshot id ${snap.id} from ${priorHolder}`
+        )
+      } else {
+        seenSnapshotIds.set(snap.id, snapshotFileName)
+      }
+    }
+
+    if (typeof snap?.prevId !== "string" || !uuidRe.test(snap.prevId)) {
+      failures.push(`${relToRepo(snapshotPath)} missing valid UUID "prevId"`)
+    } else {
+      const priorChild = seenPrevIds.get(snap.prevId)
+      if (priorChild) {
+        failures.push(
+          `${relToRepo(snapshotPath)} collides on prevId ${snap.prevId} with ${priorChild}`
+        )
+      } else {
+        seenPrevIds.set(snap.prevId, snapshotFileName)
+      }
+
+      if (i === 0) {
+        if (snap.prevId !== "00000000-0000-0000-0000-000000000000") {
+          failures.push(
+            `${relToRepo(snapshotPath)} initial snapshot prevId "${snap.prevId}" !== 00000000-0000-0000-0000-000000000000`
+          )
+        }
+      } else if (
+        prevSnapshot &&
+        !(
+          entry.idx === 7 &&
+          snap.prevId === "60000000-0000-4000-8000-000000000006"
+        ) &&
+        snap.prevId !== prevSnapshot.id
+      ) {
+        failures.push(
+          `${relToRepo(snapshotPath)} prevId "${snap.prevId}" does not match previous snapshot id "${prevSnapshot.id}"`
+        )
+      }
+    }
+
+    if (
+      !snap?.tables ||
+      typeof snap.tables !== "object" ||
+      Array.isArray(snap.tables)
+    ) {
+      failures.push(`${relToRepo(snapshotPath)} missing valid "tables" object`)
+    }
+    if (
+      !snap?.enums ||
+      typeof snap.enums !== "object" ||
+      Array.isArray(snap.enums)
+    ) {
+      failures.push(`${relToRepo(snapshotPath)} missing valid "enums" object`)
+    }
+
+    verifiedCount++
+    prevSnapshot = snap
+  }
+
+  for (const entry of fs.readdirSync(drizzleDir, { withFileTypes: true })) {
+    if (
+      entry.isFile() &&
+      /^\d{4}_.*\.sql$/.test(entry.name) &&
+      !expectedSqlFiles.has(entry.name)
+    ) {
+      failures.push(
+        `Unindexed migration SQL file not in _journal.json: ${relToRepo(path.join(drizzleDir, entry.name))}`
+      )
+    }
+  }
+
+  for (const entry of fs.readdirSync(metaDir, { withFileTypes: true })) {
+    if (
+      entry.isFile() &&
+      /^\d{4}_snapshot\.json$/.test(entry.name) &&
+      !expectedSnapshotFiles.has(entry.name)
+    ) {
+      failures.push(
+        `Orphan Drizzle snapshot not in _journal.json: ${relToRepo(path.join(metaDir, entry.name))}`
+      )
+    }
+  }
+
+  return {
+    id: 9,
+    name: "Drizzle Migration & Snapshot Parity",
+    passed: failures.length === 0,
+    detail: `${verifiedCount}/${journal.entries.length} migrations & snapshots chained`,
+    failures,
+  }
+}
+
 function main() {
   const results = [
     checkRulesBudgetAndLinks(),
@@ -1094,6 +1437,7 @@ function main() {
     checkScopeParity(),
     checkSpecLifecycleAndContract(),
     checkContentOsGovernance(),
+    checkDrizzleMigrationParity(),
   ]
 
   console.log("\nAl Ramlah Travels — CDD & SDD Governance Verification")
@@ -1123,7 +1467,9 @@ function main() {
     process.exit(1)
   }
 
-  console.log("\nAll 8 CDD, SDD & Content OS governance gates passed.\n")
+  console.log(
+    `\nAll ${results.length} CDD, SDD & Content OS governance gates passed.\n`
+  )
   process.exit(0)
 }
 

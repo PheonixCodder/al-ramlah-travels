@@ -10,12 +10,15 @@ import {
   Bus,
   Filter,
   Footprints,
+  Images,
+  MapPin,
   MessageCircle,
   RotateCcw,
   Search,
   Star,
   X,
 } from "lucide-react"
+import { collectSafeHotelGalleryUrls } from "@/components/public/hotel-gallery-lightbox"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import {
   formatMealPlansSummary,
@@ -43,6 +46,7 @@ import {
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
+import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import type { PublicHotelDto } from "@/lib/seo/public-queries"
 import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
@@ -60,7 +64,21 @@ const SORT_OPTIONS: ReadonlyArray<{ value: SortKey; label: string }> = [
 ]
 
 function isCourtyardHotel(hotel: PublicHotelDto): boolean {
-  return hotel.accessType === "walking" && hotel.distanceMeters <= 250
+  return (
+    hotel.accessType === "walking" &&
+    typeof hotel.distanceMeters === "number" &&
+    hotel.distanceMeters <= 250
+  )
+}
+
+function distanceSortKey(distanceMeters: number | null): number {
+  return typeof distanceMeters === "number"
+    ? distanceMeters
+    : Number.MAX_SAFE_INTEGER
+}
+
+function starSortKey(starRating: number | null): number {
+  return typeof starRating === "number" ? starRating : -1
 }
 
 function hasCustomHotelPhoto(
@@ -111,9 +129,11 @@ export function HotelsCityExplorer({
       if (hotel.accessType === "walking") walking += 1
       if (hotel.accessType === "shuttle") shuttle += 1
 
-      if (hotel.starRating >= 5) fiveStar += 1
-      else if (hotel.starRating === 4) fourStar += 1
-      else economyStar += 1
+      if (hotel.starRating !== null) {
+        if (hotel.starRating >= 5) fiveStar += 1
+        else if (hotel.starRating === 4) fourStar += 1
+        else economyStar += 1
+      }
 
       if (hotel.allowsSharedRooms) shared += 1
       if (hotel.offersDining) dining += 1
@@ -151,13 +171,19 @@ export function HotelsCityExplorer({
         return false
       }
 
-      if (starFilter === "5" && hotel.starRating < 5) {
+      if (
+        starFilter === "5" &&
+        (hotel.starRating === null || hotel.starRating < 5)
+      ) {
         return false
       }
       if (starFilter === "4" && hotel.starRating !== 4) {
         return false
       }
-      if (starFilter === "3_or_less" && hotel.starRating > 3) {
+      if (
+        starFilter === "3_or_less" &&
+        (hotel.starRating === null || hotel.starRating > 3)
+      ) {
         return false
       }
 
@@ -191,8 +217,9 @@ export function HotelsCityExplorer({
     if (sortBy === "star_desc") {
       sorted.sort(
         (a, b) =>
-          b.starRating - a.starRating ||
-          a.distanceMeters - b.distanceMeters ||
+          starSortKey(b.starRating) - starSortKey(a.starRating) ||
+          distanceSortKey(a.distanceMeters) -
+            distanceSortKey(b.distanceMeters) ||
           Number(b.isFeatured) - Number(a.isFeatured) ||
           a.sortOrder - b.sortOrder
       )
@@ -200,16 +227,18 @@ export function HotelsCityExplorer({
       sorted.sort(
         (a, b) =>
           Number(b.isFeatured) - Number(a.isFeatured) ||
-          a.distanceMeters - b.distanceMeters ||
-          b.starRating - a.starRating ||
+          distanceSortKey(a.distanceMeters) -
+            distanceSortKey(b.distanceMeters) ||
+          starSortKey(b.starRating) - starSortKey(a.starRating) ||
           a.sortOrder - b.sortOrder
       )
     } else {
       sorted.sort(
         (a, b) =>
-          a.distanceMeters - b.distanceMeters ||
+          distanceSortKey(a.distanceMeters) -
+            distanceSortKey(b.distanceMeters) ||
           Number(b.isFeatured) - Number(a.isFeatured) ||
-          b.starRating - a.starRating ||
+          starSortKey(b.starRating) - starSortKey(a.starRating) ||
           a.sortOrder - b.sortOrder
       )
     }
@@ -599,10 +628,23 @@ export function HotelsCityExplorer({
               {visibleHotels.map((hotel, idx) => {
                 const displayName = formatHotelDisplayName(hotel.name)
                 const realPhotoUrl = hasCustomHotelPhoto(hotel.imageUrl)
-                const walkMinutes = Math.max(
-                  1,
-                  Math.round(hotel.distanceMeters / 80)
+                const sanitizedGallery = collectSafeHotelGalleryUrls(
+                  realPhotoUrl,
+                  hotel.galleryUrls.filter(
+                    (url) => !url.includes("images.unsplash.com")
+                  )
                 )
+                const cardPhotoUrl = realPhotoUrl ?? sanitizedGallery[0] ?? null
+                const photoCount = sanitizedGallery.length
+                const showPhotoBadge =
+                  hotel.galleryUrls.length > 0 && photoCount > 1
+                const safeMapsUrl = sanitizeGoogleMapsUrl(hotel.googleMapsUrl)
+                const walkMinutes =
+                  typeof hotel.distanceMeters === "number"
+                    ? Math.max(1, Math.round(hotel.distanceMeters / 80))
+                    : null
+                const hasVerifiedStars =
+                  typeof hotel.starRating === "number" && hotel.starRating > 0
                 const plannerHref = `/custom-umrah?preset=hotels_only&hotelId=${encodeURIComponent(
                   hotel.id
                 )}`
@@ -617,30 +659,53 @@ export function HotelsCityExplorer({
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch sm:justify-between">
                       {/* Visual / Distance Anchor */}
-                      {realPhotoUrl ? (
+                      {cardPhotoUrl ? (
                         <div className="relative h-36 w-full shrink-0 overflow-hidden rounded-xl border border-border bg-secondary sm:h-auto sm:min-h-36 sm:w-44">
                           <Image
-                            src={realPhotoUrl}
+                            src={cardPhotoUrl}
                             alt={`${displayName} in ${cityLabel}`}
                             fill
                             sizes="(max-width: 640px) 100vw, 176px"
                             preload={idx === 0}
                             className="object-cover"
                             unoptimized={shouldBypassNextImageOptimization(
-                              realPhotoUrl
+                              cardPhotoUrl
                             )}
                           />
+                          {showPhotoBadge ? (
+                            <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-primary/90 px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow-sm tabular-nums">
+                              <Images className="size-3" aria-hidden="true" />
+                              <span>{photoCount} photos</span>
+                            </span>
+                          ) : null}
                         </div>
                       ) : (
                         <div className="flex w-full shrink-0 flex-col justify-between gap-2.5 rounded-xl border border-border bg-secondary/65 p-3.5 sm:w-40">
                           <div className="flex flex-col gap-2">
-                            <span className="text-xl leading-none font-bold tracking-tight text-primary tabular-nums">
-                              {hotel.distanceMeters === 0
-                                ? "Courtyard"
-                                : `${hotel.distanceMeters} m`}
+                            <span
+                              className={cn(
+                                "font-bold tracking-tight text-primary tabular-nums",
+                                hotel.distanceMeters === null
+                                  ? "text-sm leading-snug"
+                                  : "text-xl leading-none"
+                              )}
+                            >
+                              {hotel.distanceMeters === null
+                                ? hotel.distanceLabel || "Distance on request"
+                                : hotel.distanceMeters === 0
+                                  ? "Courtyard"
+                                  : `${hotel.distanceMeters} m`}
                             </span>
                             <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 py-1 text-xs font-semibold text-foreground tabular-nums">
-                              {hotel.accessType === "walking" ? (
+                              {hotel.accessType === "shuttle" ? (
+                                <>
+                                  <Bus
+                                    className="size-3.5 shrink-0 text-gold-text"
+                                    aria-hidden="true"
+                                  />
+                                  <span>24/7 Shuttle</span>
+                                </>
+                              ) : walkMinutes !== null ? (
                                 <>
                                   <Footprints
                                     className="size-3.5 shrink-0 text-primary"
@@ -650,11 +715,11 @@ export function HotelsCityExplorer({
                                 </>
                               ) : (
                                 <>
-                                  <Bus
-                                    className="size-3.5 shrink-0 text-gold-text"
+                                  <Footprints
+                                    className="size-3.5 shrink-0 text-primary"
                                     aria-hidden="true"
                                   />
-                                  <span>24/7 Shuttle</span>
+                                  <span>Distance on request</span>
                                 </>
                               )}
                             </span>
@@ -682,37 +747,56 @@ export function HotelsCityExplorer({
                             ) : null}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-gold-text">
-                            <span
-                              className="inline-flex items-center gap-0.5"
-                              aria-hidden="true"
-                            >
-                              {Array.from({
-                                length: Math.min(
-                                  5,
-                                  Math.max(1, hotel.starRating)
-                                ),
-                              }).map((_, starIdx) => (
-                                <Star
-                                  key={starIdx}
-                                  className="size-3.5 fill-current"
-                                  aria-hidden="true"
-                                />
-                              ))}
-                            </span>
-                            <span>
-                              <span className="font-mono font-bold tabular-nums">
-                                {hotel.starRating}
+                          {hasVerifiedStars && hotel.starRating !== null ? (
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-gold-text">
+                              <span
+                                className="inline-flex items-center gap-0.5"
+                                aria-hidden="true"
+                              >
+                                {Array.from({
+                                  length: Math.min(
+                                    5,
+                                    Math.max(1, hotel.starRating)
+                                  ),
+                                }).map((_, starIdx) => (
+                                  <Star
+                                    key={starIdx}
+                                    className="size-3.5 fill-current"
+                                    aria-hidden="true"
+                                  />
+                                ))}
                               </span>
-                              -Star {cityLabel} Hotel
-                            </span>
-                          </div>
+                              <span>
+                                <span className="font-mono font-bold tabular-nums">
+                                  {hotel.starRating}
+                                </span>
+                                -Star {cityLabel} Hotel
+                              </span>
+                            </div>
+                          ) : null}
                         </div>
 
                         <div className="flex flex-col gap-1 text-xs leading-relaxed text-muted-foreground">
-                          <p className="font-medium text-foreground">
-                            {hotel.distanceLabel}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-medium text-foreground">
+                              {hotel.distanceLabel}
+                            </p>
+                            {safeMapsUrl ? (
+                              <a
+                                href={safeMapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Open ${displayName} on Google Maps`}
+                                className="inline-flex min-h-6 items-center gap-1 rounded-md border border-border bg-secondary/70 px-2 py-0.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                              >
+                                <MapPin
+                                  className="size-3 shrink-0 text-gold-text"
+                                  aria-hidden="true"
+                                />
+                                <span>Map</span>
+                              </a>
+                            ) : null}
+                          </div>
                           {hotel.locationNotes ? (
                             <p>{hotel.locationNotes}</p>
                           ) : null}

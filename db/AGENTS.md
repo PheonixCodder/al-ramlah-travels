@@ -2,19 +2,19 @@
 
 ## Overview
 
-Dual-driver PostgreSQL 16 data layer (`db/index.ts`), Drizzle ORM definitions (`35` `pgTable` tables, `41` `pgEnum` enums, `27` SQL `check()` constraints across `9` schema modules in `db/schema/`), ordered SQL migrations (`drizzle/`), idempotent bootstrap seeding (`seed.ts`), and hermetic audit DB guards.
+Dual-driver PostgreSQL 16 data layer (`db/index.ts`), Drizzle ORM definitions (`37` `pgTable` tables, `43` `pgEnum` enums, `31` SQL `check()` constraints across `db/schema/`), ordered SQL migrations (`drizzle/`), idempotent bootstrap seeding (`seed.ts`), and hermetic audit DB guards.
 
 ## Key files
 
 | File | Owns |
 |---|---|
 | [index.ts](./index.ts) | `db`, `createDatabaseClient()`, `isNeonServerlessUrl()`, `withTransaction()` |
-| [migrate.ts](./migrate.ts) & [seed.ts](./seed.ts) | Dual-driver migration runner & idempotent initial data bootstrap (`upsky`, `saer`, `tfc` + `group_tickets`) |
-| [schema/index.ts](./schema/index.ts) | Barrel exporting all 9 schema modules (`35` tables, `41` enums, `27` checks) |
-| [schema/applications.ts](./schema/applications.ts) | `applications` (direct financials + `groupTicketId`), hotel stays, transport segments, `application_payments`, `application_travellers`, `application_documents` |
+| [migrate.ts](./migrate.ts) & [seed.ts](./seed.ts) | Dual-driver migration runner & idempotent initial data bootstrap (`upsky`, `saer`, `tfc`, `jinnah` + `group_tickets`) |
+| [schema/index.ts](./schema/index.ts) | Barrel exporting all schema modules (`37` tables, `43` enums, `31` checks) |
+| [schema/applications.ts](./schema/applications.ts) | `applications` (direct financials + `groupTicketId` + `varchar(160)` `selected_hotel_option_code`), hotel stays, transport segments, `application_payments`, `application_travellers`, `application_documents` |
 | [schema/audit-logs.ts](./schema/audit-logs.ts) | Immutable `audit_logs` & Postgres-backed `rate_limit_buckets` |
-| [schema/packages.ts](./schema/packages.ts) | `group_packages` (`packageMode`, `quint`, `net_*`), `group_departures`, `group_tickets`, `hajj_packages` |
-| [schema/suppliers.ts](./schema/suppliers.ts) | `suppliers` (`vendorAdapter` `upsky_mcp` \| `saer_mcp` \| `tfc_mcp` \| `manual`, markups) & `vendor_sync_items` |
+| [schema/packages.ts](./schema/packages.ts) | `group_packages` (`packageMode`, `quint`, `net_*`), `group_departures` (`closedReason`), `group_tickets` (`closedReason`), `hajj_packages` |
+| [schema/suppliers.ts](./schema/suppliers.ts) | `suppliers` (`vendorAdapter`, markups, `commissionDeductionPkr`), `vendor_sync_items` (`removed_upstream`), `hotel_aliases`, and `vendor_catalog_rates` (`Spec 0046`) |
 | [0002_production_hardening_foundation.sql](../drizzle/0002_production_hardening_foundation.sql) | `trg_audit_logs_immutable` trigger, `deposit_paid`, `revision_requested`, `17` checks |
 | [0003_seo_lead_attribution.sql](../drizzle/0003_seo_lead_attribution.sql) | 7 first-touch UTM/landing/referrer attribution columns on leads & messages |
 | [0004_pilgrim_document_portal.sql](../drizzle/0004_pilgrim_document_portal.sql) | `application_travellers`, `application_documents`, `document_portal_token_*`, and `5` document/traveller checks |
@@ -22,6 +22,8 @@ Dual-driver PostgreSQL 16 data layer (`db/index.ts`), Drizzle ORM definitions (`
 | [0007_platform_simplification_and_vendor_sync.sql](../drizzle/0007_platform_simplification_and_vendor_sync.sql) | Drops `17` obsolete tables/`16` unused enums; adds `group_tickets`, `vendor_sync_items`, `quint`, direct `applications` financials (`OD-12`) |
 | [0009_financial_ledger_and_schema_hardening.sql](../drizzle/0009_financial_ledger_and_schema_hardening.sql) | Adds `refund_pending`/`refunded`, `payment_entry_type`, void columns, `hajj_package_id`, `ON DELETE RESTRICT` supplier FKs, and duplicate-passport unique index (`Spec 0035`) |
 | [0010_studio_curation_vendor_seats_and_social_locks.sql](../drizzle/0010_studio_curation_vendor_seats_and_social_locks.sql) | Adds `is_curated_in_studio`, `has_custom_markup`, `vendor_reported_seats`, and `scheduled_posts.claimed_at`/`retry_count` (`Spec 0036`) |
+| [0012_add_jinnah_vendor_adapter.sql](../drizzle/0012_add_jinnah_vendor_adapter.sql) | Adds `'jinnah_mcp'` to `vendor_adapter` (`Spec 0045`) |
+| [0013_platform_hardening_canonical_hotels_and_vendor_rates.sql](../drizzle/0013_platform_hardening_canonical_hotels_and_vendor_rates.sql) | Adds `hotel_aliases`, `vendor_catalog_rates`, `commission_deduction_pkr`, `inventory_closed_reason`, nullable hotel ratings/distances, `removed_upstream`, widened `selected_hotel_option_code`, and `ON DELETE RESTRICT` FKs (`Spec 0046`) |
 | [_guard.ts](../scripts/_guard.ts) & [audit-guard.ts](../tests/helpers/audit-guard.ts) | Host allowlist blocking live `neon.tech` during seeds, scripts & tests |
 
 ## Commands (run inside `web/`)
@@ -42,8 +44,9 @@ npm run db:backup     # Logical backup helper
 ## Gotchas
 
 - **Hermetic Audit DB Safety**: NEVER point `npm test`, `npm run test:e2e`, `db:migrate`, or `db:seed` at `web/.env` (`neon.tech`). [tests/helpers/audit-guard.ts](../tests/helpers/audit-guard.ts) (`assertAuditSafeEnvironment()`) and [scripts/_guard.ts](../scripts/_guard.ts) (`resolveGuardedScriptDatabaseUrl()`) hard-abort on non-loopback or `.neon.tech` URLs; always target `.env.audit` (`127.0.0.1:54329/alramlah_audit`).
-- **Idempotent Seed Discipline**: Re-running `npm run db:seed` twice back-to-back must produce zero constraint failures or duplicate rows (`ibanVerified: false`, `mustChangePassword: true` on seeded admin; production requires `ADMIN_BOOTSTRAP_PASSWORD >= 12` chars; `suppliers` seeds `upsky`, `saer`, and `tfc` idempotently on `slug`).
+- **Idempotent Seed Discipline**: Re-running `npm run db:seed` twice back-to-back must produce zero constraint failures or duplicate rows (`ibanVerified: false`, `mustChangePassword: true` on seeded admin; production requires `ADMIN_BOOTSTRAP_PASSWORD >= 12` chars; `suppliers` seeds `upsky`, `saer`, `tfc`, and `jinnah` idempotently on `slug`).
 - **Attribution & Public Projection Parity**: Adding wholesale SAR or vendor net columns (`netSharingPkr`, `netQuintPkr`, `netAdultPkr`, etc.) to catalog, package, or ticket schemas requires updating [public-queries.ts](../lib/seo/public-queries.ts) so public DTOs never serialize supplier wholesale rates.
+- **Quoted Mixed-Case `"imageUrl"` Columns & Drizzle Parity (`E-029`, `Spec 0046`)**: `hotels`, `vehicles`, and `ziyarat_places` (`db/schema/catalog.ts`) define camelCase `"imageUrl"` identifiers in PostgreSQL (NOT `image_url`); always reference `"imageUrl"` in raw SQL and verify `_journal.json` / snapshot alignment via `npm run cdd:check` (`Check 9`).
 
 ## Related specs
 
@@ -56,3 +59,5 @@ npm run db:backup     # Logical backup helper
 - [Spec 0032 · Platform Simplification, Direct Booking Ledger & Multi-Vendor MCP Sync](../docs/specs/0032-platform-simplification-and-vendor-mcp-sync/index.md)
 - [Spec 0035 · Slice C Financial Ledger, Schema Sync & Inventory Lifecycle](../docs/specs/0035-slice-c-financial-ledger-schema-and-inventory.md)
 - [Spec 0036 · Slice D Studio, Multi-Vendor MCP Sync, Admin Desk & Durable Jobs](../docs/specs/0036-slice-d-studio-vendor-sync-desk-and-jobs.md)
+- [Spec 0045 · Jinnah Travels Public API MCP & Fourth-Vendor Drip Sync Integration](../docs/specs/0045-jinnah-travels-mcp-and-fourth-vendor-drip-sync.md)
+- [Spec 0046 · Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels](../docs/specs/0046-platform-core-reconciliation-booking-and-canonical-hotels.md)

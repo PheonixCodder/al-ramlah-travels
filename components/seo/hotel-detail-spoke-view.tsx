@@ -1,5 +1,4 @@
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
 import {
   ArrowRight,
@@ -7,8 +6,10 @@ import {
   Bus,
   CheckCircle2,
   Compass,
+  ExternalLink,
   Footprints,
   HelpCircle,
+  MapPin,
   MessageCircle,
   Phone,
   ShieldCheck,
@@ -16,13 +17,16 @@ import {
   Utensils,
 } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
+import {
+  collectSafeHotelGalleryUrls,
+  HotelGalleryLightbox,
+} from "@/components/public/hotel-gallery-lightbox"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import {
   formatMealPlansSummary,
   formatRoomTypesSummary,
 } from "@/components/seo/guides-hotels-data"
-import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import {
@@ -44,6 +48,7 @@ import {
   BRAND_ARABIC_NAME,
   LIVE_RATE_CONFIRMATION_LABEL,
 } from "@/lib/constants/brand"
+import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import type { HotelDetailSpokeData } from "@/lib/seo/hotel-spokes"
 import { buildFaqPageJsonLd, JsonLd } from "@/lib/seo/json-ld"
 
@@ -54,9 +59,28 @@ export interface HotelDetailSpokeViewProps {
 
 function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
   const { hotel, cityLabel, canonicalUrl, displayName, sacredMosqueName } = data
-  const hasHttpsImage =
-    typeof hotel.imageUrl === "string" &&
-    hotel.imageUrl.trim().startsWith("https://")
+  const httpsImages: string[] = []
+  const seenImages = new Set<string>()
+  for (const candidate of [hotel.imageUrl, ...(hotel.galleryUrls ?? [])]) {
+    if (typeof candidate !== "string") continue
+    const trimmed = candidate.trim()
+    if (!trimmed.startsWith("https://") || seenImages.has(trimmed)) continue
+    seenImages.add(trimmed)
+    httpsImages.push(trimmed)
+  }
+
+  const safeMapsUrl = sanitizeGoogleMapsUrl(hotel.googleMapsUrl)
+  const hasGeoCoordinates =
+    typeof hotel.latitude === "number" &&
+    Number.isFinite(hotel.latitude) &&
+    typeof hotel.longitude === "number" &&
+    Number.isFinite(hotel.longitude)
+
+  const starRating = hotel.starRating ?? 0
+  const distanceMetricDisplay =
+    hotel.distanceMeters === null
+      ? hotel.distanceLabel || "Distance on request"
+      : data.distanceMetricLabel
 
   return {
     "@context": "https://schema.org",
@@ -64,18 +88,35 @@ function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
     "@id": `${canonicalUrl}#hotel`,
     name: displayName,
     url: canonicalUrl,
-    description: `${hotel.starRating}-star ${cityLabel} pilgrimage hotel located ${data.distanceMetricLabel} from ${sacredMosqueName} (${data.accessSummary}).`,
+    description:
+      starRating > 0
+        ? `${starRating}-star ${cityLabel} pilgrimage hotel located ${distanceMetricDisplay} from ${sacredMosqueName} (${data.accessSummary}).`
+        : `${cityLabel} pilgrimage hotel located ${distanceMetricDisplay} from ${sacredMosqueName} (${data.accessSummary}).`,
     address: {
       "@type": "PostalAddress",
       addressLocality: cityLabel,
       addressCountry: "SA",
     },
-    ...(hasHttpsImage ? { image: hotel.imageUrl!.trim() } : {}),
-    ...(hotel.starRating > 0
+    ...(httpsImages.length === 1
+      ? { image: httpsImages[0] }
+      : httpsImages.length > 1
+        ? { image: httpsImages }
+        : {}),
+    ...(safeMapsUrl ? { hasMap: safeMapsUrl } : {}),
+    ...(hasGeoCoordinates
+      ? {
+          geo: {
+            "@type": "GeoCoordinates",
+            latitude: hotel.latitude,
+            longitude: hotel.longitude,
+          },
+        }
+      : {}),
+    ...(starRating > 0
       ? {
           starRating: {
             "@type": "Rating",
-            ratingValue: hotel.starRating,
+            ratingValue: starRating,
             bestRating: 5,
           },
         }
@@ -97,6 +138,11 @@ export function HotelDetailSpokeView({
   companyInfo,
 }: HotelDetailSpokeViewProps): React.ReactElement {
   const { hotel, city, cityLabel, displayName } = data
+  const starRating = hotel.starRating ?? 0
+  const distanceMetricDisplay =
+    hotel.distanceMeters === null
+      ? hotel.distanceLabel || "Distance on request"
+      : data.distanceMetricLabel
   const primaryWhatsapp =
     companyInfo?.primaryWhatsapp ?? DEFAULT_COMPANY_INFO.primaryWhatsapp
   const secondaryPhone =
@@ -109,10 +155,11 @@ export function HotelDetailSpokeView({
 
   const hotelJsonLd = buildHotelJsonLd(data)
   const faqJsonLd = buildFaqPageJsonLd(data.faqs)
-  const validPhotoUrl =
-    typeof hotel.imageUrl === "string" && hotel.imageUrl.trim().length > 0
-      ? hotel.imageUrl.trim()
-      : null
+  const safeMapsUrl = sanitizeGoogleMapsUrl(hotel.googleMapsUrl)
+  const galleryImages = collectSafeHotelGalleryUrls(
+    hotel.imageUrl,
+    hotel.galleryUrls
+  )
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -132,7 +179,7 @@ export function HotelDetailSpokeView({
           <>
             Verified {cityLabel} stay located{" "}
             <strong className="font-mono font-semibold text-primary tabular-nums">
-              {data.distanceMetricLabel}
+              {distanceMetricDisplay}
             </strong>{" "}
             from {data.sacredMosqueName} ({data.accessSummary}).
           </>
@@ -160,6 +207,24 @@ export function HotelDetailSpokeView({
               />
               <span>WhatsApp {cityLabel} Hotel Desk</span>
             </a>
+            {safeMapsUrl ? (
+              <a
+                href={safeMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold-border bg-card px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
+              >
+                <MapPin
+                  className="size-4 shrink-0 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Open in Google Maps</span>
+                <ExternalLink
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </a>
+            ) : null}
           </>
         }
         aside={
@@ -174,16 +239,18 @@ export function HotelDetailSpokeView({
                   Verified Hotel Specifications
                 </span>
               </div>
-              <Badge
-                variant="outline"
-                className="h-auto gap-1 rounded-md border-gold-border bg-secondary px-2.5 py-0.5 font-mono text-xs font-semibold text-gold-text tabular-nums"
-              >
-                <Star
-                  className="size-3 fill-current text-gold-text"
-                  aria-hidden="true"
-                />
-                <span>{hotel.starRating}-Star</span>
-              </Badge>
+              {starRating > 0 ? (
+                <Badge
+                  variant="outline"
+                  className="h-auto gap-1 rounded-md border-gold-border bg-secondary px-2.5 py-0.5 font-mono text-xs font-semibold text-gold-text tabular-nums"
+                >
+                  <Star
+                    className="size-3 fill-current text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>{starRating}-Star</span>
+                </Badge>
+              ) : null}
             </div>
 
             <dl className="grid grid-cols-2 gap-3 text-xs">
@@ -191,8 +258,28 @@ export function HotelDetailSpokeView({
                 <dt className="font-semibold text-muted-foreground">
                   Haram Proximity
                 </dt>
-                <dd className="font-mono text-sm font-bold text-primary tabular-nums">
-                  {data.distanceMetricLabel}
+                <dd className="flex flex-col gap-1">
+                  <span className="font-mono text-sm font-bold text-primary tabular-nums">
+                    {distanceMetricDisplay}
+                  </span>
+                  {safeMapsUrl ? (
+                    <a
+                      href={safeMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-6 w-fit items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <MapPin
+                        className="size-3 shrink-0 text-gold-text"
+                        aria-hidden="true"
+                      />
+                      <span>Open in Google Maps</span>
+                      <ExternalLink
+                        className="size-3 shrink-0"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  ) : null}
                 </dd>
               </div>
               <div className="flex flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
@@ -316,18 +403,52 @@ export function HotelDetailSpokeView({
             <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
               Pair {displayName} With Flights &amp; Visa
             </h2>
-            {validPhotoUrl ? (
-              <div className="relative h-44 w-full overflow-hidden rounded-xl border border-border bg-secondary">
-                <Image
-                  src={validPhotoUrl}
-                  alt={`${displayName} near ${data.sacredMosqueName} in ${cityLabel}`}
-                  fill
-                  unoptimized={shouldBypassNextImageOptimization(validPhotoUrl)}
-                  sizes="(max-width: 1024px) 100vw, 40vw"
-                  className="object-cover"
-                />
+            {galleryImages.length > 0 ? (
+              <HotelGalleryLightbox
+                hotelName={displayName}
+                cityLabel={cityLabel}
+                imageUrl={hotel.imageUrl}
+                galleryUrls={hotel.galleryUrls}
+                googleMapsUrl={safeMapsUrl}
+              />
+            ) : (
+              <div className="flex flex-col gap-2 rounded-xl border border-border bg-secondary/55 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
+                    <Building2
+                      className="size-4 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>{cityLabel} Sanctuary Stay</span>
+                  </span>
+                  <span className="font-mono text-xs font-semibold text-gold-text tabular-nums">
+                    {distanceMetricDisplay}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Verified location near {data.sacredMosqueName} (
+                  {data.accessSummary}).
+                </p>
+                {safeMapsUrl ? (
+                  <a
+                    href={safeMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-7 w-fit items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <MapPin
+                      className="size-3.5 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>Open in Google Maps</span>
+                    <ExternalLink
+                      className="size-3 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </a>
+                ) : null}
               </div>
-            ) : null}
+            )}
             <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
               Standalone hotel inventory updates continuously with Nusuk Masar
               room blocks. Launch the Custom Umrah Builder prefilled with{" "}
@@ -608,7 +729,9 @@ export function HotelDetailSpokeView({
                     className="inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                   >
                     <span>
-                      {sib.name} ({sib.starRating} Star)
+                      {sib.starRating !== null && sib.starRating > 0
+                        ? `${sib.name} (${sib.starRating} Star)`
+                        : sib.name}
                     </span>
                   </Link>
                 ))}

@@ -102,6 +102,7 @@ async function ensureStudioPrerequisites(): Promise<{
       .insert(schema.hotels)
       .values({
         name: "E2E J26 Swissotel Al Maqam Makkah",
+        canonicalKey: `e2e-j26-swissotel-maqam-${Date.now()}`,
         city: "makkah",
         starRating: 5,
         distanceMeters: 50,
@@ -131,6 +132,7 @@ async function ensureStudioPrerequisites(): Promise<{
       .insert(schema.hotels)
       .values({
         name: "E2E J26 Anwar Al Madinah Movenpick",
+        canonicalKey: `e2e-j26-anwar-movenpick-${Date.now()}`,
         city: "madinah",
         starRating: 5,
         distanceMeters: 40,

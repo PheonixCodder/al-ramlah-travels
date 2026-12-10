@@ -7,14 +7,25 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Edit2,
   Loader2,
   Luggage,
   Plus,
+  Search,
   Trash2,
   Utensils,
+  X,
 } from "lucide-react"
 import { deleteGroupTicket, upsertGroupTicket } from "@/app/actions/groups"
+import {
+  queryStudioTicketsPageAction,
+  type StudioPackageStatusFilter,
+  type StudioPaginationMeta,
+  type StudioTicketCategoryFilter,
+  type StudioTicketSeatStatusFilter,
+} from "@/app/actions/studio-queries"
 import { toggleInventoryActiveAction } from "@/app/actions/vendor-sync"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
@@ -46,6 +57,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
@@ -59,6 +76,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
+import { maskPublicVendorCode } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
 
 export interface GroupTicketRecord {
@@ -95,6 +113,7 @@ export interface GroupTicketRecord {
   netInfantPkr?: number | null
   markupMode?: "fixed_pkr" | "percent" | null
   markupValue?: number | null
+  hasCustomMarkup?: boolean
   lastSyncedAt?: Date | string | null
   isFeatured: boolean
   isActive: boolean
@@ -115,7 +134,12 @@ export interface GroupTicketsWorkbenchClientProps {
   departureCities: { id: string; cityName: string; airportCode: string }[]
   todayPktIso: string
   isSuperAdmin?: boolean
+  initialPagination?: StudioPaginationMeta
+  initialStatusFilter?: StudioPackageStatusFilter
+  suppliers?: Array<{ id: string; name: string }>
 }
+
+const TICKETS_PER_PAGE = 50
 
 const CATEGORY_LABELS: Record<GroupTicketRecord["category"], string> = {
   umrah: "Umrah",
@@ -142,11 +166,34 @@ const STATUS_FILTER_ITEMS = [
   { value: "closed", label: "Closed" },
 ]
 
-const VISIBILITY_FILTER_ITEMS = [
-  { value: "all", label: "All Visibility" },
-  { value: "live", label: "Live" },
+type TicketVisibilityFilter = "live" | "hidden" | "all"
+
+const TICKET_STATUS_PILLS: Array<{
+  value: TicketVisibilityFilter
+  label: string
+}> = [
+  { value: "live", label: "Active" },
   { value: "hidden", label: "Hidden" },
+  { value: "all", label: "All" },
 ]
+
+function toTicketServerStatusFilter(
+  v: TicketVisibilityFilter
+): StudioPackageStatusFilter {
+  if (v === "live") return "active"
+  if (v === "hidden") return "inactive"
+  return "all"
+}
+
+function fromTicketServerStatusFilter(
+  s: StudioPackageStatusFilter | undefined,
+  fallback: TicketVisibilityFilter
+): TicketVisibilityFilter {
+  if (s === "active") return "live"
+  if (s === "inactive") return "hidden"
+  if (s === "all") return "all"
+  return fallback
+}
 
 const ticketColumnHelper = createDataTableColumnHelper<GroupTicketRecord>()
 
@@ -857,9 +904,14 @@ export function GroupTicketsWorkbenchClient({
   departureCities,
   todayPktIso,
   isSuperAdmin = false,
+  initialPagination,
+  initialStatusFilter,
+  suppliers: supplierOptionsProp = [],
 }: GroupTicketsWorkbenchClientProps) {
   const queryClient = useSafeQueryClient()
   const router = useRouter()
+  const isServerPaginated = Boolean(initialPagination)
+
   const [tickets, setTickets] =
     React.useState<GroupTicketRecord[]>(initialTickets)
   const [prevInitial, setPrevInitial] = React.useState(initialTickets)
@@ -868,14 +920,115 @@ export function GroupTicketsWorkbenchClient({
     setTickets(initialTickets)
   }
 
+  const [serverMeta, setServerMeta] = React.useState<StudioPaginationMeta>(
+    () =>
+      initialPagination ?? {
+        page: 1,
+        pageSize: TICKETS_PER_PAGE,
+        totalCount: initialTickets.length,
+        totalPages: Math.max(
+          1,
+          Math.ceil(initialTickets.length / TICKETS_PER_PAGE)
+        ),
+      }
+  )
+  const [prevInitialPagination, setPrevInitialPagination] =
+    React.useState(initialPagination)
+  if (prevInitialPagination !== initialPagination) {
+    setPrevInitialPagination(initialPagination)
+    if (initialPagination) {
+      setServerMeta(initialPagination)
+    }
+  }
+
+  const defaultVisibility: TicketVisibilityFilter = isServerPaginated
+    ? "live"
+    : "all"
+
+  const [searchQuery, setSearchQuery] = React.useState("")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("all")
   const [originFilter, setOriginFilter] = React.useState<string>("all")
   const [airlineFilter, setAirlineFilter] = React.useState<string>("all")
   const [statusFilter, setStatusFilter] = React.useState<string>("all")
-  const [visibilityFilter, setVisibilityFilter] = React.useState<
-    "all" | "live" | "hidden"
-  >("all")
+  const [visibilityFilter, setVisibilityFilter] =
+    React.useState<TicketVisibilityFilter>(() =>
+      fromTicketServerStatusFilter(initialStatusFilter, defaultVisibility)
+    )
   const [supplierFilter, setSupplierFilter] = React.useState<string>("all")
+  const [isFetchingPage, setIsFetchingPage] = React.useState(false)
+  const fetchRequestIdRef = React.useRef(0)
+  const searchDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  )
+
+  React.useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) {
+        clearTimeout(searchDebounceRef.current)
+      }
+    }
+  }, [])
+
+  const runServerQuery = React.useCallback(
+    async (params: {
+      page: number
+      search: string
+      category: string
+      originCode: string
+      airlineName: string
+      ticketStatus: string
+      visibility: TicketVisibilityFilter
+      supplierId: string
+    }) => {
+      if (!isServerPaginated) return
+      const reqId = ++fetchRequestIdRef.current
+      setIsFetchingPage(true)
+      try {
+        const res = await queryStudioTicketsPageAction({
+          page: params.page,
+          pageSize: serverMeta.pageSize,
+          search: params.search,
+          category: params.category as StudioTicketCategoryFilter,
+          originCode: params.originCode,
+          airlineName: params.airlineName,
+          ticketStatus: params.ticketStatus as StudioTicketSeatStatusFilter,
+          statusFilter: toTicketServerStatusFilter(params.visibility),
+          supplierId: isSuperAdmin ? params.supplierId : "all",
+        })
+        if (reqId !== fetchRequestIdRef.current) return
+        if (!res.success) {
+          toast.add({
+            title: "Failed to load group tickets",
+            description: res.error,
+            type: "error",
+          })
+          return
+        }
+        setTickets(res.items)
+        setServerMeta({
+          page: res.page,
+          pageSize: res.pageSize,
+          totalCount: res.totalCount,
+          totalPages: res.totalPages,
+        })
+      } catch (err: unknown) {
+        if (reqId !== fetchRequestIdRef.current) return
+        toast.add({
+          title: "Failed to load group tickets",
+          description:
+            err instanceof Error
+              ? err.message
+              : "Network error loading group tickets.",
+          type: "error",
+        })
+      } finally {
+        if (reqId === fetchRequestIdRef.current) {
+          setIsFetchingPage(false)
+        }
+      }
+    },
+    [isServerPaginated, isSuperAdmin, serverMeta.pageSize]
+  )
 
   const [notice, setNotice] = React.useState<{
     type: "success" | "info" | "error"
@@ -934,6 +1087,9 @@ export function GroupTicketsWorkbenchClient({
   const supplierOptions = React.useMemo(() => {
     if (!isSuperAdmin) return []
     const map = new Map<string, { id: string; name: string }>()
+    for (const s of supplierOptionsProp) {
+      map.set(s.id, { id: s.id, name: s.name })
+    }
     for (const t of tickets) {
       if (t.supplier) {
         map.set(t.supplier.id, {
@@ -943,7 +1099,7 @@ export function GroupTicketsWorkbenchClient({
       }
     }
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
-  }, [tickets, isSuperAdmin])
+  }, [supplierOptionsProp, tickets, isSuperAdmin])
 
   const supplierSelectItems = React.useMemo(
     () => [
@@ -955,6 +1111,9 @@ export function GroupTicketsWorkbenchClient({
   )
 
   const filteredTickets = React.useMemo(() => {
+    if (isServerPaginated) {
+      return tickets
+    }
     return tickets.filter((t) => {
       if (categoryFilter !== "all" && t.category !== categoryFilter) {
         return false
@@ -995,6 +1154,7 @@ export function GroupTicketsWorkbenchClient({
       return true
     })
   }, [
+    isServerPaginated,
     tickets,
     categoryFilter,
     originFilter,
@@ -1005,22 +1165,63 @@ export function GroupTicketsWorkbenchClient({
     isSuperAdmin,
   ])
 
+  const totalDisplayCount = isServerPaginated
+    ? serverMeta.totalCount
+    : filteredTickets.length
+
   const hasActiveFilters =
+    searchQuery.trim() !== "" ||
     categoryFilter !== "all" ||
     originFilter !== "all" ||
     airlineFilter !== "all" ||
     statusFilter !== "all" ||
-    visibilityFilter !== "all" ||
+    visibilityFilter !== defaultVisibility ||
     supplierFilter !== "all"
 
   const resetAllFilters = React.useCallback(() => {
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current)
+    }
+    setSearchQuery("")
     setCategoryFilter("all")
     setOriginFilter("all")
     setAirlineFilter("all")
     setStatusFilter("all")
-    setVisibilityFilter("all")
+    setVisibilityFilter(defaultVisibility)
     setSupplierFilter("all")
-  }, [])
+    if (isServerPaginated) {
+      void runServerQuery({
+        page: 1,
+        search: "",
+        category: "all",
+        originCode: "all",
+        airlineName: "all",
+        ticketStatus: "all",
+        visibility: defaultVisibility,
+        supplierId: "all",
+      })
+    }
+  }, [defaultVisibility, isServerPaginated, runServerQuery])
+
+  function handleSearchChange(nextVal: string) {
+    setSearchQuery(nextVal)
+    if (!isServerPaginated) return
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current)
+    }
+    searchDebounceRef.current = setTimeout(() => {
+      void runServerQuery({
+        page: 1,
+        search: nextVal,
+        category: categoryFilter,
+        originCode: originFilter,
+        airlineName: airlineFilter,
+        ticketStatus: statusFilter,
+        visibility: visibilityFilter,
+        supplierId: supplierFilter,
+      })
+    }, 280)
+  }
 
   const toggleMutation = useMutation(
     {
@@ -1057,6 +1258,18 @@ export function GroupTicketsWorkbenchClient({
           description: text,
           type: "success",
         })
+        if (isServerPaginated) {
+          void runServerQuery({
+            page: serverMeta.page,
+            search: searchQuery,
+            category: categoryFilter,
+            originCode: originFilter,
+            airlineName: airlineFilter,
+            ticketStatus: statusFilter,
+            visibility: visibilityFilter,
+            supplierId: supplierFilter,
+          })
+        }
         router.refresh()
       },
       onError: (err) => {
@@ -1100,6 +1313,18 @@ export function GroupTicketsWorkbenchClient({
             type: "info",
           })
           setDeleteTarget(null)
+          if (isServerPaginated) {
+            void runServerQuery({
+              page: serverMeta.page,
+              search: searchQuery,
+              category: categoryFilter,
+              originCode: originFilter,
+              airlineName: airlineFilter,
+              ticketStatus: statusFilter,
+              visibility: visibilityFilter,
+              supplierId: supplierFilter,
+            })
+          }
           router.refresh()
           return
         }
@@ -1119,6 +1344,18 @@ export function GroupTicketsWorkbenchClient({
           type: "success",
         })
         setDeleteTarget(null)
+        if (isServerPaginated) {
+          void runServerQuery({
+            page: serverMeta.page,
+            search: searchQuery,
+            category: categoryFilter,
+            originCode: originFilter,
+            airlineName: airlineFilter,
+            ticketStatus: statusFilter,
+            visibility: visibilityFilter,
+            supplierId: supplierFilter,
+          })
+        }
         router.refresh()
       },
       onError: (err) => {
@@ -1136,7 +1373,9 @@ export function GroupTicketsWorkbenchClient({
     () => [
       ticketColumnHelper.accessor(
         (row): unknown =>
-          `${row.outboundDate} ${row.returnDate ?? ""} ${row.ticketCode}`,
+          `${row.outboundDate} ${row.returnDate ?? ""} ${
+            isSuperAdmin ? row.ticketCode : maskPublicVendorCode(row.ticketCode)
+          }`,
         {
           id: "outboundDate",
           sortFn: (rowA, rowB) =>
@@ -1148,6 +1387,9 @@ export function GroupTicketsWorkbenchClient({
           ),
           cell: ({ row }) => {
             const t = row.original
+            const displayTicketCode = isSuperAdmin
+              ? t.ticketCode
+              : maskPublicVendorCode(t.ticketCode)
             return (
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-1.5">
@@ -1170,7 +1412,7 @@ export function GroupTicketsWorkbenchClient({
                   </span>
                 )}
                 <span className="font-mono text-[10px] text-muted-foreground">
-                  {t.ticketCode}
+                  {displayTicketCode}
                 </span>
               </div>
             )
@@ -1455,7 +1697,7 @@ export function GroupTicketsWorkbenchClient({
                         setDialogSession((n) => n + 1)
                         setDialogOpen(true)
                       }}
-                      className="cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="cursor-pointer text-muted-foreground hover:text-foreground active:bg-secondary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Edit2 className="size-3.5" aria-hidden="true" />
                     </Button>
@@ -1466,7 +1708,7 @@ export function GroupTicketsWorkbenchClient({
                       variant="ghost"
                       aria-label={`Delete ticket ${t.ticketCode}`}
                       onClick={() => setDeleteTarget(t)}
-                      className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="cursor-pointer text-status-danger hover:bg-status-danger-bg hover:text-status-danger active:bg-status-danger-bg/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Trash2 className="size-3.5" aria-hidden="true" />
                     </Button>
@@ -1503,13 +1745,15 @@ export function GroupTicketsWorkbenchClient({
             {notice.text}
           </AlertDescription>
           <AlertAction>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => setNotice(null)}
-              className="cursor-pointer text-xs font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="cursor-pointer text-xs font-semibold underline"
             >
               Dismiss
-            </button>
+            </Button>
           </AlertAction>
         </Alert>
       )}
@@ -1521,6 +1765,18 @@ export function GroupTicketsWorkbenchClient({
           onValueChange={(value) => {
             if (typeof value === "string") {
               setCategoryFilter(value)
+              if (isServerPaginated) {
+                void runServerQuery({
+                  page: 1,
+                  search: searchQuery,
+                  category: value,
+                  originCode: originFilter,
+                  airlineName: airlineFilter,
+                  ticketStatus: statusFilter,
+                  visibility: visibilityFilter,
+                  supplierId: supplierFilter,
+                })
+              }
             }
           }}
         >
@@ -1544,21 +1800,29 @@ export function GroupTicketsWorkbenchClient({
           </TabsList>
         </Tabs>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {isFetchingPage && (
+            <Loader2
+              className="size-3.5 animate-spin text-primary motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          )}
           <span>
             <span className="font-mono font-semibold text-foreground tabular-nums">
-              {filteredTickets.length.toLocaleString("en-PK")}
+              {totalDisplayCount.toLocaleString("en-PK")}
             </span>{" "}
             blocks
           </span>
           {hasActiveFilters && (
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="xs"
               onClick={resetAllFilters}
-              className="cursor-pointer font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="cursor-pointer px-1 text-xs font-semibold text-primary underline"
             >
               Clear
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -1568,12 +1832,14 @@ export function GroupTicketsWorkbenchClient({
         data={filteredTickets}
         columns={columns}
         getRowId={(row) => row.id}
+        enableSearch={!isServerPaginated}
+        enablePagination={!isServerPaginated}
         searchPlaceholder="Search flight #, sector, ticket code, airline…"
         defaultPageSize={20}
         pageSizeOptions={[20, 50, 100]}
         initialSorting={[{ id: "outboundDate", desc: false }]}
         emptyTitle="No group ticket blocks match your filters"
-        emptyDescription="Clear active filters or add a manual airline seat block."
+        emptyDescription="Switch status (Active / Hidden / All), clear active filters, or add a manual airline seat block."
         emptyAction={
           hasActiveFilters ? (
             <Button
@@ -1589,11 +1855,94 @@ export function GroupTicketsWorkbenchClient({
         }
         toolbarSlot={
           <div className="flex flex-wrap items-center gap-2">
+            {isServerPaginated && (
+              <InputGroup className="h-8 w-full bg-card sm:w-64">
+                <InputGroupAddon align="inline-start">
+                  <Search aria-hidden="true" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  placeholder="Search flight #, sector, ticket code…"
+                  aria-label="Search flight #, sector, ticket code, airline"
+                  className="text-xs"
+                />
+                {searchQuery && (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      aria-label="Clear ticket search"
+                      onClick={() => handleSearchChange("")}
+                    >
+                      <X aria-hidden="true" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                )}
+              </InputGroup>
+            )}
+
+            <div
+              role="group"
+              aria-label="Filter tickets by status"
+              className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-border bg-secondary/70 p-0.5"
+            >
+              {TICKET_STATUS_PILLS.map((opt) => {
+                const active = visibilityFilter === opt.value
+                return (
+                  <Button
+                    key={opt.value}
+                    type="button"
+                    size="xs"
+                    variant={active ? "default" : "ghost"}
+                    aria-pressed={active}
+                    disabled={isFetchingPage}
+                    onClick={() => {
+                      setVisibilityFilter(opt.value)
+                      if (isServerPaginated) {
+                        void runServerQuery({
+                          page: 1,
+                          search: searchQuery,
+                          category: categoryFilter,
+                          originCode: originFilter,
+                          airlineName: airlineFilter,
+                          ticketStatus: statusFilter,
+                          visibility: opt.value,
+                          supplierId: supplierFilter,
+                        })
+                      }
+                    }}
+                    className={cn(
+                      "h-6.5 cursor-pointer px-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50",
+                      active
+                        ? "bg-primary text-primary-foreground shadow-2xs active:bg-primary/85"
+                        : "text-foreground hover:bg-background/80 active:bg-background/60"
+                    )}
+                  >
+                    {opt.label}
+                  </Button>
+                )
+              })}
+            </div>
+
             <Select
               items={originSelectItems}
               value={originFilter}
               onValueChange={(value) => {
-                if (value !== null) setOriginFilter(value)
+                if (value !== null) {
+                  setOriginFilter(value)
+                  if (isServerPaginated) {
+                    void runServerQuery({
+                      page: 1,
+                      search: searchQuery,
+                      category: categoryFilter,
+                      originCode: value,
+                      airlineName: airlineFilter,
+                      ticketStatus: statusFilter,
+                      visibility: visibilityFilter,
+                      supplierId: supplierFilter,
+                    })
+                  }
+                }
               }}
             >
               <SelectTrigger
@@ -1618,7 +1967,21 @@ export function GroupTicketsWorkbenchClient({
               items={airlineSelectItems}
               value={airlineFilter}
               onValueChange={(value) => {
-                if (value !== null) setAirlineFilter(value)
+                if (value !== null) {
+                  setAirlineFilter(value)
+                  if (isServerPaginated) {
+                    void runServerQuery({
+                      page: 1,
+                      search: searchQuery,
+                      category: categoryFilter,
+                      originCode: originFilter,
+                      airlineName: value,
+                      ticketStatus: statusFilter,
+                      visibility: visibilityFilter,
+                      supplierId: supplierFilter,
+                    })
+                  }
+                }
               }}
             >
               <SelectTrigger
@@ -1643,7 +2006,21 @@ export function GroupTicketsWorkbenchClient({
               items={STATUS_FILTER_ITEMS}
               value={statusFilter}
               onValueChange={(value) => {
-                if (value !== null) setStatusFilter(value)
+                if (value !== null) {
+                  setStatusFilter(value)
+                  if (isServerPaginated) {
+                    void runServerQuery({
+                      page: 1,
+                      search: searchQuery,
+                      category: categoryFilter,
+                      originCode: originFilter,
+                      airlineName: airlineFilter,
+                      ticketStatus: value,
+                      visibility: visibilityFilter,
+                      supplierId: supplierFilter,
+                    })
+                  }
+                }
               }}
             >
               <SelectTrigger
@@ -1664,39 +2041,26 @@ export function GroupTicketsWorkbenchClient({
               </SelectContent>
             </Select>
 
-            <Select
-              items={VISIBILITY_FILTER_ITEMS}
-              value={visibilityFilter}
-              onValueChange={(value) => {
-                if (value === "all" || value === "live" || value === "hidden") {
-                  setVisibilityFilter(value)
-                }
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                aria-label="Filter by visibility"
-                className="cursor-pointer bg-card text-xs font-medium"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {VISIBILITY_FILTER_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-
             {isSuperAdmin && (
               <Select
                 items={supplierSelectItems}
                 value={supplierFilter}
                 onValueChange={(value) => {
-                  if (value !== null) setSupplierFilter(value)
+                  if (value !== null) {
+                    setSupplierFilter(value)
+                    if (isServerPaginated) {
+                      void runServerQuery({
+                        page: 1,
+                        search: searchQuery,
+                        category: categoryFilter,
+                        originCode: originFilter,
+                        airlineName: airlineFilter,
+                        ticketStatus: statusFilter,
+                        visibility: visibilityFilter,
+                        supplierId: value,
+                      })
+                    }
+                  }
                 }}
               >
                 <SelectTrigger
@@ -1729,7 +2093,7 @@ export function GroupTicketsWorkbenchClient({
                 setDialogSession((n) => n + 1)
                 setDialogOpen(true)
               }}
-              className="h-8 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="h-8 cursor-pointer gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 active:bg-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="size-3.5 text-gold" aria-hidden="true" />
               <span>New Ticket Block</span>
@@ -1737,6 +2101,95 @@ export function GroupTicketsWorkbenchClient({
           ) : undefined
         }
       />
+
+      {isServerPaginated && serverMeta.totalCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-2xs">
+          <span className="text-muted-foreground">
+            Page{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {serverMeta.page}
+            </span>{" "}
+            of{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {serverMeta.totalPages}
+            </span>{" "}
+            · Showing{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {((serverMeta.page - 1) * serverMeta.pageSize + 1).toLocaleString(
+                "en-PK"
+              )}
+            </span>{" "}
+            to{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {Math.min(
+                serverMeta.page * serverMeta.pageSize,
+                serverMeta.totalCount
+              ).toLocaleString("en-PK")}
+            </span>{" "}
+            of{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {serverMeta.totalCount.toLocaleString("en-PK")}
+            </span>{" "}
+            ticket blocks
+          </span>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={serverMeta.page <= 1 || isFetchingPage}
+              onClick={() =>
+                void runServerQuery({
+                  page: Math.max(1, serverMeta.page - 1),
+                  search: searchQuery,
+                  category: categoryFilter,
+                  originCode: originFilter,
+                  airlineName: airlineFilter,
+                  ticketStatus: statusFilter,
+                  visibility: visibilityFilter,
+                  supplierId: supplierFilter,
+                })
+              }
+              className="cursor-pointer gap-1 text-xs active:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ChevronLeft className="size-3.5" aria-hidden="true" />
+              <span>Prev</span>
+            </Button>
+            <span className="text-xs font-semibold text-foreground">
+              <span className="font-mono tabular-nums">{serverMeta.page}</span>{" "}
+              /{" "}
+              <span className="font-mono tabular-nums">
+                {serverMeta.totalPages}
+              </span>
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={
+                serverMeta.page >= serverMeta.totalPages || isFetchingPage
+              }
+              onClick={() =>
+                void runServerQuery({
+                  page: Math.min(serverMeta.totalPages, serverMeta.page + 1),
+                  search: searchQuery,
+                  category: categoryFilter,
+                  originCode: originFilter,
+                  airlineName: airlineFilter,
+                  ticketStatus: statusFilter,
+                  visibility: visibilityFilter,
+                  supplierId: supplierFilter,
+                })
+              }
+              className="cursor-pointer gap-1 text-xs active:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span>Next</span>
+              <ChevronRight className="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {isSuperAdmin && (
         <>
@@ -1769,6 +2222,18 @@ export function GroupTicketsWorkbenchClient({
                     description: savedText,
                     type: "success",
                   })
+                  if (isServerPaginated) {
+                    void runServerQuery({
+                      page: serverMeta.page,
+                      search: searchQuery,
+                      category: categoryFilter,
+                      originCode: originFilter,
+                      airlineName: airlineFilter,
+                      ticketStatus: statusFilter,
+                      visibility: visibilityFilter,
+                      supplierId: supplierFilter,
+                    })
+                  }
                   router.refresh()
                 }}
               />

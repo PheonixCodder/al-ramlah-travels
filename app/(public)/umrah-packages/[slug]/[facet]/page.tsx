@@ -49,6 +49,7 @@ export function generateStaticParams(): Array<{
 
 export interface UmrahSlugFacetPageProps {
   params: Promise<{ slug?: string; facet?: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
 export async function generateMetadata({
@@ -70,6 +71,7 @@ export async function generateMetadata({
 
 export default async function UmrahPackagesSlugFacetPage({
   params,
+  searchParams,
 }: UmrahSlugFacetPageProps) {
   const resolved = await params
   const citySlug = extractFromCitySlug(resolved?.slug)
@@ -77,7 +79,8 @@ export default async function UmrahPackagesSlugFacetPage({
     notFound()
   }
 
-  const parsedFilters = parseUmrahBoardSearchParams({})
+  const rawSearchParams = searchParams ? await searchParams : {}
+  const parsedFilters = parseUmrahBoardSearchParams(rawSearchParams)
   const [data, company] = await Promise.all([
     getUmrahFacetPageData(citySlug, resolved?.facet ?? "", parsedFilters),
     getCachedCompanyInfo(),

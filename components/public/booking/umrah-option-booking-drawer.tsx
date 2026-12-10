@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useMemo, useState } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
@@ -15,6 +16,8 @@ import {
   CheckCircle2,
   Copy,
   FileUp,
+  Gift,
+  MapPin,
   MessageCircle,
   Minus,
   Plus,
@@ -33,6 +36,8 @@ import {
   normalizePublicPhone,
   toWaMeUrl,
 } from "@/components/public/public-utils"
+import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
+import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -98,6 +103,140 @@ const ROOM_TIER_META: ReadonlyArray<{
   { key: "triple", label: "Triple", bedsLabel: "3-Bed Room" },
   { key: "double", label: "Double", bedsLabel: "2-Bed Room" },
 ]
+
+function sanitizeDrawerThumbnailUrl(
+  rawUrl: string | null | undefined
+): string | null {
+  if (typeof rawUrl !== "string") return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed || trimmed.includes("images.unsplash.com")) return null
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === "https:" ? trimmed : null
+  } catch {
+    return null
+  }
+}
+
+function sanitizeDrawerAirlineIata(
+  iataCode: string | null | undefined,
+  airlineName: string | null | undefined
+): string | null {
+  const cleaned = (iataCode ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase()
+  if (cleaned.length >= 2 && cleaned.length <= 3) {
+    return cleaned
+  }
+  const tokens = (airlineName ?? "").trim().split(/\s+/).filter(Boolean)
+  if (tokens.length >= 2) {
+    return `${tokens[0]![0] ?? ""}${tokens[1]![0] ?? ""}`.toUpperCase() || null
+  }
+  const fallback = (airlineName ?? "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 2)
+    .toUpperCase()
+  return fallback.length >= 2 ? fallback : null
+}
+
+interface DrawerHotelSummaryProps {
+  city: "makkah" | "madinah"
+  cityLabel: "Makkah" | "Madinah"
+  hotelName: string
+  nights: number
+  stars: number | null
+  distanceLabel: string | null
+  hotelSlug?: string | null
+  hotelImageUrl?: string | null
+  googleMapsUrl?: string | null
+  orSimilar?: boolean
+}
+
+function DrawerHotelSummary({
+  city,
+  cityLabel,
+  hotelName,
+  nights,
+  stars,
+  distanceLabel,
+  hotelSlug,
+  hotelImageUrl,
+  googleMapsUrl,
+  orSimilar,
+}: DrawerHotelSummaryProps): React.ReactElement {
+  const thumbUrl = sanitizeDrawerThumbnailUrl(hotelImageUrl)
+  const safeMapUrl = sanitizeGoogleMapsUrl(googleMapsUrl)
+  const cleanSlug = hotelSlug?.trim()
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5 font-semibold text-primary">
+        <Building2 className="size-3.5 text-gold-text" aria-hidden="true" />
+        <span>{cityLabel}</span>
+        <span className="font-mono text-muted-foreground tabular-nums">
+          ({nights}N)
+        </span>
+      </div>
+      <div className="flex items-start gap-2.5">
+        {thumbUrl ? (
+          <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
+            <Image
+              src={thumbUrl}
+              alt={hotelName}
+              fill
+              sizes="48px"
+              unoptimized={shouldBypassNextImageOptimization(thumbUrl)}
+              className="object-cover"
+            />
+          </div>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {cleanSlug ? (
+              <Link
+                href={`/hotels/${city}/${encodeURIComponent(cleanSlug)}`}
+                className="font-semibold text-primary underline decoration-gold-text/45 underline-offset-2 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+              >
+                {hotelName}
+              </Link>
+            ) : (
+              <span className="font-semibold text-foreground">{hotelName}</span>
+            )}
+            {orSimilar ? (
+              <span className="rounded bg-card px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                or similar
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+            {stars ? (
+              <span className="inline-flex items-center gap-0.5 font-mono text-gold-text tabular-nums">
+                <Star className="size-3 fill-current" aria-hidden="true" />
+                {stars}
+              </span>
+            ) : null}
+            {distanceLabel ? <span>{distanceLabel}</span> : null}
+            {safeMapUrl ? (
+              <a
+                href={safeMapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${hotelName} on Google Maps`}
+                className="inline-flex min-h-5 items-center gap-0.5 rounded px-1 font-semibold text-primary transition-colors hover:bg-card hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+              >
+                <MapPin
+                  className="size-3 shrink-0 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Map</span>
+              </a>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function createSubmissionId(): string {
   if (
@@ -276,7 +415,7 @@ export function UmrahOptionBookingDrawer({
   const [specialRequests, setSpecialRequests] = useState("")
   const [honeypot, setHoneypot] = useState("")
 
-  const formResetKey = `${open ? "1" : "0"}:${flight?.packageId ?? ""}:${flight?.departureId ?? ""}:${option?.optionCode ?? ""}:${initialRoomType ?? ""}`
+  const formResetKey = `${open ? "1" : "0"}:${option?.sourcePackageId ?? flight?.packageId ?? ""}:${option?.sourceDepartureId ?? flight?.departureId ?? ""}:${option?.optionCode ?? ""}:${initialRoomType ?? ""}`
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -425,6 +564,7 @@ function UmrahOptionBookingForm({
       seatsRemaining
 
   const infantUnitPkr = option.infantPricePkr ?? flight.infantPricePkr ?? 0
+  const hasUnpricedInfant = infants > 0 && infantUnitPkr <= 0
   const bedsSubtotalPkr = isTierBookable
     ? hotelBedCount * activeTier.pricePkr
     : 0
@@ -503,6 +643,12 @@ function UmrahOptionBookingForm({
     }
   }
 
+  const targetPackageId = option.sourcePackageId ?? flight.packageId
+  const targetDepartureId =
+    option.sourcePackageId && option.sourcePackageId !== flight.packageId
+      ? (option.sourceDepartureId ?? null)
+      : (option.sourceDepartureId ?? flight.departureId)
+
   const bookingMutation = useMutation(
     {
       mutationFn: async (values: UmrahOptionBookingFormValues) => {
@@ -512,8 +658,8 @@ function UmrahOptionBookingForm({
         const attribution = readStoredAttribution()
         return createInstantCatalogBookingAction({
           kind: "umrah_package",
-          packageId: flight.packageId,
-          departureId: flight.departureId,
+          packageId: targetPackageId,
+          departureId: targetDepartureId,
           optionCode: option.optionCode,
           roomType: values.roomType,
           adults: values.adults,
@@ -622,6 +768,18 @@ function UmrahOptionBookingForm({
     flight.airlineName,
     flight.airlineIataCode
   )
+  const safeAirlineIata = sanitizeDrawerAirlineIata(
+    flight.airlineIataCode,
+    shortAirline
+  )
+  const drawerServiceInclusions = [
+    flight.includesVisa ? "Saudi E-Visa" : null,
+    flight.includesTransport ? "Ground Transfers" : null,
+    flight.includesZiyarat ? "Ziyarat" : null,
+  ].filter((item): item is string => Boolean(item))
+  const drawerGiftedInclusions = (flight.giftedInclusions ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean)
 
   const inquiryWhatsappHref = useMemo(() => {
     const hotelLabel = madinahHotelLabel
@@ -725,12 +883,20 @@ function UmrahOptionBookingForm({
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 border-t border-border pt-2.5">
                 <span className="font-semibold text-foreground">
-                  Agreed Total (PKR)
+                  {hasUnpricedInfant
+                    ? "Est. Base Total (Excl. Infant)"
+                    : "Agreed Total (PKR)"}
                 </span>
                 <span className="font-mono text-lg font-bold text-primary tabular-nums">
                   {formatPkr(confirmation.agreedTotalPkr ?? totalAgreedPkr)}
                 </span>
               </div>
+              {hasUnpricedInfant ? (
+                <p className="font-semibold text-gold-text">
+                  Excl. On-Request Infant Fare: Pending Concierge Quote before
+                  deposit.
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -887,7 +1053,7 @@ function UmrahOptionBookingForm({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                 <div className="flex items-center gap-2 font-semibold text-foreground">
                   <AirlineLogo
-                    iataCode={flight.airlineIataCode}
+                    iataCode={safeAirlineIata}
                     airlineName={shortAirline}
                     logoUrl={flight.airlineLogoUrl}
                     size="xs"
@@ -922,64 +1088,59 @@ function UmrahOptionBookingForm({
             ) : null}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-1.5 font-semibold text-primary">
-                  <Building2
-                    className="size-3.5 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>Makkah</span>
-                  <span className="font-mono text-muted-foreground tabular-nums">
-                    ({option.makkahNights}N)
-                  </span>
-                </div>
-                <span className="font-semibold text-foreground">
-                  {makkahHotelLabel}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                  {option.makkahStars ? (
-                    <span className="inline-flex items-center gap-0.5 font-mono text-gold-text tabular-nums">
-                      <Star
-                        className="size-3 fill-current"
-                        aria-hidden="true"
-                      />
-                      {option.makkahStars}
-                    </span>
-                  ) : null}
-                  <span>{option.makkahDistanceLabel}</span>
-                </div>
-              </div>
+              <DrawerHotelSummary
+                city="makkah"
+                cityLabel="Makkah"
+                hotelName={makkahHotelLabel}
+                nights={option.makkahNights}
+                stars={option.makkahStars}
+                distanceLabel={option.makkahDistanceLabel}
+                hotelSlug={option.makkahHotelSlug}
+                hotelImageUrl={option.makkahHotelImageUrl}
+                googleMapsUrl={option.makkahGoogleMapsUrl}
+                orSimilar={option.orSimilar}
+              />
 
               {option.madinahHotelName ? (
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center gap-1.5 font-semibold text-primary">
-                    <Building2
-                      className="size-3.5 text-gold-text"
-                      aria-hidden="true"
-                    />
-                    <span>Madinah</span>
-                    <span className="font-mono text-muted-foreground tabular-nums">
-                      ({option.madinahNights}N)
-                    </span>
-                  </div>
-                  <span className="font-semibold text-foreground">
-                    {madinahHotelLabel}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                    {option.madinahStars ? (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-gold-text tabular-nums">
-                        <Star
-                          className="size-3 fill-current"
-                          aria-hidden="true"
-                        />
-                        {option.madinahStars}
-                      </span>
-                    ) : null}
-                    <span>{option.madinahDistanceLabel}</span>
-                  </div>
-                </div>
+                <DrawerHotelSummary
+                  city="madinah"
+                  cityLabel="Madinah"
+                  hotelName={madinahHotelLabel}
+                  nights={option.madinahNights}
+                  stars={option.madinahStars}
+                  distanceLabel={option.madinahDistanceLabel}
+                  hotelSlug={option.madinahHotelSlug}
+                  hotelImageUrl={option.madinahHotelImageUrl}
+                  googleMapsUrl={option.madinahGoogleMapsUrl}
+                />
               ) : null}
             </div>
+
+            {drawerServiceInclusions.length > 0 ||
+            drawerGiftedInclusions.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-border/80 pt-2">
+                {drawerServiceInclusions.map((inc) => (
+                  <span
+                    key={inc}
+                    className="rounded-md bg-card px-2 py-0.5 text-[11px] font-medium text-foreground"
+                  >
+                    {inc}
+                  </span>
+                ))}
+                {drawerGiftedInclusions.map((gift) => (
+                  <span
+                    key={gift}
+                    className="inline-flex items-center gap-1 rounded-md border border-gold-border/60 bg-accent/65 px-2 py-0.5 text-[11px] font-semibold text-primary"
+                  >
+                    <Gift
+                      className="size-3 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <span>{gift}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           {/* Room Tier Selector Pills */}
@@ -1401,10 +1562,10 @@ function UmrahOptionBookingForm({
                 {infants > 0 ? (
                   <div className="flex items-center justify-between gap-2 text-muted-foreground">
                     <span>
-                      {infants} Infant{infants === 1 ? "" : "s"} (0 beds) ×{" "}
-                      {infantUnitPkr > 0
-                        ? formatPkr(infantUnitPkr)
-                        : "On Request"}
+                      {infants} Infant{infants === 1 ? "" : "s"} (0 beds){" "}
+                      {hasUnpricedInfant
+                        ? "(Excl. On-Request Infant Fare)"
+                        : `× ${formatPkr(infantUnitPkr)}`}
                     </span>
                     <span className="font-mono font-semibold text-foreground tabular-nums">
                       {infantUnitPkr > 0
@@ -1415,12 +1576,28 @@ function UmrahOptionBookingForm({
                 ) : null}
                 <div className="mt-1 flex items-center justify-between gap-2 border-t border-gold-border/60 pt-2">
                   <span className="font-bold text-primary">
-                    Total Agreed PKR
+                    {hasUnpricedInfant
+                      ? "Est. Base Total (Excl. Infant)"
+                      : "Total Agreed PKR"}
                   </span>
                   <span className="font-mono text-lg font-bold text-primary tabular-nums">
                     {formatPkr(totalAgreedPkr)}
                   </span>
                 </div>
+                {hasUnpricedInfant ? (
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="font-semibold text-gold-text">
+                      Excl. On-Request Infant Fare (concierge confirmation
+                      required)
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className="border-gold-border bg-card text-xs font-semibold text-foreground"
+                    >
+                      Pending Concierge Quote
+                    </Badge>
+                  </div>
+                ) : null}
               </>
             ) : (
               <div className="flex items-center justify-between gap-2">
@@ -1634,7 +1811,11 @@ function UmrahOptionBookingForm({
                     <span>Confirming Booking…</span>
                   </>
                 ) : (
-                  <span>Confirm Reservation ({formatPkr(totalAgreedPkr)})</span>
+                  <span>
+                    {hasUnpricedInfant
+                      ? `Request Concierge Quote (${formatPkr(totalAgreedPkr)} Excl. Infant)`
+                      : `Confirm Reservation (${formatPkr(totalAgreedPkr)})`}
+                  </span>
                 )}
               </Button>
             </FieldGroup>

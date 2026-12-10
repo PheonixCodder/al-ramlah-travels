@@ -20,11 +20,14 @@ import * as applicationsActions from "../../app/actions/applications"
 import * as catalogActions from "../../app/actions/catalog"
 import * as cmsActions from "../../app/actions/cms"
 import * as commandLookupActions from "../../app/actions/command-lookup"
+import * as googleReviewOutreachActions from "../../app/actions/google-review-outreach"
 import * as groupsActions from "../../app/actions/groups"
 import * as pilgrimDocumentsActions from "../../app/actions/pilgrim-documents"
 import * as publicBookingActions from "../../app/actions/public-booking"
 import * as quotesActions from "../../app/actions/quotes"
+import * as seoSocialSpotlightActions from "../../app/actions/seo-social-spotlight"
 import * as socialSchedulerActions from "../../app/actions/social-scheduler"
+import * as studioQueriesActions from "../../app/actions/studio-queries"
 import * as triggerRealtimeActions from "../../app/actions/trigger-realtime"
 import * as vendorSyncActions from "../../app/actions/vendor-sync"
 import { POST as vendorSyncPostHandler } from "../../app/api/admin/vendor-sync/route"
@@ -57,11 +60,14 @@ const ACTION_MODULES: Record<string, Record<string, unknown>> = {
   "catalog.ts": catalogActions,
   "cms.ts": cmsActions,
   "command-lookup.ts": commandLookupActions,
+  "google-review-outreach.ts": googleReviewOutreachActions,
   "groups.ts": groupsActions,
   "pilgrim-documents.ts": pilgrimDocumentsActions,
   "public-booking.ts": publicBookingActions,
   "quotes.ts": quotesActions,
+  "seo-social-spotlight.ts": seoSocialSpotlightActions,
   "social-scheduler.ts": socialSchedulerActions,
+  "studio-queries.ts": studioQueriesActions,
   "trigger-realtime.ts": triggerRealtimeActions,
   "vendor-sync.ts": vendorSyncActions,
 }
@@ -334,6 +340,8 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
   it("blocks active staff role from invoking super_admin-only mutations and exports across all hubs (T-075)", async () => {
     const superAdminOnlyTargets: Array<{ id: string; fn: GenericActionFn }> = [
       { id: "catalog.ts:upsertHotel", fn: catalogActions.upsertHotel as GenericActionFn },
+      { id: "catalog.ts:mergeHotelsAction", fn: catalogActions.mergeHotelsAction as GenericActionFn },
+      { id: "catalog.ts:swapCatalogEntityOrderAction", fn: catalogActions.swapCatalogEntityOrderAction as GenericActionFn },
       { id: "catalog.ts:updateVisaRate", fn: catalogActions.updateVisaRate as GenericActionFn },
       { id: "catalog.ts:updateSarToPkrRate", fn: catalogActions.updateSarToPkrRate as GenericActionFn },
       { id: "catalog.ts:updateAgencySettings", fn: catalogActions.updateAgencySettings as GenericActionFn },
@@ -363,9 +371,12 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
       { id: "social-scheduler.ts:deleteSocialIntegrationAction", fn: socialSchedulerActions.deleteSocialIntegrationAction as GenericActionFn },
       { id: "vendor-sync.ts:importVendorSyncPayloadAction", fn: vendorSyncActions.importVendorSyncPayloadAction as GenericActionFn },
       { id: "vendor-sync.ts:updateSupplierMarkupAndRecalculateAction", fn: vendorSyncActions.updateSupplierMarkupAndRecalculateAction as GenericActionFn },
+      { id: "vendor-sync.ts:toggleInventoryActiveAction", fn: vendorSyncActions.toggleInventoryActiveAction as GenericActionFn },
       { id: "vendor-sync.ts:curateAndPublishStagedFlightGroupAction", fn: vendorSyncActions.curateAndPublishStagedFlightGroupAction as GenericActionFn },
       { id: "vendor-sync.ts:publishStagedGroupTicketsAction", fn: vendorSyncActions.publishStagedGroupTicketsAction as GenericActionFn },
       { id: "vendor-sync.ts:dismissVendorSyncItemsAction", fn: vendorSyncActions.dismissVendorSyncItemsAction as GenericActionFn },
+      { id: "studio-queries.ts:loadStagedVendorSyncItemsPage", fn: studioQueriesActions.loadStagedVendorSyncItemsPage as GenericActionFn },
+      { id: "studio-queries.ts:queryStagedVendorSyncItemsAction", fn: studioQueriesActions.queryStagedVendorSyncItemsAction as GenericActionFn },
       { id: "pilgrim-documents.ts:setTravellerExpiryOverrideAction", fn: pilgrimDocumentsActions.setTravellerExpiryOverrideAction as GenericActionFn },
       { id: "pilgrim-documents.ts:rotateDocumentPortalTokenAction", fn: pilgrimDocumentsActions.rotateDocumentPortalTokenAction as GenericActionFn },
     ]
@@ -393,6 +404,31 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
     )) as { success: boolean; error?: string }
     expect(staffAllowedRes2.success).toBe(false)
     expect(staffAllowedRes2.error ?? "").not.toMatch(AUTH_REJECTION_PATTERN)
+
+    // Spec 0048 (`E-058`) Studio server-paginated loaders & actions: active staff passes requireAdmin()
+    const staffStudioPkgsRes = (await runServerActionAs(activeStaffCookie, () =>
+      studioQueriesActions.queryStudioPackagesPageAction({ page: 0 })
+    )) as { success: boolean; error?: string }
+    expect(staffStudioPkgsRes.success).toBe(false)
+    expect(staffStudioPkgsRes.error ?? "").not.toMatch(AUTH_REJECTION_PATTERN)
+
+    const staffStudioTicketsRes = (await runServerActionAs(activeStaffCookie, () =>
+      studioQueriesActions.queryStudioTicketsPageAction({ page: 0 })
+    )) as { success: boolean; error?: string }
+    expect(staffStudioTicketsRes.success).toBe(false)
+    expect(staffStudioTicketsRes.error ?? "").not.toMatch(AUTH_REJECTION_PATTERN)
+
+    await expect(
+      runServerActionAs(activeStaffCookie, () =>
+        studioQueriesActions.loadStudioPackagesPage({ page: 0 })
+      )
+    ).rejects.toThrow(/^(?!.*(?:Authentication required|Unauthorized|Forbidden|Super Admin)).*$/i)
+
+    await expect(
+      runServerActionAs(activeStaffCookie, () =>
+        studioQueriesActions.loadStudioTicketsPage({ page: 0 })
+      )
+    ).rejects.toThrow(/^(?!.*(?:Authentication required|Unauthorized|Forbidden|Super Admin)).*$/i)
   })
 
   it("enforces auth, bearer token, and MIME/extension security gates on /api/auth, /api/health, /api/uploads/*, /api/media/*, and /api/admin/vendor-sync", async () => {

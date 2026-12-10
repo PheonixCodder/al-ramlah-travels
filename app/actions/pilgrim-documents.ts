@@ -322,18 +322,17 @@ async function queryVerifiedPaidSumPkr(
   executor: DbOrTx,
   applicationId: string
 ): Promise<number> {
-  const [paidSumRow] = await executor
+  const paymentRows = await executor
     .select({
-      verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+      amountPkr: schema.applicationPayments.amountPkr,
+      entryType: schema.applicationPayments.entryType,
+      verifiedAt: schema.applicationPayments.verifiedAt,
+      voidedAt: schema.applicationPayments.voidedAt,
     })
     .from(schema.applicationPayments)
-    .where(
-      and(
-        eq(schema.applicationPayments.applicationId, applicationId),
-        sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-      )
-    )
-  return Number(paidSumRow?.verifiedTotal ?? 0)
+    .where(eq(schema.applicationPayments.applicationId, applicationId))
+
+  return summarizeLedgerEntries(paymentRows).netVerifiedPaidPkr
 }
 
 async function queryApplicationPaymentStatus(

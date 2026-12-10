@@ -395,6 +395,7 @@ import {
   computeSyncedTotalSeats,
   computeVendorInfantRetailPricePkr,
   ingestVendorSyncPayloadTx,
+  resolveCommissionDeductionPkr,
   resolveUpskyCommissionDeductionPkr,
 } from "@/lib/domain/vendor-sync"
 import {
@@ -644,7 +645,7 @@ describe("Spec 0036 AC-1: Migration 0010, Studio multiHotelOptions & Vendor Sync
       soldOutByVendor: false,
     })
 
-    // Upstream vendor drops 25 -> 18 with 5 booked: delta = -7 -> totalSeats = 18
+    // Upstream vendor drops 25 -> 18 with 5 booked: totalSeats = booked + vendorSeats = 23 (zero double-subtraction, E-003)
     expect(
       computeSyncedTotalSeats({
         existingTotalSeats: 25,
@@ -653,8 +654,34 @@ describe("Spec 0036 AC-1: Migration 0010, Studio multiHotelOptions & Vendor Sync
         nextVendorSeatsAvailable: 18,
       })
     ).toEqual({
-      totalSeats: 18,
+      totalSeats: 23,
       vendorReportedSeats: 18,
+      soldOutByVendor: false,
+    })
+
+    // Zero +1 phantom seat bounce across >0 -> 0 -> >0 sold-out transitions (E-003)
+    expect(
+      computeSyncedTotalSeats({
+        existingTotalSeats: 1,
+        bookedSeats: 0,
+        previousVendorReportedSeats: 0,
+        nextVendorSeatsAvailable: 10,
+      })
+    ).toEqual({
+      totalSeats: 10,
+      vendorReportedSeats: 10,
+      soldOutByVendor: false,
+    })
+    expect(
+      computeSyncedTotalSeats({
+        existingTotalSeats: 2,
+        bookedSeats: 2,
+        previousVendorReportedSeats: 0,
+        nextVendorSeatsAvailable: 10,
+      })
+    ).toEqual({
+      totalSeats: 12,
+      vendorReportedSeats: 10,
       soldOutByVendor: false,
     })
 
@@ -689,9 +716,15 @@ describe("Spec 0036 AC-1: Migration 0010, Studio multiHotelOptions & Vendor Sync
 
   it("honors dynamic UpSky commission deduction, preserves land_only isActive & curated overrides, protects custom markups, and updates matrix auto-packages in place", async () => {
     expect(
-      resolveUpskyCommissionDeductionPkr({ upskyCommissionDeductionPkr: 17_500 })
+      resolveUpskyCommissionDeductionPkr({ commissionDeductionPkr: 17_500 })
     ).toBe(17_500)
     expect(resolveUpskyCommissionDeductionPkr(undefined)).toBe(22_000)
+    expect(
+      resolveCommissionDeductionPkr({ commissionDeductionPkr: 0 }, "jinnah")
+    ).toBe(0)
+    expect(
+      resolveCommissionDeductionPkr({ commissionDeductionPkr: 15_000 }, "jinnah")
+    ).toBe(15_000)
 
     // 1. Ingest land_only existing inactive package + curated in-studio package
     const supplierRow = {
@@ -704,7 +737,7 @@ describe("Spec 0036 AC-1: Migration 0010, Studio multiHotelOptions & Vendor Sync
       umrahMarkupValue: 20_000,
       ticketMarkupMode: "fixed_pkr" as const,
       ticketMarkupValue: 4_000,
-      upskyCommissionDeductionPkr: 18_500,
+      commissionDeductionPkr: 0,
       autoUpdatePublishedOnSync: true,
       contactPerson: null,
       whatsappNumber: null,
@@ -747,6 +780,7 @@ describe("Spec 0036 AC-1: Migration 0010, Studio multiHotelOptions & Vendor Sync
     const pkgUpdatesFromSync: Array<{ id: string; set: Record<string, unknown> }> =
       []
     const fakeSyncTx = {
+      execute: async () => ({ rows: [] }),
       select: () => ({
         from: (table: unknown) => {
           const rows =
@@ -757,6 +791,8 @@ describe("Spec 0036 AC-1: Migration 0010, Studio multiHotelOptions & Vendor Sync
                 : []
           const chain = {
             where: () => chain,
+            orderBy: () => chain,
+            for: () => chain,
             limit: async () => rows.slice(0, 1),
             then: (resolve: (val: unknown[]) => void) => resolve(rows),
           }
@@ -898,7 +934,7 @@ describe("Spec 0036 AC-1: Migration 0010, Studio multiHotelOptions & Vendor Sync
             umrahMarkupValue: 20_000,
             ticketMarkupMode: "fixed_pkr",
             ticketMarkupValue: 4_000,
-            upskyCommissionDeductionPkr: 22_000,
+            commissionDeductionPkr: 22_000,
           },
         ]
       }

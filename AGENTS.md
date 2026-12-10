@@ -14,14 +14,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - **Language / Runtime**: TypeScript 5, Node 22+ LTS
 - **Framework**: Next.js 16.4.6+ (App Router, `output: "standalone"`), React 19.2.8 (deployed on Vercel / Docker Standalone)
-- **Database & ORM**: PostgreSQL 16 — dual-driver Drizzle ORM (`drizzle-orm`, `drizzle-kit`) over Neon Serverless (`@neondatabase/serverless`) in production and `node-postgres` (`pg.Pool`) for local Docker & CI (`35` tables, `41` enums, `27` SQL `CHECK` constraints across `9` schema modules, append-only `audit_logs` immutability trigger)
+- **Database & ORM**: PostgreSQL 16 — dual-driver Drizzle ORM (`drizzle-orm`, `drizzle-kit`) over Neon Serverless (`@neondatabase/serverless`) in production and `node-postgres` (`pg.Pool`) for local Docker & CI (`37` tables, `43` enums, `31` SQL `CHECK` constraints across `db/schema/`, append-only `audit_logs` immutability trigger)
 - **Authentication & Security**: Better Auth (`better-auth`) with disabled public sign-up (`403`), live DB `isActive` session revocation (`super_admin` and `staff` roles), PostgreSQL `rate_limit_buckets`, `v2:` HKDF-AES-256-GCM secret vault (`lib/security/vault.ts`), and PII-redacted structured logger (`lib/logger.ts`)
 - **Validation & UI**: Zod (`zod`), Tailwind CSS v4 (locked light Haramain palette in [DESIGN.md](DESIGN.md)), Base UI (`@base-ui/react`), shadcn/ui (`base-nova` preset in `components/ui/`), Lenis (`lenis`), GSAP (`gsap`, `@gsap/react`), Motion (`motion`), `@dnd-kit/*` (Kanban Desk), `cmdk` (`Cmd+K`), Recharts 3.8, Lucide React
 - **AI, Email, Media & Durable Jobs**: Vercel AI SDK (`ai`, `@openrouter/ai-sdk-provider` with Zero-Data-Retention `data_collection: "deny"`, `@ai-sdk/google`), Resend (`resend`, `@react-email/components` — `OD-02`), Trigger.dev Cloud v4 (`@trigger.dev/sdk` — `1` `schemaTask` + `5` PKT crons across `2` bounded queues), Cloudflare R2 (`@aws-sdk/client-s3` — public asset prefixes vs private signed `/api/media/[...key]` PII prefixes per `OD-06`), and `sharp` (`1080×1520` JPEG social normalizer)
 - **Messaging, Vendor Sync, Social & SEO/GEO Engines**:
-  - **Zero-Maintenance `wa.me` Deep Links & Direct Booking Ledger (`OD-12`, `Spec 0032`)**: Canonical E.164 normalization & sanitized `wa.me` links (`lib/phone.ts`), direct financials (`agreedTotalPkr`, `paymentStatus`) + `application_payments` on `applications`, standalone `group_tickets`, `quint`/`child_without_bed`/`land_only` Umrah packages, and multi-vendor MCP sync (`upsky_mcp`, `saer_mcp`, `tfc_mcp` → `vendor_sync_items`)
+  - **Zero-Maintenance `wa.me` Deep Links, Direct Booking Ledger & Drip Vendor Sync (`OD-12`, `OD-13`, `Spec 0032`, `Spec 0044`–`0048`)**: Canonical E.164 normalization & sanitized `wa.me` links (`lib/phone.ts`), direct financials (`agreedTotalPkr`, `paymentStatus`) + void/refund-netted `application_payments` on `applications`, standalone `group_tickets`, `quint`/`child_without_bed`/`land_only` Umrah packages, cross-vendor canonical flight & ticket dedup with `ART-` batch masking & server-paginated Studio/Staged Review Queue (`app/actions/studio-queries.ts`), canonical `hotels` (`hotel_aliases`, `vendor_catalog_rates`, `mergeHotelsAction`, `swapCatalogEntityOrderAction`), and single-runner anti-burst Two-Phase Drip Vendor MCP sync (`npm run vendor:sync` → `upsky_mcp`, `saer_mcp`, `tfc_mcp`, `jinnah_mcp` → `vendor_sync_items`, paused by default)
   - **Core 5 Social Scheduler (`OD-11`)**: Native `lib/social/*` OAuth & publishing across Instagram, Facebook Pages, YouTube, Google Business Profile v1 (`GBP_API_APPROVED`), and TikTok Content Posting v2 (`TIKTOK_DIRECT_POST_APPROVED`) with honest live-only analytics
-  - **Public Hub-and-Spoke SEO/GEO & Attribution (`Spec 0025`, `Spec 0032`)**: `20` indexable public route patterns (`app/(public)/**` incl. `/group-tickets`), `app/robots.ts`, `app/sitemap.ts`, `public/llms.txt`, `1200×630` `next/og` cards, penalty-free JSON-LD (`lib/seo/json-ld.ts`), wholesale-SAR/vendor-net-stripped public DTOs (`lib/seo/public-queries.ts`), `<Suspense>` builder URL prefill, and 7-column first-touch UTM attribution
+  - **Public Hub-and-Spoke SEO/GEO & Attribution (`Spec 0025`, `Spec 0032`, `Spec 0048`)**: `20` indexable public route patterns (`app/(public)/**` incl. `/group-tickets`, verified `/hotels/{makkah,madinah}/[hotelSlug]` spokes with Google Maps + `<HotelGalleryLightbox />`, `await searchParams` gateway/facet boards), `app/robots.ts`, unpaginated `getPublicUmrahMatrixSnapshot()` `app/sitemap.ts` + `revalidateInventorySeoPaths`, `public/llms.txt`, `1200×630` `next/og` cards, penalty-free JSON-LD (`lib/seo/json-ld.ts` w/ `geo`/`hasMap` & matrix range), wholesale-SAR/vendor-net-stripped public DTOs (`lib/seo/public-queries.ts`), `<Suspense>` builder URL prefill, and 7-column first-touch UTM attribution
 - **Package manager**: npm
 
 ## Build approach
@@ -43,7 +43,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ```bash
 npm ci                                                                              # Install dependencies
 npm run dev                                                                         # Development server
-npm run cdd:check                                                                   # Deterministic 7-gate CDD/SDD & link/design/scope verifier
+npm run cdd:check                                                                   # Deterministic 9-gate CDD/SDD, Content OS & Drizzle parity verifier
 npm run ui:lint -- app/(public)                                                     # Hallmark static anti-slop UI gate (sloplint.mjs)
 npm audit --omit=dev --audit-level=high                                             # Production CVE audit (0 critical/high)
 npx next typegen && npm run typecheck && npx tsc --noEmit -p tests/e2e/tsconfig.json # Strict TS checks
@@ -52,16 +52,17 @@ npm test                                                                        
 npm run test:e2e                                                                    # Playwright E2E + Axe WCAG 2.2 AA (J1–J26)
 npm run build                                                                       # Production standalone build
 npm run trigger:dev && npm run trigger:deploy                                       # Trigger.dev v4 worker dev & deploy
+npm run vendor:sync -- status                                                       # Canonical multi-vendor drip sync CLI (paused by default; RB-11)
 npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backup   # Drizzle DB lifecycle
 ```
 
 ## Specs, Design & Governance Artifacts
 
-- **Constitution & Invariants (`CONST-*`, `OD-01`–`OD-12`)**: [docs/CONSTITUTION.md](docs/CONSTITUTION.md)
+- **Constitution & Invariants (`CONST-*`, `OD-01`–`OD-13`)**: [docs/CONSTITUTION.md](docs/CONSTITUTION.md)
 - **Capability-to-Code-to-Test Atlas**: [docs/INDEX.md](docs/INDEX.md)
 - **Product & Visual System Truth**: [PRODUCT.md](PRODUCT.md) & [DESIGN.md](DESIGN.md)
 - **Living Scope, Spec Template & Test Config**: [docs/scope/scope.md](docs/scope/scope.md), [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md), [test-preferences.json](test-preferences.json)
-- **Certifications & Runbooks (`RB-01`–`RB-10`)**: [docs/audit/PRODUCTION_READINESS.md](docs/audit/PRODUCTION_READINESS.md), [docs/audit/SEO_READINESS.md](docs/audit/SEO_READINESS.md), [docs/audit/FINAL_REPORT.md](docs/audit/FINAL_REPORT.md), [docs/audit/runbooks/](docs/audit/runbooks/)
+- **Certifications & Runbooks (`RB-01`–`RB-11`)**: [docs/audit/PRODUCTION_READINESS.md](docs/audit/PRODUCTION_READINESS.md), [docs/audit/SEO_READINESS.md](docs/audit/SEO_READINESS.md), [docs/audit/FINAL_REPORT.md](docs/audit/FINAL_REPORT.md), [docs/audit/runbooks/](docs/audit/runbooks/)
 
 ## Core Rules (Summary — Full Registry in `docs/CONSTITUTION.md`)
 
@@ -70,6 +71,7 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - **Single luxury light theme, Base UI & WCAG 2.2 AA (`CONST-UI-01`..`05`)**: No dark mode; Deep Haramain Emerald `#0A3622`, Warm Ivory `#FAF7F0`, decorative gold `#C5A059` vs text-safe `--gold-text` `#7A5C1E` (`>=4.5:1`), `tabular-nums`, `<ArabicText lang="ar" dir="rtl">`, and `@base-ui/react` `render` prop (never Radix `asChild`).
 - **Strict AuthZ, Zod & Redaction (`CONST-SEC-02`..`04`)**: Validate every Server Action and Route Handler with `zod` and `requireAdmin()` / `requireSuperAdmin()`, redacting wholesale net costs & internal margins for `staff` (`T-061`). Zero `any`, `@ts-ignore`, `@ts-expect-error`, or `eslint-disable`.
 - **Public SEO/GEO & Domain Laws (`CONST-SEO-01`..`05`, `CONST-DOM-01`..`09`)**: Apex `https://alramlahtravels.com`, zero wholesale SAR or vendor net serialization in public RSC/JSON-LD, `<Suspense>` around `<UtmTracker />` & `<PlannerUrlHydrator />`, server-derived visa tiers (`<=30d` vs `31–90d`), `"Live Rate"` vs `Visa Only`/Group fixed PKR, Makkah → `JED` entry lock, `Adults + Children` bed/seat math (`Infants` = `0` beds/`0` seats + `infantPricePkr`), `SELECT ... FOR UPDATE` seat holds on `approved` (`group_departures` and `group_tickets`), and `/voucher/[token]` gated on `approved` + verified payment.
+- **Anti-Burst Drip Vendor Sync (`CONST-SYNC-01`..`03`, `OD-13`, `Spec 0047`)**: `scripts/vendor-sync.ts` (`npm run vendor:sync`, `~/.alramlah-vendor-sync/`, atomic `sync.lock` + `.bak`, `>50%` 2-scan drop-ratio breaker, HTTPS `GET /api/admin/vendor-sync/config`, paused by default) is the **only** permitted vendor sync runner (`verify-cdd.mjs` blocks duplicate sync scripts). All 4 vendor MCPs (`upsky`, `saer`, `tfctours`, `jinnah`) enforce `concurrency = 1` human jitter (`4–14s`), `maxFlightsToExpand <= 15`, `0` retries + cooldown on `429/403/5xx/CF`, `09:00–23:00 PKT` scheduled window (`PT42M` hidden task), SHA-256 delta pushes (`>=2.6s` apart), and healthy-scan reconciliation.
 
 ## Reference repositories ([../services/](../services/))
 
@@ -83,7 +85,7 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 
 - **SDD & CDD Workflow (`jsmastery-pro/skills`)**: [scope](.agents/skills/scope/), [architect](.agents/skills/architect/), [audit](.agents/skills/audit/), [develop](.agents/skills/develop/), [check](.agents/skills/check/), [test](.agents/skills/test/), [debug](.agents/skills/debug/), [document](.agents/skills/document/), [sync](.agents/skills/sync/)
 - **UI, Design Craft & Primitives**: [impeccable](.agents/skills/impeccable/), [hallmark](.agents/skills/hallmark/), [shadcn](.agents/skills/shadcn/), [migrate-radix-to-base](.agents/skills/migrate-radix-to-base/)
-- **Motion, GSAP & Smooth Scroll**: [motion](.agents/skills/motion/), [gsap-core](.agents/skills/gsap-core/), [gsap-react](.agents/skills/gsap-react/), [gsap-scrolltrigger](.agents/skills/gsap-scrolltrigger/), [gsap-timeline](.agents/skills/gsap-timeline/), [gsap-performance](.agents/skills/gsap-performance/), [lenis-smooth-scroll](.agents/skills/lenis-smooth-scroll/) · MCP servers: `motion`, `trigger`, `upsky`, `saer`, `tfctours`
+- **Motion, GSAP & Smooth Scroll**: [motion](.agents/skills/motion/), [gsap-core](.agents/skills/gsap-core/), [gsap-react](.agents/skills/gsap-react/), [gsap-scrolltrigger](.agents/skills/gsap-scrolltrigger/), [gsap-timeline](.agents/skills/gsap-timeline/), [gsap-performance](.agents/skills/gsap-performance/), [lenis-smooth-scroll](.agents/skills/lenis-smooth-scroll/) · MCP servers: `motion`, `trigger`, `upsky`, `saer`, `tfctours`, `jinnah`
 - **Authentication (`better-auth`)**: [better-auth-best-practices](.agents/skills/better-auth-best-practices/), [better-auth-security-best-practices](.agents/skills/better-auth-security-best-practices/), [create-auth](.agents/skills/create-auth/), [email-and-password-best-practices](.agents/skills/email-and-password-best-practices/), [organization-best-practices](.agents/skills/organization-best-practices/), [two-factor-authentication-best-practices](.agents/skills/two-factor-authentication-best-practices/)
 - **Durable Jobs (`trigger.dev`)**: [trigger-getting-started](.agents/skills/trigger-getting-started/), [trigger-authoring-tasks](.agents/skills/trigger-authoring-tasks/), [trigger-realtime-and-frontend](.agents/skills/trigger-realtime-and-frontend/), [trigger-cost-savings](.agents/skills/trigger-cost-savings/), [trigger-authoring-chat-agent](.agents/skills/trigger-authoring-chat-agent/), [trigger-chat-agent-advanced](.agents/skills/trigger-chat-agent-advanced/)
 
@@ -92,8 +94,8 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - [app/(public)/AGENTS.md](<app/(public)/AGENTS.md>): Public 19-route Hub-and-Spoke storefront, `Spec 0025` SEO/GEO, JSON-LD & UTM attribution
 - [app/admin/AGENTS.md](app/admin/AGENTS.md): 4-Hub Admin IA (`/studio`, `/campaigns`, `/desk`, `/catalog`, `/settings`), RBAC & wholesale redaction
 - [components/AGENTS.md](components/AGENTS.md): `@base-ui/react` (`base-nova`), Haramain light tokens, `<ArabicText>` & Custom Journey Builder UI guards
-- [db/AGENTS.md](db/AGENTS.md): Dual-driver PostgreSQL 16 + Drizzle schema (`35` tables, `41` enums, `27` checks), `FOR UPDATE` locks, `2×` seed & `.env.audit` safety
+- [db/AGENTS.md](db/AGENTS.md): Dual-driver PostgreSQL 16 + Drizzle schema (`37` tables, `43` enums, `31` checks), `FOR UPDATE` locks, `2×` seed & `.env.audit` safety
 - [lib/social/AGENTS.md](lib/social/AGENTS.md): Core 5 Social OAuth, PKCE/HKDF state, `OD-11` vendor audit gates & live-only analytics
 - [trigger/AGENTS.md](trigger/AGENTS.md): Trigger.dev Cloud v4 (`1` `schemaTask`, `2` bounded queues, `5` PKT crons & realtime hooks)
 
-_Synchronized with Specs 0038–0043 (`Accepted` — Slices 58–63 Entity Graph, Programmatic Umrah Facets & Hotels, 15 Authority Guides, SEO Social/GBP Spotlight, Post-Trip Google Reviews/NAP Kit & GSC Indexing Hygiene)._
+_Synchronized with Specs 0038–0048 (`Accepted` — Slices 58–68 Entity Graph, Programmatic Umrah Facets & Hotels, 15 Authority Guides, SEO Social/GBP Spotlight, Post-Trip Google Reviews/NAP Kit, GSC Indexing Hygiene, Centralized Drip Vendor Sync, Jinnah Travels MCP, Platform Core Hardening, 4-Vendor MCPs / Drip Sync Runner Hardening & Storefront UX, Hotel Maps/Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene)._

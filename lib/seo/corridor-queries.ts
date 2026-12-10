@@ -17,7 +17,11 @@ import {
   type ParsedCorridorRouteSlug,
 } from "@/lib/seo/slugs"
 import {
+  getPublicUmrahMatrixSnapshot,
   queryPublicUmrahFlightBoard,
+  type PublicFlightGroupCardDto,
+  type UmrahBoardDateStripItem,
+  type UmrahBoardFacetItem,
   type UmrahBoardResultDto,
 } from "@/lib/umrah/flight-matrix-engine"
 
@@ -385,6 +389,76 @@ export const getTicketCorridorPageData = cache(
   }
 )
 
+function buildFallbackCorridorFacets(
+  gateway: PakistanGatewayCityInfo,
+  cityFlights: ReadonlyArray<PublicFlightGroupCardDto>
+): UmrahBoardResultDto["facets"] {
+  const airlines = new Map<string, { label: string; count: number }>()
+  const arrivals = new Map<string, { label: string; count: number }>()
+  const durations = new Map<number, number>()
+
+  for (const b of cityFlights) {
+    if (b.airlineName) {
+      const aVal = (b.airlineIataCode ?? b.airlineName).toUpperCase()
+      const aLabel = b.airlineIataCode
+        ? `${b.airlineName} (${b.airlineIataCode})`
+        : b.airlineName
+      const curAir = airlines.get(aVal)
+      if (curAir) curAir.count += 1
+      else airlines.set(aVal, { label: aLabel, count: 1 })
+    }
+    if (b.arrivalAirportCode) {
+      const curArr = arrivals.get(b.arrivalAirportCode)
+      if (curArr) curArr.count += 1
+      else {
+        arrivals.set(b.arrivalAirportCode, {
+          label:
+            b.arrivalAirportCode === "JED"
+              ? "Jeddah (JED)"
+              : b.arrivalAirportCode === "MED"
+                ? "Madinah (MED)"
+                : b.arrivalAirportCode,
+          count: 1,
+        })
+      }
+    }
+    durations.set(b.durationDays, (durations.get(b.durationDays) ?? 0) + 1)
+  }
+
+  const toList = (
+    m: Map<string, { label: string; count: number }>
+  ): UmrahBoardFacetItem[] =>
+    Array.from(m.entries())
+      .map(([value, info]) => ({ value, label: info.label, count: info.count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+
+  return {
+    departureCities: [
+      {
+        value: gateway.airportCode,
+        label: `${gateway.cityName} (${gateway.airportCode})`,
+        count: cityFlights.length,
+      },
+    ],
+    makkahDistanceBands: [],
+    makkahRoads: [],
+    makkahHotels: [],
+    madinahDistanceBands: [],
+    madinahRoads: [],
+    madinahHotels: [],
+    airlines: toList(airlines),
+    arrivalAirports: toList(arrivals),
+    departureTimes: [],
+    durations: Array.from(durations.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([days, count]) => ({
+        value: String(days),
+        label: `${days} Days`,
+        count,
+      })),
+  }
+}
+
 export const getUmrahGatewayCorridorPageData = cache(
   async (
     citySlugOrFromSegment: string
@@ -394,14 +468,21 @@ export const getUmrahGatewayCorridorPageData = cache(
       return null
     }
 
-    const allCityResult = await queryPublicUmrahFlightBoard({
-      departureCities: [gateway.airportCode],
-      page: 1,
-      pageSize: 500,
-    })
+    const snapshot = await getPublicUmrahMatrixSnapshot()
+    const cityFlights = snapshot.flights
+      .filter((flight) => flight.gatewayCode === gateway.airportCode)
+      .sort(
+        (a, b) =>
+          (a.outboundDate ?? "9999-12-31").localeCompare(
+            b.outboundDate ?? "9999-12-31"
+          ) ||
+          (a.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER) -
+            (b.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER)
+      )
 
     let lowestPackagePkr: number | null = null
     let closestHaramMeters: number | null = null
+    let totalMatchingCombinations = 0
     const dateMap = new Map<
       string,
       {
@@ -411,6 +492,7 @@ export const getUmrahGatewayCorridorPageData = cache(
         seatsCount: number
       }
     >()
+    const dateStripMap = new Map<string, UmrahBoardDateStripItem>()
     const airlineMap = new Map<
       string,
       {
@@ -422,7 +504,9 @@ export const getUmrahGatewayCorridorPageData = cache(
       }
     >()
 
-    for (const flight of allCityResult.flights) {
+    for (const flight of cityFlights) {
+      totalMatchingCombinations += flight.matchingOptionsCount
+
       const price = flight.lowestMatchingPkr
       if (price !== null && price > 0) {
         if (lowestPackagePkr === null || price < lowestPackagePkr) {
@@ -443,6 +527,32 @@ export const getUmrahGatewayCorridorPageData = cache(
         flight.departureStatus === "sold_out"
           ? 0
           : Math.max(0, flight.seatsRemaining)
+
+      if (flight.outboundDate) {
+        const stripKey = flight.returnDate
+          ? `${flight.outboundDate}::${flight.returnDate}`
+          : flight.outboundDate
+        const existingStrip = dateStripMap.get(stripKey)
+        if (existingStrip) {
+          existingStrip.flightCount += 1
+          if (
+            price !== null &&
+            (existingStrip.lowestPkr === null ||
+              price < existingStrip.lowestPkr)
+          ) {
+            existingStrip.lowestPkr = price
+          }
+        } else {
+          dateStripMap.set(stripKey, {
+            key: stripKey,
+            label: flight.outboundDate,
+            departureDate: flight.outboundDate,
+            returnDate: flight.returnDate,
+            flightCount: 1,
+            lowestPkr: price,
+          })
+        }
+      }
 
       if (flight.outboundDate && price !== null && price > 0) {
         const existingDate = dateMap.get(flight.outboundDate)
@@ -512,13 +622,32 @@ export const getUmrahGatewayCorridorPageData = cache(
       }))
       .sort((a, b) => a.lowestPackagePkr - b.lowestPackagePkr)
 
-    const initialFlights = allCityResult.flights.slice(0, 20)
+    let facets: UmrahBoardResultDto["facets"]
+    try {
+      const facetBoard = await queryPublicUmrahFlightBoard({
+        departureCities: [gateway.airportCode],
+        page: 1,
+        pageSize: 1,
+      })
+      facets = facetBoard.facets
+    } catch {
+      facets = buildFallbackCorridorFacets(gateway, cityFlights)
+    }
+
+    const initialFlights = cityFlights.slice(0, 20)
     const boardInitialData: UmrahBoardResultDto = {
-      ...allCityResult,
+      dateStrip: Array.from(dateStripMap.values()).sort((a, b) =>
+        a.departureDate.localeCompare(b.departureDate)
+      ),
+      facets,
       flights: initialFlights,
+      totalFlights: cityFlights.length,
+      totalMatchingCombinations,
+      totalAllFlights: snapshot.totalFlights,
       page: 1,
       pageSize: 20,
-      hasMore: allCityResult.flights.length > 20,
+      hasMore: cityFlights.length > 20,
+      updatedAtIso: snapshot.generatedAtIso,
     }
 
     const otherGateways = ALL_PAKISTAN_GATEWAY_CITY_SLUGS.filter(
@@ -529,8 +658,8 @@ export const getUmrahGatewayCorridorPageData = cache(
       gateway,
       stats: {
         lowestPackagePkr,
-        upcomingFlightsCount: allCityResult.totalFlights,
-        totalCombinationsCount: allCityResult.totalMatchingCombinations,
+        upcomingFlightsCount: cityFlights.length,
+        totalCombinationsCount: totalMatchingCombinations,
         closestHaramMeters,
       },
       priceByDate,

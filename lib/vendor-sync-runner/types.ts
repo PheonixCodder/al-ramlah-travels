@@ -1,0 +1,393 @@
+import { z } from "zod"
+import {
+  alRamlahVendorSyncCalculatorCatalogV2Schema,
+  alRamlahVendorSyncHotelOptionV2Schema,
+  alRamlahVendorSyncPackageV2Schema,
+  alRamlahVendorSyncTicketV2Schema,
+  type AlRamlahVendorSyncCalculatorCatalogV2,
+  type AlRamlahVendorSyncHotelOptionV2,
+  type AlRamlahVendorSyncPackageV2,
+  type AlRamlahVendorSyncPayloadV2,
+  type AlRamlahVendorSyncTicketV2,
+} from "../validations/vendor-sync"
+
+export const RUNNER_VENDOR_KEYS = ["upsky", "saer", "tfc", "jinnah"] as const
+export type RunnerVendorKey = (typeof RUNNER_VENDOR_KEYS)[number]
+export type PayloadVendorKey = AlRamlahVendorSyncPayloadV2["vendor"]
+
+export const UPSKY_TICKET_ROTATION_CATEGORIES = [
+  "umrah",
+  "ksa_one_way",
+  "uae_one_way",
+  "oman_one_way",
+  "uk_one_way",
+  "bahrain_one_way",
+] as const
+
+export type UpskyTicketRotationCategory =
+  (typeof UPSKY_TICKET_ROTATION_CATEGORIES)[number]
+
+export const VENDOR_SYNC_CLI_COMMANDS = [
+  "status",
+  "run",
+  "bootstrap",
+  "pause",
+  "resume",
+  "publish-staged",
+  "schedule:status",
+  "schedule:install",
+  "schedule:uninstall",
+] as const
+
+export type VendorSyncCliCommand = (typeof VENDOR_SYNC_CLI_COMMANDS)[number]
+
+export const activeHoursPktSchema = z
+  .object({
+    startHour: z.number().int().min(0).max(23).default(9),
+    endHour: z.number().int().min(1).max(24).default(23),
+  })
+  .default(() => ({ startHour: 9, endHour: 23 }))
+
+export type ActiveHoursPkt = z.infer<typeof activeHoursPktSchema>
+
+function clampInt(min: number, max: number) {
+  return z
+    .number()
+    .finite()
+    .transform((n) => Math.max(min, Math.min(max, Math.round(n))))
+}
+
+export const vendorSyncConfigSchema = z.object({
+  schemaVersion: z.literal(1).default(1),
+  enabled: z.boolean().default(false),
+  activeHoursPkt: activeHoursPktSchema,
+  saerFlightsPerCycle: clampInt(1, 15).default(12),
+  upskyTabsPerCycle: clampInt(1, 2).default(1),
+  jinnahPagesPerCycle: clampInt(1, 8).default(5),
+  upskyHotelRatesTtlHours: z.number().finite().min(1).max(168).default(12),
+  tfcCatalogTtlHours: z.number().finite().min(1).max(168).default(6),
+  saerDeepRefreshTtlHours: z.number().finite().min(1).max(168).default(24),
+  chunkDelayMs: clampInt(2500, 60_000).default(2600),
+  autoPublish: z.boolean().default(true),
+})
+
+export type VendorSyncConfig = z.infer<typeof vendorSyncConfigSchema>
+
+export const DEFAULT_VENDOR_SYNC_CONFIG: VendorSyncConfig =
+  vendorSyncConfigSchema.parse({})
+
+export const vendorItemHashesSchema = z.object({
+  packages: z.record(z.string(), z.string()).default(() => ({})),
+  tickets: z.record(z.string(), z.string()).default(() => ({})),
+  hotels: z.record(z.string(), z.string()).default(() => ({})),
+  visas: z.record(z.string(), z.string()).default(() => ({})),
+  transports: z.record(z.string(), z.string()).default(() => ({})),
+})
+
+export type VendorItemHashes = z.infer<typeof vendorItemHashesSchema>
+export type VendorItemHashesInput = z.input<typeof vendorItemHashesSchema>
+
+export const vendorSuccessCountsSchema = z.object({
+  packages: z.number().int().min(0),
+  tickets: z.number().int().min(0),
+  hotels: z.number().int().min(0),
+})
+
+export const consecutiveDropConfirmationSchema = z.object({
+  signature: z.string(),
+  count: z.number().int().min(0),
+})
+
+export type ConsecutiveDropConfirmation = z.infer<
+  typeof consecutiveDropConfirmationSchema
+>
+
+export const vendorStateEntrySchema = z.object({
+  cooldownUntilIso: z.string().nullable().default(null),
+  cooldownReason: z.string().nullable().default(null),
+  lastSummaryAtIso: z.string().nullable().default(null),
+  lastDeepAtIso: z.string().nullable().default(null),
+  needsRevalidation: z.boolean().default(false),
+  consecutiveDropConfirmations: z
+    .record(z.string(), consecutiveDropConfirmationSchema)
+    .default(() => ({})),
+  lastSuccessSummaryCounts: vendorSuccessCountsSchema.nullable().default(null),
+  itemHashes: vendorItemHashesSchema.default(() => ({
+    packages: {},
+    tickets: {},
+    hotels: {},
+    visas: {},
+    transports: {},
+  })),
+})
+
+export type VendorStateEntry = z.infer<typeof vendorStateEntrySchema>
+
+export const saerQueueFlightSchema = z.object({
+  flightId: z.string().min(1),
+  departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  seats: z.number().int().min(0),
+  priceFingerprint: z.string().min(1),
+  pendingPriceRefresh: z.boolean().default(false),
+  lowOptionStreak: z.number().int().min(0).default(0),
+  hydratedAtIso: z.string().nullable().default(null),
+  lastSeenAtIso: z.string(),
+})
+
+export type SaerQueueFlightEntry = z.infer<typeof saerQueueFlightSchema>
+export type SaerQueueFlightEntryInput = z.input<typeof saerQueueFlightSchema>
+
+export const saerQueueStateSchema = z.object({
+  flights: z.record(z.string(), saerQueueFlightSchema).default(() => ({})),
+})
+
+export type SaerQueueState = z.infer<typeof saerQueueStateSchema>
+export type SaerQueueStateInput = z.input<typeof saerQueueStateSchema>
+
+export const upskyCursorStateSchema = z.object({
+  nextCategoryIndex: z.number().int().min(0).default(0),
+  lastHotelRatesAtIso: z.string().nullable().default(null),
+  categoryTicketsCache: z
+    .record(z.string(), z.array(alRamlahVendorSyncTicketV2Schema))
+    .default(() => ({})),
+  hotelRatesCache: z.record(z.string(), z.unknown()).default(() => ({})),
+})
+
+export type UpskyCursorState = z.infer<typeof upskyCursorStateSchema>
+export type UpskyCursorStateInput = z.input<typeof upskyCursorStateSchema>
+
+export const tfcCursorStateSchema = z.object({
+  lastCalculatorCatalogAtIso: z.string().nullable().default(null),
+})
+
+export type TfcCursorState = z.infer<typeof tfcCursorStateSchema>
+
+export const jinnahCursorStateSchema = z.object({
+  nextPage: z.number().int().min(1).default(1),
+  totalPages: z.number().int().min(1).nullable().default(null),
+  sweepCompletedOnce: z.boolean().default(false),
+  lastFullSweepAtIso: z.string().nullable().default(null),
+  lastSweepCompletedAtIso: z.string().nullable().default(null),
+  currentSweepSeenRefs: z.array(z.string()).default(() => []),
+  seenOptionRefsByGroup: z
+    .record(z.string(), z.array(z.string()))
+    .default(() => ({})),
+  missedPackageOnlySweeps: z
+    .record(z.string(), z.number().int().min(0))
+    .default(() => ({})),
+})
+
+export type JinnahCursorState = z.infer<typeof jinnahCursorStateSchema>
+
+export const lastRunSummarySchema = z.object({
+  startedAtIso: z.string(),
+  finishedAtIso: z.string(),
+  mode: z.string(),
+  outcomes: z.record(z.string(), z.unknown()),
+})
+
+export type LastRunSummary = z.infer<typeof lastRunSummarySchema>
+
+function defaultVendorStateEntry(): VendorStateEntry {
+  return vendorStateEntrySchema.parse({})
+}
+
+export const vendorSyncStateSchema = z.object({
+  schemaVersion: z.literal(1).default(1),
+  vendors: z
+    .object({
+      upsky: vendorStateEntrySchema.default(defaultVendorStateEntry),
+      saer: vendorStateEntrySchema.default(defaultVendorStateEntry),
+      tfc: vendorStateEntrySchema.default(defaultVendorStateEntry),
+      jinnah: vendorStateEntrySchema.default(defaultVendorStateEntry),
+    })
+    .default(() => ({
+      upsky: defaultVendorStateEntry(),
+      saer: defaultVendorStateEntry(),
+      tfc: defaultVendorStateEntry(),
+      jinnah: defaultVendorStateEntry(),
+    })),
+  saerQueue: saerQueueStateSchema.default(() => ({ flights: {} })),
+  upskyCursor: upskyCursorStateSchema.default(() => ({
+    nextCategoryIndex: 0,
+    lastHotelRatesAtIso: null,
+    categoryTicketsCache: {},
+    hotelRatesCache: {},
+  })),
+  tfcCursor: tfcCursorStateSchema.default(() => ({
+    lastCalculatorCatalogAtIso: null,
+  })),
+  jinnahCursor: jinnahCursorStateSchema.default(() => ({
+    nextPage: 1,
+    totalPages: null,
+    sweepCompletedOnce: false,
+    lastFullSweepAtIso: null,
+    lastSweepCompletedAtIso: null,
+    currentSweepSeenRefs: [],
+    seenOptionRefsByGroup: {},
+    missedPackageOnlySweeps: {},
+  })),
+  lastRunSummary: lastRunSummarySchema.nullable().default(null),
+})
+
+export type VendorSyncState = z.infer<typeof vendorSyncStateSchema>
+
+export const saerDeepCacheEntrySchema = z.object({
+  flightId: z.string().min(1),
+  departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  hydratedAtIso: z.string(),
+  pkg: alRamlahVendorSyncPackageV2Schema,
+})
+
+export type SaerDeepCacheEntry = z.infer<typeof saerDeepCacheEntrySchema>
+
+export const saerDeepCacheSchema = z.record(
+  z.string(),
+  saerDeepCacheEntrySchema
+)
+
+export type SaerDeepCache = z.infer<typeof saerDeepCacheSchema>
+
+export const jinnahPackagesCacheEntrySchema = z.object({
+  flightGroupKey: z.string().min(1),
+  departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  updatedAtIso: z.string(),
+  phase1SeatsAuthoritative: z.boolean().optional(),
+  pkg: alRamlahVendorSyncPackageV2Schema,
+})
+
+export type JinnahPackagesCacheEntry = z.infer<
+  typeof jinnahPackagesCacheEntrySchema
+>
+
+export const jinnahPackagesCacheSchema = z.record(
+  z.string(),
+  jinnahPackagesCacheEntrySchema
+)
+
+export type JinnahPackagesCache = z.infer<typeof jinnahPackagesCacheSchema>
+
+export const syncLockPayloadSchema = z.object({
+  pid: z.number().int().positive(),
+  acquiredAtMs: z.number().finite().positive().optional(),
+  acquiredAtIso: z.string().optional(),
+  createdAtIso: z.string().optional(),
+  command: z.string().default("run"),
+  lockId: z.string().optional(),
+})
+
+export type SyncLockPayload = z.infer<typeof syncLockPayloadSchema>
+
+export const vendorSyncCliArgsSchema = z.object({
+  command: z.enum(VENDOR_SYNC_CLI_COMMANDS).default("status"),
+  vendor: z.enum(RUNNER_VENDOR_KEYS).optional(),
+  manual: z.boolean().default(false),
+  scheduled: z.boolean().default(false),
+  stageOnly: z.boolean().default(false),
+  dryRun: z.boolean().default(false),
+  forceHours: z.boolean().default(false),
+  forceReconcile: z.boolean().default(false),
+  maxCycles: clampInt(1, 200).default(30),
+  confirmEnv: z.string().optional(),
+  confirmTarget: z.string().optional(),
+  allowLiveDbPublish: z.boolean().default(false),
+  json: z.boolean().default(false),
+})
+
+export type VendorSyncCliArgs = z.infer<typeof vendorSyncCliArgsSchema>
+
+export function toPayloadVendorKey(vendor: RunnerVendorKey): PayloadVendorKey {
+  return vendor === "tfc" ? "tfctours" : vendor
+}
+
+export const runnerVendorToPayloadVendor = toPayloadVendorKey
+
+export function normalizeRunnerVendorKey(
+  raw: string | null | undefined
+): RunnerVendorKey | null {
+  const cleaned = (raw ?? "").trim().toLowerCase()
+  if (cleaned === "upsky" || cleaned === "upsky_mcp") return "upsky"
+  if (cleaned === "saer" || cleaned === "saer_mcp") return "saer"
+  if (cleaned === "tfc" || cleaned === "tfctours" || cleaned === "tfc_mcp") {
+    return "tfc"
+  }
+  if (
+    cleaned === "jinnah" ||
+    cleaned === "jinnah-travels" ||
+    cleaned === "jinnah_mcp" ||
+    cleaned === "jinnahtravel"
+  ) {
+    return "jinnah"
+  }
+  return null
+}
+
+export interface VendorCooldownStatus {
+  active: boolean
+  cooldownUntilIso: string | null
+  reason: string | null
+  source: "mcp_file" | "runner_state" | null
+}
+
+export type SaerPriorityBucket =
+  | "changed_price"
+  | "0_30d"
+  | "31_60d"
+  | "61d_plus"
+  | "stale_refresh"
+
+export interface SaerQueuePlanStats {
+  totalActive: number
+  hydratedCount: number
+  unhydratedCount: number
+  seatPatchedCount: number
+  prunedCount: number
+  buckets: Record<SaerPriorityBucket, number>
+}
+
+export interface SaerQueuePlanResult {
+  nextQueue: SaerQueueState
+  nextDeepCache: SaerDeepCache
+  selectedFlightIds: string[]
+  changedPriceFlightIds: string[]
+  seatPatchedFlightIds: string[]
+  prunedFlightIds: string[]
+  stats: SaerQueuePlanStats
+}
+
+export interface VendorDeltaIngestionResult {
+  vendor: RunnerVendorKey
+  skipped: boolean
+  postsSent: number
+  changedPackages: number
+  changedTickets: number
+  changedHotels: number
+  changedVisas: number
+  changedTransports: number
+  removedPackageRefs: number
+  removedTicketRefs: number
+  reconciliationAttached: boolean
+  autoPublish: boolean
+  dryRun: boolean
+  needsRevalidation: boolean
+  dropBreakerTripped: string[]
+  abortedByDeadline?: boolean
+  nextConsecutiveDropConfirmations: Record<string, ConsecutiveDropConfirmation>
+  nextHashes: VendorItemHashes
+  responses: Array<Record<string, unknown>>
+}
+
+export type {
+  AlRamlahVendorSyncCalculatorCatalogV2,
+  AlRamlahVendorSyncHotelOptionV2,
+  AlRamlahVendorSyncPackageV2,
+  AlRamlahVendorSyncPayloadV2,
+  AlRamlahVendorSyncTicketV2,
+}
+
+export {
+  alRamlahVendorSyncCalculatorCatalogV2Schema,
+  alRamlahVendorSyncHotelOptionV2Schema,
+  alRamlahVendorSyncPackageV2Schema,
+  alRamlahVendorSyncTicketV2Schema,
+}

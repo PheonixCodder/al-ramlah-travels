@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -175,8 +176,9 @@ export const hotels = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     city: cityNameEnum("city").notNull(),
-    starRating: integer("star_rating").notNull(),
-    distanceMeters: integer("distance_meters").notNull(),
+    canonicalKey: varchar("canonical_key", { length: 160 }).notNull(),
+    starRating: integer("star_rating"),
+    distanceMeters: integer("distance_meters"),
     distanceLabel: text("distance_label").notNull(),
     accessType: hotelAccessTypeEnum("access_type").notNull(),
     imageUrl: text("imageUrl").notNull(),
@@ -213,6 +215,10 @@ export const hotels = pgTable(
     validFrom: date("valid_from"),
     validUntil: date("valid_until"),
     locationNotes: text("location_notes"),
+    googleMapsUrl: text("google_maps_url"),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    isVerified: boolean("is_verified").notNull().default(true),
     isFeatured: boolean("is_featured").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -225,16 +231,28 @@ export const hotels = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
+    uniqueIndex("uq_hotels_city_canonical_key").on(
+      table.city,
+      table.canonicalKey
+    ),
     index("idx_hotel_city").on(table.city),
     index("idx_hotel_rating").on(table.starRating),
     index("idx_hotel_active").on(table.isActive),
     index("idx_hotel_featured").on(table.isFeatured),
+    index("idx_hotel_verified_active").on(table.isVerified, table.isActive),
     check(
       "chk_hotels_star_rating",
-      sql`${table.starRating} BETWEEN 1 AND 5 AND ${table.distanceMeters} >= 0`
+      sql`(${table.starRating} IS NULL OR ${table.starRating} BETWEEN 1 AND 5) AND (${table.distanceMeters} IS NULL OR ${table.distanceMeters} >= 0)`
+    ),
+    check(
+      "chk_hotels_coordinates",
+      sql`(${table.latitude} IS NULL AND ${table.longitude} IS NULL) OR (${table.latitude} IS NOT NULL AND ${table.longitude} IS NOT NULL AND ${table.latitude} BETWEEN -90 AND 90 AND ${table.longitude} BETWEEN -180 AND 180)`
     ),
   ]
 )
+
+export type Hotel = typeof hotels.$inferSelect
+export type NewHotel = typeof hotels.$inferInsert
 
 // ==========================================
 // VEHICLES & TRANSPORT SECTORS

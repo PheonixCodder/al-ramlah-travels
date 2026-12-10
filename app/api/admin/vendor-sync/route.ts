@@ -6,13 +6,28 @@ import { recordAuditLog } from "@/lib/audit-log"
 import { getAuthenticatedAdminOrNull } from "@/lib/auth-guard"
 import { ingestVendorSyncPayloadTx } from "@/lib/domain/vendor-sync"
 import { enforceRateLimit, extractClientIp } from "@/lib/rate-limit"
-import { notifyIndexNow } from "@/lib/seo/indexnow"
-import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
+import { revalidateInventorySeoPaths } from "@/lib/seo/revalidate-public"
 import { alRamlahVendorSyncPayloadV2Schema } from "@/lib/validations/vendor-sync"
 
 export const dynamic = "force-dynamic"
 
-const MAX_VENDOR_SYNC_BODY_BYTES = 10 * 1024 * 1024 // 10 MB
+const MAX_VENDOR_SYNC_BODY_BYTES = Math.floor(3.5 * 1024 * 1024) // 3.5 MB (under Vercel 4.5 MB limit)
+
+function resolveAutoPublishFlag(request: Request): boolean {
+  const urlFlag = new URL(request.url, "http://localhost").searchParams.get(
+    "autoPublish"
+  )
+  const headerFlag = request.headers.get("x-auto-publish")
+  const isDisabled = (raw: string | null): boolean => {
+    if (!raw) return false
+    const normalized = raw.trim().toLowerCase()
+    return normalized === "false" || normalized === "0"
+  }
+  if (isDisabled(urlFlag) || isDisabled(headerFlag)) {
+    return false
+  }
+  return true
+}
 
 function constantTimeTokenMatch(provided: string, expected: string): boolean {
   const a = Buffer.from(provided, "utf8")
@@ -47,19 +62,66 @@ export async function POST(request: Request) {
     bearerToken !== null &&
     constantTimeTokenMatch(bearerToken, configuredToken)
 
+  const clientIp = extractClientIp(request.headers)
+  const autoPublish = resolveAutoPublishFlag(request)
+
   if (!bearerValid) {
-    const adminSession = await getAuthenticatedAdminOrNull(request.headers)
-    if (!adminSession) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Unauthorized: super_admin session or valid bearer token required.",
-        },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
+    let adminSession: Awaited<ReturnType<typeof getAuthenticatedAdminOrNull>> =
+      null
+    let forbiddenErrorMessage: string | null = null
+
+    try {
+      adminSession = await getAuthenticatedAdminOrNull(request.headers)
+    } catch (authErr: unknown) {
+      forbiddenErrorMessage =
+        authErr instanceof Error ? authErr.message : "Forbidden"
     }
-    if (adminSession.user.role !== "super_admin") {
+
+    if (
+      forbiddenErrorMessage ||
+      !adminSession ||
+      adminSession.user.role !== "super_admin"
+    ) {
+      const unauthRateLimit = await enforceRateLimit(
+        "admin:vendor-sync-unauth",
+        clientIp,
+        {
+          max: 15,
+          windowSec: 60,
+        }
+      )
+      if (!unauthRateLimit.allowed) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Too many failed authentication attempts. Retry in ${unauthRateLimit.retryAfterSec}s.`,
+          },
+          {
+            status: 429,
+            headers: {
+              "Cache-Control": "no-store",
+              "Retry-After": String(unauthRateLimit.retryAfterSec),
+            },
+          }
+        )
+      }
+
+      if (forbiddenErrorMessage) {
+        return NextResponse.json(
+          { success: false, error: forbiddenErrorMessage },
+          { status: 403, headers: { "Cache-Control": "no-store" } }
+        )
+      }
+      if (!adminSession) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Unauthorized: super_admin session or valid bearer token required.",
+          },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        )
+      }
       return NextResponse.json(
         {
           success: false,
@@ -73,27 +135,6 @@ export async function POST(request: Request) {
     actorRole = adminSession.user.role
   }
 
-  const clientIp = extractClientIp(request.headers)
-  const rateLimit = await enforceRateLimit("admin:vendor-sync", clientIp, {
-    max: 30,
-    windowSec: 60,
-  })
-  if (!rateLimit.allowed) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: `Rate limit exceeded for vendor sync. Retry in ${rateLimit.retryAfterSec}s.`,
-      },
-      {
-        status: 429,
-        headers: {
-          "Cache-Control": "no-store",
-          "Retry-After": String(rateLimit.retryAfterSec),
-        },
-      }
-    )
-  }
-
   const rawContentLength = request.headers.get("content-length")
   if (rawContentLength) {
     const declaredBytes = Number.parseInt(rawContentLength, 10)
@@ -102,7 +143,7 @@ export async function POST(request: Request) {
       declaredBytes > MAX_VENDOR_SYNC_BODY_BYTES
     ) {
       return NextResponse.json(
-        { success: false, error: "Payload too large (max 10MB)." },
+        { success: false, error: "Payload too large (max 3.5MB)." },
         { status: 413, headers: { "Cache-Control": "no-store" } }
       )
     }
@@ -120,7 +161,7 @@ export async function POST(request: Request) {
 
   if (Buffer.byteLength(rawText, "utf8") > MAX_VENDOR_SYNC_BODY_BYTES) {
     return NextResponse.json(
-      { success: false, error: "Payload too large (max 10MB)." },
+      { success: false, error: "Payload too large (max 3.5MB)." },
       { status: 413, headers: { "Cache-Control": "no-store" } }
     )
   }
@@ -148,9 +189,37 @@ export async function POST(request: Request) {
     )
   }
 
+  const rateLimit = await enforceRateLimit(
+    "admin:vendor-sync",
+    `${actorId ?? "bearer"}:${parsed.data.vendor}`,
+    {
+      max: 60,
+      windowSec: 60,
+    }
+  )
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Rate limit exceeded for vendor sync. Retry in ${rateLimit.retryAfterSec}s.`,
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rateLimit.retryAfterSec),
+        },
+      }
+    )
+  }
+
   try {
     const summary = await withTransaction(async (tx) => {
-      const ingestionSummary = await ingestVendorSyncPayloadTx(tx, parsed.data)
+      const ingestionSummary = await ingestVendorSyncPayloadTx(
+        tx,
+        parsed.data,
+        { autoPublish }
+      )
 
       await recordAuditLog(
         {
@@ -159,7 +228,7 @@ export async function POST(request: Request) {
           action: "vendor_sync.api_ingested",
           entityType: "vendor_sync",
           entityId: ingestionSummary.supplierId,
-          after: { ...ingestionSummary },
+          after: { ...ingestionSummary, autoPublish },
           ipAddress: clientIp,
         },
         tx
@@ -169,33 +238,31 @@ export async function POST(request: Request) {
     })
 
     const skipRevalidate = request.headers.get("x-skip-revalidate") === "1"
+    const forceRevalidate = request.headers.get("x-force-revalidate") === "1"
     if (!skipRevalidate) {
       try {
         revalidatePath("/admin/studio")
         revalidatePath("/admin/catalog")
-        revalidatePath("/group-tickets")
       } catch {
         // Safe no-op outside Next.js incremental cache runtime
       }
-      revalidatePublicSeoPaths()
-
-      const indexNowPaths: string[] = []
-      if (
-        summary.autoPublishedPackages > 0 ||
-        summary.autoUpdatedPackages > 0
-      ) {
-        indexNowPaths.push("/umrah-packages")
-      }
-      if (summary.autoPublishedTickets > 0 || summary.autoUpdatedTickets > 0) {
-        indexNowPaths.push("/group-tickets")
-      }
-      if (indexNowPaths.length > 0) {
-        void notifyIndexNow(indexNowPaths).catch(() => undefined)
-      }
+      revalidateInventorySeoPaths({
+        packagesMutated:
+          forceRevalidate ||
+          summary.autoPublishedPackages > 0 ||
+          summary.autoUpdatedPackages > 0 ||
+          (summary.closedMissingPackages ?? 0) > 0,
+        ticketsMutated:
+          forceRevalidate ||
+          summary.autoPublishedTickets > 0 ||
+          summary.autoUpdatedTickets > 0 ||
+          (summary.closedMissingTickets ?? 0) > 0,
+        hotelsMutated: forceRevalidate || summary.syncedHotels > 0,
+      })
     }
 
     return NextResponse.json(
-      { success: true, ...summary },
+      { success: true, ...summary, autoPublish },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     )
   } catch (err: unknown) {

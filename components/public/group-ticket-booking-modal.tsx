@@ -295,6 +295,7 @@ export function GroupTicketBookingModal({
     ticket.childPricePkr > 0 ? ticket.childPricePkr : adultFare
   const effectiveInfantFare =
     ticket.infantPricePkr > 0 ? ticket.infantPricePkr : 0
+  const hasUnpricedInfant = infants > 0 && effectiveInfantFare <= 0
 
   const isPriceAvailable = adultFare > 0
   const estimatedTotal = useMemo(() => {
@@ -615,12 +616,20 @@ export function GroupTicketBookingModal({
 
               <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
                 <span className="font-semibold text-foreground">
-                  Payable Total (PKR)
+                  {hasUnpricedInfant
+                    ? "Est. Base Total (Excl. Infant)"
+                    : "Payable Total (PKR)"}
                 </span>
                 <span className="font-mono text-base font-bold text-primary tabular-nums">
                   {formatPkr(successResult.agreedTotalPkr)}
                 </span>
               </div>
+              {hasUnpricedInfant ? (
+                <p className="font-semibold text-gold-text">
+                  Excl. On-Request Infant Fare: Pending Concierge Quote before
+                  deposit.
+                </p>
+              ) : null}
             </div>
 
             <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -907,7 +916,7 @@ export function GroupTicketBookingModal({
                       <span className="font-mono text-xs text-muted-foreground tabular-nums">
                         {effectiveInfantFare > 0
                           ? formatPkr(effectiveInfantFare)
-                          : "Included / TBA"}
+                          : "On Request"}
                       </span>
                     </div>
                     <ButtonGroup
@@ -1106,13 +1115,15 @@ export function GroupTicketBookingModal({
                 <div className="flex flex-col gap-0.5">
                   <span className="text-muted-foreground tabular-nums">
                     {isPriceAvailable
-                      ? `${adults} Adult x ${formatPkr(adultFare)}${
+                      ? `${hasUnpricedInfant ? "Est. Base Total (Excl. Infant): " : ""}${adults} Adult x ${formatPkr(adultFare)}${
                           children > 0
                             ? ` + ${children} Child x ${formatPkr(effectiveChildFare)}`
                             : ""
                         }${
-                          infants > 0 && effectiveInfantFare > 0
-                            ? ` + ${infants} Infant x ${formatPkr(effectiveInfantFare)}`
+                          infants > 0
+                            ? hasUnpricedInfant
+                              ? ` + ${infants} Infant${infants > 1 ? "s" : ""} (Excl. On-Request Infant Fare)`
+                              : ` + ${infants} Infant x ${formatPkr(effectiveInfantFare)}`
                             : ""
                         }`
                       : "Fare quoted by Askari 10 ticketing desk upon review:"}
@@ -1122,12 +1133,20 @@ export function GroupTicketBookingModal({
                       ? formatPkr(estimatedTotal)
                       : "On Request"}
                   </span>
+                  {hasUnpricedInfant && isPriceAvailable ? (
+                    <span className="mt-0.5 block font-semibold text-gold-text">
+                      Excl. On-Request Infant Fare (concierge confirmation
+                      required)
+                    </span>
+                  ) : null}
                 </div>
                 <Badge
                   variant="outline"
                   className="self-start border-gold-border bg-card text-xs font-semibold text-foreground sm:self-auto"
                 >
-                  Live Soft Seat Hold
+                  {hasUnpricedInfant
+                    ? "Pending Concierge Quote"
+                    : "Live Soft Seat Hold"}
                 </Badge>
               </div>
 

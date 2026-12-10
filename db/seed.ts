@@ -1,8 +1,12 @@
 import crypto from "node:crypto"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { eq, or, sql } from "drizzle-orm"
+import { and, eq, or, sql } from "drizzle-orm"
 import * as schema from "./schema"
+import {
+  buildFallbackGoogleMapsUrl,
+  canonicalizeHotelName,
+} from "../lib/domain/hotel-canonical"
 import {
   assertSafeScriptTarget,
   loadSafeScriptEnv,
@@ -471,6 +475,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Direct Clock Tower Courtyard (Ajyad Gate)",
+      latitude: 21.4188,
+      longitude: 39.8256,
       isFeatured: true,
       sortOrder: 1,
     },
@@ -506,6 +512,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Abraj Al Bait Complex - Direct Mall & Courtyard Access",
+      latitude: 21.4193,
+      longitude: 39.8262,
       isFeatured: true,
       sortOrder: 2,
     },
@@ -541,6 +549,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Ibrahim Al Khalil Rd, King Fahad Gate Facing",
+      latitude: 21.4207,
+      longitude: 39.8229,
       isFeatured: true,
       sortOrder: 3,
     },
@@ -571,6 +581,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Hajar Tower - Haram Courtyard Frontage",
+      latitude: 21.4191,
+      longitude: 39.8249,
       isFeatured: false,
       sortOrder: 4,
     },
@@ -604,6 +616,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Kudai Side - 24/7 Dedicated Luxury Shuttle to Haram",
+      latitude: 21.4098,
+      longitude: 39.8226,
       isFeatured: false,
       sortOrder: 5,
     },
@@ -638,6 +652,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "At-Taysir Sector - 24/7 Continuous Shuttle Terminal",
+      latitude: 21.4307,
+      longitude: 39.8117,
       isFeatured: false,
       sortOrder: 6,
     },
@@ -671,6 +687,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Ibrahim Al Khalil Road - 750m Direct Walkway",
+      latitude: 21.4139,
+      longitude: 39.8225,
       isFeatured: false,
       sortOrder: 7,
     },
@@ -700,6 +718,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Top 10 Side - Ajyad Sector - 450m Walk",
+      latitude: 21.4169,
+      longitude: 39.8286,
       isFeatured: false,
       sortOrder: 8,
     },
@@ -729,6 +749,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Ibrahim Al Khalil Road - 650m Walk",
+      latitude: 21.415,
+      longitude: 39.8227,
       isFeatured: false,
       sortOrder: 9,
     },
@@ -758,6 +780,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Misfalah Sector - 900m Walk",
+      latitude: 21.4126,
+      longitude: 39.8248,
       isFeatured: false,
       sortOrder: 10,
     },
@@ -795,6 +819,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Northern Courtyard - Direct Facing Green Dome",
+      latitude: 24.4705,
+      longitude: 39.6104,
       isFeatured: true,
       sortOrder: 11,
     },
@@ -828,6 +854,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Direct Ladies Gate 25 Entrance",
+      latitude: 24.47,
+      longitude: 39.6095,
       isFeatured: true,
       sortOrder: 12,
     },
@@ -861,6 +889,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "King Fahad Gate - Southern Courtyard",
+      latitude: 24.4712,
+      longitude: 39.6091,
       isFeatured: true,
       sortOrder: 13,
     },
@@ -895,6 +925,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Southern Courtyard - Central Area",
+      latitude: 24.4628,
+      longitude: 39.609,
       isFeatured: false,
       sortOrder: 14,
     },
@@ -928,6 +960,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Central Area Northern Side - 150m Walk",
+      latitude: 24.4721,
+      longitude: 39.6083,
       isFeatured: false,
       sortOrder: 15,
     },
@@ -962,6 +996,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Markaziyah Shamaliyah (Northern Central Area)",
+      latitude: 24.4737,
+      longitude: 39.6085,
       isFeatured: false,
       sortOrder: 16,
     },
@@ -991,6 +1027,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Markaziyah Janubiyah (Masjid Bilal Side) - 300m Walk",
+      latitude: 24.4622,
+      longitude: 39.6064,
       isFeatured: false,
       sortOrder: 17,
     },
@@ -1020,21 +1058,60 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       validFrom: hotelValidFrom,
       validUntil: hotelValidUntil,
       locationNotes: "Behind Bilal Market - 250m Walk",
+      latitude: 24.4631,
+      longitude: 39.6067,
       isFeatured: false,
       sortOrder: 18,
     },
   ]
 
   for (const h of hotelsData) {
+    const canonical = canonicalizeHotelName(h.city, h.name)
+    const canonicalKey = canonical.canonicalKey
+    const googleMapsUrl = buildFallbackGoogleMapsUrl(h.name, h.city)
+    const hotelValues = {
+      ...h,
+      canonicalKey,
+      googleMapsUrl,
+      isVerified: true,
+    }
+
     const existing = await db.query.hotels.findFirst({
-      where: eq(schema.hotels.name, h.name),
+      where: and(
+        eq(schema.hotels.city, h.city),
+        or(
+          eq(schema.hotels.canonicalKey, canonicalKey),
+          sql`LOWER(BTRIM(${schema.hotels.name})) = ${h.name.trim().toLowerCase()}`
+        )
+      ),
     })
+
+    let hotelId: string | null = existing?.id ?? null
+
     if (!existing) {
-      await db.insert(schema.hotels).values(h)
-    } else {
+      const [inserted] = await db
+        .insert(schema.hotels)
+        .values(hotelValues)
+        .onConflictDoNothing()
+        .returning({ id: schema.hotels.id })
+      hotelId = inserted?.id ?? null
+
+      if (!hotelId) {
+        const afterConflict = await db.query.hotels.findFirst({
+          where: and(
+            eq(schema.hotels.city, h.city),
+            eq(schema.hotels.canonicalKey, canonicalKey)
+          ),
+          columns: { id: true },
+        })
+        hotelId = afterConflict?.id ?? null
+      }
+    } else if (resetOperationalData) {
       await db
         .update(schema.hotels)
         .set({
+          name: h.name,
+          canonicalKey,
           distanceMeters: h.distanceMeters,
           distanceLabel: h.distanceLabel,
           starRating: h.starRating,
@@ -1047,9 +1124,25 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           validFrom: h.validFrom,
           validUntil: h.validUntil,
           locationNotes: h.locationNotes,
+          googleMapsUrl,
+          latitude: h.latitude,
+          longitude: h.longitude,
+          isVerified: true,
           amenities: h.amenities,
         })
         .where(eq(schema.hotels.id, existing.id))
+    }
+
+    if (hotelId && canonical.normalizedAlias) {
+      await db
+        .insert(schema.hotelAliases)
+        .values({
+          hotelId,
+          city: h.city,
+          aliasName: h.name,
+          normalizedAlias: canonical.normalizedAlias,
+        })
+        .onConflictDoNothing()
     }
   }
   console.log(
@@ -1993,7 +2086,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       umrahMarkupValue: 20000,
       ticketMarkupMode: "fixed_pkr",
       ticketMarkupValue: 4000,
-      upskyCommissionDeductionPkr: 22000,
+      commissionDeductionPkr: 22000,
       autoUpdatePublishedOnSync: true,
       notes: "Connected via upsky-mcp vendor feed.",
       isActive: true,
@@ -2007,7 +2100,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       umrahMarkupValue: 20000,
       ticketMarkupMode: "fixed_pkr",
       ticketMarkupValue: 4000,
-      upskyCommissionDeductionPkr: 0,
+      commissionDeductionPkr: 0,
       autoUpdatePublishedOnSync: true,
       notes: "Connected via saer-mcp vendor feed.",
       isActive: true,
@@ -2021,9 +2114,23 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       umrahMarkupValue: 20000,
       ticketMarkupMode: "fixed_pkr",
       ticketMarkupValue: 4000,
-      upskyCommissionDeductionPkr: 0,
+      commissionDeductionPkr: 0,
       autoUpdatePublishedOnSync: true,
       notes: "Connected via tfctours-mcp vendor feed.",
+      isActive: true,
+    },
+    {
+      name: "Jinnah International Travel & Tours",
+      slug: "jinnah",
+      codePrefix: "JNH",
+      vendorAdapter: "jinnah_mcp",
+      umrahMarkupMode: "fixed_pkr",
+      umrahMarkupValue: 0,
+      ticketMarkupMode: "fixed_pkr",
+      ticketMarkupValue: 4000,
+      commissionDeductionPkr: 0,
+      autoUpdatePublishedOnSync: true,
+      notes: "Connected via jinnah-travels-mcp public API v1 feed.",
       isActive: true,
     },
   ]
@@ -2041,7 +2148,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           umrahMarkupValue: vendor.umrahMarkupValue,
           ticketMarkupMode: vendor.ticketMarkupMode,
           ticketMarkupValue: vendor.ticketMarkupValue,
-          upskyCommissionDeductionPkr: vendor.upskyCommissionDeductionPkr,
+          commissionDeductionPkr: vendor.commissionDeductionPkr,
           autoUpdatePublishedOnSync: vendor.autoUpdatePublishedOnSync,
           isActive: vendor.isActive,
           updatedAt: new Date(),
@@ -2053,7 +2160,9 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       })
     }
   }
-  console.log("   ✅ 3 MCP suppliers seeded (UpSky, SAER.PK, The Flight Centre).")
+  console.log(
+    "   ✅ 4 MCP suppliers seeded (UpSky, SAER.PK, The Flight Centre, Jinnah Travels)."
+  )
 
   // Package 1: Royal VIP
   const pkg1Slug = "royal-ramadan-15-day-luxury-umrah"

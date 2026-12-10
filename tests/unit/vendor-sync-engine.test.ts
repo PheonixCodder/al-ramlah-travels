@@ -27,12 +27,14 @@ import {
 import type { TransactionClient } from "@/db"
 import * as schema from "@/db/schema"
 import {
+  computeVendorInfantRetailPricePkr,
   computeVendorRetailPricePkr,
   formatVendorHotelDistanceLabel,
   getVendorAdapterMetadata,
   inferPackageTierFromSpecs,
   ingestVendorSyncPayloadTx,
   resolveVendorDurationDays,
+  sanitizeVendorFreeText,
 } from "@/lib/domain/vendor-sync"
 import type {
   PublicGroupPackageDto,
@@ -825,6 +827,7 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
             ticketMarkupMode: supplierFixture.ticketMarkupMode,
             ticketMarkupValue: supplierFixture.ticketMarkupValue,
             upskyCommissionDeductionPkr: 0,
+            commissionDeductionPkr: 0,
             totalFlightsCount: 282,
             liveFlightsCount: 282,
             totalCombinationsCount: 140_352,
@@ -903,6 +906,281 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
     expect(getVendorAdapterMetadata("upsky").adapter).toBe("upsky_mcp")
     expect(getVendorAdapterMetadata("saer").adapter).toBe("saer_mcp")
     expect(getVendorAdapterMetadata("tfctours").adapter).toBe("tfc_mcp")
+
+    const jinnahMeta = getVendorAdapterMetadata("jinnah")
+    expect(jinnahMeta).toEqual({
+      vendor: "jinnah",
+      adapter: "jinnah_mcp",
+      slug: "jinnah",
+      name: "Jinnah International Travel & Tours",
+      codePrefix: "JNH",
+      defaultUmrahMarkupPkr: 0,
+      defaultTicketMarkupPkr: 4_000,
+      defaultUpskyDeductionPkr: 0,
+    })
+    expect(
+      computeVendorRetailPricePkr(
+        235_000,
+        "fixed_pkr",
+        jinnahMeta.defaultUmrahMarkupPkr
+      )
+    ).toBe(235_000)
+    expect(
+      computeVendorInfantRetailPricePkr(
+        60_000,
+        "fixed_pkr",
+        jinnahMeta.defaultUmrahMarkupPkr
+      )
+    ).toBe(62_500)
+
+    // Ensure Fly Jinnah / Jinnah International Airport (KHI) are never over-scrubbed while vendor brand names are removed
+    expect(
+      sanitizeVendorFreeText("Fly Jinnah via Jinnah International Airport")
+    ).toBe("Fly Jinnah via Jinnah International Airport")
+    expect(
+      sanitizeVendorFreeText(
+        "Package by Jinnah International Travel & Tours (jinnahtravel.com)"
+      )
+    ).toBe("Package by")
+  })
+
+  // covers: AC-4 (Spec 0045 + Spec 0047 Decision 1 E-125: Jinnah 0 default Umrah markup, +PKR 2,500 infant markup & quint null -> 0 On Request)
+  it("validates jinnah al-ramlah-vendor-sync/v2 payload, applies 0 default Umrah markup and +PKR 2,500 infant floor, preserves quint: null as 0, and renders Jinnah badge", async () => {
+    const jinnahPayloadRaw = {
+      schemaVersion: "al-ramlah-vendor-sync/v2",
+      vendor: "jinnah",
+      exportedAtIso: "2026-12-08T11:00:00.000Z",
+      packages: [
+        {
+          vendorExternalRef: "UG-101589",
+          flightGroupKey: "UG-101589",
+          upstreamSource: "jinnah-groups",
+          packageMode: "with_flight",
+          title: "14 Days Saudia Umrah from Lahore",
+          durationDays: 14,
+          makkahNights: 7,
+          madinahNights: 6,
+          gatewayCode: "lhe",
+          arrivalAirportCode: "jed",
+          returnAirportCode: "med",
+          sectorSummary: "LHE-JED / MED-LHE",
+          airlineName: "Saudia",
+          airlineIataCode: "sv",
+          outboundFlight: {
+            flightNumber: "SV-739",
+            departureDate: "2026-12-22",
+            departureTime: "04:00",
+            arrivalTime: "08:00",
+            baggage: "2 × 23 kg (46 kg)",
+            mealIncluded: true,
+            isDirect: true,
+          },
+          returnFlight: {
+            flightNumber: "SV-738",
+            departureDate: "2027-01-04",
+            departureTime: "14:00",
+            arrivalTime: "21:00",
+            baggage: "2 × 23 kg (46 kg)",
+          },
+          seatsAvailable: 18,
+          makkahHotel: {
+            name: "Emaar Grand Hotel",
+            stars: 4,
+            distanceMeters: 650,
+            isShuttle: false,
+            road: "Ibrahim Al Khalil Road",
+          },
+          madinahHotel: {
+            name: "Saja Al Madinah",
+            stars: 4,
+            distanceMeters: 300,
+            isShuttle: false,
+            road: "Northern Markaziyah",
+          },
+          includesVisa: true,
+          includesTransport: true,
+          includesZiyarat: true,
+          trueNetPkr: {
+            sharing: 235_000,
+            quint: null,
+            quad: 255_000,
+            triple: 280_000,
+            double: 320_000,
+            childWithoutBed: 145_000,
+            infant: 60_000,
+          },
+          hotelOptions: [
+            {
+              optionRef: "UP-100001",
+              title: "Emaar Grand & Saja Al Madinah",
+              makkahNights: 7,
+              madinahNights: 6,
+              makkahHotel: {
+                name: "Emaar Grand Hotel",
+                stars: 4,
+                distanceMeters: 650,
+                isShuttle: false,
+                road: "Ibrahim Al Khalil Road",
+              },
+              madinahHotel: {
+                name: "Saja Al Madinah",
+                stars: 4,
+                distanceMeters: 300,
+                isShuttle: false,
+                road: "Northern Markaziyah",
+              },
+              trueNetPkr: {
+                sharing: 235_000,
+                quint: null,
+                quad: 255_000,
+                triple: 280_000,
+                double: 320_000,
+                childWithoutBed: 145_000,
+                infant: 60_000,
+              },
+            },
+          ],
+        },
+      ],
+      tickets: [],
+    }
+
+    const parsed = alRamlahVendorSyncPayloadV2Schema.safeParse(jinnahPayloadRaw)
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+
+    const insertedPackages: Array<Record<string, unknown>> = []
+    const jinnahSupplierRow = {
+      id: "sup-jinnah-mock-01",
+      name: "Jinnah International Travel & Tours",
+      slug: "jinnah",
+      codePrefix: "JNH",
+      vendorAdapter: "jinnah_mcp" as const,
+      umrahMarkupMode: "fixed_pkr" as const,
+      umrahMarkupValue: 0,
+      ticketMarkupMode: "fixed_pkr" as const,
+      ticketMarkupValue: 4_000,
+      commissionDeductionPkr: 0,
+      autoUpdatePublishedOnSync: true,
+      contactPerson: null,
+      whatsappNumber: null,
+      phone: null,
+      notes: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
+
+    const fakeTx = {
+      execute: async () => ({ rows: [] }),
+      select: () => ({
+        from: (table: unknown) => {
+          const rows =
+            table === schema.suppliers
+              ? [jinnahSupplierRow]
+              : table === schema.departureCities
+                ? [
+                    {
+                      id: "city-lhe",
+                      cityName: "Lahore",
+                      airportCode: "LHE",
+                      airportName: "Allama Iqbal International Airport",
+                      isActive: true,
+                      sortOrder: 2,
+                    },
+                  ]
+                : table === schema.airlines
+                  ? [
+                      {
+                        id: "air-sv",
+                        name: "Saudia",
+                        iataCode: "SV",
+                        logoUrl: null,
+                        isDirectAvailable: true,
+                        isConnectingAvailable: false,
+                        isActive: true,
+                        sortOrder: 1,
+                      },
+                    ]
+                  : []
+          const withLimit = {
+            limit: async () => rows.slice(0, 1),
+            then: (resolve: (val: unknown[]) => void) => resolve(rows),
+          }
+          return {
+            where: () => withLimit,
+            then: (resolve: (val: unknown[]) => void) => resolve(rows),
+          }
+        },
+      }),
+      insert: (table: unknown) => ({
+        values: (batch: unknown) => {
+          const arr = Array.isArray(batch)
+            ? (batch as Array<Record<string, unknown>>)
+            : [batch as Record<string, unknown>]
+          if (table === schema.groupPackages) {
+            insertedPackages.push(...arr)
+          }
+          return {
+            onConflictDoUpdate: async () => [],
+            returning: async () => [jinnahSupplierRow],
+            then: (resolve: (val: unknown[]) => void) => resolve([]),
+          }
+        },
+      }),
+      update: () => ({
+        set: () => ({
+          where: async () => [],
+        }),
+      }),
+    }
+
+    const summary = await ingestVendorSyncPayloadTx(
+      fakeTx as unknown as TransactionClient,
+      parsed.data,
+      { autoPublish: true }
+    )
+    expect(summary.vendor).toBe("jinnah")
+    expect(summary.autoPublishedPackages).toBe(1)
+    expect(insertedPackages).toHaveLength(1)
+    expect(insertedPackages[0]?.sharingPricePkr).toBe(235_000) // 235k + 0 default Umrah markup (E-125)
+    expect(insertedPackages[0]?.quintPricePkr).toBe(0) // CONST-DOM-03: null net -> 0 ("On Request")
+    expect(insertedPackages[0]?.quadPricePkr).toBe(255_000) // 255k + 0
+    expect(insertedPackages[0]?.triplePricePkr).toBe(280_000) // 280k + 0
+    expect(insertedPackages[0]?.doublePricePkr).toBe(320_000) // 320k + 0
+    expect(insertedPackages[0]?.childWithoutBedPricePkr).toBe(145_000) // 145k + 0
+    expect(insertedPackages[0]?.infantPricePkr).toBe(62_500) // 60k + 2,500 infant markup floor (E-125)
+
+    const html = renderToStaticMarkup(
+      React.createElement(VendorSyncInboxClient, {
+        suppliers: [
+          {
+            id: jinnahSupplierRow.id,
+            name: jinnahSupplierRow.name,
+            slug: jinnahSupplierRow.slug,
+            codePrefix: jinnahSupplierRow.codePrefix,
+            vendorAdapter: "jinnah_mcp",
+            umrahMarkupMode: "fixed_pkr",
+            umrahMarkupValue: 0,
+            ticketMarkupMode: "fixed_pkr",
+            ticketMarkupValue: 4_000,
+            commissionDeductionPkr: 0,
+            autoUpdatePublishedOnSync: true,
+            liveFlightsCount: 70,
+            totalFlightsCount: 70,
+            liveTicketsCount: 0,
+            totalTicketsCount: 0,
+            totalCombinationsCount: 1439,
+            lastSyncedAt: "2026-12-08T11:00:00.000Z",
+            updatedAt: "2026-12-08T11:00:00.000Z",
+          },
+        ],
+        isSuperAdmin: true,
+      })
+    )
+    expect(html).toContain("JNH")
+    expect(html).toContain("Jinnah Travels MCP")
+    expect(html).toContain("Jinnah International Travel &amp; Tours")
   })
 
   // covers: AC-1, AC-7, AC-9
@@ -921,7 +1199,7 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
     )
     const ticketDtoRegion = publicQueriesSrc.slice(
       publicQueriesSrc.indexOf("export interface PublicGroupTicketDto"),
-      publicQueriesSrc.length
+      publicQueriesSrc.indexOf("export interface CanonicalPackageCandidateInput")
     )
 
     for (const forbidden of [
@@ -957,7 +1235,7 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       umrahMarkupValue: 20_000,
       ticketMarkupMode: "fixed_pkr" as const,
       ticketMarkupValue: 4_000,
-      upskyCommissionDeductionPkr: 0,
+      commissionDeductionPkr: 0,
       autoUpdatePublishedOnSync: true,
       contactPerson: null,
       whatsappNumber: null,
@@ -1032,6 +1310,40 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       if (table === schema.groupDepartures) return [publishedDepRow]
       if (table === schema.groupTickets) return []
       if (table === schema.hotels) return existingHotelsRows
+      if (table === schema.departureCities) {
+        return [
+          {
+            id: "city-lhe",
+            cityName: "Lahore",
+            airportCode: "LHE",
+            airportName: "Allama Iqbal International Airport",
+            isActive: true,
+            sortOrder: 1,
+          },
+          {
+            id: "city-khi",
+            cityName: "Karachi",
+            airportCode: "KHI",
+            airportName: "Jinnah International Airport",
+            isActive: true,
+            sortOrder: 2,
+          },
+        ]
+      }
+      if (table === schema.airlines) {
+        return [
+          {
+            id: "air-sv",
+            name: "Saudia",
+            iataCode: "SV",
+            logoUrl: null,
+            isDirectAvailable: true,
+            isConnectingAvailable: false,
+            isActive: true,
+            sortOrder: 1,
+          },
+        ]
+      }
       return []
     }
 
@@ -1242,21 +1554,55 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       },
     }
 
-    const summary = await ingestVendorSyncPayloadTx(
+    // 1. E-001 (--stage-only): autoPublish=false stages strictly into vendor_sync_items
+    // with ZERO live group_packages / group_departures / group_tickets / hotels mutations.
+    const stagedSummary = await ingestVendorSyncPayloadTx(
       fakeTx as unknown as TransactionClient,
       payload,
       { autoPublish: false }
     )
 
-    expect(summary.stagedPackages).toBe(1)
-    expect(summary.stagedPackageOptions).toBe(120)
-    expect(summary.autoUpdatedPackages).toBe(1)
-    expect(summary.stagedTickets).toBe(250)
-    expect(summary.autoUpdatedTickets).toBe(0)
-    expect(summary.syncedHotels).toBe(1)
+    expect(stagedSummary.stagedPackages).toBe(2)
+    expect(stagedSummary.stagedPackageOptions).toBe(240)
+    expect(stagedSummary.autoUpdatedPackages).toBe(0)
+    expect(stagedSummary.autoPublishedPackages).toBe(0)
+    expect(stagedSummary.stagedTickets).toBe(250)
+    expect(stagedSummary.autoUpdatedTickets).toBe(0)
+    expect(stagedSummary.autoPublishedTickets).toBe(0)
+    expect(stagedSummary.syncedHotels).toBe(0)
+    expect(packageUpdates).toHaveLength(0)
+    expect(departureUpdates).toHaveLength(0)
+    expect(hotelInsertBatches).toHaveLength(0)
+    expect(syncUpsertBatches).toHaveLength(2)
+    expect(syncUpsertBatches[0]).toHaveLength(200)
+    expect(syncUpsertBatches[1]).toHaveLength(52)
+    expect(
+      syncUpsertBatches.flat().every((row) => row.status === "staged")
+    ).toBe(true)
 
-    // Prefetch only (no N+1 loop over 252 items): 6 SELECTs total across suppliers, syncItems, groupPackages, departures, tickets, hotels
-    expect(selectCount).toBe(6)
+    // Reset capture arrays and run live auto-publish to verify prefetched bulk updates & hotel seeding
+    selectCount = 0
+    syncUpsertBatches.length = 0
+    hotelInsertBatches.length = 0
+    packageUpdates.length = 0
+    departureUpdates.length = 0
+
+    const summary = await ingestVendorSyncPayloadTx(
+      fakeTx as unknown as TransactionClient,
+      payload,
+      { autoPublish: true }
+    )
+
+    expect(summary.stagedPackages).toBe(0)
+    expect(summary.autoPublishedPackages).toBe(1)
+    expect(summary.autoUpdatedPackages).toBe(1)
+    expect(summary.stagedTickets).toBe(0)
+    expect(summary.autoPublishedTickets).toBe(250)
+    expect(summary.autoUpdatedTickets).toBe(0)
+    expect(summary.syncedHotels).toBe(481)
+
+    // Constant O(1) prefetch only (zero N+1 loop over 252 items & 480+ option hotels)
+    expect(selectCount).toBe(12)
 
     // 252 total vendor_sync_items upserted in 2 chunks (200 + 52)
     expect(syncUpsertBatches).toHaveLength(2)
@@ -1266,6 +1612,19 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
     // Auto-updated published package (saer-opt-002 primary + saer-opt-003 secondary)
     expect(packageUpdates).toHaveLength(1)
     expect(packageUpdates[0]?.sharingPricePkr).toBe(250_200) // (230_000 + 200) + 20_000
+    expect(typeof packageUpdates[0]?.makkahHotelId).toBe("string")
+    expect(typeof packageUpdates[0]?.madinahHotelId).toBe("string")
+    const insertedHotelIds = new Set(
+      hotelInsertBatches.flatMap((batch) =>
+        batch.map((row) => String(row.id ?? ""))
+      )
+    )
+    expect(
+      insertedHotelIds.has(String(packageUpdates[0]?.makkahHotelId ?? ""))
+    ).toBe(true)
+    expect(
+      insertedHotelIds.has(String(packageUpdates[0]?.madinahHotelId ?? ""))
+    ).toBe(true)
     const updatedMulti = packageUpdates[0]?.multiHotelOptions as Array<{
       sharingPricePkr: number
       quintPricePkr: number
@@ -1278,12 +1637,15 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
     expect(departureUpdates[0]?.totalSeats).toBe(7)
     expect(departureUpdates[0]?.status).toBe("filling_fast")
 
-    // 1 new hotel inserted satisfying chk_hotels_star_rating
-    expect(hotelInsertBatches).toHaveLength(1)
-    expect(hotelInsertBatches[0]).toHaveLength(1)
+    // 481 canonical hotels chunked in 200-row batches (200 + 200 + 81) satisfying chk_hotels_star_rating
+    expect(hotelInsertBatches).toHaveLength(3)
+    expect(hotelInsertBatches[0]).toHaveLength(200)
+    expect(hotelInsertBatches[1]).toHaveLength(200)
+    expect(hotelInsertBatches[2]).toHaveLength(81)
     expect(hotelInsertBatches[0]?.[0]?.starRating).toBe(3)
     expect(hotelInsertBatches[0]?.[0]?.distanceMeters).toBe(1500)
     expect(hotelInsertBatches[0]?.[0]?.accessType).toBe("shuttle")
+    expect(hotelInsertBatches[0]?.[0]?.isVerified).toBe(false)
   })
 
   it("soft-closes removed vendor flights/tickets via reconciliation while preserving booked batches, manual agency packages, and empty-scrape safety guards", async () => {
@@ -1297,7 +1659,7 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
       umrahMarkupValue: 20_000,
       ticketMarkupMode: "fixed_pkr" as const,
       ticketMarkupValue: 4_000,
-      upskyCommissionDeductionPkr: 22_000,
+      commissionDeductionPkr: 22_000,
       autoUpdatePublishedOnSync: true,
       contactPerson: null,
       whatsappNumber: null,

@@ -285,9 +285,75 @@ export default async function ApplicationDetailPage({
       })()
     : null
 
+  const normalizeDossierStayHotel = (
+    hotel: (typeof application.hotelStays)[number]["hotel"],
+    redactRates: boolean
+  ) => ({
+    ...hotel,
+    starRating: hotel.starRating ?? 0,
+    distanceMeters: hotel.distanceMeters ?? 0,
+    ...(redactRates
+      ? {
+          sharingPriceSar: 0,
+          roomPriceSar: 0,
+          quadPriceSar: 0,
+          triplePriceSar: 0,
+          doublePriceSar: 0,
+          breakfastPriceSarPerPax: 0,
+          lunchPriceSarPerPax: 0,
+          dinnerPriceSarPerPax: 0,
+          fullBoardPriceSarPerPax: 0,
+        }
+      : {}),
+  })
+
+  const normalizeDossierPackageHotel = (
+    hotel: NonNullable<typeof application.groupPackage>["makkahHotel"],
+    redactRates: boolean
+  ) =>
+    hotel
+      ? {
+          ...hotel,
+          starRating: hotel.starRating ?? undefined,
+          distanceMeters: hotel.distanceMeters ?? 0,
+          ...(redactRates
+            ? {
+                sharingPriceSar: 0,
+                roomPriceSar: 0,
+                quadPriceSar: 0,
+                triplePriceSar: 0,
+                doublePriceSar: 0,
+                breakfastPriceSarPerPax: 0,
+                lunchPriceSarPerPax: 0,
+                dinnerPriceSarPerPax: 0,
+                fullBoardPriceSarPerPax: 0,
+              }
+            : {}),
+        }
+      : null
+
   // T-061: Deep-redact wholesale net cost, commission, supplier attribution, SAR tariffs & internal notes for non-super_admin
   const safeDossierApplication = isSuperAdmin
-    ? application
+    ? {
+        ...application,
+        groupPackage: application.groupPackage
+          ? {
+              ...application.groupPackage,
+              makkahHotel: normalizeDossierPackageHotel(
+                application.groupPackage.makkahHotel,
+                false
+              ),
+              madinahHotel: normalizeDossierPackageHotel(
+                application.groupPackage.madinahHotel,
+                false
+              ),
+            }
+          : null,
+        hotelStays: application.hotelStays.map((stay) => ({
+          ...stay,
+          hotel: normalizeDossierStayHotel(stay.hotel, false),
+        })),
+      }
     : {
         ...application,
         supplierId: null,
@@ -328,34 +394,14 @@ export default async function ApplicationDetailPage({
                 netTriplePkr: null,
                 netDoublePkr: null,
               })),
-              makkahHotel: application.groupPackage.makkahHotel
-                ? {
-                    ...application.groupPackage.makkahHotel,
-                    sharingPriceSar: 0,
-                    roomPriceSar: 0,
-                    quadPriceSar: 0,
-                    triplePriceSar: 0,
-                    doublePriceSar: 0,
-                    breakfastPriceSarPerPax: 0,
-                    lunchPriceSarPerPax: 0,
-                    dinnerPriceSarPerPax: 0,
-                    fullBoardPriceSarPerPax: 0,
-                  }
-                : null,
-              madinahHotel: application.groupPackage.madinahHotel
-                ? {
-                    ...application.groupPackage.madinahHotel,
-                    sharingPriceSar: 0,
-                    roomPriceSar: 0,
-                    quadPriceSar: 0,
-                    triplePriceSar: 0,
-                    doublePriceSar: 0,
-                    breakfastPriceSarPerPax: 0,
-                    lunchPriceSarPerPax: 0,
-                    dinnerPriceSarPerPax: 0,
-                    fullBoardPriceSarPerPax: 0,
-                  }
-                : null,
+              makkahHotel: normalizeDossierPackageHotel(
+                application.groupPackage.makkahHotel,
+                true
+              ),
+              madinahHotel: normalizeDossierPackageHotel(
+                application.groupPackage.madinahHotel,
+                true
+              ),
             }
           : null,
         groupDeparture: application.groupDeparture
@@ -381,18 +427,7 @@ export default async function ApplicationDetailPage({
           : null,
         hotelStays: application.hotelStays.map((stay) => ({
           ...stay,
-          hotel: {
-            ...stay.hotel,
-            sharingPriceSar: 0,
-            roomPriceSar: 0,
-            quadPriceSar: 0,
-            triplePriceSar: 0,
-            doublePriceSar: 0,
-            breakfastPriceSarPerPax: 0,
-            lunchPriceSarPerPax: 0,
-            dinnerPriceSarPerPax: 0,
-            fullBoardPriceSarPerPax: 0,
-          },
+          hotel: normalizeDossierStayHotel(stay.hotel, true),
         })),
         transportSegments: application.transportSegments.map((seg) => ({
           ...seg,

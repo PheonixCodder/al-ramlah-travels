@@ -1,10 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto"
-import { and, eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import QRCode from "qrcode"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { DEPOSIT_PAID_PAYMENT_STATUS } from "@/db/schema/applications"
 import { getCompanyInfo, type CompanyInfo } from "@/lib/company-info"
+import { summarizeLedgerEntries } from "@/lib/domain/payment-ledger"
 import {
   resolveGroupBookingItineraryWithSync,
   type ResolvedGroupBookingItinerary,
@@ -223,22 +224,17 @@ export async function resolvePublicVoucherByToken(
     }
   }
 
-  const [paidSumRow] = await db
+  const paymentRows = await db
     .select({
-      verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+      amountPkr: schema.applicationPayments.amountPkr,
+      entryType: schema.applicationPayments.entryType,
+      verifiedAt: schema.applicationPayments.verifiedAt,
+      voidedAt: schema.applicationPayments.voidedAt,
     })
     .from(schema.applicationPayments)
-    .where(
-      and(
-        eq(schema.applicationPayments.applicationId, app.id),
-        sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-      )
-    )
+    .where(eq(schema.applicationPayments.applicationId, app.id))
 
-  const verifiedLedgerPaid = Math.max(
-    0,
-    Math.floor(Number(paidSumRow?.verifiedTotal ?? 0))
-  )
+  const verifiedLedgerPaid = summarizeLedgerEntries(paymentRows).netVerifiedPaidPkr
   const grandTotalPkr = Math.max(0, Math.floor(Number(app.agreedTotalPkr ?? 0)))
 
   const paymentStatusRaw = String(app.paymentStatus ?? "unpaid")

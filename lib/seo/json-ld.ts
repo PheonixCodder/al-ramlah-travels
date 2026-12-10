@@ -11,6 +11,8 @@ import {
   type CompanyInfo,
 } from "@/lib/company-info"
 import { CANONICAL_ORIGIN } from "@/lib/seo/metadata"
+import { normalizeRouteSlug } from "@/lib/seo/slugs"
+import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 
 export const ORGANIZATION_JSONLD_ID = `${CANONICAL_ORIGIN}/#organization`
 export const WEBSITE_JSONLD_ID = `${CANONICAL_ORIGIN}/#website`
@@ -358,6 +360,12 @@ export interface UmrahDepartureJsonLdInput {
   doublePriceOverridePkr?: number | null
 }
 
+export interface UmrahMatrixPriceRangeJsonLdInput {
+  lowPricePkr: number
+  highPricePkr: number
+  offerCount: number
+}
+
 export interface UmrahPackageJsonLdInput {
   slug: string
   title: string
@@ -374,6 +382,7 @@ export interface UmrahPackageJsonLdInput {
   doublePricePkr?: number | null
   isActive?: boolean
   departures?: ReadonlyArray<UmrahDepartureJsonLdInput>
+  matrixPriceRange?: UmrahMatrixPriceRangeJsonLdInput | null
 }
 
 /**
@@ -409,6 +418,22 @@ export function buildUmrahPackageJsonLd(
     { name: "Double Room Occupancy", price: Number(pkg.doublePricePkr ?? 0) },
   ].filter((tier) => Number.isFinite(tier.price) && tier.price > 0)
 
+  const overridePrices: number[] = []
+  for (const dep of futureDepartures) {
+    for (const candidate of [
+      dep.sharingPriceOverridePkr,
+      dep.quintPriceOverridePkr,
+      dep.quadPriceOverridePkr,
+      dep.triplePriceOverridePkr,
+      dep.doublePriceOverridePkr,
+    ]) {
+      const value = Number(candidate ?? 0)
+      if (Number.isFinite(value) && value > 0) {
+        overridePrices.push(Math.round(value))
+      }
+    }
+  }
+
   const isActive = pkg.isActive !== false
   const availabilityUrl =
     hasOpenFutureSeat || departures.length === 0
@@ -419,29 +444,62 @@ export function buildUmrahPackageJsonLd(
     .map((d) => d.departureDate)
     .sort()[0]
 
-  const offersBlock =
-    isActive && tierEntries.length > 0
-      ? {
-          "@type": "AggregateOffer",
-          priceCurrency: "PKR",
-          lowPrice: Math.min(...tierEntries.map((t) => t.price)),
-          highPrice: Math.max(...tierEntries.map((t) => t.price)),
-          offerCount: tierEntries.length,
-          availability: availabilityUrl,
-          url: canonicalUrl,
-          offers: tierEntries.map((tier) => ({
-            "@type": "Offer",
-            name: tier.name,
-            price: tier.price,
-            priceCurrency: "PKR",
-            availability: availabilityUrl,
-            url: canonicalUrl,
-            ...(earliestUpcomingDate
-              ? { validThrough: earliestUpcomingDate }
-              : {}),
-          })),
-        }
-      : undefined
+  const hasValidMatrixRange =
+    pkg.matrixPriceRange != null &&
+    Number.isFinite(pkg.matrixPriceRange.lowPricePkr) &&
+    pkg.matrixPriceRange.lowPricePkr > 0
+
+  const fallbackPositivePrices = [
+    ...tierEntries.map((t) => t.price),
+    ...overridePrices,
+  ]
+
+  let offersBlock: Record<string, unknown> | undefined
+  if (isActive && (hasValidMatrixRange || fallbackPositivePrices.length > 0)) {
+    const lowPrice = hasValidMatrixRange
+      ? Math.round(pkg.matrixPriceRange!.lowPricePkr)
+      : Math.min(...fallbackPositivePrices)
+    const rawHigh = hasValidMatrixRange
+      ? Number.isFinite(pkg.matrixPriceRange!.highPricePkr) &&
+        pkg.matrixPriceRange!.highPricePkr > 0
+        ? Math.round(pkg.matrixPriceRange!.highPricePkr)
+        : lowPrice
+      : Math.max(...fallbackPositivePrices)
+    const highPrice = Math.max(lowPrice, rawHigh)
+    const offerCount = hasValidMatrixRange
+      ? Number.isFinite(pkg.matrixPriceRange!.offerCount) &&
+        pkg.matrixPriceRange!.offerCount > 0
+        ? Math.round(pkg.matrixPriceRange!.offerCount)
+        : Math.max(tierEntries.length, 1)
+      : tierEntries.length > 0
+        ? tierEntries.length
+        : overridePrices.length
+
+    offersBlock = {
+      "@type": "AggregateOffer",
+      priceCurrency: "PKR",
+      lowPrice,
+      highPrice,
+      offerCount,
+      availability: availabilityUrl,
+      url: canonicalUrl,
+      ...(tierEntries.length > 0
+        ? {
+            offers: tierEntries.map((tier) => ({
+              "@type": "Offer",
+              name: tier.name,
+              price: tier.price,
+              priceCurrency: "PKR",
+              availability: availabilityUrl,
+              url: canonicalUrl,
+              ...(earliestUpcomingDate
+                ? { validThrough: earliestUpcomingDate }
+                : {}),
+            })),
+          }
+        : {}),
+    }
+  }
 
   const descriptionText =
     pkg.description?.trim() ||
@@ -595,16 +653,34 @@ export function buildVisaServiceJsonLd(
 
 export interface HotelJsonLdInput {
   name: string
-  starRating: number
+  starRating?: number | null
   distanceLabel: string
+  slug?: string | null
+  googleMapsUrl?: string | null
+  latitude?: number | null
+  longitude?: number | null
   accessType?: string | null
   imageUrl?: string | null
   amenities?: ReadonlyArray<string> | null
 }
 
+function deriveHotelSpokeSlugForJsonLd(
+  name: string,
+  explicitSlug?: string | null
+): string {
+  const explicit = explicitSlug?.trim()
+  if (explicit) return explicit
+  const formatted = formatHotelDisplayName(name)
+  return (
+    normalizeRouteSlug(formatted, 100) ||
+    normalizeRouteSlug(name, 100) ||
+    "haramain-hotel"
+  )
+}
+
 /**
- * Builds `ItemList` of `LodgingBusiness` entities for `/hotels/makkah` & `/hotels/madinah` (`OD-09c`, `OD-10`).
- * Strictly omits volatile `Offer.price`, wholesale SAR rates, and unverified `AggregateRating`.
+ * Builds `ItemList` of `LodgingBusiness` entities for `/hotels/makkah` & `/hotels/madinah` (`OD-09c`, `OD-10`, `E-063`).
+ * Capped at 50 items, omits volatile `Offer.price`, unverified `AggregateRating`, and `"0-star"` / `"null-star"` strings.
  */
 export function buildHotelItemListJsonLd(
   city: "makkah" | "madinah",
@@ -612,42 +688,80 @@ export function buildHotelItemListJsonLd(
 ): Record<string, unknown> {
   const cityLabel = city === "makkah" ? "Makkah" : "Madinah"
   const canonicalUrl = `${CANONICAL_ORIGIN}/hotels/${city}`
+  const cappedHotels = hotels.slice(0, 50)
 
   return stripUndefinedDeep({
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: `${cityLabel} Haramain Hotels Curated by Al Ramlah Travels`,
     url: canonicalUrl,
-    numberOfItems: hotels.length,
-    itemListElement: hotels.map((hotel, idx) => ({
-      "@type": "ListItem",
-      position: idx + 1,
-      item: {
-        "@type": "LodgingBusiness",
-        name: hotel.name,
-        description: `${hotel.starRating}-star ${cityLabel} pilgrimage accommodation (${hotel.distanceLabel}).`,
-        ...(isHttpsUrl(hotel.imageUrl) ? { image: hotel.imageUrl } : {}),
-        starRating: {
-          "@type": "Rating",
-          ratingValue: hotel.starRating,
-          bestRating: 5,
+    numberOfItems: cappedHotels.length,
+    itemListElement: cappedHotels.map((hotel, idx) => {
+      const validStars =
+        typeof hotel.starRating === "number" &&
+        Number.isFinite(hotel.starRating) &&
+        hotel.starRating > 0
+          ? Math.round(hotel.starRating)
+          : null
+      const resolvedSlug = deriveHotelSpokeSlugForJsonLd(hotel.name, hotel.slug)
+      const spokeUrl = `${CANONICAL_ORIGIN}/hotels/${city}/${encodeURIComponent(resolvedSlug)}`
+      const hasValidCoords =
+        typeof hotel.latitude === "number" &&
+        Number.isFinite(hotel.latitude) &&
+        typeof hotel.longitude === "number" &&
+        Number.isFinite(hotel.longitude) &&
+        (hotel.latitude !== 0 || hotel.longitude !== 0)
+
+      return {
+        "@type": "ListItem",
+        position: idx + 1,
+        item: {
+          "@type": "LodgingBusiness",
+          name: hotel.name,
+          url: spokeUrl,
+          description:
+            validStars !== null
+              ? `${validStars}-star ${cityLabel} pilgrimage accommodation (${hotel.distanceLabel}).`
+              : `${cityLabel} pilgrimage accommodation (${hotel.distanceLabel}).`,
+          ...(isHttpsUrl(hotel.imageUrl) ? { image: hotel.imageUrl } : {}),
+          ...(isHttpsUrl(hotel.googleMapsUrl)
+            ? { hasMap: hotel.googleMapsUrl.trim() }
+            : {}),
+          ...(hasValidCoords
+            ? {
+                geo: {
+                  "@type": "GeoCoordinates",
+                  latitude: hotel.latitude,
+                  longitude: hotel.longitude,
+                },
+              }
+            : {}),
+          ...(validStars !== null
+            ? {
+                starRating: {
+                  "@type": "Rating",
+                  ratingValue: validStars,
+                  bestRating: 5,
+                },
+              }
+            : {}),
+          address: {
+            "@type": "PostalAddress",
+            addressLocality: cityLabel,
+            addressCountry: "SA",
+          },
+          ...(hotel.amenities && hotel.amenities.length > 0
+            ? {
+                amenityFeature: hotel.amenities.map((amenity) => ({
+                  "@type": "LocationFeatureSpecification",
+                  name: amenity,
+                  value: true,
+                })),
+              }
+            : {}),
         },
-        address: {
-          "@type": "PostalAddress",
-          addressLocality: cityLabel,
-          addressCountry: "SA",
-        },
-        ...(hotel.amenities && hotel.amenities.length > 0
-          ? {
-              amenityFeature: hotel.amenities.map((amenity) => ({
-                "@type": "LocationFeatureSpecification",
-                name: amenity,
-                value: true,
-              })),
-            }
-          : {}),
-      },
-    })),
+      }
+    }),
   }) as Record<string, unknown>
 }
 

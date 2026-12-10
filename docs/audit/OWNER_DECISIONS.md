@@ -1,7 +1,7 @@
-# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-12`)
+# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-13`)
 
-**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis) · Amended by `Spec 0032` (`OD-12`, 2026-11-27)  
-**Date**: 2026-11-14 (Amended 2026-11-27)  
+**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis) · Amended by `Spec 0032` (`OD-12`, 2026-11-27) & `Spec 0044` (`OD-13`, 2026-12-08)  
+**Date**: 2026-11-14 (Amended 2026-12-08)  
 **Companion Backlog**: [02-triage.md](file:///c:/dev/al-ramlah-travels/web/docs/audit/02-triage.md) (`97` Canonical Items from `383` raw audit findings; **51 `UNBLOCKED`** + **46 `NEEDS_DECISION`**)  
 
 > [!IMPORTANT]
@@ -10,7 +10,7 @@
 
 ---
 
-## Quick Sign-Off Summary Matrix (`OD-01`..`OD-12`)
+## Quick Sign-Off Summary Matrix (`OD-01`..`OD-13`)
 
 | ID | Decision Area | Recommended Default (If You Say "Go With Recommended") | Gated `T-ID`s |
 | :--- | :--- | :--- | :--- |
@@ -26,6 +26,7 @@
 | **`OD-10`** | Address, IBAN, Licenses & Seed Purge | **Option A**: Single Askari 10 Sector C Lahore HQ + `03274029701`/`03190462638`; disable unverified Meezan IBAN until confirmed; purge client PDF & fake reviews; add DTS/MoRA/IATA/NTN fields + `/refund-policy` | `T-007`, `T-013`, `T-031`, `T-056`, `T-067`, `T-077`, `T-084`, `T-087`, `T-089`, `T-093` |
 | **`OD-11`** | Core 5 Social Review & GBP v1 | **Option A**: Live IG/FB/YouTube; migrate GBP to v1 + add TikTok Audit UX gated behind approval flags; delete fake SHA-256 analytics & gate Auto-Plugs on real metrics | `T-035`, `T-036`, `T-069`, `T-070` |
 | **`OD-12`** | Platform Simplification & Vendor MCP Sync (`Spec 0032`) | **Option A (Ratified)**: Retire Gotenberg, Poster Studio & in-app WhatsApp CRM/Outreach (`wa.me` links only); attach financials directly onto `applications` (drop `application_quotes`); add `group_tickets`, `quint`/`child_without_bed`/`land_only`, and multi-vendor MCP sync (`upsky`, `saer`, `tfc`); keep Core 5 Social + Resend | `Spec 0032` |
+| **`OD-13`** | Centralized Anti-Burst Drip Vendor Sync & 4-Vendor MCP Hardening (`Spec 0044`, `Spec 0045`) | **Option A (Ratified)**: Consolidate all sync scripts into one `npm run vendor:sync` CLI (`web/scripts/vendor-sync.ts`, paused by default); enforce `concurrency = 1` human jitter + 60m circuit breakers inside all 4 MCPs (`upsky`, `saer`, `tfc`, `jinnah` `+PKR 10k` default markup); run Two-Phase Snapshot + Priority Drip Queue (`09:00–23:00 PKT`) with SHA-256 delta pushes & `autoPublish: true` | `Spec 0044`, `Spec 0045` |
 
 ---
 
@@ -183,6 +184,19 @@
     3. **Direct Booking Ledger (`OD-03`/`CONST-DOM-08` Amended)**: Drop `application_quotes` and move agreed pricing (`agreed_total_pkr`, `deposit_required_pkr`, `amount_paid_pkr`, `payment_status`, `supplier_net_cost_pkr`, `commission_pkr`, `customer_price_notes`, `internal_admin_notes`, `approved_at`) directly onto `applications`, with append-only `application_payments` attaching directly to `applications.id` (`ON DELETE RESTRICT`).
     4. **Group Tickets, Package Modes & Multi-Vendor MCP Sync**: Add standalone `group_tickets`, extend `group_packages` (`package_mode` `with_flight | land_only`, `quint_price_pkr`, `child_without_bed_price_pkr`, hotel snapshots, `super_admin`-only `net_*` wholesale columns), add `vendor_sync_items` + `suppliers` (`vendor_adapter` `manual | upsky_mcp | saer_mcp | tfc_mcp`, configurable markups, `upsky_commission_deduction_pkr`), and mount `upsky`, `saer`, and `tfctours` MCP servers across all workspace configs.
 - **Decision Status**: **Ratified Option A (`Spec 0032`)** — supersedes Gotenberg/WhatsApp CRM scopes in `OD-01`, `OD-03` (`quote_id` reference), `OD-04` (`application_quotes` dependency), `OD-06` (`whatsapp-media/` retention), `OD-07` (`Gotenberg` VM & 9 Trigger queues), `OD-08` (Gotenberg font note), `OD-09b` (`marketing-ops` flyer sheets), and `OD-10` (WhatsApp bot IBAN suppression note — IBAN remains suppressed until `iban_verified = true` across public/email/UI surfaces).
+
+---
+
+### OD-13 — Centralized Anti-Burst Two-Phase Drip Vendor Sync & MCP Rate-Limit Hardening (`Spec 0044`)
+
+- **Why It Matters**: Parallel batch expansions against B2B supplier portals (e.g. `saerApiJsonBatch` expanding 320+ flights × ~512 hotel combinations = ~150,000+ packages with 4–6 concurrent workers and `429` retry loops, 9-page unpaced UpSky PHP sweeps, and TFC `Promise.all` bursts) create sudden request spikes capable of crashing upstream supplier databases and getting agency accounts banned. Simultaneously, maintaining 4 separate sync scripts across `scripts/` and `web/scripts/` created operational ambiguity and bug drift.
+- **Concrete Options**:
+  - **Option A (Ratified Default — Single `npm run vendor:sync` Entrypoint + Dual-Layer MCP/Runner `concurrency = 1` Drip Engine)**:
+    1. **Single Canonical CLI (`CONST-SYNC-01`)**: Retire `scripts/sync-all-vendors.mjs`, `scripts/sync-all-vendors.ps1`, `web/scripts/sync-vendors.ts`, and `web/scripts/publish-all-synced-inventory.ts` in favor of `web/scripts/vendor-sync.ts` (`npm run vendor:sync` with `status`, `run`, `bootstrap`, `pause`, `resume`, `publish-staged`, `schedule:*`), guarded deterministically by `verify-cdd.mjs`.
+    2. **Hardened MCP Core Rate-Limiters (`CONST-SYNC-02`)**: Enforce `concurrency = 1` sequential calls, randomized human jitter (`4–8s` API, `5–9s` PHP pages, `8–14s` SAER `?flight=` deep expansion), `maxFlightsToExpand <= 15` (`0` forbidden), and **zero retry loops** on `429 / 403 / 502 / 503 / 504 / CAPTCHA / 2FA` (immediately tripping a persistent 60-minute per-vendor cooldown) inside `saer-mcp`, `upsky-mcp`, and `tfctours-mcp`.
+    3. **Two-Phase Snapshot + Priority Drip Queue (`CONST-SYNC-03`)**: Phase 1 fetches lightweight summaries (2–4 sequential calls per vendor, patching seat-only SAER changes in-place without extra `?flight=` calls); Phase 2 trickles deep hydration (`<= 12` SAER flights/cycle prioritized `changed` → `0–30d` → `31–60d` → `61d+` → `>24h`, `1–2` UpSky ticket tabs/cycle + `12h` hotel rates, `6h` TFC calculator catalog) persisted in `~/.alramlah-vendor-sync/`.
+    4. **Paused-by-Default PKT Window, Delta Pushes & Auto-Publish**: Default `~/.alramlah-vendor-sync/config.json` to `enabled: false` (no Windows Scheduled Task active until explicitly enabled by Owner), restrict scheduled runs to `09:00–23:00 PKT` (`45m` + `0–8m` jitter), default to `autoPublish: true` (`--stage-only` override), push SHA-256 deltas only (`>= 2.6s` between POST chunks), and send `reconciliation` strictly on 100% healthy summary scans.
+- **Decision Status**: **Ratified Option A (`Spec 0044`, `Spec 0045`, `RB-11`)** — extended by `Spec 0045` to include `jinnah-travels-mcp` (`127.0.0.1:8791`, pure Node 22 `GET`-only public API v1 feed, `jinnah_mcp` / `JNH` supplier with `+PKR 10,000` default Umrah markup, Phase 1 `/groups` + `/hotels` snapshot + Phase 2 `5`-page `/packages` drip cursor with full-sweep reconciliation).
 
 ---
 

@@ -37,6 +37,12 @@
       "args": [
         "../../tfctours-mcp/dist/index.js"
       ]
+    },
+    "jinnah": {
+      "command": "node",
+      "args": [
+        "../../jinnah-travels-mcp/dist/index.js"
+      ]
     }
   }
 }

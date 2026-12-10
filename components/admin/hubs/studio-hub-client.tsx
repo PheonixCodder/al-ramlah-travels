@@ -3,6 +3,10 @@
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Package, Plane, SlidersHorizontal } from "lucide-react"
+import type {
+  StagedVendorSyncItemSummary,
+  StudioPaginationMeta,
+} from "@/app/actions/studio-queries"
 import {
   GroupTicketsWorkbenchClient,
   type GroupTicketRecord,
@@ -49,6 +53,15 @@ export interface StudioHubClientProps {
   suppliers?: SupplierStudioSummary[]
   totalHotelCombinations?: number
   vendorSyncItems?: VendorSyncItemRecord[]
+  packagesPagination?: StudioPaginationMeta
+  ticketsPagination?: StudioPaginationMeta
+  stagedSyncItems?: StagedVendorSyncItemSummary[]
+  stagedSyncPagination?: StudioPaginationMeta
+  totalActivePackages?: number
+  totalPackages?: number
+  totalActiveTickets?: number
+  totalTickets?: number
+  totalStagedSyncItems?: number
   airlines: { id: string; name: string; iataCode: string }[]
   hotels: StudioHotelOption[]
   departureCities: { id: string; cityName: string; airportCode: string }[]
@@ -66,7 +79,7 @@ const TAB_CONFIG: Array<{
     label: "Umrah Flights & Packages",
     icon: Package,
     description:
-      "Auto-published Umrah Packages, departure batches, and full hotel combination matrices",
+      "Auto-published Umrah Packages, departure batches, and hotel combination matrices across UpSky, SAER.PK, The Flight Centre, and Jinnah Travels",
   },
   {
     key: "tickets",
@@ -80,7 +93,7 @@ const TAB_CONFIG: Array<{
     label: "Supplier Markup & Sync",
     icon: SlidersHorizontal,
     description:
-      "Supplier markup recalculation, live feed telemetry, and Vendor Sync Inbox JSON import",
+      "Supplier markup recalculation, staged Vendor Sync Inbox review queue, and feed telemetry for UpSky, SAER.PK, The Flight Centre, and Jinnah Travels",
     superAdminOnly: true,
   },
 ]
@@ -94,6 +107,15 @@ export function StudioHubClient({
   suppliers = [],
   totalHotelCombinations,
   vendorSyncItems = [],
+  packagesPagination,
+  ticketsPagination,
+  stagedSyncItems,
+  stagedSyncPagination,
+  totalActivePackages,
+  totalPackages,
+  totalActiveTickets,
+  totalTickets,
+  totalStagedSyncItems,
   airlines,
   hotels,
   departureCities,
@@ -123,14 +145,46 @@ export function StudioHubClient({
   )
 
   const liveFlightsCount = React.useMemo(
-    () => groupPackages.filter((pkg) => pkg.isActive).length,
-    [groupPackages]
+    () =>
+      typeof totalActivePackages === "number"
+        ? totalActivePackages
+        : groupPackages.filter((pkg) => pkg.isActive).length,
+    [totalActivePackages, groupPackages]
+  )
+
+  const allPackagesCount = React.useMemo(
+    () =>
+      typeof totalPackages === "number" ? totalPackages : groupPackages.length,
+    [totalPackages, groupPackages.length]
   )
 
   const liveTicketsCount = React.useMemo(
-    () => groupTickets.filter((ticket) => ticket.isActive).length,
-    [groupTickets]
+    () =>
+      typeof totalActiveTickets === "number"
+        ? totalActiveTickets
+        : groupTickets.filter((ticket) => ticket.isActive).length,
+    [totalActiveTickets, groupTickets]
   )
+
+  const allTicketsCount = React.useMemo(
+    () =>
+      typeof totalTickets === "number" ? totalTickets : groupTickets.length,
+    [totalTickets, groupTickets.length]
+  )
+
+  const stagedCount = React.useMemo(() => {
+    if (!isSuperAdmin) return 0
+    if (typeof totalStagedSyncItems === "number") return totalStagedSyncItems
+    if (stagedSyncPagination) return stagedSyncPagination.totalCount
+    if (stagedSyncItems) return stagedSyncItems.length
+    return vendorSyncItems.filter((item) => item.status === "staged").length
+  }, [
+    isSuperAdmin,
+    totalStagedSyncItems,
+    stagedSyncPagination,
+    stagedSyncItems,
+    vendorSyncItems,
+  ])
 
   const computedTotalCombinations = React.useMemo(() => {
     if (typeof totalHotelCombinations === "number") {
@@ -171,10 +225,15 @@ export function StudioHubClient({
   }, [groupPackages, groupTickets, departureCities.length])
 
   const tabCounts: Record<StudioTabKey, number> = {
-    packages: groupPackages.length,
-    tickets: groupTickets.length,
+    packages: allPackagesCount,
+    tickets: allTicketsCount,
     sync: suppliers.length,
   }
+
+  const supplierSelectList = React.useMemo(
+    () => suppliers.map((s) => ({ id: s.id, name: s.name })),
+    [suppliers]
+  )
 
   const activeMeta =
     TAB_CONFIG.find((t) => t.key === activeTab) ?? TAB_CONFIG[0]!
@@ -197,7 +256,7 @@ export function StudioHubClient({
           </h1>
           <p className="mt-1 max-w-3xl text-xs text-muted-foreground sm:text-sm">
             {isSuperAdmin
-              ? "All synced Umrah flights, hotel matrices, and group tickets publish automatically with supplier markup rules."
+              ? "Manage synced Umrah flights, hotel matrices, and group tickets across UpSky, SAER.PK, The Flight Centre, and Jinnah Travels with supplier markup rules."
               : "Read-only overview of live Umrah flights, hotel combination matrices, and group airline ticket blocks across Pakistan gateways."}
           </p>
         </div>
@@ -213,7 +272,7 @@ export function StudioHubClient({
                 {liveFlightsCount.toLocaleString("en-PK")}
               </span>
               <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                / {groupPackages.length.toLocaleString("en-PK")}
+                / {allPackagesCount.toLocaleString("en-PK")}
               </span>
             </div>
           </div>
@@ -236,7 +295,7 @@ export function StudioHubClient({
                 {liveTicketsCount.toLocaleString("en-PK")}
               </span>
               <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                / {groupTickets.length.toLocaleString("en-PK")}
+                / {allTicketsCount.toLocaleString("en-PK")}
               </span>
             </div>
           </div>
@@ -253,7 +312,7 @@ export function StudioHubClient({
                 <span className="truncate font-mono text-[11px] text-muted-foreground">
                   {suppliers.length > 0
                     ? suppliers.map((s) => s.codePrefix).join(" · ")
-                    : "SAER · UPK · TFC"}
+                    : "SAER · UPK · TFC · JNH"}
                 </span>
               </div>
             </div>
@@ -309,6 +368,17 @@ export function StudioHubClient({
                 >
                   {count.toLocaleString("en-PK")}
                 </Badge>
+                {tab.key === "sync" && isSuperAdmin && stagedCount > 0 && (
+                  <Badge
+                    variant="outline"
+                    className="h-5 gap-1 border-status-warning-border bg-status-warning-bg px-1.5 font-sans text-[10px] font-bold text-status-warning"
+                  >
+                    <span className="font-mono tabular-nums">
+                      {stagedCount.toLocaleString("en-PK")}
+                    </span>
+                    <span>staged</span>
+                  </Badge>
+                )}
               </TabsTrigger>
             )
           })}
@@ -324,6 +394,9 @@ export function StudioHubClient({
         {activeTab === "packages" && (
           <PackageWorkbenchClient
             initialPackages={groupPackages}
+            initialPagination={packagesPagination}
+            initialStatusFilter={packagesPagination ? "active" : "all"}
+            suppliers={supplierSelectList}
             airlines={airlines}
             hotels={hotels}
             departureCities={departureCities}
@@ -340,6 +413,9 @@ export function StudioHubClient({
         {activeTab === "tickets" && (
           <GroupTicketsWorkbenchClient
             initialTickets={groupTickets}
+            initialPagination={ticketsPagination}
+            initialStatusFilter={ticketsPagination ? "active" : "all"}
+            suppliers={supplierSelectList}
             airlines={airlines}
             departureCities={departureCities}
             todayPktIso={todayPktIso}
@@ -354,6 +430,8 @@ export function StudioHubClient({
             <VendorSyncInboxClient
               suppliers={suppliers}
               initialItems={vendorSyncItems}
+              initialStagedItems={stagedSyncItems}
+              initialStagedPagination={stagedSyncPagination}
               isSuperAdmin={isSuperAdmin}
             />
           )}

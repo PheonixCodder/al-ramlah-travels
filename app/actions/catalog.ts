@@ -4,18 +4,20 @@ import crypto from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { hashPassword } from "better-auth/crypto"
-import { and, count, eq, ne, or, sql } from "drizzle-orm"
+import { and, count, eq, inArray, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
-import { db, withTransaction } from "@/db"
+import { db, withTransaction, type TransactionClient } from "@/db"
 import {
   account,
   agencySettings,
   airlines,
+  applicationHotelStays,
   applications,
   departureCities,
   groupPackages,
   groupTickets,
   hajjPackages,
+  hotelAliases,
   hotels,
   session,
   socialIntegrations,
@@ -24,13 +26,24 @@ import {
   transportSectors,
   user,
   vehicles,
+  vendorCatalogRates,
   vendorSyncItems,
   visaRates,
   ziyaratPlaces,
 } from "@/db/schema"
+import { parseMultiHotelOptionsJsonb } from "@/db/schema/jsonb-parsers"
 import { recordAuditLog } from "@/lib/audit-log"
 import { provisionStaffAccountInternal } from "@/lib/auth"
 import { requireSuperAdmin } from "@/lib/auth-guard"
+import {
+  canonicalizeHotelName,
+  sanitizeGoogleMapsUrl,
+} from "@/lib/domain/hotel-canonical"
+import {
+  computeVendorInfantRetailPricePkr,
+  computeVendorRetailPricePkr,
+  slugifyVendorSegment,
+} from "@/lib/domain/vendor-sync"
 import { parsePhoneE164 } from "@/lib/phone"
 import { extractClientIp } from "@/lib/rate-limit"
 import {
@@ -38,10 +51,12 @@ import {
   MAX_IMAGE_OR_DOC_UPLOAD_BYTES,
   verifyManagedR2AssetIntegrity,
 } from "@/lib/storage/upload-security"
+import { invalidateFlightMatrixCache } from "@/lib/umrah/flight-matrix-engine"
 import {
   airlineSchema,
   departureCitySchema,
   hotelSchema,
+  mergeHotelsSchema,
   supplierSchema,
   transportRateSchema,
   transportSectorSchema,
@@ -169,6 +184,9 @@ function collectErrorMessages(err: unknown): string {
     const candidate = current as PgErrorCandidate
     if (typeof candidate.message === "string") {
       parts.push(candidate.message)
+    }
+    if (typeof candidate.constraint === "string") {
+      parts.push(candidate.constraint)
     }
     if (typeof candidate.detail === "string") {
       parts.push(candidate.detail)
@@ -329,23 +347,152 @@ export async function upsertHotel(rawInput: unknown) {
   }
   const clientIp = await resolveAuditClientIp()
 
+  const canonical = canonicalizeHotelName(validated.city, validated.name)
+  const fallbackSlug = slugifyVendorSegment(validated.name, 160)
+  const resolvedCanonicalKey = (
+    canonical.canonicalKey ||
+    fallbackSlug ||
+    `hotel-${crypto.randomBytes(4).toString("hex")}`
+  ).slice(0, 160)
+  const resolvedAlias = (
+    canonical.normalizedAlias || validated.name.trim().toLowerCase()
+  ).slice(0, 160)
+  const sanitizedMapsUrl = sanitizeGoogleMapsUrl(validated.googleMapsUrl)
+  const hasCoordinates =
+    typeof validated.latitude === "number" &&
+    Number.isFinite(validated.latitude) &&
+    typeof validated.longitude === "number" &&
+    Number.isFinite(validated.longitude)
+  const resolvedLatitude = hasCoordinates ? validated.latitude! : null
+  const resolvedLongitude = hasCoordinates ? validated.longitude! : null
+  const resolvedIsVerified = validated.isVerified ?? true
+
   try {
     if (validated.id) {
-      const [before] = await db
-        .select()
-        .from(hotels)
-        .where(eq(hotels.id, validated.id))
-        .limit(1)
+      const hotelId = validated.id
+      const txOut = await withTransaction(async (tx) => {
+        const [before] = await tx
+          .select()
+          .from(hotels)
+          .where(eq(hotels.id, hotelId))
+          .limit(1)
 
-      const [updated] = await db
-        .update(hotels)
-        .set({
+        const [updated] = await tx
+          .update(hotels)
+          .set({
+            name: validated.name,
+            city: validated.city,
+            canonicalKey: resolvedCanonicalKey,
+            starRating: validated.starRating ?? null,
+            distanceMeters: validated.distanceMeters ?? null,
+            distanceLabel: validated.distanceLabel,
+            accessType: validated.accessType,
+            googleMapsUrl: sanitizedMapsUrl,
+            latitude: resolvedLatitude,
+            longitude: resolvedLongitude,
+            isVerified: resolvedIsVerified,
+            imageUrl: validated.imageUrl,
+            galleryUrls: validated.galleryUrls,
+            amenities: validated.amenities,
+            allowsSharedRooms: validated.allowsSharedRooms,
+            allowsPrivateRooms: validated.allowsPrivateRooms,
+            availableRoomTypes: validated.availableRoomTypes,
+            sharingPriceSar: validated.sharingPriceSar,
+            roomPriceSar: validated.roomPriceSar,
+            quadPriceSar: validated.quadPriceSar,
+            triplePriceSar: validated.triplePriceSar,
+            doublePriceSar: validated.doublePriceSar,
+            offersDining: validated.offersDining,
+            availableMealPlans: validated.availableMealPlans,
+            breakfastPriceSarPerPax: validated.breakfastPriceSarPerPax,
+            lunchPriceSarPerPax: validated.lunchPriceSarPerPax,
+            dinnerPriceSarPerPax: validated.dinnerPriceSarPerPax,
+            fullBoardPriceSarPerPax: validated.fullBoardPriceSarPerPax,
+            validFrom: validated.validFrom ?? null,
+            validUntil: validated.validUntil ?? null,
+            locationNotes: validated.locationNotes ?? null,
+            isFeatured: validated.isFeatured,
+            isActive: validated.isActive,
+            sortOrder: validated.sortOrder,
+            updatedAt: new Date(),
+          })
+          .where(eq(hotels.id, hotelId))
+          .returning()
+
+        if (!updated) {
+          return null
+        }
+
+        if (resolvedAlias) {
+          await tx
+            .insert(hotelAliases)
+            .values({
+              hotelId: updated.id,
+              city: updated.city,
+              aliasName: validated.name.trim(),
+              normalizedAlias: resolvedAlias,
+            })
+            .onConflictDoNothing()
+        }
+
+        await recordAuditLog(
+          {
+            actorId: adminSession.user.id,
+            actorRole: adminSession.user.role,
+            action: "catalog.hotel.updated",
+            entityType: "hotel",
+            entityId: updated.id,
+            before: before
+              ? {
+                  name: before.name,
+                  city: before.city,
+                  canonicalKey: before.canonicalKey,
+                  isActive: before.isActive,
+                }
+              : null,
+            after: {
+              name: updated.name,
+              city: updated.city,
+              canonicalKey: updated.canonicalKey,
+              isActive: updated.isActive,
+            },
+            ipAddress: clientIp,
+          },
+          tx
+        )
+
+        return updated
+      })
+
+      if (!txOut) {
+        return { success: false as const, error: "Hotel record not found." }
+      }
+
+      invalidateFlightMatrixCache()
+      safeRevalidatePaths([
+        "/admin/hotels",
+        "/admin/studio",
+        "/admin/desk",
+        "/hotels",
+      ])
+      return { success: true as const, data: txOut }
+    }
+
+    const inserted = await withTransaction(async (tx) => {
+      const [created] = await tx
+        .insert(hotels)
+        .values({
           name: validated.name,
           city: validated.city,
-          starRating: validated.starRating,
-          distanceMeters: validated.distanceMeters,
+          canonicalKey: resolvedCanonicalKey,
+          starRating: validated.starRating ?? null,
+          distanceMeters: validated.distanceMeters ?? null,
           distanceLabel: validated.distanceLabel,
           accessType: validated.accessType,
+          googleMapsUrl: sanitizedMapsUrl,
+          latitude: resolvedLatitude,
+          longitude: resolvedLongitude,
+          isVerified: resolvedIsVerified,
           imageUrl: validated.imageUrl,
           galleryUrls: validated.galleryUrls,
           amenities: validated.amenities,
@@ -369,85 +516,63 @@ export async function upsertHotel(rawInput: unknown) {
           isFeatured: validated.isFeatured,
           isActive: validated.isActive,
           sortOrder: validated.sortOrder,
-          updatedAt: new Date(),
         })
-        .where(eq(hotels.id, validated.id))
         .returning()
 
-      if (!updated) {
-        return { success: false as const, error: "Hotel record not found." }
+      if (resolvedAlias) {
+        await tx
+          .insert(hotelAliases)
+          .values({
+            hotelId: created.id,
+            city: created.city,
+            aliasName: validated.name.trim(),
+            normalizedAlias: resolvedAlias,
+          })
+          .onConflictDoNothing()
       }
 
-      await recordAuditLog({
-        actorId: adminSession.user.id,
-        actorRole: adminSession.user.role,
-        action: "catalog.hotel.updated",
-        entityType: "hotel",
-        entityId: updated.id,
-        before: before
-          ? { name: before.name, city: before.city, isActive: before.isActive }
-          : null,
-        after: {
-          name: updated.name,
-          city: updated.city,
-          isActive: updated.isActive,
+      await recordAuditLog(
+        {
+          actorId: adminSession.user.id,
+          actorRole: adminSession.user.role,
+          action: "catalog.hotel.created",
+          entityType: "hotel",
+          entityId: created.id,
+          after: {
+            name: created.name,
+            city: created.city,
+            canonicalKey: created.canonicalKey,
+          },
+          ipAddress: clientIp,
         },
-        ipAddress: clientIp,
-      })
+        tx
+      )
 
-      safeRevalidatePaths(["/admin/hotels", "/admin/studio", "/admin/desk"])
-      return { success: true as const, data: updated }
-    }
-
-    const [inserted] = await db
-      .insert(hotels)
-      .values({
-        name: validated.name,
-        city: validated.city,
-        starRating: validated.starRating,
-        distanceMeters: validated.distanceMeters,
-        distanceLabel: validated.distanceLabel,
-        accessType: validated.accessType,
-        imageUrl: validated.imageUrl,
-        galleryUrls: validated.galleryUrls,
-        amenities: validated.amenities,
-        allowsSharedRooms: validated.allowsSharedRooms,
-        allowsPrivateRooms: validated.allowsPrivateRooms,
-        availableRoomTypes: validated.availableRoomTypes,
-        sharingPriceSar: validated.sharingPriceSar,
-        roomPriceSar: validated.roomPriceSar,
-        quadPriceSar: validated.quadPriceSar,
-        triplePriceSar: validated.triplePriceSar,
-        doublePriceSar: validated.doublePriceSar,
-        offersDining: validated.offersDining,
-        availableMealPlans: validated.availableMealPlans,
-        breakfastPriceSarPerPax: validated.breakfastPriceSarPerPax,
-        lunchPriceSarPerPax: validated.lunchPriceSarPerPax,
-        dinnerPriceSarPerPax: validated.dinnerPriceSarPerPax,
-        fullBoardPriceSarPerPax: validated.fullBoardPriceSarPerPax,
-        validFrom: validated.validFrom ?? null,
-        validUntil: validated.validUntil ?? null,
-        locationNotes: validated.locationNotes ?? null,
-        isFeatured: validated.isFeatured,
-        isActive: validated.isActive,
-        sortOrder: validated.sortOrder,
-      })
-      .returning()
-
-    await recordAuditLog({
-      actorId: adminSession.user.id,
-      actorRole: adminSession.user.role,
-      action: "catalog.hotel.created",
-      entityType: "hotel",
-      entityId: inserted.id,
-      after: { name: inserted.name, city: inserted.city },
-      ipAddress: clientIp,
+      return created
     })
 
-    safeRevalidatePaths(["/admin/hotels", "/admin/studio", "/admin/desk"])
+    invalidateFlightMatrixCache()
+    safeRevalidatePaths([
+      "/admin/hotels",
+      "/admin/studio",
+      "/admin/desk",
+      "/hotels",
+    ])
     return { success: true as const, data: inserted }
   } catch (err: unknown) {
     if (isUniqueViolationError(err)) {
+      const constraintText = collectErrorMessages(err)
+      if (
+        constraintText.includes("uq_hotels_city_canonical_key") ||
+        constraintText.includes("canonical_key")
+      ) {
+        return {
+          success: false as const,
+          code: "DUPLICATE_VALUE" as const,
+          error:
+            "A hotel with this canonical name already exists in this city — consider merging or editing the existing hotel.",
+        }
+      }
       return {
         success: false as const,
         code: "DUPLICATE_VALUE" as const,
@@ -457,6 +582,220 @@ export async function upsertHotel(rawInput: unknown) {
     return {
       success: false as const,
       error: sanitizeOperationalError(err, "Failed to save hotel."),
+    }
+  }
+}
+
+export async function mergeHotelsAction(rawInput: unknown) {
+  const adminSession = await requireSuperAdmin()
+  const parsed = mergeHotelsSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    const formatted = formatZodIssues(parsed.error)
+    return { success: false as const, ...formatted }
+  }
+
+  const { sourceHotelId, targetHotelId } = parsed.data
+  const clientIp = await resolveAuditClientIp()
+
+  try {
+    const mergeResult = await withTransaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(hotels)
+        .where(inArray(hotels.id, [sourceHotelId, targetHotelId]))
+
+      const source = rows.find((h) => h.id === sourceHotelId)
+      const target = rows.find((h) => h.id === targetHotelId)
+
+      if (!source || !target) {
+        throw new Error("Source or target hotel record not found.")
+      }
+      if (source.city !== target.city) {
+        throw new Error(
+          "Cannot merge hotels across different cities. Both hotels must be in the same city."
+        )
+      }
+
+      const [
+        migratedMakkahPackages,
+        migratedMadinahPackages,
+        migratedStays,
+        migratedRates,
+      ] = await Promise.all([
+        tx
+          .update(groupPackages)
+          .set({ makkahHotelId: target.id, updatedAt: new Date() })
+          .where(eq(groupPackages.makkahHotelId, source.id))
+          .returning({ id: groupPackages.id }),
+        tx
+          .update(groupPackages)
+          .set({ madinahHotelId: target.id, updatedAt: new Date() })
+          .where(eq(groupPackages.madinahHotelId, source.id))
+          .returning({ id: groupPackages.id }),
+        tx
+          .update(applicationHotelStays)
+          .set({ hotelId: target.id })
+          .where(eq(applicationHotelStays.hotelId, source.id))
+          .returning({ id: applicationHotelStays.id }),
+        tx
+          .update(vendorCatalogRates)
+          .set({ hotelId: target.id, updatedAt: new Date() })
+          .where(eq(vendorCatalogRates.hotelId, source.id))
+          .returning({ id: vendorCatalogRates.id }),
+      ])
+
+      const repointedAliases = await tx
+        .update(hotelAliases)
+        .set({ hotelId: target.id })
+        .where(eq(hotelAliases.hotelId, source.id))
+        .returning({ id: hotelAliases.id })
+
+      const sourceCanonical = canonicalizeHotelName(source.city, source.name)
+      const aliasCandidates = [
+        {
+          hotelId: target.id,
+          city: source.city,
+          aliasName: source.name,
+          normalizedAlias: (
+            sourceCanonical.normalizedAlias || source.name.trim().toLowerCase()
+          ).slice(0, 160),
+        },
+        ...(source.canonicalKey
+          ? [
+              {
+                hotelId: target.id,
+                city: source.city,
+                aliasName: source.name,
+                normalizedAlias: source.canonicalKey.slice(0, 160),
+              },
+            ]
+          : []),
+      ].filter((item) => item.normalizedAlias.length > 0)
+
+      const dedupedAliases = Array.from(
+        new Map(aliasCandidates.map((a) => [a.normalizedAlias, a])).values()
+      )
+      if (dedupedAliases.length > 0) {
+        await tx
+          .insert(hotelAliases)
+          .values(dedupedAliases)
+          .onConflictDoNothing()
+      }
+
+      const mergedGalleryUrls = Array.from(
+        new Set(
+          [
+            ...(target.galleryUrls ?? []),
+            ...(source.galleryUrls ?? []),
+            ...(source.imageUrl &&
+            source.imageUrl.trim() &&
+            source.imageUrl.trim() !== target.imageUrl.trim()
+              ? [source.imageUrl]
+              : []),
+          ]
+            .map((url) => url.trim())
+            .filter(Boolean)
+        )
+      ).slice(0, 20)
+
+      const mergedImageUrl = target.imageUrl.trim()
+        ? target.imageUrl
+        : source.imageUrl
+      const mergedGoogleMapsUrl =
+        target.googleMapsUrl || source.googleMapsUrl || null
+      const targetHasCoords =
+        target.latitude !== null && target.longitude !== null
+      const sourceHasCoords =
+        source.latitude !== null && source.longitude !== null
+      const mergedLatitude = targetHasCoords
+        ? target.latitude
+        : sourceHasCoords
+          ? source.latitude
+          : null
+      const mergedLongitude = targetHasCoords
+        ? target.longitude
+        : sourceHasCoords
+          ? source.longitude
+          : null
+
+      const [updatedTarget] = await tx
+        .update(hotels)
+        .set({
+          imageUrl: mergedImageUrl,
+          galleryUrls: mergedGalleryUrls,
+          googleMapsUrl: mergedGoogleMapsUrl,
+          latitude: mergedLatitude,
+          longitude: mergedLongitude,
+          updatedAt: new Date(),
+        })
+        .where(eq(hotels.id, target.id))
+        .returning()
+
+      await tx.delete(hotels).where(eq(hotels.id, source.id))
+
+      const stats = {
+        makkahPackagesMigrated: migratedMakkahPackages.length,
+        madinahPackagesMigrated: migratedMadinahPackages.length,
+        applicationStaysMigrated: migratedStays.length,
+        vendorCatalogRatesMigrated: migratedRates.length,
+        aliasesRepointed: repointedAliases.length,
+        mergedGalleryCount: mergedGalleryUrls.length,
+      }
+
+      await recordAuditLog(
+        {
+          actorId: adminSession.user.id,
+          actorRole: adminSession.user.role,
+          action: "hotel.merged",
+          entityType: "hotel",
+          entityId: target.id,
+          before: {
+            sourceHotel: {
+              id: source.id,
+              name: source.name,
+              city: source.city,
+              canonicalKey: source.canonicalKey,
+            },
+            targetHotel: {
+              id: target.id,
+              name: target.name,
+              city: target.city,
+              canonicalKey: target.canonicalKey,
+            },
+          },
+          after: {
+            targetHotel: {
+              id: updatedTarget.id,
+              name: updatedTarget.name,
+              city: updatedTarget.city,
+              canonicalKey: updatedTarget.canonicalKey,
+            },
+            ...stats,
+          },
+          ipAddress: clientIp,
+        },
+        tx
+      )
+
+      return { targetHotel: updatedTarget, stats }
+    })
+
+    invalidateFlightMatrixCache()
+    safeRevalidatePaths([
+      "/admin/catalog",
+      "/admin/hotels",
+      "/admin/studio",
+      "/hotels",
+    ])
+    return {
+      success: true as const,
+      data: mergeResult.targetHotel,
+      stats: mergeResult.stats,
+    }
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      error: sanitizeOperationalError(err, "Failed to merge hotels."),
     }
   }
 }
@@ -2168,6 +2507,277 @@ export async function reorderCatalogEntities(rawInput: unknown) {
   return { success: true as const }
 }
 
+const swapCatalogEntityOrderSchema = z
+  .object({
+    entity: z.enum([
+      "airlines",
+      "departureCities",
+      "hotels",
+      "vehicles",
+      "transportSectors",
+      "ziyaratPlaces",
+    ]),
+    firstId: z.string().uuid("Invalid first entity ID."),
+    secondId: z.string().uuid("Invalid second entity ID."),
+  })
+  .refine((data) => data.firstId !== data.secondId, {
+    message: "Cannot swap an item with itself.",
+    path: ["secondId"],
+  })
+
+type SwapCatalogEntityName = z.infer<
+  typeof swapCatalogEntityOrderSchema
+>["entity"]
+
+interface SwapEntityRowSnapshot {
+  id: string
+  sortOrder: number
+  tieKey: string
+}
+
+async function selectSwapEntityPair(
+  tx: TransactionClient,
+  entity: SwapCatalogEntityName,
+  firstId: string,
+  secondId: string
+): Promise<SwapEntityRowSnapshot[]> {
+  const ids = [firstId, secondId]
+  switch (entity) {
+    case "airlines":
+      return tx
+        .select({
+          id: airlines.id,
+          sortOrder: airlines.sortOrder,
+          tieKey: airlines.name,
+        })
+        .from(airlines)
+        .where(inArray(airlines.id, ids))
+    case "departureCities":
+      return tx
+        .select({
+          id: departureCities.id,
+          sortOrder: departureCities.sortOrder,
+          tieKey: departureCities.cityName,
+        })
+        .from(departureCities)
+        .where(inArray(departureCities.id, ids))
+    case "hotels":
+      return tx
+        .select({
+          id: hotels.id,
+          sortOrder: hotels.sortOrder,
+          tieKey: hotels.name,
+        })
+        .from(hotels)
+        .where(inArray(hotels.id, ids))
+    case "vehicles":
+      return tx
+        .select({
+          id: vehicles.id,
+          sortOrder: vehicles.sortOrder,
+          tieKey: vehicles.name,
+        })
+        .from(vehicles)
+        .where(inArray(vehicles.id, ids))
+    case "transportSectors":
+      return tx
+        .select({
+          id: transportSectors.id,
+          sortOrder: transportSectors.sortOrder,
+          tieKey: transportSectors.code,
+        })
+        .from(transportSectors)
+        .where(inArray(transportSectors.id, ids))
+    case "ziyaratPlaces":
+      return tx
+        .select({
+          id: ziyaratPlaces.id,
+          sortOrder: ziyaratPlaces.sortOrder,
+          tieKey: ziyaratPlaces.name,
+        })
+        .from(ziyaratPlaces)
+        .where(inArray(ziyaratPlaces.id, ids))
+  }
+}
+
+async function updateSwappedEntitySortOrder(
+  tx: TransactionClient,
+  entity: SwapCatalogEntityName,
+  rowId: string,
+  sortOrder: number,
+  now: Date
+): Promise<void> {
+  switch (entity) {
+    case "airlines":
+      await tx
+        .update(airlines)
+        .set({ sortOrder, updatedAt: now })
+        .where(eq(airlines.id, rowId))
+      return
+    case "departureCities":
+      await tx
+        .update(departureCities)
+        .set({ sortOrder, updatedAt: now })
+        .where(eq(departureCities.id, rowId))
+      return
+    case "hotels":
+      await tx
+        .update(hotels)
+        .set({ sortOrder, updatedAt: now })
+        .where(eq(hotels.id, rowId))
+      return
+    case "vehicles":
+      await tx
+        .update(vehicles)
+        .set({ sortOrder, updatedAt: now })
+        .where(eq(vehicles.id, rowId))
+      return
+    case "transportSectors":
+      await tx
+        .update(transportSectors)
+        .set({ sortOrder, updatedAt: now })
+        .where(eq(transportSectors.id, rowId))
+      return
+    case "ziyaratPlaces":
+      await tx
+        .update(ziyaratPlaces)
+        .set({ sortOrder, updatedAt: now })
+        .where(eq(ziyaratPlaces.id, rowId))
+      return
+  }
+}
+
+export async function swapCatalogEntityOrderAction(rawInput: unknown) {
+  const adminSession = await requireSuperAdmin()
+  const parsed = swapCatalogEntityOrderSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    const formatted = formatZodIssues(parsed.error)
+    return { success: false as const, ...formatted }
+  }
+
+  const { entity, firstId, secondId } = parsed.data
+  const clientIp = await resolveAuditClientIp()
+  const now = new Date()
+
+  try {
+    const outcome = await withTransaction(async (tx) => {
+      const rows = await selectSwapEntityPair(tx, entity, firstId, secondId)
+      const firstRow = rows.find((row) => row.id === firstId)
+      const secondRow = rows.find((row) => row.id === secondId)
+
+      if (!firstRow || !secondRow) {
+        return { found: false as const }
+      }
+
+      let nextFirstOrder = secondRow.sortOrder
+      let nextSecondOrder = firstRow.sortOrder
+
+      if (firstRow.sortOrder === secondRow.sortOrder) {
+        const baseOrder = firstRow.sortOrder
+        const cmp = firstRow.tieKey.localeCompare(secondRow.tieKey, "en", {
+          sensitivity: "base",
+        })
+        const firstCurrentlyBeforeSecond =
+          cmp < 0 || (cmp === 0 && firstRow.id < secondRow.id)
+        if (firstCurrentlyBeforeSecond) {
+          nextFirstOrder = baseOrder + 1
+          nextSecondOrder = baseOrder
+        } else {
+          nextFirstOrder = baseOrder
+          nextSecondOrder = baseOrder + 1
+        }
+      }
+
+      await updateSwappedEntitySortOrder(
+        tx,
+        entity,
+        firstId,
+        nextFirstOrder,
+        now
+      )
+      await updateSwappedEntitySortOrder(
+        tx,
+        entity,
+        secondId,
+        nextSecondOrder,
+        now
+      )
+
+      await recordAuditLog(
+        {
+          actorId: adminSession.user.id,
+          actorRole: adminSession.user.role,
+          action: "catalog.entity.order_swapped",
+          entityType: entity,
+          entityId: firstId,
+          before: {
+            firstId,
+            firstSortOrder: firstRow.sortOrder,
+            secondId,
+            secondSortOrder: secondRow.sortOrder,
+          },
+          after: {
+            firstId,
+            firstSortOrder: nextFirstOrder,
+            secondId,
+            secondSortOrder: nextSecondOrder,
+          },
+          ipAddress: clientIp,
+        },
+        tx
+      )
+
+      return {
+        found: true as const,
+        firstId,
+        firstSortOrder: nextFirstOrder,
+        secondId,
+        secondSortOrder: nextSecondOrder,
+      }
+    })
+
+    if (!outcome.found) {
+      return {
+        success: false as const,
+        error: "One or both catalog records were not found.",
+      }
+    }
+
+    if (
+      entity === "hotels" ||
+      entity === "airlines" ||
+      entity === "departureCities"
+    ) {
+      invalidateFlightMatrixCache()
+    }
+
+    safeRevalidatePaths(
+      entity === "hotels"
+        ? ["/admin/catalog", "/admin/hotels", "/hotels"]
+        : ["/admin/catalog"]
+    )
+
+    return {
+      success: true as const,
+      data: {
+        entity,
+        firstId: outcome.firstId,
+        firstSortOrder: outcome.firstSortOrder,
+        secondId: outcome.secondId,
+        secondSortOrder: outcome.secondSortOrder,
+      },
+    }
+  } catch (err: unknown) {
+    return {
+      success: false as const,
+      error: sanitizeOperationalError(
+        err,
+        "Failed to swap catalog entity sort order."
+      ),
+    }
+  }
+}
+
 // ==========================================
 // VISA PRICING & FOREX ACTIONS (`T-076`)
 // ==========================================
@@ -2631,6 +3241,465 @@ export async function getSystemConfigHealthAction(): Promise<{
   return { success: true as const, data: snapshot }
 }
 
+function adjustCatalogNetForCommissionDelta(
+  prevNet: number | null | undefined,
+  commissionDelta: number
+): number | null {
+  if (prevNet === null || prevNet === undefined) {
+    return null
+  }
+  if (prevNet <= 0) {
+    return 0
+  }
+  if (commissionDelta === 0) {
+    return prevNet
+  }
+  return Math.max(0, prevNet - commissionDelta)
+}
+
+function adjustCatalogOptionalNetForCommissionDelta(
+  prevNet: number | null | undefined,
+  commissionDelta: number
+): number | null | undefined {
+  if (prevNet === undefined) return undefined
+  return adjustCatalogNetForCommissionDelta(prevNet, commissionDelta)
+}
+
+async function recalculateSupplierInventoryInCatalogTx(params: {
+  tx: TransactionClient
+  supplierId: string
+  vendorAdapter: (typeof suppliers.$inferSelect)["vendorAdapter"]
+  umrahMarkupMode: "fixed_pkr" | "percent"
+  umrahMarkupValue: number
+  ticketMarkupMode: "fixed_pkr" | "percent"
+  ticketMarkupValue: number
+  commissionDelta: number
+  recalcPackages: boolean
+  recalcTickets: boolean
+  now: Date
+}): Promise<{
+  updatedPackagesCount: number
+  updatedTicketsCount: number
+  skippedCustomPackagesCount: number
+  skippedCustomTicketsCount: number
+}> {
+  const {
+    tx,
+    supplierId,
+    umrahMarkupMode,
+    umrahMarkupValue,
+    ticketMarkupMode,
+    ticketMarkupValue,
+    commissionDelta,
+    recalcPackages,
+    recalcTickets,
+    now,
+  } = params
+  const nowIso = now.toISOString()
+
+  let updatedPackagesCount = 0
+  let skippedCustomPackagesCount = 0
+  let updatedTicketsCount = 0
+  let skippedCustomTicketsCount = 0
+
+  if (recalcPackages) {
+    const supplierPackages = await tx
+      .select()
+      .from(groupPackages)
+      .where(eq(groupPackages.supplierId, supplierId))
+
+    const pkgUpdates: Array<{
+      id: string
+      netSharingPkr: number | null
+      netQuintPkr: number | null
+      netQuadPkr: number | null
+      netTriplePkr: number | null
+      netDoublePkr: number | null
+      sharingPricePkr: number
+      quintPricePkr: number
+      quadPricePkr: number
+      triplePricePkr: number
+      doublePricePkr: number
+      childWithoutBedPricePkr: number
+      infantPricePkr: number
+      multiHotelOptions: (typeof groupPackages.$inferSelect)["multiHotelOptions"]
+    }> = []
+
+    for (const pkg of supplierPackages) {
+      if (pkg.hasCustomMarkup === true) {
+        skippedCustomPackagesCount += 1
+        continue
+      }
+
+      const nextNetSharingPkr = adjustCatalogNetForCommissionDelta(
+        pkg.netSharingPkr,
+        commissionDelta
+      )
+      const nextNetQuintPkr = adjustCatalogNetForCommissionDelta(
+        pkg.netQuintPkr,
+        commissionDelta
+      )
+      const nextNetQuadPkr = adjustCatalogNetForCommissionDelta(
+        pkg.netQuadPkr,
+        commissionDelta
+      )
+      const nextNetTriplePkr = adjustCatalogNetForCommissionDelta(
+        pkg.netTriplePkr,
+        commissionDelta
+      )
+      const nextNetDoublePkr = adjustCatalogNetForCommissionDelta(
+        pkg.netDoublePkr,
+        commissionDelta
+      )
+
+      const hasAnyNet =
+        (nextNetSharingPkr ?? 0) > 0 ||
+        (nextNetQuintPkr ?? 0) > 0 ||
+        (nextNetQuadPkr ?? 0) > 0 ||
+        (nextNetTriplePkr ?? 0) > 0 ||
+        (nextNetDoublePkr ?? 0) > 0
+
+      const parsedMulti = parseMultiHotelOptionsJsonb(pkg.multiHotelOptions)
+      const updatedMulti = parsedMulti.map((opt) => {
+        const optNetSharing = adjustCatalogOptionalNetForCommissionDelta(
+          opt.netSharingPkr,
+          commissionDelta
+        )
+        const optNetQuint = adjustCatalogOptionalNetForCommissionDelta(
+          opt.netQuintPkr,
+          commissionDelta
+        )
+        const optNetQuad = adjustCatalogOptionalNetForCommissionDelta(
+          opt.netQuadPkr,
+          commissionDelta
+        )
+        const optNetTriple = adjustCatalogOptionalNetForCommissionDelta(
+          opt.netTriplePkr,
+          commissionDelta
+        )
+        const optNetDouble = adjustCatalogOptionalNetForCommissionDelta(
+          opt.netDoublePkr,
+          commissionDelta
+        )
+
+        return {
+          ...opt,
+          ...(optNetSharing !== undefined
+            ? { netSharingPkr: optNetSharing }
+            : {}),
+          ...(optNetQuint !== undefined ? { netQuintPkr: optNetQuint } : {}),
+          ...(optNetQuad !== undefined ? { netQuadPkr: optNetQuad } : {}),
+          ...(optNetTriple !== undefined ? { netTriplePkr: optNetTriple } : {}),
+          ...(optNetDouble !== undefined ? { netDoublePkr: optNetDouble } : {}),
+          sharingPricePkr:
+            optNetSharing !== undefined && optNetSharing !== null
+              ? computeVendorRetailPricePkr(
+                  optNetSharing,
+                  umrahMarkupMode,
+                  umrahMarkupValue
+                )
+              : opt.sharingPricePkr,
+          quintPricePkr:
+            optNetQuint !== undefined && optNetQuint !== null
+              ? computeVendorRetailPricePkr(
+                  optNetQuint,
+                  umrahMarkupMode,
+                  umrahMarkupValue
+                )
+              : (opt.quintPricePkr ?? 0),
+          quadPricePkr:
+            optNetQuad !== undefined && optNetQuad !== null
+              ? computeVendorRetailPricePkr(
+                  optNetQuad,
+                  umrahMarkupMode,
+                  umrahMarkupValue
+                )
+              : opt.quadPricePkr,
+          triplePricePkr:
+            optNetTriple !== undefined && optNetTriple !== null
+              ? computeVendorRetailPricePkr(
+                  optNetTriple,
+                  umrahMarkupMode,
+                  umrahMarkupValue
+                )
+              : opt.triplePricePkr,
+          doublePricePkr:
+            optNetDouble !== undefined && optNetDouble !== null
+              ? computeVendorRetailPricePkr(
+                  optNetDouble,
+                  umrahMarkupMode,
+                  umrahMarkupValue
+                )
+              : opt.doublePricePkr,
+        }
+      })
+
+      pkgUpdates.push({
+        id: pkg.id,
+        netSharingPkr: nextNetSharingPkr,
+        netQuintPkr: nextNetQuintPkr,
+        netQuadPkr: nextNetQuadPkr,
+        netTriplePkr: nextNetTriplePkr,
+        netDoublePkr: nextNetDoublePkr,
+        sharingPricePkr: hasAnyNet
+          ? computeVendorRetailPricePkr(
+              nextNetSharingPkr,
+              umrahMarkupMode,
+              umrahMarkupValue
+            )
+          : pkg.sharingPricePkr,
+        quintPricePkr: hasAnyNet
+          ? computeVendorRetailPricePkr(
+              nextNetQuintPkr,
+              umrahMarkupMode,
+              umrahMarkupValue
+            )
+          : pkg.quintPricePkr,
+        quadPricePkr: hasAnyNet
+          ? computeVendorRetailPricePkr(
+              nextNetQuadPkr,
+              umrahMarkupMode,
+              umrahMarkupValue
+            )
+          : pkg.quadPricePkr,
+        triplePricePkr: hasAnyNet
+          ? computeVendorRetailPricePkr(
+              nextNetTriplePkr,
+              umrahMarkupMode,
+              umrahMarkupValue
+            )
+          : pkg.triplePricePkr,
+        doublePricePkr: hasAnyNet
+          ? computeVendorRetailPricePkr(
+              nextNetDoublePkr,
+              umrahMarkupMode,
+              umrahMarkupValue
+            )
+          : pkg.doublePricePkr,
+        childWithoutBedPricePkr: hasAnyNet
+          ? computeVendorRetailPricePkr(
+              pkg.netChildWithoutBedPkr,
+              umrahMarkupMode,
+              umrahMarkupValue
+            )
+          : pkg.childWithoutBedPricePkr,
+        infantPricePkr:
+          (pkg.netInfantPkr ?? 0) > 0
+            ? computeVendorInfantRetailPricePkr(
+                pkg.netInfantPkr,
+                umrahMarkupMode,
+                umrahMarkupValue
+              )
+            : pkg.infantPricePkr,
+        multiHotelOptions: updatedMulti,
+      })
+    }
+
+    const chunkSize = 150
+    for (let i = 0; i < pkgUpdates.length; i += chunkSize) {
+      const chunk = pkgUpdates.slice(i, i + chunkSize)
+      const valuesSql = sql.join(
+        chunk.map(
+          (u) => sql`(
+            ${u.id}::uuid,
+            ${u.netSharingPkr}::bigint,
+            ${u.netQuintPkr}::bigint,
+            ${u.netQuadPkr}::bigint,
+            ${u.netTriplePkr}::bigint,
+            ${u.netDoublePkr}::bigint,
+            ${u.sharingPricePkr}::bigint,
+            ${u.quintPricePkr}::bigint,
+            ${u.quadPricePkr}::bigint,
+            ${u.triplePricePkr}::bigint,
+            ${u.doublePricePkr}::bigint,
+            ${u.childWithoutBedPricePkr}::bigint,
+            ${u.infantPricePkr}::bigint,
+            ${umrahMarkupMode}::markup_mode,
+            ${umrahMarkupValue}::integer,
+            ${JSON.stringify(u.multiHotelOptions)}::jsonb
+          )`
+        ),
+        sql`, `
+      )
+      await tx.execute(sql`
+        UPDATE group_packages AS gp
+        SET
+          net_sharing_pkr = v.net_sharing_pkr,
+          net_quint_pkr = v.net_quint_pkr,
+          net_quad_pkr = v.net_quad_pkr,
+          net_triple_pkr = v.net_triple_pkr,
+          net_double_pkr = v.net_double_pkr,
+          sharing_price_pkr = v.sharing_price_pkr,
+          quint_price_pkr = v.quint_price_pkr,
+          quad_price_pkr = v.quad_price_pkr,
+          triple_price_pkr = v.triple_price_pkr,
+          double_price_pkr = v.double_price_pkr,
+          child_without_bed_price_pkr = v.child_without_bed_price_pkr,
+          infant_price_pkr = v.infant_price_pkr,
+          markup_mode = v.markup_mode,
+          markup_value = v.markup_value,
+          has_custom_markup = false,
+          multi_hotel_options = v.multi_hotel_options,
+          updated_at = ${nowIso}::timestamptz
+        FROM (VALUES ${valuesSql}) AS v(
+          id, net_sharing_pkr, net_quint_pkr, net_quad_pkr,
+          net_triple_pkr, net_double_pkr, sharing_price_pkr,
+          quint_price_pkr, quad_price_pkr, triple_price_pkr,
+          double_price_pkr, child_without_bed_price_pkr,
+          infant_price_pkr, markup_mode, markup_value, multi_hotel_options
+        )
+        WHERE gp.id = v.id
+      `)
+
+      const depValuesSql = sql.join(
+        chunk.map(
+          (u) => sql`(
+            ${u.id}::uuid,
+            ${u.sharingPricePkr}::bigint,
+            ${u.quintPricePkr}::bigint,
+            ${u.quadPricePkr}::bigint,
+            ${u.triplePricePkr}::bigint,
+            ${u.doublePricePkr}::bigint
+          )`
+        ),
+        sql`, `
+      )
+      await tx.execute(sql`
+        UPDATE group_departures AS gd
+        SET
+          sharing_price_override_pkr = CASE
+            WHEN gd.sharing_price_override_pkr IS NOT NULL
+            THEN NULLIF(v.sharing_price_pkr, 0)
+            ELSE NULL
+          END,
+          quint_price_override_pkr = CASE
+            WHEN gd.quint_price_override_pkr IS NOT NULL
+            THEN NULLIF(v.quint_price_pkr, 0)
+            ELSE NULL
+          END,
+          quad_price_override_pkr = CASE
+            WHEN gd.quad_price_override_pkr IS NOT NULL
+            THEN NULLIF(v.quad_price_pkr, 0)
+            ELSE NULL
+          END,
+          triple_price_override_pkr = CASE
+            WHEN gd.triple_price_override_pkr IS NOT NULL
+            THEN NULLIF(v.triple_price_pkr, 0)
+            ELSE NULL
+          END,
+          double_price_override_pkr = CASE
+            WHEN gd.double_price_override_pkr IS NOT NULL
+            THEN NULLIF(v.double_price_pkr, 0)
+            ELSE NULL
+          END,
+          updated_at = ${nowIso}::timestamptz
+        FROM (VALUES ${depValuesSql}) AS v(
+          package_id, sharing_price_pkr, quint_price_pkr,
+          quad_price_pkr, triple_price_pkr, double_price_pkr
+        )
+        WHERE gd.package_id = v.package_id
+          AND (
+            gd.sharing_price_override_pkr IS NOT NULL
+            OR gd.quint_price_override_pkr IS NOT NULL
+            OR gd.quad_price_override_pkr IS NOT NULL
+            OR gd.triple_price_override_pkr IS NOT NULL
+            OR gd.double_price_override_pkr IS NOT NULL
+          )
+      `)
+    }
+    updatedPackagesCount = pkgUpdates.length
+  }
+
+  if (recalcTickets) {
+    const supplierTickets = await tx
+      .select()
+      .from(groupTickets)
+      .where(eq(groupTickets.supplierId, supplierId))
+
+    const ticketUpdates: Array<{
+      id: string
+      adultPricePkr: number
+      childPricePkr: number
+      infantPricePkr: number
+    }> = []
+
+    for (const t of supplierTickets) {
+      if (t.hasCustomMarkup === true) {
+        skippedCustomTicketsCount += 1
+        continue
+      }
+      if ((t.netAdultPkr ?? 0) <= 0) {
+        continue
+      }
+      ticketUpdates.push({
+        id: t.id,
+        adultPricePkr: Math.max(
+          1,
+          computeVendorRetailPricePkr(
+            t.netAdultPkr,
+            ticketMarkupMode,
+            ticketMarkupValue
+          )
+        ),
+        childPricePkr: computeVendorRetailPricePkr(
+          t.netChildPkr,
+          ticketMarkupMode,
+          ticketMarkupValue
+        ),
+        infantPricePkr:
+          (t.netInfantPkr ?? 0) > 0
+            ? computeVendorInfantRetailPricePkr(
+                t.netInfantPkr,
+                ticketMarkupMode,
+                ticketMarkupValue
+              )
+            : t.infantPricePkr,
+      })
+    }
+
+    const chunkSize = 150
+    for (let i = 0; i < ticketUpdates.length; i += chunkSize) {
+      const chunk = ticketUpdates.slice(i, i + chunkSize)
+      const valuesSql = sql.join(
+        chunk.map(
+          (t) => sql`(
+            ${t.id}::uuid,
+            ${t.adultPricePkr}::bigint,
+            ${t.childPricePkr}::bigint,
+            ${t.infantPricePkr}::bigint,
+            ${ticketMarkupMode}::markup_mode,
+            ${ticketMarkupValue}::integer
+          )`
+        ),
+        sql`, `
+      )
+      await tx.execute(sql`
+        UPDATE group_tickets AS gt
+        SET
+          adult_price_pkr = v.adult_price_pkr,
+          child_price_pkr = v.child_price_pkr,
+          infant_price_pkr = v.infant_price_pkr,
+          markup_mode = v.markup_mode,
+          markup_value = v.markup_value,
+          has_custom_markup = false,
+          updated_at = ${nowIso}::timestamptz
+        FROM (VALUES ${valuesSql}) AS v(
+          id, adult_price_pkr, child_price_pkr, infant_price_pkr, markup_mode, markup_value
+        )
+        WHERE gt.id = v.id
+      `)
+    }
+    updatedTicketsCount = ticketUpdates.length
+  }
+
+  return {
+    updatedPackagesCount,
+    updatedTicketsCount,
+    skippedCustomPackagesCount,
+    skippedCustomTicketsCount,
+  }
+}
+
 export async function upsertSupplier(rawInput: unknown) {
   const adminSession = await requireSuperAdmin()
   const parsed = supplierSchema.safeParse(rawInput)
@@ -2647,6 +3716,7 @@ export async function upsertSupplier(rawInput: unknown) {
     ? parsePhoneE164(validated.phone).e164 || null
     : null
   const clientIp = await resolveAuditClientIp()
+  const now = new Date()
 
   try {
     const payload = {
@@ -2658,49 +3728,151 @@ export async function upsertSupplier(rawInput: unknown) {
       umrahMarkupValue: validated.umrahMarkupValue,
       ticketMarkupMode: validated.ticketMarkupMode,
       ticketMarkupValue: validated.ticketMarkupValue,
-      upskyCommissionDeductionPkr: validated.upskyCommissionDeductionPkr,
+      commissionDeductionPkr: validated.commissionDeductionPkr,
       autoUpdatePublishedOnSync: validated.autoUpdatePublishedOnSync,
       contactPerson: validated.contactPerson?.trim() || null,
       whatsappNumber: normalizedWhatsapp,
       phone: normalizedPhone,
       notes: validated.notes?.trim() || null,
       isActive: validated.isActive,
-      updatedAt: new Date(),
+      updatedAt: now,
     }
 
-    let saved: typeof suppliers.$inferSelect
-    if (validated.id) {
-      const [updated] = await db
-        .update(suppliers)
-        .set(payload)
-        .where(eq(suppliers.id, validated.id))
-        .returning()
-      if (!updated) {
-        return { success: false as const, error: "Supplier record not found." }
+    const txOutcome = await withTransaction(async (tx) => {
+      if (validated.id) {
+        const [beforeSupplier] = await tx
+          .select()
+          .from(suppliers)
+          .where(eq(suppliers.id, validated.id))
+          .limit(1)
+
+        if (!beforeSupplier) {
+          return { notFound: true as const }
+        }
+
+        const [updated] = await tx
+          .update(suppliers)
+          .set(payload)
+          .where(eq(suppliers.id, validated.id))
+          .returning()
+
+        if (!updated) {
+          return { notFound: true as const }
+        }
+
+        const umrahRuleChanged =
+          beforeSupplier.umrahMarkupMode !== updated.umrahMarkupMode ||
+          beforeSupplier.umrahMarkupValue !== updated.umrahMarkupValue
+        const ticketRuleChanged =
+          beforeSupplier.ticketMarkupMode !== updated.ticketMarkupMode ||
+          beforeSupplier.ticketMarkupValue !== updated.ticketMarkupValue
+        const supportsCommission =
+          updated.vendorAdapter === "upsky_mcp" ||
+          updated.vendorAdapter === "jinnah_mcp"
+        const prevCommission = beforeSupplier.commissionDeductionPkr ?? 0
+        const nextCommission = updated.commissionDeductionPkr ?? 0
+        const commissionDelta = supportsCommission
+          ? nextCommission - prevCommission
+          : 0
+        const commissionChanged = prevCommission !== nextCommission
+
+        const recalcStats =
+          umrahRuleChanged || ticketRuleChanged || commissionChanged
+            ? await recalculateSupplierInventoryInCatalogTx({
+                tx,
+                supplierId: updated.id,
+                vendorAdapter: updated.vendorAdapter,
+                umrahMarkupMode: updated.umrahMarkupMode,
+                umrahMarkupValue: updated.umrahMarkupValue,
+                ticketMarkupMode: updated.ticketMarkupMode,
+                ticketMarkupValue: updated.ticketMarkupValue,
+                commissionDelta,
+                recalcPackages: umrahRuleChanged || commissionDelta !== 0,
+                recalcTickets: ticketRuleChanged,
+                now,
+              })
+            : {
+                updatedPackagesCount: 0,
+                updatedTicketsCount: 0,
+                skippedCustomPackagesCount: 0,
+                skippedCustomTicketsCount: 0,
+              }
+
+        await recordAuditLog(
+          {
+            actorId: adminSession.user.id,
+            actorRole: adminSession.user.role,
+            action: "supplier.updated",
+            entityType: "supplier",
+            entityId: updated.id,
+            before: {
+              name: beforeSupplier.name,
+              slug: beforeSupplier.slug,
+              vendorAdapter: beforeSupplier.vendorAdapter,
+              umrahMarkupMode: beforeSupplier.umrahMarkupMode,
+              umrahMarkupValue: beforeSupplier.umrahMarkupValue,
+              ticketMarkupMode: beforeSupplier.ticketMarkupMode,
+              ticketMarkupValue: beforeSupplier.ticketMarkupValue,
+              commissionDeductionPkr: prevCommission,
+              isActive: beforeSupplier.isActive,
+            },
+            after: {
+              name: updated.name,
+              slug: updated.slug,
+              vendorAdapter: updated.vendorAdapter,
+              umrahMarkupMode: updated.umrahMarkupMode,
+              umrahMarkupValue: updated.umrahMarkupValue,
+              ticketMarkupMode: updated.ticketMarkupMode,
+              ticketMarkupValue: updated.ticketMarkupValue,
+              commissionDeductionPkr: nextCommission,
+              isActive: updated.isActive,
+              ...recalcStats,
+            },
+            ipAddress: clientIp,
+          },
+          tx
+        )
+
+        return { notFound: false as const, saved: updated }
       }
-      saved = updated
-    } else {
-      const [inserted] = await db.insert(suppliers).values(payload).returning()
-      saved = inserted
-    }
 
-    await recordAuditLog({
-      actorId: adminSession.user.id,
-      actorRole: adminSession.user.role,
-      action: validated.id ? "supplier.updated" : "supplier.created",
-      entityType: "supplier",
-      entityId: saved.id,
-      after: {
-        name: saved.name,
-        slug: saved.slug,
-        vendorAdapter: saved.vendorAdapter,
-        isActive: saved.isActive,
-      },
-      ipAddress: clientIp,
+      const [inserted] = await tx.insert(suppliers).values(payload).returning()
+      await recordAuditLog(
+        {
+          actorId: adminSession.user.id,
+          actorRole: adminSession.user.role,
+          action: "supplier.created",
+          entityType: "supplier",
+          entityId: inserted.id,
+          after: {
+            name: inserted.name,
+            slug: inserted.slug,
+            vendorAdapter: inserted.vendorAdapter,
+            umrahMarkupMode: inserted.umrahMarkupMode,
+            umrahMarkupValue: inserted.umrahMarkupValue,
+            ticketMarkupMode: inserted.ticketMarkupMode,
+            ticketMarkupValue: inserted.ticketMarkupValue,
+            commissionDeductionPkr: inserted.commissionDeductionPkr,
+            isActive: inserted.isActive,
+          },
+          ipAddress: clientIp,
+        },
+        tx
+      )
+      return { notFound: false as const, saved: inserted }
     })
 
+    if (txOutcome.notFound) {
+      return { success: false as const, error: "Supplier record not found." }
+    }
+
+    invalidateFlightMatrixCache()
     safeRevalidatePaths(["/admin/catalog", "/admin/studio", "/admin/settings"])
-    return { success: true as const, supplier: saved, data: saved }
+    return {
+      success: true as const,
+      supplier: txOutcome.saved,
+      data: txOutcome.saved,
+    }
   } catch (err: unknown) {
     if (isUniqueViolationError(err)) {
       return {

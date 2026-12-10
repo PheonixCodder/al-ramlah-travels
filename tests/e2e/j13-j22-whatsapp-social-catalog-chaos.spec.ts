@@ -224,10 +224,12 @@ test.describe("J18–J22 Core 5 Social, Catalog Redirects, Vendor Sync & Securit
     await assertZeroSeriousOrCriticalAxeViolations(page)
 
     // 2. FK protection: a hotel referenced by `application_hotel_stays` has `ON DELETE RESTRICT` (cannot hard-delete; soft-archived via `isActive = false`)
+    const fkHotelTs = Date.now()
     const [fkHotel] = await db
       .insert(schema.hotels)
       .values({
-        name: `E2E FK Protected Hotel ${Date.now()}`,
+        name: `E2E FK Protected Hotel ${fkHotelTs}`,
+        canonicalKey: `e2e-fk-protected-${fkHotelTs}`,
         city: "makkah",
         starRating: 5,
         distanceMeters: 120,

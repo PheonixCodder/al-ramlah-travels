@@ -70,8 +70,11 @@ export function GuidesHotelsSpokeView({
     city,
     displayHotels.map((hotel) => ({
       name: formatHotelDisplayName(hotel.name),
-      starRating: hotel.starRating,
+      starRating: hotel.starRating ?? 0,
       distanceLabel: hotel.distanceLabel,
+      googleMapsUrl: hotel.googleMapsUrl,
+      latitude: hotel.latitude,
+      longitude: hotel.longitude,
       accessType: hotel.accessType,
       imageUrl: hotel.imageUrl,
       amenities: hotel.amenities,
@@ -162,14 +165,21 @@ export function GuidesHotelsSpokeView({
                       {displayName}
                     </span>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {hotel.starRating}-Star |{" "}
-                      {hotel.distanceMeters === 0
-                        ? "0 m Courtyard"
-                        : `${hotel.distanceMeters} m`}{" "}
-                      |{" "}
-                      {hotel.accessType === "shuttle"
-                        ? "24/7 Shuttle"
-                        : "Walking"}
+                      {[
+                        hotel.starRating !== null && hotel.starRating > 0
+                          ? `${hotel.starRating}-Star`
+                          : null,
+                        hotel.distanceMeters === null
+                          ? hotel.distanceLabel || "Distance on request"
+                          : hotel.distanceMeters === 0
+                            ? "0 m Courtyard"
+                            : `${hotel.distanceMeters} m`,
+                        hotel.accessType === "shuttle"
+                          ? "24/7 Shuttle"
+                          : "Walking",
+                      ]
+                        .filter(Boolean)
+                        .join(" | ")}
                     </span>
                   </div>
                   <Link

@@ -1,4 +1,5 @@
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
+import { buildFallbackGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import type { FaqJsonLdItem } from "@/lib/seo/json-ld"
 import type { PublicHotelDto } from "@/lib/seo/public-queries"
 
@@ -138,6 +139,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Zero-step elevator descent into King Abdulaziz & Ajyad Gate plaza.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Fairmont Makkah Clock Royal Tower",
+        "makkah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: true,
       sortOrder: 1,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -172,6 +180,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Dedicated private escalator access into Abraj Al Bait concourse.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Swissôtel Al Maqam Makkah",
+        "makkah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: true,
       sortOrder: 2,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -206,6 +221,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Flat marble walkway facing King Fahad Gate 79 on the western piazza.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Jabal Omar Hyatt Regency Makkah",
+        "makkah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: true,
       sortOrder: 3,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -240,6 +262,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Continuous air-conditioned coach loop along Ibrahim Al Khalil / Kudai.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Voco Makkah an IHG Hotel",
+        "makkah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: false,
       sortOrder: 4,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -265,6 +294,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Straight level approach along Ibrahim Al Khalil Road surrounded by Pakistani restaurants.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Emaar Grand Hotel Makkah",
+        "makkah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: false,
       sortOrder: 5,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -301,6 +337,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Premier Northern Markaziyah address immediately facing King Fahd & Ladies Gate 25.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Dar Al Taqwa Hotel Madinah",
+        "madinah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: true,
       sortOrder: 1,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -331,6 +374,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Front-row Northern Markaziyah sanctuary overlooking the Prophet's Mosque canopy.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "The Oberoi Madina",
+        "madinah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: true,
       sortOrder: 2,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -365,6 +415,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Steps from the northern entrance along Madinah's central pedestrian avenue.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Madinah Hilton Hotel",
+        "madinah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: true,
       sortOrder: 3,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -390,6 +447,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Southern Markaziyah location convenient to Bab Al-Salam, Rawdah entry, and Jannat al-Baqi.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Crowne Plaza Madinah",
+        "madinah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: false,
       sortOrder: 4,
       updatedAt: STATIC_REFERENCE_DATE,
@@ -419,6 +483,13 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       validUntil: null,
       locationNotes:
         "Level paved walk into Masjid an-Nabawi outer courtyards without needing a shuttle bus.",
+      isVerified: true,
+      googleMapsUrl: buildFallbackGoogleMapsUrl(
+        "Emaar Elite Madinah Hotel",
+        "madinah"
+      ),
+      latitude: null,
+      longitude: null,
       isFeatured: false,
       sortOrder: 5,
       updatedAt: STATIC_REFERENCE_DATE,

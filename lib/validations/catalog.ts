@@ -14,6 +14,7 @@ import {
   BRAND_WORKING_HOURS,
 } from "../constants/brand"
 import { isValidIsoCalendarDate } from "../domain/date-chaining"
+import { isAllowedGoogleMapsUrl } from "../domain/hotel-canonical"
 import { parsePhoneE164 } from "../phone"
 import {
   isSafeMediaOrAssetUrl,
@@ -102,10 +103,23 @@ export const hotelSchema = z
     id: z.string().uuid().optional(),
     name: z.string().trim().min(1).max(160),
     city: z.enum(["makkah", "madinah"]),
-    starRating: z.number().int().min(1).max(5),
-    distanceMeters: z.number().int().min(0).max(50_000),
+    starRating: z.number().int().min(1).max(5).nullable(),
+    distanceMeters: z.number().int().min(0).max(50_000).nullable(),
     distanceLabel: z.string().trim().min(1).max(160),
     accessType: z.enum(["walking", "shuttle"]),
+    googleMapsUrl: z
+      .string()
+      .trim()
+      .max(2048, "Google Maps URL cannot exceed 2048 characters")
+      .refine(
+        (val) => val === "" || isAllowedGoogleMapsUrl(val),
+        "Google Maps URL must be an https:// link on google.com/maps, maps.google.com, maps.app.goo.gl, or goo.gl/maps"
+      )
+      .optional()
+      .nullable(),
+    latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+    longitude: z.number().finite().min(-180).max(180).nullable().optional(),
+    isVerified: z.boolean().default(true),
     imageUrl: z
       .string()
       .trim()
@@ -179,6 +193,25 @@ export const hotelSchema = z
         message: `validUntil (${data.validUntil}) must be on or after validFrom (${data.validFrom})`,
       })
     }
+    const hasLat = typeof data.latitude === "number"
+    const hasLng = typeof data.longitude === "number"
+    if (hasLat !== hasLng) {
+      ctx.addIssue({
+        code: "custom",
+        path: [hasLat ? "longitude" : "latitude"],
+        message: "Both latitude and longitude must be provided together",
+      })
+    }
+  })
+
+export const mergeHotelsSchema = z
+  .object({
+    sourceHotelId: z.string().uuid("Invalid source hotel ID"),
+    targetHotelId: z.string().uuid("Invalid target hotel ID"),
+  })
+  .refine((d) => d.sourceHotelId !== d.targetHotelId, {
+    message: "Source and target hotels must be different.",
+    path: ["targetHotelId"],
   })
 
 export const vehicleSchema = z.object({
@@ -356,7 +389,7 @@ export const groupPackageSchema = z.object({
     .max(50_000)
     .optional()
     .nullable(),
-  makkahStars: z.number().int().min(0).max(5).optional().nullable(),
+  makkahStars: z.number().int().min(1).max(5).optional().nullable(),
   makkahIsShuttle: z.boolean().default(false).optional(),
   madinahHotelNameSnapshot: z.string().trim().max(160).optional().nullable(),
   madinahDistanceMeters: z
@@ -366,7 +399,7 @@ export const groupPackageSchema = z.object({
     .max(50_000)
     .optional()
     .nullable(),
-  madinahStars: z.number().int().min(0).max(5).optional().nullable(),
+  madinahStars: z.number().int().min(1).max(5).optional().nullable(),
   madinahIsShuttle: z.boolean().default(false).optional(),
   includesVisa: z.boolean().default(true),
   includesTransport: z.boolean().default(true),
@@ -453,7 +486,7 @@ export const groupPackageSchema = z.object({
           .nullable(),
       })
     )
-    .max(20)
+    .max(50, "Cannot bundle more than 50 hotel options in one group package")
     .default([]),
   highlights: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
   ctaUrl: safeOptionalCtaUrlSchema(),
@@ -469,8 +502,8 @@ const groupDepartureBaseFields = {
   departureCityId: z.string().uuid(),
   departureDate: isoCalendarDateSchema,
   returnDate: isoCalendarDateSchema,
-  totalSeats: z.number().int().min(1).max(500),
-  bookedSeats: z.number().int().min(0).max(500).default(0),
+  totalSeats: z.number().int().min(1).max(2000),
+  bookedSeats: z.number().int().min(0).max(2000).default(0),
   status: z
     .enum(["open", "filling_fast", "sold_out", "closed"])
     .default("open"),
@@ -516,7 +549,7 @@ const groupDepartureBaseFields = {
   baggageAllowance: z
     .string()
     .trim()
-    .max(120)
+    .max(160)
     .default("23-KG Outbound / 46-KG Return")
     .optional()
     .nullable(),
@@ -589,18 +622,14 @@ export const supplierSchema = z.object({
     ),
   codePrefix: z.string().trim().min(1).max(12).toUpperCase(),
   vendorAdapter: z
-    .enum(["manual", "upsky_mcp", "saer_mcp", "tfc_mcp"])
+    .enum(["manual", "upsky_mcp", "saer_mcp", "tfc_mcp", "jinnah_mcp"])
     .default("manual"),
   umrahMarkupMode: z.enum(["fixed_pkr", "percent"]).default("fixed_pkr"),
   umrahMarkupValue: z.number().int().min(0).max(50_000_000).default(20_000),
   ticketMarkupMode: z.enum(["fixed_pkr", "percent"]).default("fixed_pkr"),
   ticketMarkupValue: z.number().int().min(0).max(50_000_000).default(4_000),
-  upskyCommissionDeductionPkr: z
-    .number()
-    .int()
-    .min(0)
-    .max(50_000_000)
-    .default(22_000),
+  commissionDeductionPkr: z.number().int().min(0).max(500_000).optional(),
+  upskyCommissionDeductionPkr: z.number().int().min(0).max(500_000).optional(),
   autoUpdatePublishedOnSync: z.boolean().default(true),
   contactPerson: z.string().trim().max(120).optional().nullable(),
   whatsappNumber: z
@@ -626,6 +655,17 @@ export const supplierSchema = z.object({
   notes: z.string().trim().max(2000).optional().nullable(),
   isActive: z.boolean().default(true),
 })
+  .transform((data) => {
+    const resolvedDeduction =
+      data.commissionDeductionPkr ??
+      data.upskyCommissionDeductionPkr ??
+      (data.vendorAdapter === "upsky_mcp" ? 22_000 : 0)
+    return {
+      ...data,
+      commissionDeductionPkr: resolvedDeduction,
+      upskyCommissionDeductionPkr: resolvedDeduction,
+    }
+  })
 
 export const groupTicketSchema = z
   .object({
@@ -646,8 +686,8 @@ export const groupTicketSchema = z
       .default("umrah"),
     isRoundTrip: z.boolean().default(true),
     departureCityId: z.string().uuid().optional().nullable(),
-    originCode: z.string().trim().min(3).max(8).toUpperCase(),
-    destinationCode: z.string().trim().min(3).max(8).toUpperCase(),
+    originCode: z.string().trim().min(2).max(8).toUpperCase(),
+    destinationCode: z.string().trim().min(2).max(8).toUpperCase(),
     sector: z.string().trim().min(3).max(64),
     airlineId: z.string().uuid().optional().nullable(),
     airlineNameSnapshot: z.string().trim().min(1).max(120),
@@ -665,8 +705,8 @@ export const groupTicketSchema = z
     returnTime: z.string().trim().max(16).optional().nullable(),
     baggageAllowance: z.string().trim().max(160).optional().nullable(),
     mealIncluded: z.boolean().default(false),
-    totalSeats: z.number().int().min(1).max(500),
-    bookedSeats: z.number().int().min(0).max(500).default(0),
+    totalSeats: z.number().int().min(1).max(2000),
+    bookedSeats: z.number().int().min(0).max(2000).default(0),
     status: z
       .enum(["open", "filling_fast", "sold_out", "closed"])
       .default("open"),
@@ -778,6 +818,7 @@ export type VisaRateInput = z.infer<typeof visaRateSchema>
 export type AirlineInput = z.infer<typeof airlineSchema>
 export type DepartureCityInput = z.infer<typeof departureCitySchema>
 export type HotelInput = z.infer<typeof hotelSchema>
+export type MergeHotelsInput = z.infer<typeof mergeHotelsSchema>
 export type VehicleInput = z.infer<typeof vehicleSchema>
 export type TransportSectorInput = z.infer<typeof transportSectorSchema>
 export type TransportRateInput = z.infer<typeof transportRateSchema>

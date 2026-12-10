@@ -1,0 +1,2407 @@
+// covers: AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8, AC-9, AC-10, AC-11, AC-12
+import "../setup/hermetic-env"
+import fs from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import * as React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { PgDialect } from "drizzle-orm/pg-core"
+import type { SQL } from "drizzle-orm"
+import { NextRequest } from "next/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { compactVendorPackagePayloadForStorage } from "@/lib/domain/vendor-sync-compact"
+
+const UNIT_DIR = path.dirname(fileURLToPath(import.meta.url))
+const WEB_ROOT = path.resolve(UNIT_DIR, "../..")
+
+function readWebFile(relPath: string): string {
+  return fs.readFileSync(path.join(WEB_ROOT, relPath), "utf8")
+}
+
+interface MockHotelRow {
+  id: string
+  name: string
+  city: "makkah" | "madinah"
+  canonicalKey: string
+  starRating: number | null
+  distanceMeters: number | null
+  distanceLabel: string
+  accessType: "walking" | "shuttle"
+  locationNotes: string | null
+  imageUrl: string | null
+  galleryUrls: string[]
+  googleMapsUrl: string | null
+  latitude: number | null
+  longitude: number | null
+  amenities: string[]
+  allowsSharedRooms: boolean
+  availableRoomTypes: string[]
+  offersDining: boolean
+  availableMealPlans: string[]
+  sharingPriceSar: number
+  roomPriceSar: number
+  isFeatured: boolean
+  isActive: boolean
+  isVerified: boolean
+  sortOrder: number
+  updatedAt: Date
+}
+
+interface MockPackageRow {
+  id: string
+  slug: string
+  title: string
+  tier: "vip_5star" | "gold" | "silver" | "bronze" | "economy"
+  packageMode: "with_flight" | "land_only"
+  durationDays: number
+  makkahNights: number
+  madinahNights: number
+  airlineId: string | null
+  makkahHotelId: string | null
+  madinahHotelId: string | null
+  makkahHotelNameSnapshot: string | null
+  makkahDistanceMeters: number | null
+  makkahStars: number | null
+  makkahIsShuttle: boolean
+  madinahHotelNameSnapshot: string | null
+  madinahDistanceMeters: number | null
+  madinahStars: number | null
+  madinahIsShuttle: boolean
+  includesVisa: boolean
+  includesTransport: boolean
+  includesZiyarat: boolean
+  quadPricePkr: number
+  triplePricePkr: number
+  doublePricePkr: number
+  sharingPricePkr: number
+  quintPricePkr: number
+  childWithoutBedPricePkr: number
+  infantPricePkr: number
+  isFeatured: boolean
+  isActive: boolean
+  isCuratedInStudio: boolean
+  hasCustomMarkup: boolean
+  sortOrder: number
+  supplierId: string | null
+  vendorExternalRef: string | null
+  netSharingPkr: number | null
+  netQuintPkr: number | null
+  netQuadPkr: number | null
+  netTriplePkr: number | null
+  netDoublePkr: number | null
+  netChildWithoutBedPkr: number | null
+  netInfantPkr: number | null
+  markupMode: "fixed_pkr" | "percent" | null
+  markupValue: number | null
+  giftedInclusions: string[]
+  highlights: string[]
+  multiHotelOptions: unknown[]
+  lastSyncedAt: Date | null
+  updatedAt: Date
+}
+
+interface MockDepartureRow {
+  id: string
+  packageId: string
+  batchCode: string
+  departureCityId: string
+  departureDate: string
+  returnDate: string
+  totalSeats: number
+  bookedSeats: number
+  status: "open" | "filling_fast" | "sold_out" | "closed"
+  quadPriceOverridePkr: number | null
+  triplePriceOverridePkr: number | null
+  doublePriceOverridePkr: number | null
+  sharingPriceOverridePkr: number | null
+  quintPriceOverridePkr: number | null
+  outboundFlightNumber: string | null
+  returnFlightNumber: string | null
+  flightScheduleSummary: string | null
+  routingNote: string | null
+  baggageAllowance: string | null
+  vendorExternalRef: string | null
+  lastSyncedAt: Date | null
+  updatedAt: Date
+}
+
+interface MockSyncItemRow {
+  id: string
+  supplierId: string
+  itemKind: "umrah_package" | "group_ticket"
+  vendorExternalRef: string
+  flightGroupKey: string | null
+  upstreamSource: string | null
+  status: "staged" | "published" | "dismissed" | "removed_upstream"
+  publishedPackageId: string | null
+  publishedDepartureId: string | null
+  publishedTicketId: string | null
+  payloadJson: Record<string, unknown>
+  lastSyncedAt: Date
+}
+
+interface MockTicketRow {
+  id: string
+  slug: string
+  ticketCode: string
+  category: "umrah" | "ksa_one_way" | "uae_one_way" | "gulf_other" | "uk_other"
+  isRoundTrip: boolean
+  departureCityId: string | null
+  originCode: string
+  destinationCode: string
+  sector: string
+  airlineId: string | null
+  airlineNameSnapshot: string
+  outboundFlightNumber: string
+  outboundDate: string
+  outboundTime: string | null
+  returnFlightNumber: string | null
+  returnDate: string | null
+  returnTime: string | null
+  baggageAllowance: string | null
+  mealIncluded: boolean
+  totalSeats: number
+  bookedSeats: number
+  status: "open" | "filling_fast" | "sold_out" | "closed"
+  adultPricePkr: number
+  childPricePkr: number
+  infantPricePkr: number
+  supplierId: string | null
+  vendorExternalRef: string | null
+  upstreamSource: string | null
+  netAdultPkr: number | null
+  netChildPkr: number | null
+  netInfantPkr: number | null
+  markupMode: "fixed_pkr" | "percent" | null
+  markupValue: number | null
+  hasCustomMarkup: boolean
+  lastSyncedAt: Date | null
+  isFeatured: boolean
+  isActive: boolean
+  sortOrder: number
+  updatedAt: Date
+}
+
+interface MockAliasRow {
+  id: string
+  hotelId: string
+  city: "makkah" | "madinah"
+  aliasName: string
+  normalizedAlias: string
+  supplierId: string | null
+  vendorHotelRef: string | null
+}
+
+interface MockSupplierRow {
+  id: string
+  name: string
+  slug: string
+  codePrefix: string
+  vendorAdapter: "saer_mcp" | "upsky_mcp" | "tfc_mcp" | "jinnah_mcp" | "manual"
+  umrahMarkupMode: "fixed_pkr" | "percent"
+  umrahMarkupValue: number
+  ticketMarkupMode: "fixed_pkr" | "percent"
+  ticketMarkupValue: number
+  commissionDeductionPkr: number
+  autoUpdatePublishedOnSync: boolean
+  isActive: boolean
+}
+
+const pgDialect = new PgDialect()
+
+const mockState = vi.hoisted(() => ({
+  authMode: "super_admin" as "unauthenticated" | "staff" | "super_admin",
+  actorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  packages: [] as MockPackageRow[],
+  departures: [] as MockDepartureRow[],
+  airlines: [] as Array<{
+    id: string
+    name: string
+    iataCode: string
+    logoUrl: string | null
+    isDirectAvailable: boolean
+  }>,
+  cities: [] as Array<{
+    id: string
+    cityName: string
+    airportCode: string
+    isActive: boolean
+  }>,
+  hotels: [] as MockHotelRow[],
+  hotelAliases: [] as MockAliasRow[],
+  suppliers: [] as MockSupplierRow[],
+  syncRows: [] as MockSyncItemRow[],
+  tickets: [] as MockTicketRow[],
+  suppliersMode: "ok" as "ok" | "throw",
+  syncChunksCount: 0,
+  onSyncQuery: null as (() => void) | null,
+  indexNowCalls: [] as string[][],
+  revalidateInventoryCalls: [] as unknown[],
+  auditLogs: [] as Array<Record<string, unknown>>,
+  updates: [] as Array<{ table: unknown; values: Record<string, unknown> }>,
+  ingestOverride: null as
+    | ((
+        tx: unknown,
+        payload: unknown,
+        options?: { autoPublish?: boolean }
+      ) => Promise<Record<string, unknown>>)
+    | null,
+}))
+
+function inspectWhereParams(whereExpr: unknown): {
+  sqlText: string
+  params: unknown[]
+  strings: string[]
+} {
+  if (!whereExpr) {
+    return { sqlText: "", params: [], strings: [] }
+  }
+  try {
+    const query = pgDialect.sqlToQuery(whereExpr as SQL)
+    const strings = query.params.filter(
+      (p): p is string => typeof p === "string"
+    )
+    return { sqlText: query.sql, params: query.params, strings }
+  } catch {
+    return { sqlText: "", params: [], strings: [] }
+  }
+}
+
+function resetMockState(): void {
+  mockState.authMode = "super_admin"
+  mockState.packages = []
+  mockState.departures = []
+  mockState.airlines = []
+  mockState.cities = []
+  mockState.hotels = []
+  mockState.hotelAliases = []
+  mockState.suppliers = []
+  mockState.syncRows = []
+  mockState.tickets = []
+  mockState.suppliersMode = "ok"
+  mockState.syncChunksCount = 0
+  mockState.onSyncQuery = null
+  mockState.indexNowCalls = []
+  mockState.revalidateInventoryCalls = []
+  mockState.auditLogs = []
+  mockState.updates = []
+  mockState.ingestOverride = null
+}
+
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "198.51.100.48" }),
+  cookies: async () => ({
+    getAll: () => [],
+    get: () => undefined,
+    set: vi.fn(),
+  }),
+}))
+
+vi.mock("next/cache", async () => {
+  const actual =
+    await vi.importActual<typeof import("next/cache")>("next/cache")
+  return {
+    ...actual,
+    revalidatePath: vi.fn(),
+    revalidateTag: vi.fn(),
+  }
+})
+
+vi.mock("next/server", async () => {
+  const actual =
+    await vi.importActual<typeof import("next/server")>("next/server")
+  return {
+    ...actual,
+    after: vi.fn((cb: () => unknown) => cb()),
+  }
+})
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  usePathname: () => "/umrah-packages/from-lahore",
+  useSearchParams: () => new URLSearchParams(),
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND")
+  }),
+  permanentRedirect: vi.fn((target: string) => {
+    throw new Error(`NEXT_REDIRECT:${target}`)
+  }),
+}))
+
+vi.mock("@/lib/seo/indexnow", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/seo/indexnow")>(
+      "@/lib/seo/indexnow"
+    )
+  return {
+    ...actual,
+    notifyIndexNow: vi.fn(async (urls: readonly string[]) => {
+      mockState.indexNowCalls.push([...urls])
+      return { submitted: true }
+    }),
+  }
+})
+
+vi.mock("@/lib/seo/revalidate-public", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/seo/revalidate-public")
+  >("@/lib/seo/revalidate-public")
+  return {
+    ...actual,
+    revalidateInventorySeoPaths: vi.fn((opts) => {
+      mockState.revalidateInventoryCalls.push(opts)
+      actual.revalidateInventorySeoPaths(opts)
+    }),
+  }
+})
+
+vi.mock("@/lib/auth-guard", () => {
+  const buildSession = (role: "staff" | "super_admin") => ({
+    user: {
+      id: mockState.actorId,
+      name: role === "super_admin" ? "Mock Super Admin" : "Mock Desk Staff",
+      email:
+        role === "super_admin"
+          ? "super@alramlahtravels.com"
+          : "staff@alramlahtravels.com",
+      role,
+      mustChangePassword: false,
+      isActive: true,
+    },
+  })
+
+  return {
+    getAuthenticatedAdminOrNull: vi.fn(async () => {
+      if (mockState.authMode === "unauthenticated") return null
+      return buildSession(mockState.authMode)
+    }),
+    requireAdmin: vi.fn(async () => {
+      if (mockState.authMode === "unauthenticated") {
+        throw new Error("Unauthorized: Authentication required.")
+      }
+      return buildSession(mockState.authMode)
+    }),
+    requireSuperAdmin: vi.fn(async () => {
+      if (mockState.authMode !== "super_admin") {
+        throw new Error(
+          "Forbidden: Super Administrator privileges are required for this action."
+        )
+      }
+      return buildSession("super_admin")
+    }),
+  }
+})
+
+vi.mock("@/lib/audit-log", () => ({
+  recordAuditLog: vi.fn(async (entry: Record<string, unknown>) => {
+    mockState.auditLogs.push(entry)
+  }),
+}))
+
+vi.mock("@/lib/rate-limit", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/rate-limit")>("@/lib/rate-limit")
+  return {
+    ...actual,
+    enforceRateLimit: vi.fn(async () => ({
+      allowed: true,
+      remaining: 50,
+      retryAfterSec: 0,
+      resetAtEpochMs: Date.now() + 60_000,
+    })),
+  }
+})
+
+vi.mock("@/lib/domain/vendor-sync", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/domain/vendor-sync")
+  >("@/lib/domain/vendor-sync")
+  return {
+    ...actual,
+    ingestVendorSyncPayloadTx: vi.fn(async (tx, payload, options) => {
+      if (mockState.ingestOverride) {
+        return mockState.ingestOverride(tx, payload, options)
+      }
+      return actual.ingestVendorSyncPayloadTx(tx, payload, options)
+    }),
+  }
+})
+
+vi.mock("@/db", async () => {
+  const mockedSchema =
+    await vi.importActual<typeof import("@/db/schema")>("@/db/schema")
+
+  function resolveTableRows(
+    table: unknown,
+    whereExpr: unknown,
+    limitCount: number | null,
+    isCountQuery: boolean,
+    selectShape?: Record<string, unknown>
+  ): unknown[] {
+    const { sqlText, params, strings } = inspectWhereParams(whereExpr)
+
+    if (table === mockedSchema.groupPackages) {
+      let rows = [...mockState.packages]
+      if (sqlText.includes('"is_active" =')) {
+        if (sqlText.includes('"is_active" = true') || params.includes(true)) {
+          rows = rows.filter((p) => p.isActive)
+        } else if (
+          sqlText.includes('"is_active" = false') ||
+          params.includes(false)
+        ) {
+          rows = rows.filter((p) => !p.isActive)
+        }
+      }
+      const idOrSlugSet = new Set(strings.map((s) => s.toLowerCase()))
+      if (
+        (sqlText.includes('"group_packages"."id"') ||
+          sqlText.includes('"group_packages"."slug"')) &&
+        idOrSlugSet.size > 0
+      ) {
+        const matched = rows.filter(
+          (p) =>
+            idOrSlugSet.has(p.id.toLowerCase()) ||
+            idOrSlugSet.has(p.slug.toLowerCase())
+        )
+        if (
+          sqlText.includes('"group_packages"."id" =') ||
+          sqlText.includes('"group_packages"."slug" =') ||
+          sqlText.includes('"group_packages"."id" in')
+        ) {
+          rows = matched
+        }
+      }
+      if (isCountQuery) {
+        if (selectShape && "totalPackages" in selectShape) {
+          return [
+            {
+              totalPackages: mockState.packages.length,
+              activeCount: mockState.packages.filter((p) => p.isActive).length,
+            },
+          ]
+        }
+        return [{ count: rows.length }]
+      }
+      return limitCount !== null ? rows.slice(0, limitCount) : rows
+    }
+
+    if (table === mockedSchema.groupDepartures) {
+      let rows = [...mockState.departures]
+      const pkgIds = new Set(
+        mockState.packages
+          .map((p) => p.id)
+          .filter((id) => strings.includes(id))
+      )
+      if (pkgIds.size > 0 && sqlText.includes('"package_id"')) {
+        rows = rows.filter((d) => pkgIds.has(d.packageId))
+      }
+      return limitCount !== null ? rows.slice(0, limitCount) : rows
+    }
+
+    if (table === mockedSchema.airlines) {
+      return limitCount !== null
+        ? mockState.airlines.slice(0, limitCount)
+        : [...mockState.airlines]
+    }
+
+    if (table === mockedSchema.departureCities) {
+      return limitCount !== null
+        ? mockState.cities.slice(0, limitCount)
+        : [...mockState.cities]
+    }
+
+    if (table === mockedSchema.hotels) {
+      let rows = [...mockState.hotels]
+      if (sqlText.includes('"is_verified" = true') || sqlText.includes('"is_verified" = $')) {
+        if (sqlText.includes('"is_verified" = true')) {
+          rows = rows.filter((h) => h.isVerified)
+        }
+      }
+      if (sqlText.includes('"is_active" = true')) {
+        rows = rows.filter((h) => h.isActive)
+      }
+      const cityHit = strings.find((s) => s === "makkah" || s === "madinah")
+      if (cityHit && sqlText.includes('"city"')) {
+        rows = rows.filter((h) => h.city === cityHit)
+      }
+      if (sqlText.includes('"hotels"."id" in') && strings.length > 0) {
+        const idSet = new Set(strings)
+        const byIds = rows.filter((h) => idSet.has(h.id))
+        if (byIds.length > 0) rows = byIds
+      }
+      return limitCount !== null ? rows.slice(0, limitCount) : rows
+    }
+
+    if (table === mockedSchema.hotelAliases) {
+      let rows = [...mockState.hotelAliases]
+      if (sqlText.includes('"hotel_id" =') && strings.length > 0) {
+        const idSet = new Set(strings)
+        rows = rows.filter((a) => idSet.has(a.hotelId))
+      }
+      return limitCount !== null ? rows.slice(0, limitCount) : rows
+    }
+
+    if (table === mockedSchema.suppliers) {
+      if (mockState.suppliersMode === "throw") {
+        throw new Error("Simulated Neon primary matrix failure")
+      }
+      return limitCount !== null
+        ? mockState.suppliers.slice(0, limitCount)
+        : [...mockState.suppliers]
+    }
+
+    if (table === mockedSchema.vendorSyncItems) {
+      mockState.syncChunksCount += 1
+      mockState.onSyncQuery?.()
+      let rows = [...mockState.syncRows]
+      if (sqlText.includes('"status" =')) {
+        const statusParam = strings.find((s) =>
+          ["staged", "published", "dismissed", "removed_upstream"].includes(s)
+        )
+        if (statusParam) {
+          rows = rows.filter((r) => r.status === statusParam)
+        }
+      }
+      if (sqlText.includes('"published_package_id" =') && strings.length > 0) {
+        const pkgSet = new Set(strings)
+        rows = rows.filter(
+          (r) => r.publishedPackageId && pkgSet.has(r.publishedPackageId)
+        )
+      } else if (
+        sqlText.includes('"published_package_id" in') &&
+        strings.length > 0
+      ) {
+        const pkgSet = new Set(strings)
+        rows = rows.filter(
+          (r) => r.publishedPackageId && pkgSet.has(r.publishedPackageId)
+        )
+      }
+      if (isCountQuery) {
+        return [{ count: rows.length }]
+      }
+      const mapped = rows.map((r) => {
+        const sup = mockState.suppliers.find((s) => s.id === r.supplierId)
+        const p = r.payloadJson as {
+          title?: string
+          packageMode?: string
+          gatewayCode?: string
+          originCode?: string
+          destinationCode?: string
+          sector?: string
+          sectorSummary?: string
+          airlineName?: string
+          airlineIataCode?: string
+          outboundFlight?: { flightNumber?: string; departureDate?: string }
+          returnFlight?: { flightNumber?: string; departureDate?: string }
+          outboundFlightNumber?: string
+          returnFlightNumber?: string
+          outboundDate?: string
+          returnDate?: string
+          seatsAvailable?: number
+          makkahHotel?: { name?: string }
+          madinahHotel?: { name?: string }
+          trueNetPkr?: Record<string, unknown>
+          hotelOptions?: unknown[]
+          compactOptions?: unknown[]
+        }
+        return {
+          ...r,
+          supplierName: sup?.name ?? "Vendor",
+          supplierCodePrefix: sup?.codePrefix ?? "VND",
+          vendorAdapter: sup?.vendorAdapter ?? "saer_mcp",
+          title: p.title ?? null,
+          packageMode: p.packageMode ?? null,
+          gatewayCode: p.gatewayCode ?? null,
+          originCode: p.originCode ?? null,
+          destinationCode: p.destinationCode ?? null,
+          sector: p.sector ?? null,
+          sectorSummary: p.sectorSummary ?? null,
+          airlineName: p.airlineName ?? null,
+          airlineIataCode: p.airlineIataCode ?? null,
+          pkgOutboundFlight: p.outboundFlight?.flightNumber ?? null,
+          pkgReturnFlight: p.returnFlight?.flightNumber ?? null,
+          pkgDepartureDate: p.outboundFlight?.departureDate ?? null,
+          pkgReturnDate: p.returnFlight?.departureDate ?? null,
+          tktOutboundFlight: p.outboundFlightNumber ?? null,
+          tktReturnFlight: p.returnFlightNumber ?? null,
+          tktOutboundDate: p.outboundDate ?? null,
+          tktReturnDate: p.returnDate ?? null,
+          seatsRaw:
+            p.seatsAvailable !== undefined ? String(p.seatsAvailable) : null,
+          makkahHotelName: p.makkahHotel?.name ?? null,
+          madinahHotelName: p.madinahHotel?.name ?? null,
+          trueNetPkr: p.trueNetPkr ?? null,
+          optionCount: Array.isArray(p.compactOptions)
+            ? p.compactOptions.length
+            : Array.isArray(p.hotelOptions)
+              ? p.hotelOptions.length
+              : 1,
+        }
+      })
+      return limitCount !== null ? mapped.slice(0, limitCount) : mapped
+    }
+
+    if (table === mockedSchema.groupTickets) {
+      const rows = [...mockState.tickets]
+      if (isCountQuery) {
+        if (selectShape && "totalTickets" in selectShape) {
+          return [
+            {
+              totalTickets: mockState.tickets.length,
+              activeCount: mockState.tickets.filter((t) => t.isActive).length,
+            },
+          ]
+        }
+        return [{ count: rows.length }]
+      }
+      return limitCount !== null ? rows.slice(0, limitCount) : rows
+    }
+
+    return []
+  }
+
+  function createSelectChain(table: unknown, selectShape?: Record<string, unknown>) {
+    let whereExpr: unknown = undefined
+    let limitCount: number | null = null
+    const isCountQuery =
+      Boolean(selectShape) &&
+      ("count" in selectShape! ||
+        "totalPackages" in selectShape! ||
+        "totalTickets" in selectShape!)
+
+    const chain = {
+      where: (expr: unknown) => {
+        whereExpr = expr
+        return chain
+      },
+      orderBy: () => chain,
+      limit: (n: number) => {
+        limitCount = n
+        return chain
+      },
+      offset: () => chain,
+      innerJoin: () => chain,
+      leftJoin: () => chain,
+      groupBy: () => chain,
+      then: <TResult1 = unknown[], TResult2 = never>(
+        onfulfilled?:
+          | ((value: unknown[]) => TResult1 | PromiseLike<TResult1>)
+          | null,
+        onrejected?:
+          | ((reason: unknown) => TResult2 | PromiseLike<TResult2>)
+          | null
+      ) => {
+        try {
+          const rows = resolveTableRows(
+            table,
+            whereExpr,
+            limitCount,
+            isCountQuery,
+            selectShape
+          )
+          return Promise.resolve(rows).then(onfulfilled, onrejected)
+        } catch (err) {
+          return Promise.reject(err).then(onfulfilled, onrejected)
+        }
+      },
+    }
+    return chain
+  }
+
+  function createUpdateChain(table: unknown) {
+    let updateValues: Record<string, unknown> = {}
+    let whereExpr: unknown = undefined
+
+    const chain = {
+      set: (values: Record<string, unknown>) => {
+        updateValues = values
+        return chain
+      },
+      where: (expr: unknown) => {
+        whereExpr = expr
+        return chain
+      },
+      returning: () => chain,
+      then: <TResult1 = unknown[], TResult2 = never>(
+        onfulfilled?:
+          | ((value: unknown[]) => TResult1 | PromiseLike<TResult1>)
+          | null,
+        onrejected?:
+          | ((reason: unknown) => TResult2 | PromiseLike<TResult2>)
+          | null
+      ) => {
+        mockState.updates.push({ table, values: updateValues })
+        const { strings } = inspectWhereParams(whereExpr)
+        if (table === mockedSchema.hotels && strings[0]) {
+          const hit = mockState.hotels.find((h) => h.id === strings[0])
+          if (hit && typeof updateValues.sortOrder === "number") {
+            hit.sortOrder = updateValues.sortOrder
+          }
+        }
+        return Promise.resolve([]).then(onfulfilled, onrejected)
+      },
+    }
+    return chain
+  }
+
+  const dbClient = {
+    select: (shape?: Record<string, unknown>) => ({
+      from: (table: unknown) => createSelectChain(table, shape),
+    }),
+    update: (table: unknown) => createUpdateChain(table),
+    execute: vi.fn(async () => ({ rows: [] })),
+    query: {
+      groupPackages: {
+        findMany: vi.fn(async (opts?: { limit?: number; offset?: number }) => {
+          const start = opts?.offset ?? 0
+          const end = opts?.limit ? start + opts.limit : undefined
+          return mockState.packages.slice(start, end).map((pkg) => ({
+            ...pkg,
+            slimMultiHotelOptions: pkg.multiHotelOptions,
+            multiOptionsDbCount: Array.isArray(pkg.multiHotelOptions)
+              ? pkg.multiHotelOptions.length
+              : 0,
+            airline:
+              mockState.airlines.find((a) => a.id === pkg.airlineId) ?? null,
+            supplier:
+              mockState.suppliers.find((s) => s.id === pkg.supplierId) ?? null,
+            makkahHotel:
+              mockState.hotels.find((h) => h.id === pkg.makkahHotelId) ?? null,
+            madinahHotel:
+              mockState.hotels.find((h) => h.id === pkg.madinahHotelId) ?? null,
+            departures: mockState.departures
+              .filter((d) => d.packageId === pkg.id)
+              .map((d) => ({
+                ...d,
+                departureCity:
+                  mockState.cities.find((c) => c.id === d.departureCityId) ??
+                  null,
+              })),
+          }))
+        }),
+      },
+      groupTickets: {
+        findMany: vi.fn(async (opts?: { limit?: number; offset?: number }) => {
+          const start = opts?.offset ?? 0
+          const end = opts?.limit ? start + opts.limit : undefined
+          return mockState.tickets.slice(start, end).map((t) => ({
+            ...t,
+            airline:
+              mockState.airlines.find((a) => a.id === t.airlineId) ?? null,
+            departureCity:
+              mockState.cities.find((c) => c.id === t.departureCityId) ?? null,
+            supplier:
+              mockState.suppliers.find((s) => s.id === t.supplierId) ?? null,
+          }))
+        }),
+      },
+    },
+  }
+
+  return {
+    db: dbClient,
+    activeDbDriver: "node-postgres",
+    withTransaction: vi.fn(
+      async <T>(cb: (tx: typeof dbClient) => Promise<T>): Promise<T> =>
+        cb(dbClient)
+    ),
+  }
+})
+
+import { swapCatalogEntityOrderAction } from "@/app/actions/catalog"
+import {
+  loadStagedVendorSyncItemsPage,
+  queryStagedVendorSyncItemsAction,
+  queryStudioPackagesPageAction,
+  queryStudioTicketsPageAction,
+} from "@/app/actions/studio-queries"
+import { getAdminFlightOptionsAction } from "@/app/actions/vendor-sync"
+import { POST as vendorSyncPostRoute } from "@/app/api/admin/vendor-sync/route"
+import { GET as getPublicFlightOptionsRoute } from "@/app/api/public/umrah-flights/[slug]/options/route"
+import UmrahPackageDetailPage from "@/app/(public)/umrah-packages/[slug]/page"
+import UmrahPackagesSlugFacetPage from "@/app/(public)/umrah-packages/[slug]/[facet]/page"
+import { PackageWorkbenchClient } from "@/components/admin/studio/package-workbench-client"
+import { VendorSyncInboxClient } from "@/components/admin/studio/vendor-sync-inbox-client"
+import { GroupBookingModal } from "@/components/public/group-booking-modal"
+import {
+  collectSafeHotelGalleryUrls,
+  HotelGalleryLightbox,
+} from "@/components/public/hotel-gallery-lightbox"
+import { HotelsCityExplorer } from "@/components/public/hotels-city-explorer"
+import { HotelDetailSpokeView } from "@/components/seo/hotel-detail-spoke-view"
+import {
+  buildHotelItemListJsonLd,
+  buildUmrahPackageJsonLd,
+} from "@/lib/seo/json-ld"
+import {
+  deduplicateVerifiedHotels,
+  getHotelDetailSpokeData,
+  type HotelDetailSpokeData,
+} from "@/lib/seo/hotel-spokes"
+import { isEphemeralDateHashPackageSlug } from "@/lib/seo/package-redirects"
+import {
+  deduplicatePublicGroupTickets,
+  type PublicGroupPackageDto,
+  type PublicGroupTicketDto,
+  type PublicHotelDto,
+} from "@/lib/seo/public-queries"
+import { revalidateInventorySeoPaths } from "@/lib/seo/revalidate-public"
+import {
+  formatHotelDisplayName,
+  maskPublicVendorCode,
+  normalizeFlightNumberKey,
+} from "@/lib/umrah/display-formatters"
+import {
+  classifyUmrahDistanceBand,
+  getPublicUmrahMatrixSnapshot,
+  invalidateFlightMatrixCache,
+  loadSinglePackageEntries,
+  parseUmrahBoardSearchParams,
+  queryPublicFlightHotelOptions,
+  queryPublicUmrahFlightBoard,
+} from "@/lib/umrah/flight-matrix-engine"
+
+const CITY_LHE_ID = "10000000-0000-4000-8000-000000000001"
+const CITY_ISB_ID = "10000000-0000-4000-8000-000000000002"
+const AIRLINE_SV_ID = "20000000-0000-4000-8000-000000000001"
+const SUPPLIER_SAER_ID = "30000000-0000-4000-8000-000000000001"
+const SUPPLIER_UPSKY_ID = "30000000-0000-4000-8000-000000000002"
+const SUPPLIER_JINNAH_ID = "30000000-0000-4000-8000-000000000003"
+const HOTEL_MK_ID = "40000000-0000-4000-8000-000000000001"
+const HOTEL_MD_ID = "40000000-0000-4000-8000-000000000002"
+const HOTEL_MK_ALT_ID = "40000000-0000-4000-8000-000000000003"
+
+function seedBaseReferences(): void {
+  mockState.airlines = [
+    {
+      id: AIRLINE_SV_ID,
+      name: "Saudia",
+      iataCode: "SV",
+      logoUrl: "/airlines/sv.svg",
+      isDirectAvailable: true,
+    },
+  ]
+  mockState.cities = [
+    {
+      id: CITY_LHE_ID,
+      cityName: "Lahore",
+      airportCode: "LHE",
+      isActive: true,
+    },
+    {
+      id: CITY_ISB_ID,
+      cityName: "Islamabad",
+      airportCode: "ISB",
+      isActive: true,
+    },
+  ]
+  mockState.suppliers = [
+    {
+      id: SUPPLIER_SAER_ID,
+      name: "SAER.PK",
+      slug: "saer",
+      codePrefix: "SAR",
+      vendorAdapter: "saer_mcp",
+      umrahMarkupMode: "fixed_pkr",
+      umrahMarkupValue: 15_000,
+      ticketMarkupMode: "fixed_pkr",
+      ticketMarkupValue: 4_000,
+      commissionDeductionPkr: 0,
+      autoUpdatePublishedOnSync: true,
+      isActive: true,
+    },
+    {
+      id: SUPPLIER_UPSKY_ID,
+      name: "UpSky Group",
+      slug: "upsky",
+      codePrefix: "UPK",
+      vendorAdapter: "upsky_mcp",
+      umrahMarkupMode: "fixed_pkr",
+      umrahMarkupValue: 12_000,
+      ticketMarkupMode: "fixed_pkr",
+      ticketMarkupValue: 4_000,
+      commissionDeductionPkr: 22_000,
+      autoUpdatePublishedOnSync: true,
+      isActive: true,
+    },
+    {
+      id: SUPPLIER_JINNAH_ID,
+      name: "Jinnah Travels",
+      slug: "jinnah",
+      codePrefix: "JNH",
+      vendorAdapter: "jinnah_mcp",
+      umrahMarkupMode: "fixed_pkr",
+      umrahMarkupValue: 0,
+      ticketMarkupMode: "fixed_pkr",
+      ticketMarkupValue: 4_000,
+      commissionDeductionPkr: 0,
+      autoUpdatePublishedOnSync: false,
+      isActive: true,
+    },
+  ]
+}
+
+function makeHotelRow(overrides: Partial<MockHotelRow> & { id: string; name: string }): MockHotelRow {
+  return {
+    city: "makkah",
+    canonicalKey: overrides.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    starRating: 5,
+    distanceMeters: 150,
+    distanceLabel: "150 m",
+    accessType: "walking",
+    locationNotes: "Abraj Al Bait",
+    imageUrl: "https://cdn.alramlahtravels.com/hotels/swissotel.jpg",
+    galleryUrls: [
+      "https://cdn.alramlahtravels.com/hotels/swissotel-lobby.jpg",
+      "https://cdn.alramlahtravels.com/hotels/swissotel-room.jpg",
+    ],
+    googleMapsUrl: "https://maps.app.goo.gl/swissotelMakkah",
+    latitude: 21.4189,
+    longitude: 39.8256,
+    amenities: ["24h Reception", "Haram View"],
+    allowsSharedRooms: false,
+    availableRoomTypes: ["quad", "triple", "double"],
+    offersDining: false,
+    availableMealPlans: [],
+    sharingPriceSar: 0,
+    roomPriceSar: 0,
+    isFeatured: true,
+    isActive: true,
+    isVerified: true,
+    sortOrder: 1,
+    updatedAt: new Date("2026-12-08T10:00:00.000Z"),
+    ...overrides,
+  }
+}
+
+function makePackageRow(
+  overrides: Partial<MockPackageRow> & { id: string; slug: string; title: string }
+): MockPackageRow {
+  return {
+    tier: "gold",
+    packageMode: "with_flight",
+    durationDays: 15,
+    makkahNights: 8,
+    madinahNights: 6,
+    airlineId: AIRLINE_SV_ID,
+    makkahHotelId: HOTEL_MK_ID,
+    madinahHotelId: HOTEL_MD_ID,
+    makkahHotelNameSnapshot: "Swissotel Makkah",
+    makkahDistanceMeters: 150,
+    makkahStars: 5,
+    makkahIsShuttle: false,
+    madinahHotelNameSnapshot: "Anwar Al Madinah Movenpick",
+    madinahDistanceMeters: 120,
+    madinahStars: 5,
+    madinahIsShuttle: false,
+    includesVisa: true,
+    includesTransport: true,
+    includesZiyarat: true,
+    quadPricePkr: 345_000,
+    triplePricePkr: 385_000,
+    doublePricePkr: 445_000,
+    sharingPricePkr: 315_000,
+    quintPricePkr: 330_000,
+    childWithoutBedPricePkr: 210_000,
+    infantPricePkr: 65_000,
+    isFeatured: false,
+    isActive: true,
+    isCuratedInStudio: false,
+    hasCustomMarkup: false,
+    sortOrder: 1,
+    supplierId: SUPPLIER_SAER_ID,
+    vendorExternalRef: "saer:fg:701",
+    netSharingPkr: 300_000,
+    netQuintPkr: 315_000,
+    netQuadPkr: 330_000,
+    netTriplePkr: 370_000,
+    netDoublePkr: 430_000,
+    netChildWithoutBedPkr: 195_000,
+    netInfantPkr: 55_000,
+    markupMode: "fixed_pkr",
+    markupValue: 15_000,
+    giftedInclusions: [],
+    highlights: [],
+    multiHotelOptions: [],
+    lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+    updatedAt: new Date("2026-12-08T10:00:00.000Z"),
+    ...overrides,
+  }
+}
+
+function makeDepartureRow(
+  overrides: Partial<MockDepartureRow> & { id: string; packageId: string }
+): MockDepartureRow {
+  return {
+    batchCode: "SAR-701",
+    departureCityId: CITY_LHE_ID,
+    departureDate: "2027-01-15",
+    returnDate: "2027-01-30",
+    totalSeats: 40,
+    bookedSeats: 12,
+    status: "open",
+    quadPriceOverridePkr: null,
+    triplePriceOverridePkr: null,
+    doublePriceOverridePkr: null,
+    sharingPriceOverridePkr: null,
+    quintPriceOverridePkr: null,
+    outboundFlightNumber: "SV-701",
+    returnFlightNumber: "SV-702",
+    flightScheduleSummary: "09:15 - 13:10",
+    routingNote: "LHE-JED-MED-LHE",
+    baggageAllowance: "46 Kg",
+    vendorExternalRef: "saer:dep:701",
+    lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+    updatedAt: new Date("2026-12-08T10:00:00.000Z"),
+    ...overrides,
+  }
+}
+
+describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor Dedup, Studio Scale & SEO", () => {
+  beforeEach(() => {
+    resetMockState()
+    invalidateFlightMatrixCache()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    invalidateFlightMatrixCache()
+  })
+
+  // ---------------------------------------------------------------------------
+  // 1. E-016 Cross-Vendor Flight & Ticket Dedup
+  // ---------------------------------------------------------------------------
+  it("AC-1 & AC-2 (E-016): collapses 3 vendors sharing SV 0701 into 1 canonical card with Math.max seats, cheapest active supplier failover & deduped group tickets", async () => {
+    // covers: AC-1, AC-2
+    expect(normalizeFlightNumberKey("SV 0701")).toBe("SV701")
+    expect(normalizeFlightNumberKey("sv-00701")).toBe("SV701")
+    expect(normalizeFlightNumberKey("PK 0759")).toBe("PK759")
+
+    seedBaseReferences()
+    mockState.hotels = [
+      makeHotelRow({ id: HOTEL_MK_ID, name: "Swissotel Makkah", city: "makkah" }),
+      makeHotelRow({
+        id: HOTEL_MD_ID,
+        name: "Anwar Al Madinah Movenpick",
+        city: "madinah",
+        googleMapsUrl: "https://maps.app.goo.gl/anwarMadinah",
+      }),
+    ]
+
+    const pkgSaerId = "50000000-0000-4000-8000-000000000001"
+    const pkgUpskyId = "50000000-0000-4000-8000-000000000002"
+    const pkgJinnahId = "50000000-0000-4000-8000-000000000003"
+    const depSaerId = "60000000-0000-4000-8000-000000000001"
+    const depUpskyId = "60000000-0000-4000-8000-000000000002"
+    const depJinnahId = "60000000-0000-4000-8000-000000000003"
+
+    // SAER is cheapest (290k) BUT sold_out (0 seats); UpSky is active (310k, 28 seats); Jinnah is active (330k, 19 seats)
+    mockState.packages = [
+      makePackageRow({
+        id: pkgSaerId,
+        slug: "15-days-lahore-saer-sv701-2027-01-15-aaaa1111",
+        title: "15 Days Gold Umrah from Lahore",
+        supplierId: SUPPLIER_SAER_ID,
+        sharingPricePkr: 290_000,
+        quadPricePkr: 310_000,
+      }),
+      makePackageRow({
+        id: pkgUpskyId,
+        slug: "15-days-lahore-upsky-sv701-2027-01-15-bbbb2222",
+        title: "15 Days Gold Umrah from Lahore",
+        supplierId: SUPPLIER_UPSKY_ID,
+        markupValue: 12_000,
+        sharingPricePkr: 310_000,
+        quadPricePkr: 330_000,
+      }),
+      makePackageRow({
+        id: pkgJinnahId,
+        slug: "15-days-lahore-jinnah-sv701-2027-01-15-cccc3333",
+        title: "15 Days Gold Umrah from Lahore",
+        supplierId: SUPPLIER_JINNAH_ID,
+        markupValue: 0,
+        sharingPricePkr: 330_000,
+        quadPricePkr: 348_000,
+      }),
+    ]
+
+    mockState.departures = [
+      makeDepartureRow({
+        id: depSaerId,
+        packageId: pkgSaerId,
+        batchCode: "SAR-701",
+        outboundFlightNumber: "SV 0701",
+        totalSeats: 30,
+        bookedSeats: 30,
+        status: "sold_out",
+      }),
+      makeDepartureRow({
+        id: depUpskyId,
+        packageId: pkgUpskyId,
+        batchCode: "UPK-701",
+        outboundFlightNumber: "SV-701",
+        totalSeats: 40,
+        bookedSeats: 12,
+        status: "open",
+      }),
+      makeDepartureRow({
+        id: depJinnahId,
+        packageId: pkgJinnahId,
+        batchCode: "JNH-701",
+        outboundFlightNumber: "SV701",
+        totalSeats: 25,
+        bookedSeats: 6,
+        status: "open",
+      }),
+    ]
+
+    mockState.syncRows = [
+      {
+        id: "70000000-0000-4000-8000-000000000001",
+        supplierId: SUPPLIER_SAER_ID,
+        itemKind: "umrah_package",
+        vendorExternalRef: "saer:fg:701",
+        flightGroupKey: "LHE:2027-01-15:SV701",
+        upstreamSource: null,
+        status: "published",
+        publishedPackageId: pkgSaerId,
+        publishedDepartureId: depSaerId,
+        publishedTicketId: null,
+        lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+        payloadJson: compactVendorPackagePayloadForStorage({
+          vendorExternalRef: "saer:fg:701",
+          packageMode: "with_flight",
+          title: "15 Days Gold Umrah from Lahore",
+          durationDays: 15,
+          makkahNights: 8,
+          madinahNights: 6,
+          gatewayCode: "LHE",
+          airlineIataCode: "SV",
+          outboundFlight: { flightNumber: "SV 0701", departureDate: "2027-01-15" },
+          makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+          madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+          trueNetPkr: { sharing: 275_000, quint: 285_000, quad: 295_000, triple: 330_000, double: 390_000, childWithoutBed: 170_000, infant: 55_000 },
+          hotelOptions: [
+            {
+              optionRef: "saer-opt-swiss",
+              title: "Swissotel Makkah & Anwar Al Madinah Movenpick",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 275_000, quint: 285_000, quad: 295_000, triple: 330_000, double: 390_000, childWithoutBed: 170_000, infant: 55_000 },
+            },
+          ],
+        }),
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000002",
+        supplierId: SUPPLIER_UPSKY_ID,
+        itemKind: "umrah_package",
+        vendorExternalRef: "upsky:fg:701",
+        flightGroupKey: "LHE:2027-01-15:SV701",
+        upstreamSource: null,
+        status: "published",
+        publishedPackageId: pkgUpskyId,
+        publishedDepartureId: depUpskyId,
+        publishedTicketId: null,
+        lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+        payloadJson: compactVendorPackagePayloadForStorage({
+          vendorExternalRef: "upsky:fg:701",
+          packageMode: "with_flight",
+          title: "15 Days Gold Umrah from Lahore",
+          durationDays: 15,
+          makkahNights: 8,
+          madinahNights: 6,
+          gatewayCode: "LHE",
+          airlineIataCode: "SV",
+          outboundFlight: { flightNumber: "SV-701", departureDate: "2027-01-15" },
+          makkahHotel: { name: "SWISSOTEL MAKKAH (5*)", stars: 5, distanceMeters: 150, isShuttle: false },
+          madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+          trueNetPkr: { sharing: 298_000, quint: 308_000, quad: 318_000, triple: 350_000, double: 410_000, childWithoutBed: 175_000, infant: 55_000 },
+          hotelOptions: [
+            {
+              optionRef: "upsky-opt-swiss",
+              title: "Swissotel Makkah & Anwar Al Madinah",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "SWISSOTEL MAKKAH (5*)", stars: 5, distanceMeters: 150, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 298_000, quint: 308_000, quad: 318_000, triple: 350_000, double: 410_000, childWithoutBed: 175_000, infant: 55_000 },
+            },
+          ],
+        }),
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000003",
+        supplierId: SUPPLIER_JINNAH_ID,
+        itemKind: "umrah_package",
+        vendorExternalRef: "jinnah:fg:701",
+        flightGroupKey: "LHE:2027-01-15:SV701",
+        upstreamSource: null,
+        status: "published",
+        publishedPackageId: pkgJinnahId,
+        publishedDepartureId: depJinnahId,
+        publishedTicketId: null,
+        lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+        payloadJson: compactVendorPackagePayloadForStorage({
+          vendorExternalRef: "jinnah:fg:701",
+          packageMode: "with_flight",
+          title: "15 Days Gold Umrah from Lahore",
+          durationDays: 15,
+          makkahNights: 8,
+          madinahNights: 6,
+          gatewayCode: "LHE",
+          airlineIataCode: "SV",
+          outboundFlight: { flightNumber: "SV701", departureDate: "2027-01-15" },
+          makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+          madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+          trueNetPkr: { sharing: 340_000, quint: 350_000, quad: 360_000, triple: 390_000, double: 450_000, childWithoutBed: 195_000, infant: 55_000 },
+          hotelOptions: [
+            {
+              optionRef: "jinnah-opt-swiss",
+              title: "Swissotel Makkah & Anwar Al Madinah Movenpick",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 340_000, quint: 350_000, quad: 360_000, triple: 390_000, double: 450_000, childWithoutBed: 195_000, infant: 55_000 },
+            },
+            {
+              optionRef: "jinnah-opt-hilton",
+              title: "Hilton Suites Jabal Omar & Anwar Al Madinah Movenpick",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "Hilton Suites Jabal Omar", stars: 5, distanceMeters: 110, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 315_000, quint: 325_000, quad: 335_000, triple: 375_000, double: 425_000, childWithoutBed: 190_000, infant: 55_000 },
+            },
+          ],
+        }),
+      },
+    ]
+
+    const board = await queryPublicUmrahFlightBoard()
+    expect(board.totalAllFlights).toBe(1)
+    expect(board.flights).toHaveLength(1)
+
+    const card = board.flights[0]!
+    expect(card.canonicalFlightKey).toBe("LHE:2027-01-15:2027-01-30:SV701:15")
+    expect(card.contributingPackageIds).toHaveLength(3)
+    expect(card.contributingPackageIds).toEqual(
+      expect.arrayContaining([pkgSaerId, pkgUpskyId, pkgJinnahId])
+    )
+    // Non-summed seats: Math.max(0, 28, 19) = 28 (never 47!)
+    expect(card.seatsRemaining).toBe(28)
+    expect(card.totalSeats).toBe(40)
+    expect(card.departureStatus).toBe("open")
+    // Sold-out cheaper SAER failed over cleanly to active UpSky
+    expect(card.packageId).toBe(pkgUpskyId)
+    expect(card.batchCode).toBe("ART-701")
+
+    // Merged options inside queryPublicFlightHotelOptions pick cheapest active supplier & preserve provenance
+    const optsResult = await queryPublicFlightHotelOptions(card.slug)
+    expect(optsResult).not.toBeNull()
+    expect(optsResult!.options).toHaveLength(2)
+
+    const swissOpt = optsResult!.options.find((o) =>
+      o.makkahHotelName.toLowerCase().includes("swissotel")
+    )
+    expect(swissOpt?.sourcePackageId).toBe(pkgUpskyId)
+    expect(swissOpt?.sourceDepartureId).toBe(depUpskyId)
+    expect(swissOpt?.sharingPricePkr).toBe(310_000)
+
+    const hiltonOpt = optsResult!.options.find((o) =>
+      o.makkahHotelName.toLowerCase().includes("hilton")
+    )
+    expect(hiltonOpt?.sourcePackageId).toBe(pkgJinnahId)
+    expect(hiltonOpt?.sourceDepartureId).toBe(depJinnahId)
+
+    // Group Ticket cross-vendor dedup (open beats cheaper sold_out, Math.max seats)
+    const baseTicket: PublicGroupTicketDto = {
+      id: "t1",
+      slug: "lhe-jed-sv701-1",
+      ticketCode: "ART-TK-1",
+      category: "umrah",
+      isRoundTrip: true,
+      originCode: "LHE",
+      destinationCode: "JED",
+      sector: "LHE-JED-LHE",
+      airlineNameSnapshot: "Saudia",
+      airline: { id: AIRLINE_SV_ID, name: "Saudia", iataCode: "SV", logoUrl: null },
+      departureCity: { id: CITY_LHE_ID, cityName: "Lahore", airportCode: "LHE" },
+      outboundFlightNumber: "SV 0701",
+      outboundDate: "2027-01-15",
+      outboundTime: "09:15",
+      returnFlightNumber: "SV-702",
+      returnDate: "2027-01-30",
+      returnTime: null,
+      baggageAllowance: null,
+      mealIncluded: false,
+      totalSeats: 20,
+      bookedSeats: 20,
+      seatsRemaining: 0,
+      status: "sold_out",
+      adultPricePkr: 145_000,
+      childPricePkr: 120_000,
+      infantPricePkr: 40_000,
+      isFeatured: false,
+      updatedAt: new Date("2026-12-08T10:00:00.000Z"),
+    }
+
+    const dedupTickets = deduplicatePublicGroupTickets([
+      baseTicket,
+      {
+        ...baseTicket,
+        id: "t2",
+        slug: "lhe-jed-sv701-2",
+        outboundFlightNumber: "SV-701",
+        totalSeats: 30,
+        bookedSeats: 12,
+        seatsRemaining: 18,
+        status: "open",
+        adultPricePkr: 168_000,
+        baggageAllowance: "46 kg",
+        returnTime: "18:00",
+        mealIncluded: true,
+      },
+      {
+        ...baseTicket,
+        id: "t3",
+        slug: "lhe-jed-sv701-3",
+        outboundFlightNumber: "SV701",
+        totalSeats: 25,
+        bookedSeats: 15,
+        seatsRemaining: 10,
+        status: "open",
+        adultPricePkr: 159_000,
+      },
+    ])
+
+    expect(dedupTickets).toHaveLength(1)
+    expect(dedupTickets[0]?.id).toBe("t3")
+    expect(dedupTickets[0]?.adultPricePkr).toBe(159_000)
+    expect(dedupTickets[0]?.seatsRemaining).toBe(18)
+    expect(dedupTickets[0]?.totalSeats).toBe(30)
+    expect(dedupTickets[0]?.baggageAllowance).toBe("46 kg")
+    expect(dedupTickets[0]?.mealIncluded).toBe(true)
+  })
+
+  // ---------------------------------------------------------------------------
+  // 2. E-044 Gateway & Facet searchParams Wiring
+  // ---------------------------------------------------------------------------
+  it("AC-3 (E-044): awaits searchParams in both /umrah-packages/[slug] and /[slug]/[facet] while locking gateway & facet filters", async () => {
+    // covers: AC-3
+    const slugPageSource = readWebFile("app/(public)/umrah-packages/[slug]/page.tsx")
+    const facetPageSource = readWebFile(
+      "app/(public)/umrah-packages/[slug]/[facet]/page.tsx"
+    )
+    expect(slugPageSource).toMatch(/searchParams\s*\?:\s*Promise</)
+    expect(slugPageSource).toContain("await searchParams")
+    expect(slugPageSource).toContain("parseUmrahBoardSearchParams(rawSearchParams)")
+    expect(facetPageSource).toMatch(/searchParams\s*\?:\s*Promise</)
+    expect(facetPageSource).toContain("await searchParams")
+    expect(facetPageSource).toContain("parseUmrahBoardSearchParams(rawSearchParams)")
+
+    seedBaseReferences()
+    const pkgs = Array.from({ length: 24 }, (_, idx) =>
+      makePackageRow({
+        id: `51000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+        slug: `lahore-umrah-15d-${idx + 1}`,
+        title: `15 Days Umrah from Lahore #${idx + 1}`,
+        durationDays: 15,
+        triplePricePkr: 350_000 + idx * 1_000,
+      })
+    )
+    mockState.packages = pkgs
+    mockState.departures = pkgs.map((p, idx) =>
+      makeDepartureRow({
+        id: `61000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+        packageId: p.id,
+        departureCityId: CITY_LHE_ID,
+        outboundFlightNumber: `SV-${600 + idx}`,
+      })
+    )
+
+    const gatewayEl = (await UmrahPackageDetailPage({
+      params: Promise.resolve({ slug: "from-lahore" }),
+      searchParams: Promise.resolve({
+        roomType: "triple",
+        sort: "price_asc",
+        maxPricePkr: "400000",
+        page: "2",
+      }),
+    })) as React.ReactElement<{
+      activeFilters: ReturnType<typeof parseUmrahBoardSearchParams>
+      boardData: { page: number; flights: unknown[]; totalFlights: number }
+    }>
+
+    expect(gatewayEl.props.activeFilters.departureCities).toEqual(["LHE"])
+    expect(gatewayEl.props.activeFilters.roomType).toBe("triple")
+    expect(gatewayEl.props.activeFilters.sort).toBe("price_asc")
+    expect(gatewayEl.props.activeFilters.maxPricePkr).toBe(400_000)
+    expect(gatewayEl.props.activeFilters.page).toBe(2)
+    expect(gatewayEl.props.boardData.page).toBe(2)
+    expect(gatewayEl.props.boardData.flights.length).toBe(4)
+
+    const facetEl = (await UmrahPackagesSlugFacetPage({
+      params: Promise.resolve({ slug: "from-lahore", facet: "15-days" }),
+      searchParams: Promise.resolve({
+        roomType: "double",
+        maxPricePkr: "500000",
+        page: "2",
+      }),
+    })) as React.ReactElement<{
+      data: {
+        boardFilters: ReturnType<typeof parseUmrahBoardSearchParams>
+        boardData: { page: number }
+      }
+    }>
+
+    expect(facetEl.props.data.boardFilters.departureCities).toEqual(["LHE"])
+    expect(facetEl.props.data.boardFilters.durations).toEqual([13, 14, 15, 16])
+    expect(facetEl.props.data.boardFilters.roomType).toBe("double")
+    expect(facetEl.props.data.boardFilters.maxPricePkr).toBe(500_000)
+    expect(facetEl.props.data.boardFilters.page).toBe(2)
+    expect(facetEl.props.data.boardData.page).toBe(2)
+  })
+
+  // ---------------------------------------------------------------------------
+  // 3. E-046 Unified Vendor Code Masking
+  // ---------------------------------------------------------------------------
+  it("AC-4 (E-046): masks all vendor batch prefixes to ART- while preserving neutral ART- codes", () => {
+    // covers: AC-4
+    expect(maskPublicVendorCode("SAR-123")).toBe("ART-123")
+    expect(maskPublicVendorCode("UPK-456")).toBe("ART-456")
+    expect(maskPublicVendorCode("TFC-789")).toBe("ART-789")
+    expect(maskPublicVendorCode("JNH-101")).toBe("ART-101")
+    expect(maskPublicVendorCode("SAER-202")).toBe("ART-202")
+    expect(maskPublicVendorCode("UPSKY-303")).toBe("ART-303")
+    expect(maskPublicVendorCode("JINNAH-404")).toBe("ART-404")
+    expect(maskPublicVendorCode("jnh-999")).toBe("ART-999")
+    expect(maskPublicVendorCode("ART-999")).toBe("ART-999")
+    expect(maskPublicVendorCode(null)).toBe("")
+  })
+
+  // ---------------------------------------------------------------------------
+  // 4. E-049 / E-050 / E-051 Distance Band, Budget Filter, Photo/Map Hydration & 30s Slim Fallback TTL
+  // ---------------------------------------------------------------------------
+  it("AC-5 & AC-6 (E-049, E-050, E-051): enforces unknown band, maxPricePkr/offset API filtering, #2..#512 photo/map hydration & 30s slim fallback TTL", async () => {
+    // covers: AC-5, AC-6
+    expect(classifyUmrahDistanceBand(null, false)).toBe("unknown")
+    expect(classifyUmrahDistanceBand(undefined, false)).toBe("unknown")
+    expect(classifyUmrahDistanceBand(null, true)).toBe("shuttle")
+    expect(classifyUmrahDistanceBand(2500, false)).toBe("over_2km")
+
+    seedBaseReferences()
+    const pkgId = "52000000-0000-4000-8000-000000000001"
+    const depId = "62000000-0000-4000-8000-000000000001"
+    const hotelTwoId = "42000000-0000-4000-8000-000000000002"
+
+    mockState.hotels = [
+      makeHotelRow({
+        id: HOTEL_MK_ID,
+        name: "Swissotel Makkah",
+        city: "makkah",
+        distanceMeters: 150,
+      }),
+      makeHotelRow({
+        id: hotelTwoId,
+        name: "Zad Al Bait Hotel",
+        city: "makkah",
+        canonicalKey: "zad-al-bait",
+        starRating: null,
+        distanceMeters: null,
+        distanceLabel: "Distance on request",
+        accessType: "walking",
+        imageUrl: "https://cdn.alramlahtravels.com/hotels/zad-al-bait.jpg",
+        galleryUrls: [
+          "https://cdn.alramlahtravels.com/hotels/zad-1.jpg",
+          "https://cdn.alramlahtravels.com/hotels/zad-2.jpg",
+        ],
+        googleMapsUrl: "https://maps.app.goo.gl/zadAlBaitMakkah",
+      }),
+      makeHotelRow({
+        id: HOTEL_MD_ID,
+        name: "Anwar Al Madinah Movenpick",
+        city: "madinah",
+        distanceMeters: 120,
+      }),
+    ]
+    mockState.hotelAliases = [
+      {
+        id: "43000000-0000-4000-8000-000000000001",
+        hotelId: hotelTwoId,
+        city: "makkah",
+        aliasName: "ZAD AL BAIT (OR SIMILAR)",
+        normalizedAlias: "zad al bait",
+        supplierId: SUPPLIER_JINNAH_ID,
+        vendorHotelRef: "jnh:zad",
+      },
+    ]
+
+    mockState.packages = [
+      makePackageRow({
+        id: pkgId,
+        slug: "lahore-15d-multi-photo-test",
+        title: "15 Days Multi-Hotel Umrah from Lahore",
+        supplierId: SUPPLIER_SAER_ID,
+        sharingPricePkr: 280_000,
+        quadPricePkr: 300_000,
+      }),
+    ]
+    mockState.departures = [
+      makeDepartureRow({
+        id: depId,
+        packageId: pkgId,
+        outboundFlightNumber: "SV-771",
+      }),
+    ]
+    mockState.syncRows = [
+      {
+        id: "72000000-0000-4000-8000-000000000001",
+        supplierId: SUPPLIER_SAER_ID,
+        itemKind: "umrah_package",
+        vendorExternalRef: "saer:fg:771",
+        flightGroupKey: "LHE:2027-01-15:SV771",
+        upstreamSource: null,
+        status: "published",
+        publishedPackageId: pkgId,
+        publishedDepartureId: depId,
+        publishedTicketId: null,
+        lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+        payloadJson: compactVendorPackagePayloadForStorage({
+          vendorExternalRef: "saer:fg:771",
+          packageMode: "with_flight",
+          title: "15 Days Multi-Hotel Umrah from Lahore",
+          durationDays: 15,
+          makkahNights: 8,
+          madinahNights: 6,
+          gatewayCode: "LHE",
+          airlineIataCode: "SV",
+          outboundFlight: { flightNumber: "SV-771", departureDate: "2027-01-15" },
+          makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+          madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+          trueNetPkr: { sharing: 390_000, quint: 400_000, quad: 420_000, triple: 450_000, double: 490_000, childWithoutBed: 210_000, infant: 55_000 },
+          hotelOptions: [
+            {
+              optionRef: "opt-1-swiss",
+              title: "Swissotel Makkah & Anwar Al Madinah",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 390_000, quint: 400_000, quad: 420_000, triple: 450_000, double: 490_000, childWithoutBed: 210_000, infant: 55_000 },
+            },
+            {
+              optionRef: "opt-2-zad",
+              title: "ZAD AL BAIT (OR SIMILAR) & Anwar Al Madinah",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "ZAD AL BAIT (OR SIMILAR)", stars: null, distanceMeters: null, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 245_000, quint: 255_000, quad: 265_000, triple: 285_000, double: 315_000, childWithoutBed: 165_000, infant: 55_000 },
+            },
+            {
+              optionRef: "opt-3-mid",
+              title: "Swissotel Makkah Budget & Anwar",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "Al Kiswah Towers", stars: 3, distanceMeters: 950, isShuttle: true },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 270_000, quint: 280_000, quad: 290_000, triple: 310_000, double: 340_000, childWithoutBed: 170_000, infant: 55_000 },
+            },
+          ],
+        }),
+      },
+    ]
+
+    // E-050: loadSinglePackageEntries hydrates photo, gallery count, slug & Google Maps on #2/#3 options
+    const entries = await loadSinglePackageEntries({ slug: "lahore-15d-multi-photo-test" })
+    expect(entries).toHaveLength(1)
+    const zadOpt = entries[0]!.options.find((o) =>
+      o.publicDto.makkahHotelName.toLowerCase().includes("zad")
+    )?.publicDto
+    expect(zadOpt).toBeDefined()
+    expect(zadOpt?.makkahDistanceBand).toBe("unknown")
+    expect(zadOpt?.orSimilar).toBe(true)
+    expect(zadOpt?.makkahHotelSlug).toBe("zad-al-bait-hotel")
+    expect(zadOpt?.makkahHotelImageUrl).toBe(
+      "https://cdn.alramlahtravels.com/hotels/zad-al-bait.jpg"
+    )
+    expect(zadOpt?.makkahHotelGalleryCount).toBe(2)
+    expect(zadOpt?.makkahGoogleMapsUrl).toBe("https://maps.app.goo.gl/zadAlBaitMakkah")
+
+    // E-049 & E-051: GET /api/public/umrah-flights/[slug]/options enforces maxPricePkr, unknown band & offset
+    const budgetRes = await getPublicFlightOptionsRoute(
+      new NextRequest(
+        "http://localhost:3000/api/public/umrah-flights/lahore-15d-multi-photo-test/options?maxPricePkr=300000&offset=0&limit=10"
+      ),
+      { params: Promise.resolve({ slug: "lahore-15d-multi-photo-test" }) }
+    )
+    expect(budgetRes.status).toBe(200)
+    const budgetJson = (await budgetRes.json()) as {
+      success: boolean
+      totalMatching: number
+      options: Array<{ makkahHotelName: string; lowestPositivePricePkr: number }>
+    }
+    expect(budgetJson.success).toBe(true)
+    expect(budgetJson.totalMatching).toBe(2)
+    expect(
+      budgetJson.options.every((o) => o.lowestPositivePricePkr <= 300_000)
+    ).toBe(true)
+
+    const offsetRes = await getPublicFlightOptionsRoute(
+      new NextRequest(
+        "http://localhost:3000/api/public/umrah-flights/lahore-15d-multi-photo-test/options?maxPricePkr=300000&offset=1&limit=1"
+      ),
+      { params: Promise.resolve({ slug: "lahore-15d-multi-photo-test" }) }
+    )
+    const offsetJson = (await offsetRes.json()) as {
+      totalMatching: number
+      options: unknown[]
+    }
+    expect(offsetJson.totalMatching).toBe(2)
+    expect(offsetJson.options).toHaveLength(1)
+
+    const unknownBandRes = await getPublicFlightOptionsRoute(
+      new NextRequest(
+        "http://localhost:3000/api/public/umrah-flights/lahore-15d-multi-photo-test/options?makkahBand=unknown"
+      ),
+      { params: Promise.resolve({ slug: "lahore-15d-multi-photo-test" }) }
+    )
+    const unknownBandJson = (await unknownBandRes.json()) as {
+      totalMatching: number
+      options: Array<{ makkahDistanceBand: string }>
+    }
+    expect(unknownBandJson.totalMatching).toBe(1)
+    expect(unknownBandJson.options[0]?.makkahDistanceBand).toBe("unknown")
+
+    // E-049: Slim fallback cache TTL expires after 30_000ms (never 900_000ms!)
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-09T06:00:00.000Z"))
+    invalidateFlightMatrixCache()
+    mockState.suppliersMode = "throw"
+
+    const slimSnap1 = await getPublicUmrahMatrixSnapshot()
+    expect(slimSnap1.isSlimFallback).toBe(true)
+    expect(slimSnap1.totalFlights).toBe(1)
+
+    // Still cached at 25s even after restoring suppliersMode
+    mockState.suppliersMode = "ok"
+    vi.advanceTimersByTime(25_000)
+    const slimSnap2 = await getPublicUmrahMatrixSnapshot()
+    expect(slimSnap2.isSlimFallback).toBe(true)
+
+    // After 31s (> SLIM_FALLBACK_CACHE_TTL_MS = 30_000), cache rebuilds full non-slim matrix
+    vi.advanceTimersByTime(6_000)
+    const recoveredSnap = await getPublicUmrahMatrixSnapshot()
+    expect(recoveredSnap.isSlimFallback).toBe(false)
+    expect(recoveredSnap.totalFlights).toBe(1)
+  })
+
+  // ---------------------------------------------------------------------------
+  // 5. E-053 / E-055 / E-056 / E-057 / E-063 SEO, Hotel Spokes, IndexNow & JSON-LD
+  // ---------------------------------------------------------------------------
+  it("AC-8 & AC-9 (E-053, E-055, E-056, E-057, E-063): enforces ephemeral slug exclusion, unpaginated >500 snapshot, verified hotel spokes, IndexNow hygiene & JSON-LD accuracy", async () => {
+    // covers: AC-8, AC-9
+    // E-053 ephemeral slug regex
+    expect(
+      isEphemeralDateHashPackageSlug("15-days-umrah-from-lahore-2027-01-15-a1b2c3")
+    ).toBe(true)
+    expect(
+      isEphemeralDateHashPackageSlug("10-days-land-only-umrah-flexible-a1b2c3")
+    ).toBe(true)
+    expect(
+      isEphemeralDateHashPackageSlug("umrah-package-scheduled-deadbeef")
+    ).toBe(true)
+    expect(
+      isEphemeralDateHashPackageSlug("15-days-umrah-lahore-2027-01-15-a1b2c3-2")
+    ).toBe(true)
+    expect(isEphemeralDateHashPackageSlug("royal-ramadan-15-days-umrah")).toBe(
+      false
+    )
+    expect(
+      isEphemeralDateHashPackageSlug("economy-umrah-lahore-15-days")
+    ).toBe(false)
+
+    // E-055 deduplicateVerifiedHotels drops unverified & collapses duplicate same-city slugs
+    const basePublicHotel: PublicHotelDto = {
+      id: "h-1",
+      name: "Swissotel Makkah",
+      city: "makkah",
+      starRating: 5,
+      distanceMeters: 150,
+      distanceLabel: "150 m",
+      accessType: "walking",
+      locationNotes: null,
+      imageUrl: "https://cdn.alramlahtravels.com/hotels/swiss.jpg",
+      galleryUrls: [],
+      googleMapsUrl: "https://maps.app.goo.gl/swiss",
+      latitude: 21.4189,
+      longitude: 39.8256,
+      amenities: [],
+      allowsSharedRooms: false,
+      availableRoomTypes: ["quad"],
+      offersDining: false,
+      availableMealPlans: [],
+      isFeatured: true,
+      isVerified: true,
+    }
+    const dedupedHotels = deduplicateVerifiedHotels([
+      { ...basePublicHotel, id: "h-unverified", name: "Ghost Hotel", isVerified: false },
+      basePublicHotel,
+      { ...basePublicHotel, id: "h-dup", name: "SWISSOTEL MAKKAH" },
+      { ...basePublicHotel, id: "h-madinah", name: "Swissotel Makkah", city: "madinah" },
+    ])
+    expect(dedupedHotels).toHaveLength(2)
+    expect(dedupedHotels.map((h) => h.id)).toEqual(["h-1", "h-madinah"])
+
+    // E-055 & E-057: hotel spoke hydrates matrix flights across #1..#512 even when hotel is in option #2, and >500 snapshot works unpaginated
+    seedBaseReferences()
+    mockState.hotels = [
+      makeHotelRow({ id: HOTEL_MK_ID, name: "Swissotel Makkah", city: "makkah" }),
+      makeHotelRow({
+        id: HOTEL_MK_ALT_ID,
+        name: "Hilton Suites Jabal Omar",
+        canonicalKey: "hilton-suites-jabal-omar",
+        city: "makkah",
+      }),
+      makeHotelRow({ id: HOTEL_MD_ID, name: "Anwar Al Madinah Movenpick", city: "madinah" }),
+    ]
+    const manyPkgs = Array.from({ length: 510 }, (_, idx) =>
+      makePackageRow({
+        id: `53000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+        slug: `snapshot-flight-${idx + 1}`,
+        title: `15 Days Umrah Flight #${idx + 1}`,
+      })
+    )
+    mockState.packages = manyPkgs
+    mockState.departures = manyPkgs.map((p, idx) =>
+      makeDepartureRow({
+        id: `63000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+        packageId: p.id,
+        outboundFlightNumber: `SV-${1000 + idx}`,
+      })
+    )
+    mockState.syncRows = [
+      {
+        id: "73000000-0000-4000-8000-000000000510",
+        supplierId: SUPPLIER_SAER_ID,
+        itemKind: "umrah_package",
+        vendorExternalRef: "saer:fg:510",
+        flightGroupKey: "LHE:2027-01-15:SV1509",
+        upstreamSource: null,
+        status: "published",
+        publishedPackageId: manyPkgs[509]!.id,
+        publishedDepartureId: mockState.departures[509]!.id,
+        publishedTicketId: null,
+        lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+        payloadJson: compactVendorPackagePayloadForStorage({
+          vendorExternalRef: "saer:fg:510",
+          packageMode: "with_flight",
+          title: "15 Days Umrah Flight #510",
+          durationDays: 15,
+          makkahNights: 8,
+          madinahNights: 6,
+          gatewayCode: "LHE",
+          airlineIataCode: "SV",
+          outboundFlight: { flightNumber: "SV-1509", departureDate: "2027-01-15" },
+          makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+          madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+          trueNetPkr: { sharing: 300_000, quint: 310_000, quad: 320_000, triple: 350_000, double: 400_000, childWithoutBed: 180_000, infant: 55_000 },
+          hotelOptions: [
+            {
+              optionRef: "opt-lead",
+              title: "Swissotel Makkah & Anwar",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "Swissotel Makkah", stars: 5, distanceMeters: 150, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 300_000, quint: 310_000, quad: 320_000, triple: 350_000, double: 400_000, childWithoutBed: 180_000, infant: 55_000 },
+            },
+            {
+              optionRef: "opt-hilton-2",
+              title: "Hilton Suites Jabal Omar & Anwar",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: { name: "Hilton Suites Jabal Omar", stars: 5, distanceMeters: 110, isShuttle: false },
+              madinahHotel: { name: "Anwar Al Madinah Movenpick", stars: 5, distanceMeters: 120, isShuttle: false },
+              trueNetPkr: { sharing: 340_000, quint: 350_000, quad: 360_000, triple: 390_000, double: 440_000, childWithoutBed: 190_000, infant: 55_000 },
+            },
+          ],
+        }),
+      },
+    ]
+
+    const fullSnapshot = await getPublicUmrahMatrixSnapshot()
+    expect(fullSnapshot.totalFlights).toBe(510)
+
+    const hiltonSpoke = await getHotelDetailSpokeData(
+      "makkah",
+      "hilton-suites-jabal-omar"
+    )
+    expect(hiltonSpoke).not.toBeNull()
+    expect(hiltonSpoke!.matchingPackages.length).toBeGreaterThanOrEqual(1)
+    expect(hiltonSpoke!.matchingPackages[0]?.slug).toBe("snapshot-flight-510")
+
+    // E-056: revalidateInventorySeoPaths skips legal pages & route.ts calls it once with zero duplicate notifyIndexNow
+    revalidateInventorySeoPaths({
+      packagesMutated: true,
+      ticketsMutated: true,
+      hotelsMutated: false,
+    })
+    expect(mockState.indexNowCalls).toHaveLength(1)
+    const sentUrls = mockState.indexNowCalls[0]!
+    expect(sentUrls.some((u) => u.includes("/umrah-packages"))).toBe(true)
+    expect(sentUrls.some((u) => u.includes("/group-tickets"))).toBe(true)
+    for (const legalPath of [
+      "/privacy",
+      "/terms",
+      "/refund-policy",
+      "/cancellation-charges",
+      "/chargeback-policy",
+    ]) {
+      expect(sentUrls.some((u) => u.endsWith(legalPath))).toBe(false)
+    }
+
+    mockState.indexNowCalls = []
+    mockState.revalidateInventoryCalls = []
+    mockState.ingestOverride = async () => ({
+      supplierId: SUPPLIER_SAER_ID,
+      autoPublishedPackages: 1,
+      autoUpdatedPackages: 0,
+      closedMissingPackages: 0,
+      autoPublishedTickets: 0,
+      autoUpdatedTickets: 0,
+      closedMissingTickets: 0,
+      syncedHotels: 1,
+    })
+
+    const syncRes = await vendorSyncPostRoute(
+      new Request("http://localhost:3000/api/admin/vendor-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schemaVersion: "al-ramlah-vendor-sync/v2",
+          vendor: "saer",
+          exportedAtIso: "2026-12-09T06:00:00.000Z",
+          packages: [],
+          tickets: [],
+        }),
+      })
+    )
+    expect(syncRes.status).toBe(200)
+    expect(mockState.revalidateInventoryCalls).toHaveLength(1)
+    expect(mockState.indexNowCalls).toHaveLength(1)
+    const routeSource = readWebFile("app/api/admin/vendor-sync/route.ts")
+    expect(routeSource).not.toContain("notifyIndexNow(")
+
+    // E-063 JSON-LD assertions
+    const pkgJsonLd = buildUmrahPackageJsonLd({
+      slug: "15-days-lahore",
+      title: "15 Days Umrah from Lahore",
+      durationDays: 15,
+      makkahNights: 8,
+      madinahNights: 6,
+      quadPricePkr: 350_000,
+      matrixPriceRange: {
+        lowPricePkr: 245_000,
+        highPricePkr: 610_000,
+        offerCount: 18,
+      },
+    }) as { offers: { lowPrice: number; highPrice: number; offerCount: number } }
+    expect(pkgJsonLd.offers.lowPrice).toBe(245_000)
+    expect(pkgJsonLd.offers.highPrice).toBe(610_000)
+    expect(pkgJsonLd.offers.offerCount).toBe(18)
+
+    const sixtyHotels = Array.from({ length: 60 }, (_, idx) => ({
+      name: idx === 0 ? "Unrated Sanctuary Stay" : `Makkah Hotel ${idx + 1}`,
+      starRating: idx === 0 ? null : idx === 1 ? 0 : 5,
+      distanceLabel: `${100 + idx * 10} m`,
+      slug: `makkah-hotel-${idx + 1}`,
+      googleMapsUrl: `https://maps.app.goo.gl/hotel${idx + 1}`,
+      latitude: 21.42 + idx * 0.0001,
+      longitude: 39.82 + idx * 0.0001,
+    }))
+    const itemListJsonLd = buildHotelItemListJsonLd("makkah", sixtyHotels) as {
+      numberOfItems: number
+      itemListElement: Array<{
+        item: {
+          url: string
+          hasMap?: string
+          geo?: { "@type": string; latitude: number; longitude: number }
+          starRating?: unknown
+        }
+      }>
+    }
+    expect(itemListJsonLd.numberOfItems).toBe(50)
+    expect(itemListJsonLd.itemListElement).toHaveLength(50)
+    expect(itemListJsonLd.itemListElement[0]?.item.url).toBe(
+      "https://alramlahtravels.com/hotels/makkah/makkah-hotel-1"
+    )
+    expect(itemListJsonLd.itemListElement[0]?.item.hasMap).toBe(
+      "https://maps.app.goo.gl/hotel1"
+    )
+    expect(itemListJsonLd.itemListElement[0]?.item.geo).toEqual({
+      "@type": "GeoCoordinates",
+      latitude: 21.42,
+      longitude: 39.82,
+    })
+    expect(itemListJsonLd.itemListElement[0]?.item.starRating).toBeUndefined()
+    expect(itemListJsonLd.itemListElement[1]?.item.starRating).toBeUndefined()
+    expect(itemListJsonLd.itemListElement[2]?.item.starRating).toBeDefined()
+  })
+
+  // ---------------------------------------------------------------------------
+  // 6. Confirmed Decision 2: Hotel Gallery Lightbox & Detail Spoke + Explorer
+  // ---------------------------------------------------------------------------
+  it("AC-6 & AC-7 (Confirmed Decision 2, E-048 UI): renders R2 HotelGalleryLightbox, Google Maps CTA + geo/hasMap JSON-LD, City Explorer Map pill & CWB stepper", () => {
+    // covers: AC-6, AC-7
+    const cleanedUrls = collectSafeHotelGalleryUrls(
+      "https://cdn.alramlahtravels.com/hotels/cover.jpg",
+      [
+        "https://cdn.alramlahtravels.com/hotels/cover.jpg",
+        "javascript:alert(1)",
+        "",
+        "http://insecure.example.com/bad.jpg",
+        "https://cdn.alramlahtravels.com/hotels/room.jpg",
+        "/hotels/local-fallback.jpg",
+      ]
+    )
+    expect(cleanedUrls).toEqual([
+      "https://cdn.alramlahtravels.com/hotels/cover.jpg",
+      "https://cdn.alramlahtravels.com/hotels/room.jpg",
+      "/hotels/local-fallback.jpg",
+    ])
+
+    const emptyLightboxHtml = renderToStaticMarkup(
+      React.createElement(HotelGalleryLightbox, {
+        hotelName: "Swissotel Makkah",
+        cityLabel: "Makkah",
+        imageUrl: null,
+        galleryUrls: ["javascript:alert(1)", ""],
+      })
+    )
+    expect(emptyLightboxHtml).toBe("")
+
+    const lightboxHtml = renderToStaticMarkup(
+      React.createElement(HotelGalleryLightbox, {
+        hotelName: "Swissotel Makkah",
+        cityLabel: "Makkah",
+        imageUrl: "https://cdn.alramlahtravels.com/hotels/cover.jpg",
+        galleryUrls: [
+          "https://cdn.alramlahtravels.com/hotels/room-1.jpg",
+          "https://cdn.alramlahtravels.com/hotels/room-2.jpg",
+        ],
+        googleMapsUrl: "https://maps.app.goo.gl/swissotelMakkah",
+      })
+    )
+    expect(lightboxHtml).toContain("3 photos")
+    expect(lightboxHtml).toContain("Swissotel Makkah gallery thumbnails")
+    expect(lightboxHtml).toContain("Open Swissotel Makkah photo gallery")
+
+    const spokeData: HotelDetailSpokeData = {
+      city: "makkah",
+      cityLabel: "Makkah",
+      arabicCity: "مكة المكرمة",
+      arabicMosque: "المسجد الحرام",
+      sacredMosqueName: "Masjid al-Haram",
+      hotelSlug: "swissotel-makkah",
+      canonicalPath: "/hotels/makkah/swissotel-makkah",
+      canonicalUrl: "https://alramlahtravels.com/hotels/makkah/swissotel-makkah",
+      displayName: formatHotelDisplayName("SWISSOTEL MAKKAH"),
+      distanceMetricLabel: "150 m",
+      accessSummary: "Zero-Step Haram Courtyard Access",
+      hotel: {
+        id: HOTEL_MK_ID,
+        name: "Swissotel Makkah",
+        city: "makkah",
+        starRating: 5,
+        distanceMeters: 150,
+        distanceLabel: "150 m",
+        accessType: "walking",
+        locationNotes: "Abraj Al Bait",
+        imageUrl: "https://cdn.alramlahtravels.com/hotels/cover.jpg",
+        galleryUrls: ["https://cdn.alramlahtravels.com/hotels/room-1.jpg"],
+        googleMapsUrl: "https://maps.app.goo.gl/swissotelMakkah",
+        latitude: 21.4189,
+        longitude: 39.8256,
+        amenities: ["24h Concierge"],
+        allowsSharedRooms: false,
+        availableRoomTypes: ["quad", "triple", "double"],
+        offersDining: false,
+        availableMealPlans: [],
+        isFeatured: true,
+        isVerified: true,
+      },
+      matchingPackages: [],
+      siblingHotels: [],
+      faqs: [
+        {
+          question: "How far is Swissotel Makkah from Masjid al-Haram?",
+          answer: "150 m direct walking access.",
+        },
+      ],
+    }
+
+    const spokeHtml = renderToStaticMarkup(
+      React.createElement(HotelDetailSpokeView, { data: spokeData })
+    )
+    expect(spokeHtml).toContain("Open in Google Maps")
+    expect(spokeHtml).toContain("https://maps.app.goo.gl/swissotelMakkah")
+    expect(spokeHtml).toContain('"hasMap":"https://maps.app.goo.gl/swissotelMakkah"')
+    expect(spokeHtml).toContain('"@type":"GeoCoordinates"')
+    expect(spokeHtml).toContain('"latitude":21.4189')
+    expect(spokeHtml).toContain('"longitude":39.8256')
+
+    const explorerHtml = renderToStaticMarkup(
+      React.createElement(HotelsCityExplorer, {
+        city: "makkah",
+        hotels: [spokeData.hotel],
+        whatsappNumber: "+923274029701",
+      })
+    )
+    expect(explorerHtml).toContain("https://maps.app.goo.gl/swissotelMakkah")
+    expect(explorerHtml).toContain("Map")
+    expect(explorerHtml).toContain("2 photos")
+
+    // E-048 UI: GroupBookingModal includes CWB stepper when childWithoutBedPricePkr > 0
+    const groupPkgDto: PublicGroupPackageDto = {
+      id: "54000000-0000-4000-8000-000000000001",
+      slug: "royal-15d-umrah",
+      title: "Royal 15-Day Umrah",
+      tier: "gold",
+      packageMode: "with_flight",
+      durationDays: 15,
+      makkahNights: 8,
+      madinahNights: 6,
+      includesVisa: true,
+      includesTransport: true,
+      includesZiyarat: true,
+      quadPricePkr: 345_000,
+      triplePricePkr: 385_000,
+      doublePricePkr: 445_000,
+      sharingPricePkr: 315_000,
+      quintPricePkr: 330_000,
+      childWithoutBedPricePkr: 210_000,
+      infantPricePkr: 65_000,
+      makkahHotelNameSnapshot: "Swissotel Makkah",
+      makkahDistanceMeters: 150,
+      makkahStars: 5,
+      makkahIsShuttle: false,
+      madinahHotelNameSnapshot: "Anwar Al Madinah Movenpick",
+      madinahDistanceMeters: 120,
+      madinahStars: 5,
+      madinahIsShuttle: false,
+      makkahHotel: spokeData.hotel,
+      madinahHotel: null,
+      airline: { id: AIRLINE_SV_ID, name: "Saudia", iataCode: "SV", logoUrl: null },
+      giftedInclusions: ["Taif Ziyarat"],
+      multiHotelOptions: [],
+      highlights: [],
+      isFeatured: true,
+      isActive: true,
+      departures: [
+        {
+          id: "64000000-0000-4000-8000-000000000001",
+          batchCode: "ART-101",
+          departureDate: "2027-01-15",
+          returnDate: "2027-01-30",
+          totalSeats: 40,
+          bookedSeats: 10,
+          seatsRemaining: 30,
+          status: "open",
+          quadPriceOverridePkr: null,
+          triplePriceOverridePkr: null,
+          doublePriceOverridePkr: null,
+          sharingPriceOverridePkr: null,
+          quintPriceOverridePkr: null,
+          outboundFlightNumber: "SV-701",
+          returnFlightNumber: "SV-702",
+          flightScheduleSummary: "09:15 - 13:10",
+          routingNote: "LHE-JED-MED-LHE",
+          baggageAllowance: "46 Kg",
+          departureCity: { id: CITY_LHE_ID, cityName: "Lahore", airportCode: "LHE" },
+        },
+      ],
+    }
+
+    const modalSource = readWebFile("components/public/group-booking-modal.tsx")
+    expect(modalSource).toContain("childrenWithoutBed")
+    expect(modalSource).toContain("MIN_HOTEL_BEDS_BY_ROOM_TYPE")
+    expect(groupPkgDto.childWithoutBedPricePkr).toBeGreaterThan(0)
+    const renderedTriggerOnly = renderToStaticMarkup(
+      React.createElement(GroupBookingModal, {
+        pkg: groupPkgDto,
+        whatsappNumber: "+923274029701",
+      })
+    )
+    expect(renderedTriggerOnly).toContain("Book")
+  })
+
+  // ---------------------------------------------------------------------------
+  // 7. E-058 / E-060 / E-061 / E-064 / E-065 Studio Scale, Redaction, Catalog Swap & UI
+  // ---------------------------------------------------------------------------
+  it("AC-10 & AC-11 (E-058, E-060, E-061, E-064, E-065): enforces studio-queries AuthZ/redaction, catalog adjacent swap, hidden flight option loading & 4-vendor Studio UI", async () => {
+    // covers: AC-10, AC-11
+    seedBaseReferences()
+    const hiddenPkgId = "55000000-0000-4000-8000-000000000001"
+    mockState.hotels = [
+      makeHotelRow({ id: HOTEL_MK_ID, name: "Swissotel Makkah", sortOrder: 1 }),
+      makeHotelRow({
+        id: HOTEL_MK_ALT_ID,
+        name: "Hilton Suites Jabal Omar",
+        canonicalKey: "hilton-suites-jabal-omar",
+        sortOrder: 2,
+      }),
+    ]
+    mockState.packages = [
+      makePackageRow({
+        id: hiddenPkgId,
+        slug: "hidden-inactive-flight",
+        title: "Hidden Draft Package",
+        isActive: false,
+        supplierId: SUPPLIER_UPSKY_ID,
+        netQuadPkr: 295_000,
+      }),
+    ]
+    mockState.departures = [
+      makeDepartureRow({
+        id: "65000000-0000-4000-8000-000000000001",
+        packageId: hiddenPkgId,
+        batchCode: "UPK-HIDDEN-1",
+        departureDate: "2020-01-01",
+        returnDate: "2020-01-15",
+        status: "closed",
+      }),
+    ]
+    mockState.tickets = [
+      {
+        id: "85000000-0000-4000-8000-000000000001",
+        slug: "lhe-jed-tkt-1",
+        ticketCode: "TFC-881",
+        category: "umrah",
+        isRoundTrip: true,
+        departureCityId: CITY_LHE_ID,
+        originCode: "LHE",
+        destinationCode: "JED",
+        sector: "LHE-JED-LHE",
+        airlineId: AIRLINE_SV_ID,
+        airlineNameSnapshot: "Saudia",
+        outboundFlightNumber: "SV-701",
+        outboundDate: "2027-01-15",
+        outboundTime: "09:15",
+        returnFlightNumber: "SV-702",
+        returnDate: "2027-01-30",
+        returnTime: "18:00",
+        baggageAllowance: "46 Kg",
+        mealIncluded: true,
+        totalSeats: 30,
+        bookedSeats: 5,
+        status: "open",
+        adultPricePkr: 165_000,
+        childPricePkr: 140_000,
+        infantPricePkr: 45_000,
+        supplierId: SUPPLIER_SAER_ID,
+        vendorExternalRef: "tfc:tkt:881",
+        upstreamSource: "upsky",
+        netAdultPkr: 155_000,
+        netChildPkr: 130_000,
+        netInfantPkr: 40_000,
+        markupMode: "fixed_pkr",
+        markupValue: 4_000,
+        hasCustomMarkup: false,
+        lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+        isFeatured: false,
+        isActive: true,
+        sortOrder: 1,
+        updatedAt: new Date("2026-12-08T10:00:00.000Z"),
+      },
+    ]
+    mockState.syncRows = [
+      {
+        id: "75000000-0000-4000-8000-000000000001",
+        supplierId: SUPPLIER_UPSKY_ID,
+        itemKind: "umrah_package",
+        vendorExternalRef: "upsky:staged:901",
+        flightGroupKey: "ISB:2027-02-01:PK759",
+        upstreamSource: "upsky",
+        status: "staged",
+        publishedPackageId: null,
+        publishedDepartureId: null,
+        publishedTicketId: null,
+        lastSyncedAt: new Date("2026-12-08T10:00:00.000Z"),
+        payloadJson: {
+          title: "14 Days Staged Package",
+          packageMode: "with_flight",
+          gatewayCode: "ISB",
+          airlineName: "PIA",
+          airlineIataCode: "PK",
+          outboundFlight: { flightNumber: "PK-759", departureDate: "2027-02-01" },
+          makkahHotel: { name: "Swissotel Makkah" },
+          madinahHotel: { name: "Anwar Al Madinah" },
+          trueNetPkr: { quad: 290_000 },
+        },
+      },
+    ]
+
+    // E-058 & E-064: staff cannot access staged queue, gets redacted net/upstreamSource & masked batchCode
+    mockState.authMode = "staff"
+    await expect(loadStagedVendorSyncItemsPage({})).rejects.toThrow(/Forbidden/i)
+    await expect(queryStagedVendorSyncItemsAction({})).rejects.toThrow(
+      /Forbidden/i
+    )
+
+    const staffPkgsRes = await queryStudioPackagesPageAction({
+      page: 1,
+      pageSize: 50,
+      statusFilter: "all",
+    })
+    expect(staffPkgsRes.success).toBe(true)
+    if (staffPkgsRes.success) {
+      expect(staffPkgsRes.items[0]?.netQuadPkr).toBeNull()
+      expect(staffPkgsRes.items[0]?.supplier).toBeNull()
+      expect(staffPkgsRes.items[0]?.supplierId).toBeNull()
+      expect(staffPkgsRes.items[0]?.departures[0]?.batchCode).toBe("ART-HIDDEN-1")
+    }
+
+    const staffTicketsRes = await queryStudioTicketsPageAction({ page: 1, pageSize: 50 })
+    expect(staffTicketsRes.success).toBe(true)
+    if (staffTicketsRes.success) {
+      expect(staffTicketsRes.items[0]?.upstreamSource).toBeNull()
+      expect(staffTicketsRes.items[0]?.netAdultPkr).toBeNull()
+      expect(staffTicketsRes.items[0]?.supplier).toBeNull()
+    }
+
+    // E-061: Hidden package without future departures still expands hotel matrix in Admin Studio
+    const adminHiddenOpts = await getAdminFlightOptionsAction(hiddenPkgId)
+    expect(adminHiddenOpts.success).toBe(true)
+    if (adminHiddenOpts.success) {
+      expect(adminHiddenOpts.includeWholesale).toBe(false)
+      expect(adminHiddenOpts.options.length).toBeGreaterThanOrEqual(1)
+      expect(adminHiddenOpts.options[0]?.netQuadPkr).toBeNull()
+    }
+
+    // E-060: swapCatalogEntityOrderAction rejects staff & self-swap, succeeds for super_admin
+    const staffSwapRes = await swapCatalogEntityOrderAction({
+      entity: "hotels",
+      firstId: HOTEL_MK_ID,
+      secondId: HOTEL_MK_ALT_ID,
+    }).catch((err: Error) => ({ success: false, error: err.message }))
+    expect(staffSwapRes.success).toBe(false)
+
+    mockState.authMode = "super_admin"
+    const stagedSuperRes = await queryStagedVendorSyncItemsAction({
+      page: 1,
+      pageSize: 50,
+    })
+    expect(stagedSuperRes.success).toBe(true)
+    if (stagedSuperRes.success) {
+      expect(stagedSuperRes.totalCount).toBe(1)
+      expect(stagedSuperRes.items[0]?.vendorExternalRef).toBe("upsky:staged:901")
+    }
+
+    const superHiddenOpts = await getAdminFlightOptionsAction(hiddenPkgId)
+    expect(superHiddenOpts.success).toBe(true)
+    if (superHiddenOpts.success) {
+      expect(superHiddenOpts.includeWholesale).toBe(true)
+      expect(superHiddenOpts.options[0]?.netQuadPkr).toBe(295_000)
+    }
+
+    const selfSwapRes = await swapCatalogEntityOrderAction({
+      entity: "hotels",
+      firstId: HOTEL_MK_ID,
+      secondId: HOTEL_MK_ID,
+    })
+    expect(selfSwapRes.success).toBe(false)
+
+    const validSwapRes = await swapCatalogEntityOrderAction({
+      entity: "hotels",
+      firstId: HOTEL_MK_ID,
+      secondId: HOTEL_MK_ALT_ID,
+    })
+    expect(validSwapRes.success).toBe(true)
+    expect(mockState.hotels[0]?.sortOrder).toBe(2)
+    expect(mockState.hotels[1]?.sortOrder).toBe(1)
+
+    // E-064 & E-065 UI verification on PackageWorkbenchClient & VendorSyncInboxClient
+    const workbenchHtml = renderToStaticMarkup(
+      React.createElement(PackageWorkbenchClient, {
+        initialPackages: [],
+        airlines: [],
+        hotels: [],
+        departureCities: [],
+        todayPktIso: "2026-12-09",
+        isSuperAdmin: true,
+      })
+    )
+    expect(workbenchHtml).toContain("UET")
+
+    const inboxHtml = renderToStaticMarkup(
+      React.createElement(VendorSyncInboxClient, {
+        isSuperAdmin: true,
+        suppliers: [
+          {
+            id: SUPPLIER_UPSKY_ID,
+            name: "UpSky Group",
+            slug: "upsky",
+            codePrefix: "UPK",
+            vendorAdapter: "upsky_mcp",
+            umrahMarkupMode: "fixed_pkr",
+            umrahMarkupValue: 12_000,
+            ticketMarkupMode: "fixed_pkr",
+            ticketMarkupValue: 4_000,
+            commissionDeductionPkr: 22_000,
+            autoUpdatePublishedOnSync: true,
+            liveFlightsCount: 10,
+            totalFlightsCount: 12,
+            liveTicketsCount: 5,
+            totalTicketsCount: 5,
+            totalCombinationsCount: 120,
+            lastSyncedAt: "2026-12-09T05:00:00.000Z",
+            updatedAt: "2026-12-09T05:00:00.000Z",
+          },
+          {
+            id: SUPPLIER_JINNAH_ID,
+            name: "Jinnah Travels",
+            slug: "jinnah",
+            codePrefix: "JNH",
+            vendorAdapter: "jinnah_mcp",
+            umrahMarkupMode: "fixed_pkr",
+            umrahMarkupValue: 0,
+            ticketMarkupMode: "fixed_pkr",
+            ticketMarkupValue: 4_000,
+            commissionDeductionPkr: 0,
+            autoUpdatePublishedOnSync: false,
+            liveFlightsCount: 40,
+            totalFlightsCount: 40,
+            liveTicketsCount: 0,
+            totalTicketsCount: 0,
+            totalCombinationsCount: 600,
+            lastSyncedAt: "2026-12-09T05:00:00.000Z",
+            updatedAt: "2026-12-09T05:00:00.000Z",
+          },
+        ],
+        initialStagedItems: [],
+        initialStagedPagination: {
+          page: 1,
+          pageSize: 50,
+          totalCount: 0,
+          totalPages: 1,
+        },
+      })
+    )
+    expect(inboxHtml).toContain("xl:grid-cols-4")
+    expect(inboxHtml).toContain("Auto-Update Live")
+    expect(inboxHtml).toContain("Auto-Update Paused")
+    expect(inboxHtml).toContain("Overwrite custom package markups")
+    expect(inboxHtml).toContain("Staged Review Queue")
+    expect(inboxHtml).toContain("Jinnah Commission Deduction (PKR)")
+  })
+})

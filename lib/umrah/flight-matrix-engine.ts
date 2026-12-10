@@ -21,11 +21,26 @@ import {
 } from "@/lib/domain/vendor-sync-compact"
 import { logger, serializeError } from "@/lib/logger"
 import {
+  buildFallbackGoogleMapsUrl,
+  canonicalizeHotelName,
+  sanitizeGoogleMapsUrl,
+  type CanonicalHotelResult,
+} from "@/lib/domain/hotel-canonical"
+import { computeInventorySeatStatus } from "@/lib/domain/seat-status"
+import {
   getTodayPktIso,
   sanitizePublicLocationNotes,
 } from "@/lib/seo/public-queries"
 import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
-import { resolveAnyPakistanGatewayCity } from "@/lib/seo/slugs"
+import {
+  normalizeRouteSlug,
+  resolveAnyPakistanGatewayCity,
+} from "@/lib/seo/slugs"
+import {
+  formatHotelDisplayName,
+  maskPublicVendorCode,
+  normalizeFlightNumberKey,
+} from "@/lib/umrah/display-formatters"
 
 export type UmrahDistanceBand =
   | "up_to_300m"
@@ -34,6 +49,7 @@ export type UmrahDistanceBand =
   | "1_to_2km"
   | "over_2km"
   | "shuttle"
+  | "unknown"
 
 export type UmrahRoomTypeFilter =
   "any" | "sharing" | "quad" | "triple" | "double" | "quint"
@@ -83,6 +99,11 @@ export interface PublicFlightHotelOptionDto {
   makkahDistanceBand: UmrahDistanceBand
   makkahRoad: string | null
   makkahIsShuttle: boolean
+  makkahHotelId?: string | null
+  makkahHotelSlug?: string | null
+  makkahHotelImageUrl?: string | null
+  makkahHotelGalleryCount?: number
+  makkahGoogleMapsUrl?: string | null
   madinahHotelName: string | null
   madinahStars: number | null
   madinahDistanceMeters: number | null
@@ -90,6 +111,14 @@ export interface PublicFlightHotelOptionDto {
   madinahDistanceBand: UmrahDistanceBand | null
   madinahRoad: string | null
   madinahIsShuttle: boolean
+  madinahHotelId?: string | null
+  madinahHotelSlug?: string | null
+  madinahHotelImageUrl?: string | null
+  madinahHotelGalleryCount?: number
+  madinahGoogleMapsUrl?: string | null
+  orSimilar?: boolean
+  sourcePackageId?: string
+  sourceDepartureId?: string | null
   sharingPricePkr: number
   quintPricePkr: number
   quadPricePkr: number
@@ -125,10 +154,12 @@ export interface PublicFlightGroupCardDto {
   outboundDepartureTime: string | null
   outboundArrivalTime: string | null
   outboundTimeWindow: UmrahDepartureTimeWindow | null
+  outboundArrivesNextDay?: boolean
   returnFlightNumber: string | null
   returnDate: string | null
   returnDepartureTime: string | null
   returnArrivalTime: string | null
+  returnArrivesNextDay?: boolean
   baggageAllowance: string | null
   mealIncluded: boolean
   isDirect: boolean
@@ -138,6 +169,9 @@ export interface PublicFlightGroupCardDto {
   includesVisa: boolean
   includesTransport: boolean
   includesZiyarat: boolean
+  giftedInclusions?: string[]
+  canonicalFlightKey?: string
+  contributingPackageIds?: string[]
   totalOptionsCount: number
   matchingOptionsCount: number
   lowestMatchingPkr: number | null
@@ -245,11 +279,20 @@ interface HotelEntry {
   roadLower: string
   isShuttle: boolean
   searchTokenLower: string
+  hotelId: string | null
+  hotelSlug: string | null
+  hotelImageUrl: string | null
+  hotelGalleryCount: number
+  googleMapsUrl: string | null
+  hasExplicitGoogleMapsUrl: boolean
+  canonicalKey: string
+  normalizedAlias: string
 }
 
 interface InternalMatrixOption {
   publicDto: PublicFlightHotelOptionDto
   legacyPkgCode: string | null
+  aliases?: string[]
   makkahHotelKey: string
   madinahHotelKey: string | null
   netSharingPkr: number | null
@@ -274,17 +317,22 @@ interface InternalFlightEntry {
   supplierId: string | null
   airlineId: string | null
   departureCityId: string | null
+  isCurated: boolean
+  sortOrder: number
+  defaultLowestPkr: number | null
   options: InternalMatrixOption[]
   optionByCode: Map<string, InternalMatrixOption>
 }
 
 interface BoardMatrixOption {
   packageId: string
+  departureId: string | null
   rawRef: string
   makkah: HotelEntry
   madinah: HotelEntry | null
   makkahNights: number
   madinahNights: number
+  orSimilar: boolean
   sharingPricePkr: number
   quintPricePkr: number
   quadPricePkr: number
@@ -301,6 +349,8 @@ interface BoardFlightEntry {
   supplierId: string | null
   airlineId: string | null
   departureCityId: string | null
+  isCurated: boolean
+  sortOrder: number
   options: BoardMatrixOption[]
   uniqueMakkahHotels: HotelEntry[]
   uniqueMadinahHotels: HotelEntry[]
@@ -316,10 +366,12 @@ interface FlightMatrixIndex {
   isSlimFallback?: boolean
   hotelsByKey: Map<string, HotelEntry>
   flights: BoardFlightEntry[]
+  contributingPkgIdsByPkgAndKey: Map<string, string[]>
+  contributingPkgIdsBySlug: Map<string, string[]>
 }
 
 const CACHE_TTL_MS = 900_000
-const SLIM_FALLBACK_CACHE_TTL_MS = 60_000
+const SLIM_FALLBACK_CACHE_TTL_MS = 30_000
 const SYNC_FETCH_CHUNK_SIZE = 40
 const SYNC_FETCH_CONCURRENCY = 2
 const SYNC_ENRICH_BUDGET_MS = 7_500
@@ -335,6 +387,7 @@ const DISTANCE_BAND_ORDER: readonly UmrahDistanceBand[] = [
   "1_to_2km",
   "over_2km",
   "shuttle",
+  "unknown",
 ]
 
 const DISTANCE_BAND_LABELS: Readonly<Record<UmrahDistanceBand, string>> = {
@@ -344,6 +397,7 @@ const DISTANCE_BAND_LABELS: Readonly<Record<UmrahDistanceBand, string>> = {
   "1_to_2km": "1 – 2 km",
   over_2km: "Over 2 km",
   shuttle: "24/7 Shuttle Service",
+  unknown: "Distance Pending Confirmation",
 }
 
 const TIME_WINDOW_ORDER: readonly UmrahDepartureTimeWindow[] = [
@@ -367,15 +421,19 @@ interface SinglePackageCacheEntry {
 
 const globalForMatrix = globalThis as unknown as {
   __alRamlahFlightMatrixCache?: FlightMatrixIndex
+  __alRamlahFlightMatrixIndexCache?: unknown
   __alRamlahFlightMatrixBuildPromise?: Promise<FlightMatrixIndex>
   __alRamlahSinglePackageCache?: Map<string, SinglePackageCacheEntry>
 }
 
 export function invalidateFlightMatrixCache(): void {
   globalForMatrix.__alRamlahFlightMatrixCache = undefined
+  globalForMatrix.__alRamlahFlightMatrixIndexCache = undefined
   globalForMatrix.__alRamlahFlightMatrixBuildPromise = undefined
   globalForMatrix.__alRamlahSinglePackageCache = undefined
 }
+
+export const clearGlobalFlightMatrixCache = invalidateFlightMatrixCache
 
 export function classifyUmrahDistanceBand(
   distanceMeters: number | null | undefined,
@@ -389,7 +447,7 @@ export function classifyUmrahDistanceBand(
     distanceMeters === undefined ||
     !Number.isFinite(distanceMeters)
   ) {
-    return "over_2km"
+    return "unknown"
   }
   const m = Math.max(0, Math.round(distanceMeters))
   if (m <= 300) return "up_to_300m"
@@ -399,7 +457,9 @@ export function classifyUmrahDistanceBand(
   return "over_2km"
 }
 
-function buildOptionCode(packageId: string, rawKey: string): string {
+export const classifyDistanceBand = classifyUmrahDistanceBand
+
+export function buildOptionCode(packageId: string, rawKey: string): string {
   const hex = crypto
     .createHash("sha256")
     .update(`${packageId}:${rawKey}`)
@@ -541,6 +601,8 @@ interface RawHotelPayloadShape {
   distanceMeters?: unknown
   isShuttle?: unknown
   road?: unknown
+  orSimilar?: unknown
+  googleMapsUrl?: unknown
 }
 
 interface RawTrueNetPayloadShape {
@@ -568,6 +630,7 @@ interface RawOutboundFlightShape {
   departureDate?: unknown
   departureTime?: unknown
   arrivalTime?: unknown
+  arrivesNextDay?: unknown
   baggage?: unknown
   mealIncluded?: unknown
   isDirect?: unknown
@@ -578,6 +641,7 @@ interface RawReturnFlightShape {
   departureDate?: unknown
   departureTime?: unknown
   arrivalTime?: unknown
+  arrivesNextDay?: unknown
   baggage?: unknown
 }
 
@@ -594,10 +658,361 @@ interface RawSyncPackagePayloadShape {
   makkahHotel?: unknown
   madinahHotel?: unknown
   trueNetPkr?: unknown
+  giftedInclusions?: unknown
   hotelOptions?: unknown
   hotelOptionsCount?: unknown
   compactHotels?: unknown
   compactOptions?: unknown
+  commissionNormalizedPkr?: unknown
+  portalMeta?: unknown
+}
+
+interface SlimMatrixHotelAliasRow {
+  hotelId: string
+  city: "makkah" | "madinah"
+  normalizedAlias: string
+}
+
+interface CanonicalHotelLookupRecord {
+  id: string
+  name: string
+  slug: string | null
+  city: "makkah" | "madinah"
+  canonicalKey: string
+  stars: number | null
+  distanceMeters: number | null
+  road: string | null
+  isShuttle: boolean
+  imageUrl: string | null
+  galleryCount: number
+  googleMapsUrl: string | null
+  isVerified: boolean
+}
+
+interface CanonicalHotelLookupMaps {
+  byId: Map<string, CanonicalHotelLookupRecord>
+  byCityKey: Map<string, CanonicalHotelLookupRecord>
+  byCityAlias: Map<string, CanonicalHotelLookupRecord>
+  canonicalMemo: Map<string, CanonicalHotelResult>
+}
+
+function buildVerifiedHotelSlug(hotelName: string): string | null {
+  const formatted = formatHotelDisplayName(hotelName)
+  return (
+    normalizeRouteSlug(formatted, 100) ||
+    normalizeRouteSlug(hotelName, 100) ||
+    null
+  )
+}
+
+function getMemoizedCanonicalHotel(
+  city: "makkah" | "madinah",
+  rawName: string,
+  memo?: Map<string, CanonicalHotelResult>
+): CanonicalHotelResult {
+  const cacheKey = `${city}::${rawName}`
+  if (memo) {
+    const hit = memo.get(cacheKey)
+    if (hit) return hit
+  }
+  const computed = canonicalizeHotelName(city, rawName)
+  memo?.set(cacheKey, computed)
+  return computed
+}
+
+function buildCanonicalHotelLookupMaps(
+  hotelRows: readonly SlimMatrixHotelRow[],
+  aliasRows: readonly SlimMatrixHotelAliasRow[] = []
+): {
+  hotelsByKey: Map<string, HotelEntry>
+  hotelById: Map<string, HotelEntry>
+  lookup: CanonicalHotelLookupMaps
+} {
+  const byId = new Map<string, CanonicalHotelLookupRecord>()
+  const byCityKey = new Map<string, CanonicalHotelLookupRecord>()
+  const byCityAlias = new Map<string, CanonicalHotelLookupRecord>()
+  const canonicalMemo = new Map<string, CanonicalHotelResult>()
+
+  const preferVerifiedPut = (
+    map: Map<string, CanonicalHotelLookupRecord>,
+    key: string,
+    rec: CanonicalHotelLookupRecord
+  ): void => {
+    if (!key) return
+    const existing = map.get(key)
+    if (!existing || (!existing.isVerified && rec.isVerified)) {
+      map.set(key, rec)
+    }
+  }
+
+  for (const h of hotelRows) {
+    const cleanRoad = sanitizePublicLocationNotes(h.locationNotes)
+    const canonical = getMemoizedCanonicalHotel(h.city, h.name, canonicalMemo)
+    const storedCanonicalKey =
+      (typeof h.canonicalKey === "string" ? h.canonicalKey.trim() : "") ||
+      canonical.canonicalKey
+    const isVerified = h.isVerified === true
+    const cleanImageUrl =
+      isVerified && typeof h.imageUrl === "string" && h.imageUrl.trim()
+        ? h.imageUrl.trim()
+        : null
+    const galleryCount =
+      isVerified && Array.isArray(h.galleryUrls)
+        ? h.galleryUrls.filter(
+            (u) => typeof u === "string" && u.trim().length > 0
+          ).length
+        : 0
+    const rec: CanonicalHotelLookupRecord = {
+      id: h.id,
+      name: h.name,
+      slug: isVerified ? buildVerifiedHotelSlug(h.name) : null,
+      city: h.city,
+      canonicalKey: storedCanonicalKey,
+      stars: normalizeHotelStarRating(h.starRating),
+      distanceMeters: h.distanceMeters,
+      road: cleanRoad,
+      isShuttle: h.accessType === "shuttle",
+      imageUrl: cleanImageUrl,
+      galleryCount,
+      googleMapsUrl: sanitizeGoogleMapsUrl(h.googleMapsUrl),
+      isVerified,
+    }
+    byId.set(h.id, rec)
+    if (storedCanonicalKey) {
+      preferVerifiedPut(byCityKey, `${h.city}::${storedCanonicalKey}`, rec)
+    }
+    if (canonical.canonicalKey && canonical.canonicalKey !== storedCanonicalKey) {
+      preferVerifiedPut(byCityKey, `${h.city}::${canonical.canonicalKey}`, rec)
+    }
+    if (canonical.normalizedAlias) {
+      preferVerifiedPut(
+        byCityAlias,
+        `${h.city}::${canonical.normalizedAlias}`,
+        rec
+      )
+    }
+    const lowerName = h.name.trim().toLowerCase()
+    if (lowerName) {
+      preferVerifiedPut(byCityAlias, `${h.city}::${lowerName}`, rec)
+    }
+  }
+
+  for (const alias of aliasRows) {
+    const rec = byId.get(alias.hotelId)
+    const normalizedAlias = alias.normalizedAlias.trim().toLowerCase()
+    if (rec && normalizedAlias) {
+      preferVerifiedPut(
+        byCityAlias,
+        `${alias.city}::${normalizedAlias}`,
+        rec
+      )
+    }
+  }
+
+  const lookup: CanonicalHotelLookupMaps = {
+    byId,
+    byCityKey,
+    byCityAlias,
+    canonicalMemo,
+  }
+  const hotelsByKey = new Map<string, HotelEntry>()
+  const hotelById = new Map<string, HotelEntry>()
+  for (const h of hotelRows) {
+    const rec = byId.get(h.id)
+    const entry = registerHotelEntry(
+      hotelsByKey,
+      {
+        name: h.name,
+        city: h.city,
+        stars: rec?.stars ?? normalizeHotelStarRating(h.starRating),
+        distanceMeters: h.distanceMeters,
+        road: rec?.road ?? sanitizePublicLocationNotes(h.locationNotes),
+        isShuttle: h.accessType === "shuttle",
+        explicitHotelId: h.id,
+        rawGoogleMapsUrl: h.googleMapsUrl ?? null,
+      },
+      lookup
+    )
+    hotelById.set(h.id, entry)
+  }
+
+  return { hotelsByKey, hotelById, lookup }
+}
+
+function resolveCanonicalHotelMatch(
+  lookup: CanonicalHotelLookupMaps | undefined,
+  city: "makkah" | "madinah",
+  rawName: string,
+  explicitHotelId?: string | null
+): {
+  canonical: CanonicalHotelResult
+  matched: CanonicalHotelLookupRecord | null
+} {
+  const canonical = getMemoizedCanonicalHotel(
+    city,
+    rawName,
+    lookup?.canonicalMemo
+  )
+  if (!lookup) {
+    return { canonical, matched: null }
+  }
+  if (explicitHotelId) {
+    const direct = lookup.byId.get(explicitHotelId)
+    if (direct) {
+      return { canonical, matched: direct }
+    }
+  }
+  if (!canonical.isPlaceholder) {
+    if (canonical.normalizedAlias) {
+      const aliasHit = lookup.byCityAlias.get(
+        `${city}::${canonical.normalizedAlias}`
+      )
+      if (aliasHit) return { canonical, matched: aliasHit }
+    }
+    if (canonical.canonicalKey) {
+      const keyAliasHit = lookup.byCityAlias.get(
+        `${city}::${canonical.canonicalKey}`
+      )
+      if (keyAliasHit) return { canonical, matched: keyAliasHit }
+      const keyHit = lookup.byCityKey.get(`${city}::${canonical.canonicalKey}`)
+      if (keyHit) return { canonical, matched: keyHit }
+    }
+  }
+  const lowerHit = lookup.byCityAlias.get(
+    `${city}::${rawName.trim().toLowerCase()}`
+  )
+  return { canonical, matched: lowerHit ?? null }
+}
+
+function sanitizeCardGiftedInclusions(
+  pkgGifted: unknown,
+  syncGifted: unknown
+): string[] {
+  const rawList =
+    Array.isArray(pkgGifted) && pkgGifted.length > 0
+      ? pkgGifted
+      : Array.isArray(syncGifted)
+        ? syncGifted
+        : []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of rawList) {
+    if (typeof item !== "string") continue
+    const cleaned = (sanitizeVendorFreeText(item) || item).trim()
+    if (!cleaned) continue
+    const key = cleaned.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(cleaned.slice(0, 160))
+    if (out.length >= 20) break
+  }
+  return out
+}
+
+function computeCanonicalFlightKey(card: {
+  packageMode: "with_flight" | "land_only"
+  gatewayCode: string
+  outboundDate: string | null
+  returnDate: string | null
+  outboundFlightNumber: string | null
+  durationDays: number
+}): string | undefined {
+  if (card.packageMode !== "with_flight") return undefined
+  const cityCode = card.gatewayCode.trim().toUpperCase()
+  const depDate = card.outboundDate?.trim()
+  const flightKey = normalizeFlightNumberKey(card.outboundFlightNumber)
+  if (!cityCode || cityCode === "KSA" || !depDate || !flightKey) {
+    return undefined
+  }
+  const retDate = card.returnDate?.trim() || "ow"
+  return `${cityCode}:${depDate}:${retDate}:${flightKey}:${card.durationDays}`
+}
+
+function buildCanonicalOptionPairKey(input: {
+  makkahHotelName: string
+  madinahHotelName: string | null
+  makkahNights: number
+  madinahNights: number
+}): string {
+  const makkahKey =
+    canonicalizeHotelName("makkah", input.makkahHotelName).canonicalKey ||
+    input.makkahHotelName.trim().toLowerCase()
+  const madinahKey = input.madinahHotelName
+    ? canonicalizeHotelName("madinah", input.madinahHotelName).canonicalKey ||
+      input.madinahHotelName.trim().toLowerCase()
+    : "none"
+  return `${makkahKey}|${madinahKey}|${input.makkahNights}|${input.madinahNights}`
+}
+
+function getComparisonBedPrice(prices: {
+  sharingPricePkr: number
+  quintPricePkr: number
+  quadPricePkr: number
+  triplePricePkr: number
+  doublePricePkr: number
+}): number {
+  const core = [
+    prices.sharingPricePkr,
+    prices.quadPricePkr,
+    prices.triplePricePkr,
+    prices.doublePricePkr,
+  ].filter((p) => p > 0)
+  if (core.length > 0) {
+    return Math.min(...core)
+  }
+  return prices.quintPricePkr > 0
+    ? prices.quintPricePkr
+    : Number.MAX_SAFE_INTEGER
+}
+
+function isBetterMergedOption(
+  cand: {
+    soldOut: boolean
+    comparePrice: number
+    isCurated: boolean
+    distanceMeters: number | null
+  },
+  cur: {
+    soldOut: boolean
+    comparePrice: number
+    isCurated: boolean
+    distanceMeters: number | null
+  }
+): boolean {
+  if (cand.soldOut !== cur.soldOut) {
+    return !cand.soldOut
+  }
+  if (cand.comparePrice !== cur.comparePrice) {
+    return cand.comparePrice < cur.comparePrice
+  }
+  if (cand.isCurated !== cur.isCurated) {
+    return cand.isCurated
+  }
+  return (cand.distanceMeters ?? 999_999) < (cur.distanceMeters ?? 999_999)
+}
+
+function resolveMergedDepartureStatus(
+  entries: ReadonlyArray<{
+    status: PublicFlightGroupCardDto["departureStatus"]
+    seatsRemaining: number
+  }>,
+  seatsRemaining: number,
+  totalSeats: number
+): PublicFlightGroupCardDto["departureStatus"] {
+  if (seatsRemaining <= 0) {
+    return "sold_out"
+  }
+  if (entries.some((e) => e.seatsRemaining > 0 && e.status === "open")) {
+    return "open"
+  }
+  if (entries.some((e) => e.seatsRemaining > 0 && e.status === "filling_fast")) {
+    return "filling_fast"
+  }
+  const computed = computeInventorySeatStatus({
+    totalSeats,
+    bookedSeats: Math.max(0, totalSeats - seatsRemaining),
+  })
+  return computed === "closed" ? "sold_out" : computed
 }
 
 function registerHotelEntry(
@@ -609,26 +1024,45 @@ function registerHotelEntry(
     distanceMeters: number | null
     road: string | null
     isShuttle: boolean
-  }
+    explicitHotelId?: string | null
+    rawGoogleMapsUrl?: string | null
+  },
+  lookup?: CanonicalHotelLookupMaps
 ): HotelEntry {
   const cleanName = (sanitizeVendorFreeText(input.name) || input.name).trim()
   const nameLower = cleanName.toLowerCase()
   const key = `${input.city}::${nameLower}`
   const existing = hotelsByKey.get(key)
-  const band = classifyUmrahDistanceBand(input.distanceMeters, input.isShuttle)
+  const { canonical, matched } = resolveCanonicalHotelMatch(
+    lookup,
+    input.city,
+    cleanName,
+    input.explicitHotelId
+  )
+  const effectiveStars = input.stars ?? matched?.stars ?? null
+  const effectiveMeters =
+    input.distanceMeters ?? matched?.distanceMeters ?? null
+  const effectiveShuttle =
+    input.isShuttle ||
+    (input.distanceMeters === null && Boolean(matched?.isShuttle))
+  const band = classifyUmrahDistanceBand(effectiveMeters, effectiveShuttle)
   const rawCleanRoad = input.road
     ? sanitizeVendorFreeText(input.road) || null
     : null
-  const cleanRoad = rawCleanRoad ? rawCleanRoad.trim() || null : null
+  const cleanRoad = (rawCleanRoad ? rawCleanRoad.trim() || null : null) ?? matched?.road ?? null
+  const explicitMapsUrl =
+    matched?.googleMapsUrl ?? sanitizeGoogleMapsUrl(input.rawGoogleMapsUrl)
+  const resolvedMapsUrl =
+    explicitMapsUrl ?? buildFallbackGoogleMapsUrl(cleanName, input.city)
 
   if (existing) {
-    if (existing.stars === null && input.stars !== null) {
-      existing.stars = input.stars
+    if (existing.stars === null && effectiveStars !== null) {
+      existing.stars = effectiveStars
     }
-    if (existing.distanceMeters === null && input.distanceMeters !== null) {
-      existing.distanceMeters = input.distanceMeters
+    if (existing.distanceMeters === null && effectiveMeters !== null) {
+      existing.distanceMeters = effectiveMeters
       existing.distanceBand = classifyUmrahDistanceBand(
-        input.distanceMeters,
+        effectiveMeters,
         existing.isShuttle
       )
     }
@@ -636,6 +1070,16 @@ function registerHotelEntry(
       existing.road = cleanRoad
       existing.roadLower = cleanRoad.toLowerCase()
       existing.searchTokenLower = `${existing.nameLower} ${existing.roadLower}`
+    }
+    if (!existing.hotelId && matched) {
+      existing.hotelId = matched.id
+      existing.hotelSlug = matched.isVerified ? matched.slug : null
+      existing.hotelImageUrl = matched.isVerified ? matched.imageUrl : null
+      existing.hotelGalleryCount = matched.isVerified ? matched.galleryCount : 0
+    }
+    if (!existing.hasExplicitGoogleMapsUrl && explicitMapsUrl) {
+      existing.googleMapsUrl = explicitMapsUrl
+      existing.hasExplicitGoogleMapsUrl = true
     }
     return existing
   }
@@ -646,20 +1090,182 @@ function registerHotelEntry(
     name: cleanName,
     nameLower,
     city: input.city,
-    stars: input.stars,
-    distanceMeters: input.distanceMeters,
+    stars: effectiveStars,
+    distanceMeters: effectiveMeters,
     distanceBand: band,
     road: cleanRoad,
     roadLower,
-    isShuttle: input.isShuttle,
+    isShuttle: effectiveShuttle,
     searchTokenLower: roadLower ? `${nameLower} ${roadLower}` : nameLower,
+    hotelId: matched?.id ?? input.explicitHotelId ?? null,
+    hotelSlug: matched?.isVerified ? matched.slug : null,
+    hotelImageUrl: matched?.isVerified ? matched.imageUrl : null,
+    hotelGalleryCount: matched?.isVerified ? matched.galleryCount : 0,
+    googleMapsUrl: resolvedMapsUrl,
+    hasExplicitGoogleMapsUrl: Boolean(explicitMapsUrl),
+    canonicalKey: canonical.canonicalKey || matched?.canonicalKey || "",
+    normalizedAlias: canonical.normalizedAlias,
   }
   hotelsByKey.set(key, created)
   return created
 }
 
+function buildHydratedPublicOptionDto(params: {
+  optionCode: string
+  title: string
+  makkahNights: number
+  madinahNights: number
+  makkahEntry: HotelEntry
+  madinahEntry: HotelEntry | null
+  makkahDistanceLabel?: string
+  madinahDistanceLabel?: string | null
+  orSimilar: boolean
+  sourcePackageId: string
+  sourceDepartureId: string | null
+  sharingPricePkr: number
+  quintPricePkr: number
+  quadPricePkr: number
+  triplePricePkr: number
+  doublePricePkr: number
+  childWithoutBedPricePkr: number
+  infantPricePkr: number
+  lowestPositivePricePkr: number | null
+  lowestPositiveRoomType: UmrahRoomOccupancyKey | null
+}): PublicFlightHotelOptionDto {
+  const { makkahEntry, madinahEntry } = params
+  return {
+    optionCode: params.optionCode,
+    title: params.title,
+    makkahNights: params.makkahNights,
+    madinahNights: params.madinahNights,
+    makkahHotelName: makkahEntry.name,
+    makkahStars: makkahEntry.stars,
+    makkahDistanceMeters: makkahEntry.distanceMeters,
+    makkahDistanceLabel:
+      params.makkahDistanceLabel ||
+      formatVendorHotelDistanceLabel(
+        makkahEntry.distanceMeters,
+        makkahEntry.isShuttle,
+        makkahEntry.road
+      ),
+    makkahDistanceBand: makkahEntry.distanceBand,
+    makkahRoad: makkahEntry.road,
+    makkahIsShuttle: makkahEntry.isShuttle,
+    makkahHotelId: makkahEntry.hotelId,
+    makkahHotelSlug: makkahEntry.hotelSlug,
+    makkahHotelImageUrl: makkahEntry.hotelImageUrl,
+    makkahHotelGalleryCount: makkahEntry.hotelGalleryCount,
+    makkahGoogleMapsUrl: makkahEntry.googleMapsUrl,
+    madinahHotelName: madinahEntry?.name ?? null,
+    madinahStars: madinahEntry?.stars ?? null,
+    madinahDistanceMeters: madinahEntry?.distanceMeters ?? null,
+    madinahDistanceLabel: madinahEntry
+      ? (params.madinahDistanceLabel ??
+        formatVendorHotelDistanceLabel(
+          madinahEntry.distanceMeters,
+          madinahEntry.isShuttle,
+          madinahEntry.road
+        ))
+      : null,
+    madinahDistanceBand: madinahEntry?.distanceBand ?? null,
+    madinahRoad: madinahEntry?.road ?? null,
+    madinahIsShuttle: madinahEntry?.isShuttle ?? false,
+    madinahHotelId: madinahEntry?.hotelId ?? null,
+    madinahHotelSlug: madinahEntry?.hotelSlug ?? null,
+    madinahHotelImageUrl: madinahEntry?.hotelImageUrl ?? null,
+    madinahHotelGalleryCount: madinahEntry ? madinahEntry.hotelGalleryCount : 0,
+    madinahGoogleMapsUrl: madinahEntry?.googleMapsUrl ?? null,
+    orSimilar: params.orSimilar,
+    sourcePackageId: params.sourcePackageId,
+    sourceDepartureId: params.sourceDepartureId,
+    sharingPricePkr: params.sharingPricePkr,
+    quintPricePkr: params.quintPricePkr,
+    quadPricePkr: params.quadPricePkr,
+    triplePricePkr: params.triplePricePkr,
+    doublePricePkr: params.doublePricePkr,
+    childWithoutBedPricePkr: params.childWithoutBedPricePkr,
+    infantPricePkr: params.infantPricePkr,
+    lowestPositivePricePkr: params.lowestPositivePricePkr,
+    lowestPositiveRoomType: params.lowestPositiveRoomType,
+  }
+}
+
+/**
+ * Computes the dynamic net-bed commission adjustment delta (`liveSupplierCommission - storedPayloadCommission`)
+ * for commission-supporting vendor adapters (`upsky_mcp`, `jinnah_mcp`) so Studio & Catalog commission edits
+ * immediately propagate across all `#1..#512` matrix options identically to ingestion and `recalculateVendorPricing` (E-010).
+ */
+export function computeMatrixOptionCommissionDeltaPkr(
+  supplier:
+    | {
+        vendorAdapter?: string | null
+        slug?: string | null
+        commissionDeductionPkr?: number | null
+      }
+    | null
+    | undefined,
+  syncPayload: RawSyncPackagePayloadShape | undefined
+): number {
+  if (!supplier) return 0
+  const adapter = supplier.vendorAdapter?.trim().toLowerCase() ?? ""
+  const slug = supplier.slug?.trim().toLowerCase() ?? ""
+  const supportsSupplierCommission =
+    adapter === "upsky_mcp" ||
+    adapter === "jinnah_mcp" ||
+    (!adapter && (slug === "upsky" || slug === "jinnah"))
+  if (!supportsSupplierCommission) {
+    return 0
+  }
+  if (
+    typeof supplier.commissionDeductionPkr !== "number" ||
+    !Number.isFinite(supplier.commissionDeductionPkr)
+  ) {
+    return 0
+  }
+  const liveCommissionPkr = Math.max(
+    0,
+    Math.round(supplier.commissionDeductionPkr)
+  )
+
+  const rawNormalized = syncPayload?.commissionNormalizedPkr
+  if (typeof rawNormalized === "number" && Number.isFinite(rawNormalized)) {
+    return liveCommissionPkr - Math.max(0, Math.round(rawNormalized))
+  }
+
+  const portalMeta =
+    syncPayload?.portalMeta && typeof syncPayload.portalMeta === "object"
+      ? (syncPayload.portalMeta as Record<string, unknown>)
+      : null
+  if (portalMeta) {
+    const rawApplied =
+      portalMeta.commissionAppliedPkr ?? portalMeta.upskyCommissionAppliedPkr
+    if (typeof rawApplied === "number" && Number.isFinite(rawApplied)) {
+      return liveCommissionPkr - Math.max(0, Math.round(rawApplied))
+    }
+    if (portalMeta.priceBasis === "b2b_net") {
+      return 0
+    }
+  }
+
+  return liveCommissionPkr
+}
+
+export function adjustMatrixBedNetPkr(
+  rawNet: number | null,
+  commissionDeltaPkr: number
+): number | null {
+  if (rawNet === null || !Number.isFinite(rawNet) || rawNet <= 0) {
+    return rawNet
+  }
+  if (commissionDeltaPkr === 0) {
+    return rawNet
+  }
+  return Math.max(0, Math.round(rawNet - commissionDeltaPkr))
+}
+
 function buildOptionFromSyncPayload(
   packageId: string,
+  departureId: string | null,
   optIndex: number,
   rawOpt: RawHotelOptionPayloadShape,
   fallbackMakkahNights: number,
@@ -667,7 +1273,9 @@ function buildOptionFromSyncPayload(
   markupMode: MarkupMode,
   markupValue: number,
   fallbackInfantPkr: number,
-  hotelsByKey: Map<string, HotelEntry>
+  hotelsByKey: Map<string, HotelEntry>,
+  lookup?: CanonicalHotelLookupMaps,
+  commissionDeltaPkr = 0
 ): InternalMatrixOption | null {
   const rawMakkah =
     rawOpt.makkahHotel && typeof rawOpt.makkahHotel === "object"
@@ -688,14 +1296,24 @@ function buildOptionFromSyncPayload(
     typeof rawMakkah.stars === "number" ? rawMakkah.stars : null
   )
   const makkahRoadRaw = toTrimmedStringOrNull(rawMakkah.road)
-  const makkahEntry = registerHotelEntry(hotelsByKey, {
-    name: makkahName,
-    city: "makkah",
-    stars: makkahStars,
-    distanceMeters: makkahMeters,
-    road: makkahRoadRaw,
-    isShuttle: makkahShuttle,
-  })
+  const makkahCanonical = getMemoizedCanonicalHotel(
+    "makkah",
+    makkahName,
+    lookup?.canonicalMemo
+  )
+  const makkahEntry = registerHotelEntry(
+    hotelsByKey,
+    {
+      name: makkahName,
+      city: "makkah",
+      stars: makkahStars,
+      distanceMeters: makkahMeters,
+      road: makkahRoadRaw,
+      isShuttle: makkahShuttle,
+      rawGoogleMapsUrl: toTrimmedStringOrNull(rawMakkah.googleMapsUrl),
+    },
+    lookup
+  )
 
   const rawMadinah =
     rawOpt.madinahHotel && typeof rawOpt.madinahHotel === "object"
@@ -703,6 +1321,7 @@ function buildOptionFromSyncPayload(
       : null
   const madinahName = rawMadinah ? toTrimmedStringOrNull(rawMadinah.name) : null
   let madinahEntry: HotelEntry | null = null
+  let madinahOrSimilar = false
   if (madinahName && rawMadinah) {
     const madinahShuttle = rawMadinah.isShuttle === true
     const madinahMeters =
@@ -714,26 +1333,55 @@ function buildOptionFromSyncPayload(
       typeof rawMadinah.stars === "number" ? rawMadinah.stars : null
     )
     const madinahRoadRaw = toTrimmedStringOrNull(rawMadinah.road)
-    madinahEntry = registerHotelEntry(hotelsByKey, {
-      name: madinahName,
-      city: "madinah",
-      stars: madinahStars,
-      distanceMeters: madinahMeters,
-      road: madinahRoadRaw,
-      isShuttle: madinahShuttle,
-    })
+    madinahOrSimilar =
+      rawMadinah.orSimilar === true ||
+      getMemoizedCanonicalHotel("madinah", madinahName, lookup?.canonicalMemo)
+        .orSimilar
+    madinahEntry = registerHotelEntry(
+      hotelsByKey,
+      {
+        name: madinahName,
+        city: "madinah",
+        stars: madinahStars,
+        distanceMeters: madinahMeters,
+        road: madinahRoadRaw,
+        isShuttle: madinahShuttle,
+        rawGoogleMapsUrl: toTrimmedStringOrNull(rawMadinah.googleMapsUrl),
+      },
+      lookup
+    )
   }
+
+  const orSimilar =
+    rawMakkah.orSimilar === true ||
+    makkahCanonical.orSimilar ||
+    madinahOrSimilar
 
   const netObj =
     rawOpt.trueNetPkr && typeof rawOpt.trueNetPkr === "object"
       ? (rawOpt.trueNetPkr as RawTrueNetPayloadShape)
       : {}
 
-  const netSharing = toPositiveIntOrNull(netObj.sharing)
-  const netQuint = toPositiveIntOrNull(netObj.quint)
-  const netQuad = toPositiveIntOrNull(netObj.quad)
-  const netTriple = toPositiveIntOrNull(netObj.triple)
-  const netDouble = toPositiveIntOrNull(netObj.double)
+  const netSharing = adjustMatrixBedNetPkr(
+    toPositiveIntOrNull(netObj.sharing),
+    commissionDeltaPkr
+  )
+  const netQuint = adjustMatrixBedNetPkr(
+    toPositiveIntOrNull(netObj.quint),
+    commissionDeltaPkr
+  )
+  const netQuad = adjustMatrixBedNetPkr(
+    toPositiveIntOrNull(netObj.quad),
+    commissionDeltaPkr
+  )
+  const netTriple = adjustMatrixBedNetPkr(
+    toPositiveIntOrNull(netObj.triple),
+    commissionDeltaPkr
+  )
+  const netDouble = adjustMatrixBedNetPkr(
+    toPositiveIntOrNull(netObj.double),
+    commissionDeltaPkr
+  )
   const netChildWithoutBed = toPositiveIntOrNull(netObj.childWithoutBed)
   const netInfant = toPositiveIntOrNull(netObj.infant)
 
@@ -796,35 +1444,16 @@ function buildOptionFromSyncPayload(
       doublePricePkr,
     })
 
-  const publicDto: PublicFlightHotelOptionDto = {
+  const publicDto = buildHydratedPublicOptionDto({
     optionCode,
     title: cleanTitle,
     makkahNights,
     madinahNights,
-    makkahHotelName: makkahEntry.name,
-    makkahStars: makkahEntry.stars,
-    makkahDistanceMeters: makkahEntry.distanceMeters,
-    makkahDistanceLabel: formatVendorHotelDistanceLabel(
-      makkahEntry.distanceMeters,
-      makkahEntry.isShuttle,
-      makkahEntry.road
-    ),
-    makkahDistanceBand: makkahEntry.distanceBand,
-    makkahRoad: makkahEntry.road,
-    makkahIsShuttle: makkahEntry.isShuttle,
-    madinahHotelName: madinahEntry?.name ?? null,
-    madinahStars: madinahEntry?.stars ?? null,
-    madinahDistanceMeters: madinahEntry?.distanceMeters ?? null,
-    madinahDistanceLabel: madinahEntry
-      ? formatVendorHotelDistanceLabel(
-          madinahEntry.distanceMeters,
-          madinahEntry.isShuttle,
-          madinahEntry.road
-        )
-      : null,
-    madinahDistanceBand: madinahEntry?.distanceBand ?? null,
-    madinahRoad: madinahEntry?.road ?? null,
-    madinahIsShuttle: madinahEntry?.isShuttle ?? false,
+    makkahEntry,
+    madinahEntry,
+    orSimilar,
+    sourcePackageId: packageId,
+    sourceDepartureId: departureId,
     sharingPricePkr,
     quintPricePkr,
     quadPricePkr,
@@ -834,11 +1463,12 @@ function buildOptionFromSyncPayload(
     infantPricePkr,
     lowestPositivePricePkr,
     lowestPositiveRoomType,
-  }
+  })
 
   return {
     publicDto,
     legacyPkgCode: null,
+    aliases: rawRef ? [rawRef] : undefined,
     makkahHotelKey: makkahEntry.key,
     madinahHotelKey: madinahEntry?.key ?? null,
     netSharingPkr: netSharing,
@@ -877,16 +1507,32 @@ const MATRIX_HOTEL_SELECT = {
   id: schema.hotels.id,
   name: schema.hotels.name,
   city: schema.hotels.city,
+  canonicalKey: schema.hotels.canonicalKey,
   starRating: schema.hotels.starRating,
   distanceMeters: schema.hotels.distanceMeters,
   accessType: schema.hotels.accessType,
   locationNotes: schema.hotels.locationNotes,
+  imageUrl: schema.hotels.imageUrl,
+  galleryUrls: schema.hotels.galleryUrls,
+  googleMapsUrl: schema.hotels.googleMapsUrl,
+  latitude: schema.hotels.latitude,
+  longitude: schema.hotels.longitude,
+  isVerified: schema.hotels.isVerified,
+}
+
+const MATRIX_HOTEL_ALIAS_SELECT = {
+  hotelId: schema.hotelAliases.hotelId,
+  city: schema.hotelAliases.city,
+  normalizedAlias: schema.hotelAliases.normalizedAlias,
 }
 
 const MATRIX_SUPPLIER_SELECT = {
   id: schema.suppliers.id,
+  slug: schema.suppliers.slug,
+  vendorAdapter: schema.suppliers.vendorAdapter,
   umrahMarkupMode: schema.suppliers.umrahMarkupMode,
   umrahMarkupValue: schema.suppliers.umrahMarkupValue,
+  commissionDeductionPkr: schema.suppliers.commissionDeductionPkr,
 }
 
 const MATRIX_DEPARTURE_SELECT = {
@@ -934,6 +1580,7 @@ const HOME_FEATURED_PACKAGE_SELECT = {
   includesVisa: schema.groupPackages.includesVisa,
   includesTransport: schema.groupPackages.includesTransport,
   includesZiyarat: schema.groupPackages.includesZiyarat,
+  giftedInclusions: schema.groupPackages.giftedInclusions,
   quadPricePkr: schema.groupPackages.quadPricePkr,
   triplePricePkr: schema.groupPackages.triplePricePkr,
   doublePricePkr: schema.groupPackages.doublePricePkr,
@@ -941,6 +1588,7 @@ const HOME_FEATURED_PACKAGE_SELECT = {
   quintPricePkr: schema.groupPackages.quintPricePkr,
   childWithoutBedPricePkr: schema.groupPackages.childWithoutBedPricePkr,
   infantPricePkr: schema.groupPackages.infantPricePkr,
+  vendorExternalRef: schema.groupPackages.vendorExternalRef,
   isFeatured: schema.groupPackages.isFeatured,
   sortOrder: schema.groupPackages.sortOrder,
 }
@@ -948,7 +1596,7 @@ const HOME_FEATURED_PACKAGE_SELECT = {
 const MATRIX_PACKAGE_SELECT = {
   ...HOME_FEATURED_PACKAGE_SELECT,
   supplierId: schema.groupPackages.supplierId,
-  vendorExternalRef: schema.groupPackages.vendorExternalRef,
+  isCuratedInStudio: schema.groupPackages.isCuratedInStudio,
   netSharingPkr: schema.groupPackages.netSharingPkr,
   netQuintPkr: schema.groupPackages.netQuintPkr,
   netQuadPkr: schema.groupPackages.netQuadPkr,
@@ -963,7 +1611,7 @@ const MATRIX_PACKAGE_SELECT = {
 
 const MATRIX_BOARD_PACKAGE_SELECT = {
   ...MATRIX_PACKAGE_SELECT,
-  multiHotelOptions: sql<unknown>`CASE WHEN ${schema.groupPackages.vendorExternalRef} IS NOT NULL THEN '[]'::jsonb ELSE ${schema.groupPackages.multiHotelOptions} END`,
+  multiHotelOptions: sql<unknown>`CASE WHEN ${schema.groupPackages.vendorExternalRef} IS NOT NULL AND ${schema.groupPackages.isCuratedInStudio} = false THEN '[]'::jsonb ELSE ${schema.groupPackages.multiHotelOptions} END`,
 }
 
 interface SlimMatrixAirlineRow {
@@ -984,16 +1632,26 @@ interface SlimMatrixHotelRow {
   id: string
   name: string
   city: "makkah" | "madinah"
-  starRating: number
-  distanceMeters: number
+  canonicalKey?: string | null
+  starRating: number | null
+  distanceMeters: number | null
   accessType: "walking" | "shuttle"
   locationNotes: string | null
+  imageUrl?: string | null
+  galleryUrls?: string[] | null
+  googleMapsUrl?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  isVerified?: boolean
 }
 
 interface SlimMatrixSupplierRow {
   id: string
+  slug?: string | null
+  vendorAdapter?: string | null
   umrahMarkupMode: MarkupMode
   umrahMarkupValue: number
+  commissionDeductionPkr?: number | null
 }
 
 interface SlimMatrixDepartureRow {
@@ -1041,6 +1699,7 @@ interface SlimHomePackageRow {
   includesVisa: boolean
   includesTransport: boolean
   includesZiyarat: boolean
+  giftedInclusions?: string[] | null
   quadPricePkr: number
   triplePricePkr: number
   doublePricePkr: number
@@ -1048,13 +1707,14 @@ interface SlimHomePackageRow {
   quintPricePkr: number
   childWithoutBedPricePkr: number
   infantPricePkr: number
+  vendorExternalRef: string | null
   isFeatured: boolean
   sortOrder: number
 }
 
 interface SlimMatrixPackageRow extends SlimHomePackageRow {
   supplierId: string | null
-  vendorExternalRef: string | null
+  isCuratedInStudio?: boolean
   netSharingPkr: number | null
   netQuintPkr: number | null
   netQuadPkr: number | null
@@ -1067,27 +1727,6 @@ interface SlimMatrixPackageRow extends SlimHomePackageRow {
   multiHotelOptions: unknown
 }
 
-function registerHotelsIntoMaps(hotelRows: readonly SlimMatrixHotelRow[]): {
-  hotelsByKey: Map<string, HotelEntry>
-  hotelById: Map<string, HotelEntry>
-} {
-  const hotelsByKey = new Map<string, HotelEntry>()
-  const hotelById = new Map<string, HotelEntry>()
-  for (const h of hotelRows) {
-    const cleanRoad = sanitizePublicLocationNotes(h.locationNotes)
-    const entry = registerHotelEntry(hotelsByKey, {
-      name: h.name,
-      city: h.city,
-      stars: normalizeHotelStarRating(h.starRating),
-      distanceMeters: h.distanceMeters,
-      road: cleanRoad,
-      isShuttle: h.accessType === "shuttle",
-    })
-    hotelById.set(h.id, entry)
-  }
-  return { hotelsByKey, hotelById }
-}
-
 function buildPackageFlightEntries(params: {
   pkg: SlimMatrixPackageRow
   pkgDepartures: readonly SlimMatrixDepartureRow[]
@@ -1097,6 +1736,8 @@ function buildPackageFlightEntries(params: {
   cityById: ReadonlyMap<string, SlimMatrixCityRow>
   hotelById: ReadonlyMap<string, HotelEntry>
   hotelsByKey: Map<string, HotelEntry>
+  lookup?: CanonicalHotelLookupMaps
+  allowZeroDepartures?: boolean
 }): InternalFlightEntry[] {
   const {
     pkg,
@@ -1107,15 +1748,25 @@ function buildPackageFlightEntries(params: {
     cityById,
     hotelById,
     hotelsByKey,
+    lookup,
+    allowZeroDepartures = false,
   } = params
 
-  if (pkgDepartures.length === 0 && pkg.packageMode !== "land_only") {
+  if (
+    pkgDepartures.length === 0 &&
+    pkg.packageMode !== "land_only" &&
+    !allowZeroDepartures
+  ) {
     return []
   }
 
   const markupMode: MarkupMode =
     pkg.markupMode ?? supplier?.umrahMarkupMode ?? "fixed_pkr"
   const markupValue = pkg.markupValue ?? supplier?.umrahMarkupValue ?? 0
+  const commissionDeltaPkr = computeMatrixOptionCommissionDeltaPkr(
+    supplier,
+    syncPayload
+  )
 
   const multiOpts = parseMultiHotelOptionsJsonb(pkg.multiHotelOptions)
   const hasManualMultiOptions = multiOpts.length > 0
@@ -1133,6 +1784,7 @@ function buildPackageFlightEntries(params: {
     depOverride?: SlimMatrixDepartureRow | null
   ): InternalMatrixOption[] => {
     const result: InternalMatrixOption[] = []
+    const depId = depOverride?.id ?? null
     const makkahFromRel = pkg.makkahHotelId
       ? (hotelById.get(pkg.makkahHotelId) ?? null)
       : null
@@ -1172,41 +1824,63 @@ function buildPackageFlightEntries(params: {
     const makkahRoad =
       makkahFromRel?.road ?? toTrimmedStringOrNull(syncMakkah?.road)
 
-    const makkahEntry = registerHotelEntry(hotelsByKey, {
-      name: makkahName,
-      city: "makkah",
-      stars: makkahStars,
-      distanceMeters: makkahMeters,
-      road: makkahRoad,
-      isShuttle: makkahShuttle,
-    })
+    const makkahCanonical = getMemoizedCanonicalHotel(
+      "makkah",
+      makkahName,
+      lookup?.canonicalMemo
+    )
+    const makkahEntry = registerHotelEntry(
+      hotelsByKey,
+      {
+        name: makkahName,
+        city: "makkah",
+        stars: makkahStars,
+        distanceMeters: makkahMeters,
+        road: makkahRoad,
+        isShuttle: makkahShuttle,
+        explicitHotelId: pkg.makkahHotelId,
+        rawGoogleMapsUrl: toTrimmedStringOrNull(syncMakkah?.googleMapsUrl),
+      },
+      lookup
+    )
 
     const madinahName =
       madinahFromRel?.name ??
       toTrimmedStringOrNull(pkg.madinahHotelNameSnapshot) ??
       toTrimmedStringOrNull(syncMadinah?.name)
+    const madinahCanonical = madinahName
+      ? getMemoizedCanonicalHotel("madinah", madinahName, lookup?.canonicalMemo)
+      : null
     const madinahEntry = madinahName
-      ? registerHotelEntry(hotelsByKey, {
-          name: madinahName,
-          city: "madinah",
-          stars:
-            madinahFromRel?.stars ??
-            normalizeHotelStarRating(pkg.madinahStars) ??
-            normalizeHotelStarRating(
-              typeof syncMadinah?.stars === "number" ? syncMadinah.stars : null
-            ),
-          distanceMeters:
-            madinahFromRel?.distanceMeters ??
-            pkg.madinahDistanceMeters ??
-            (typeof syncMadinah?.distanceMeters === "number"
-              ? Math.round(syncMadinah.distanceMeters)
-              : null),
-          road:
-            madinahFromRel?.road ?? toTrimmedStringOrNull(syncMadinah?.road),
-          isShuttle:
-            madinahFromRel?.isShuttle ??
-            Boolean(pkg.madinahIsShuttle || syncMadinah?.isShuttle === true),
-        })
+      ? registerHotelEntry(
+          hotelsByKey,
+          {
+            name: madinahName,
+            city: "madinah",
+            stars:
+              madinahFromRel?.stars ??
+              normalizeHotelStarRating(pkg.madinahStars) ??
+              normalizeHotelStarRating(
+                typeof syncMadinah?.stars === "number"
+                  ? syncMadinah.stars
+                  : null
+              ),
+            distanceMeters:
+              madinahFromRel?.distanceMeters ??
+              pkg.madinahDistanceMeters ??
+              (typeof syncMadinah?.distanceMeters === "number"
+                ? Math.round(syncMadinah.distanceMeters)
+                : null),
+            road:
+              madinahFromRel?.road ?? toTrimmedStringOrNull(syncMadinah?.road),
+            isShuttle:
+              madinahFromRel?.isShuttle ??
+              Boolean(pkg.madinahIsShuttle || syncMadinah?.isShuttle === true),
+            explicitHotelId: pkg.madinahHotelId,
+            rawGoogleMapsUrl: toTrimmedStringOrNull(syncMadinah?.googleMapsUrl),
+          },
+          lookup
+        )
       : null
 
     const sharingPricePkr = toNonNegInt(
@@ -1236,39 +1910,26 @@ function buildPackageFlightEntries(params: {
         doublePricePkr,
       })
 
-    const leadCode = buildOptionCode(pkg.id, pkg.vendorExternalRef || "lead")
+    const leadCode = buildOptionCode(pkg.id, pkg.vendorExternalRef ?? "base")
+    const leadOrSimilar = Boolean(
+      syncMakkah?.orSimilar === true ||
+        syncMadinah?.orSimilar === true ||
+        makkahCanonical.orSimilar ||
+        madinahCanonical?.orSimilar
+    )
     result.push({
-      publicDto: {
+      publicDto: buildHydratedPublicOptionDto({
         optionCode: leadCode,
         title: madinahEntry
           ? `${makkahEntry.name} & ${madinahEntry.name}`
           : makkahEntry.name,
         makkahNights: pkg.makkahNights,
         madinahNights: pkg.madinahNights,
-        makkahHotelName: makkahEntry.name,
-        makkahStars: makkahEntry.stars,
-        makkahDistanceMeters: makkahEntry.distanceMeters,
-        makkahDistanceLabel: formatVendorHotelDistanceLabel(
-          makkahEntry.distanceMeters,
-          makkahEntry.isShuttle,
-          makkahEntry.road
-        ),
-        makkahDistanceBand: makkahEntry.distanceBand,
-        makkahRoad: makkahEntry.road,
-        makkahIsShuttle: makkahEntry.isShuttle,
-        madinahHotelName: madinahEntry?.name ?? null,
-        madinahStars: madinahEntry?.stars ?? null,
-        madinahDistanceMeters: madinahEntry?.distanceMeters ?? null,
-        madinahDistanceLabel: madinahEntry
-          ? formatVendorHotelDistanceLabel(
-              madinahEntry.distanceMeters,
-              madinahEntry.isShuttle,
-              madinahEntry.road
-            )
-          : null,
-        madinahDistanceBand: madinahEntry?.distanceBand ?? null,
-        madinahRoad: madinahEntry?.road ?? null,
-        madinahIsShuttle: madinahEntry?.isShuttle ?? false,
+        makkahEntry,
+        madinahEntry,
+        orSimilar: leadOrSimilar,
+        sourcePackageId: pkg.id,
+        sourceDepartureId: depId,
         sharingPricePkr,
         quintPricePkr,
         quadPricePkr,
@@ -1278,7 +1939,7 @@ function buildPackageFlightEntries(params: {
         infantPricePkr,
         lowestPositivePricePkr,
         lowestPositiveRoomType,
-      },
+      }),
       legacyPkgCode: null,
       makkahHotelKey: makkahEntry.key,
       madinahHotelKey: madinahEntry?.key ?? null,
@@ -1308,14 +1969,23 @@ function buildPackageFlightEntries(params: {
       const mKnown = hotelsByKey.get(
         `makkah::${opt.makkahHotelName.trim().toLowerCase()}`
       )
-      const mEntry = registerHotelEntry(hotelsByKey, {
-        name: opt.makkahHotelName,
-        city: "makkah",
-        stars: mKnown?.stars ?? null,
-        distanceMeters: mKnown?.distanceMeters ?? mMeters,
-        road: mKnown?.road ?? null,
-        isShuttle: mKnown?.isShuttle ?? mShuttle,
-      })
+      const mCanonical = getMemoizedCanonicalHotel(
+        "makkah",
+        opt.makkahHotelName,
+        lookup?.canonicalMemo
+      )
+      const mEntry = registerHotelEntry(
+        hotelsByKey,
+        {
+          name: opt.makkahHotelName,
+          city: "makkah",
+          stars: mKnown?.stars ?? null,
+          distanceMeters: mKnown?.distanceMeters ?? mMeters,
+          road: mKnown?.road ?? null,
+          isShuttle: mKnown?.isShuttle ?? mShuttle,
+        },
+        lookup
+      )
 
       const dShuttle = Boolean(
         opt.madinahShuttle || /shuttle/i.test(opt.madinahDistance)
@@ -1326,15 +1996,26 @@ function buildPackageFlightEntries(params: {
             `madinah::${opt.madinahHotelName.trim().toLowerCase()}`
           )
         : undefined
+      const dCanonical = opt.madinahHotelName
+        ? getMemoizedCanonicalHotel(
+            "madinah",
+            opt.madinahHotelName,
+            lookup?.canonicalMemo
+          )
+        : null
       const dEntry = opt.madinahHotelName
-        ? registerHotelEntry(hotelsByKey, {
-            name: opt.madinahHotelName,
-            city: "madinah",
-            stars: dKnown?.stars ?? null,
-            distanceMeters: dKnown?.distanceMeters ?? dMeters,
-            road: dKnown?.road ?? null,
-            isShuttle: dKnown?.isShuttle ?? dShuttle,
-          })
+        ? registerHotelEntry(
+            hotelsByKey,
+            {
+              name: opt.madinahHotelName,
+              city: "madinah",
+              stars: dKnown?.stars ?? null,
+              distanceMeters: dKnown?.distanceMeters ?? dMeters,
+              road: dKnown?.road ?? null,
+              isShuttle: dKnown?.isShuttle ?? dShuttle,
+            },
+            lookup
+          )
         : null
 
       const optSharing = toNonNegInt(opt.sharingPricePkr)
@@ -1355,39 +2036,18 @@ function buildPackageFlightEntries(params: {
         opt.vendorExternalRef || opt.pkgCode || `multi-${i}`
       )
       result.push({
-        publicDto: {
+        publicDto: buildHydratedPublicOptionDto({
           optionCode: optCode,
           title: dEntry ? `${mEntry.name} & ${dEntry.name}` : mEntry.name,
           makkahNights: pkg.makkahNights,
           madinahNights: pkg.madinahNights,
-          makkahHotelName: mEntry.name,
-          makkahStars: mEntry.stars,
-          makkahDistanceMeters: mEntry.distanceMeters,
-          makkahDistanceLabel:
-            opt.makkahDistance ||
-            formatVendorHotelDistanceLabel(
-              mEntry.distanceMeters,
-              mEntry.isShuttle,
-              mEntry.road
-            ),
-          makkahDistanceBand: mEntry.distanceBand,
-          makkahRoad: mEntry.road,
-          makkahIsShuttle: mEntry.isShuttle,
-          madinahHotelName: dEntry?.name ?? null,
-          madinahStars: dEntry?.stars ?? null,
-          madinahDistanceMeters: dEntry?.distanceMeters ?? null,
-          madinahDistanceLabel:
-            opt.madinahDistance ||
-            (dEntry
-              ? formatVendorHotelDistanceLabel(
-                  dEntry.distanceMeters,
-                  dEntry.isShuttle,
-                  dEntry.road
-                )
-              : null),
-          madinahDistanceBand: dEntry?.distanceBand ?? null,
-          madinahRoad: dEntry?.road ?? null,
-          madinahIsShuttle: dEntry?.isShuttle ?? false,
+          makkahEntry: mEntry,
+          madinahEntry: dEntry,
+          makkahDistanceLabel: opt.makkahDistance || undefined,
+          madinahDistanceLabel: opt.madinahDistance || null,
+          orSimilar: Boolean(mCanonical.orSimilar || dCanonical?.orSimilar),
+          sourcePackageId: pkg.id,
+          sourceDepartureId: depId,
           sharingPricePkr: optSharing,
           quintPricePkr: optQuint,
           quadPricePkr: optQuad,
@@ -1397,8 +2057,11 @@ function buildPackageFlightEntries(params: {
           infantPricePkr,
           lowestPositivePricePkr: optLowest.lowestPositivePricePkr,
           lowestPositiveRoomType: optLowest.lowestPositiveRoomType,
-        },
+        }),
         legacyPkgCode: opt.pkgCode,
+        aliases: [opt.vendorExternalRef, opt.label].filter((v): v is string =>
+          Boolean(v && v.trim())
+        ),
         makkahHotelKey: mEntry.key,
         madinahHotelKey: dEntry?.key ?? null,
         netSharingPkr: opt.netSharingPkr ?? null,
@@ -1426,9 +2089,11 @@ function buildPackageFlightEntries(params: {
   if (rawSyncOptions) {
     const built: InternalMatrixOption[] = []
     const seenCodes = new Set<string>()
+    const initialDepId = pkgDepartures[0]?.id ?? null
     for (let i = 0; i < rawSyncOptions.length; i += 1) {
       const parsedOpt = buildOptionFromSyncPayload(
         pkg.id,
+        initialDepId,
         i,
         rawSyncOptions[i]!,
         pkg.makkahNights,
@@ -1436,7 +2101,9 @@ function buildPackageFlightEntries(params: {
         markupMode,
         markupValue,
         toNonNegInt(pkg.infantPricePkr),
-        hotelsByKey
+        hotelsByKey,
+        lookup,
+        commissionDeltaPkr
       )
       if (!parsedOpt || seenCodes.has(parsedOpt.publicDto.optionCode)) {
         continue
@@ -1450,6 +2117,11 @@ function buildPackageFlightEntries(params: {
   }
 
   const entries: InternalFlightEntry[] = []
+  const isCurated = Boolean(pkg.isCuratedInStudio) || !pkg.vendorExternalRef
+  const safeGiftedInclusions = sanitizeCardGiftedInclusions(
+    pkg.giftedInclusions,
+    syncPayload?.giftedInclusions
+  )
 
   const buildEntry = (
     dep: SlimMatrixDepartureRow | null,
@@ -1508,33 +2180,69 @@ function buildPackageFlightEntries(params: {
     const returnArrivalTime = toTrimmedStringOrNull(syncReturn?.arrivalTime)
 
     const optionByCode = new Map<string, InternalMatrixOption>()
+    let defaultLowestPkr: number | null = null
     for (const opt of entryOptions) {
+      const p = opt.publicDto.lowestPositivePricePkr
+      if (p !== null && p > 0 && (defaultLowestPkr === null || p < defaultLowestPkr)) {
+        defaultLowestPkr = p
+      }
       optionByCode.set(opt.publicDto.optionCode, opt)
-      if (opt.legacyPkgCode) {
+      if (opt.legacyPkgCode && !optionByCode.has(opt.legacyPkgCode)) {
         optionByCode.set(opt.legacyPkgCode, opt)
+      }
+      if (opt.aliases) {
+        for (const alias of opt.aliases) {
+          const cleanAlias = alias.trim()
+          if (cleanAlias && !optionByCode.has(cleanAlias)) {
+            optionByCode.set(cleanAlias, opt)
+          }
+        }
+      }
+    }
+
+    // Legacy "LEAD-OPTION" / "lead" codes are accepted ONLY for the sole base fallback
+    // option on a non-matrix manual package (never silently swapping hotels on a matrix package).
+    const isSoleBaseFallbackPackage =
+      sharedSyncMatrixOptions === null &&
+      multiOpts.length === 0 &&
+      entryOptions.length === 1
+    if (isSoleBaseFallbackPackage) {
+      const soleBaseOpt = entryOptions[0]!
+      const baseCode = buildOptionCode(pkg.id, "base")
+      if (!optionByCode.has(baseCode)) {
+        optionByCode.set(baseCode, soleBaseOpt)
+      }
+      if (!pkg.vendorExternalRef) {
+        if (!optionByCode.has("LEAD-OPTION")) {
+          optionByCode.set("LEAD-OPTION", soleBaseOpt)
+        }
+        if (!optionByCode.has("lead")) {
+          optionByCode.set("lead", soleBaseOpt)
+        }
+        const legacyLeadHash = buildOptionCode(pkg.id, "lead")
+        if (!optionByCode.has(legacyLeadHash)) {
+          optionByCode.set(legacyLeadHash, soleBaseOpt)
+        }
       }
     }
 
     const seatsRemaining = dep
       ? Math.max(0, dep.totalSeats - dep.bookedSeats)
-      : 50
-    const totalSeats = dep ? dep.totalSeats : 50
+      : pkg.packageMode === "land_only"
+        ? 50
+        : 0
+    const totalSeats = dep ? dep.totalSeats : pkg.packageMode === "land_only" ? 50 : 0
     const departureStatus: PublicFlightGroupCardDto["departureStatus"] = dep
       ? dep.status === "closed"
         ? "sold_out"
         : dep.status
-      : "land_only"
+      : pkg.packageMode === "land_only"
+        ? "land_only"
+        : "sold_out"
 
-    const rawBatchCode = dep?.batchCode ?? null
-    const safeBatchCode =
-      rawBatchCode && /^(?:sar|upk|tfc|saer|upsky)-/i.test(rawBatchCode)
-        ? `ART-UF-${crypto
-            .createHash("sha256")
-            .update(dep?.id ?? pkg.id)
-            .digest("hex")
-            .slice(0, 8)
-            .toUpperCase()}`
-        : rawBatchCode
+    const safeBatchCode = dep?.batchCode
+      ? maskPublicVendorCode(dep.batchCode) || null
+      : null
 
     const fallbackAirlineNameRaw =
       pkg.packageMode === "land_only"
@@ -1543,6 +2251,26 @@ function buildPackageFlightEntries(params: {
     const safeFallbackAirlineName = fallbackAirlineNameRaw
       ? sanitizeVendorFreeText(fallbackAirlineNameRaw) || fallbackAirlineNameRaw
       : null
+
+    const outboundFlightNumber =
+      dep?.outboundFlightNumber ??
+      toTrimmedStringOrNull(syncOutbound?.flightNumber)
+    const outboundDate =
+      dep?.departureDate ?? toTrimmedStringOrNull(syncOutbound?.departureDate)
+    const returnFlightNumber =
+      dep?.returnFlightNumber ??
+      toTrimmedStringOrNull(syncReturn?.flightNumber)
+    const returnDate =
+      dep?.returnDate ?? toTrimmedStringOrNull(syncReturn?.departureDate)
+
+    const canonicalFlightKey = computeCanonicalFlightKey({
+      packageMode: pkg.packageMode,
+      gatewayCode,
+      outboundDate,
+      returnDate,
+      outboundFlightNumber,
+      durationDays: pkg.durationDays,
+    })
 
     entries.push({
       cardBase: {
@@ -1568,19 +2296,17 @@ function buildPackageFlightEntries(params: {
             ? null
             : toTrimmedStringOrNull(syncPayload?.airlineIataCode)),
         airlineLogoUrl: airline?.logoUrl ?? null,
-        outboundFlightNumber:
-          dep?.outboundFlightNumber ??
-          toTrimmedStringOrNull(syncOutbound?.flightNumber),
-        outboundDate: dep?.departureDate ?? null,
+        outboundFlightNumber,
+        outboundDate,
         outboundDepartureTime,
         outboundArrivalTime,
         outboundTimeWindow: classifyTimeWindow(outboundDepartureTime),
-        returnFlightNumber:
-          dep?.returnFlightNumber ??
-          toTrimmedStringOrNull(syncReturn?.flightNumber),
-        returnDate: dep?.returnDate ?? null,
+        outboundArrivesNextDay: syncOutbound?.arrivesNextDay === true,
+        returnFlightNumber,
+        returnDate,
         returnDepartureTime,
         returnArrivalTime,
+        returnArrivesNextDay: syncReturn?.arrivesNextDay === true,
         baggageAllowance:
           dep?.baggageAllowance ??
           toTrimmedStringOrNull(syncOutbound?.baggage) ??
@@ -1596,6 +2322,9 @@ function buildPackageFlightEntries(params: {
         includesVisa: pkg.includesVisa,
         includesTransport: pkg.includesTransport,
         includesZiyarat: pkg.includesZiyarat,
+        giftedInclusions: safeGiftedInclusions,
+        ...(canonicalFlightKey ? { canonicalFlightKey } : {}),
+        contributingPackageIds: [pkg.id],
         totalOptionsCount: entryOptions.length,
         infantPricePkr: toNonNegInt(pkg.infantPricePkr),
         isFeatured: pkg.isFeatured,
@@ -1603,18 +2332,28 @@ function buildPackageFlightEntries(params: {
       supplierId: pkg.supplierId ?? null,
       airlineId: pkg.airlineId ?? null,
       departureCityId: dep?.departureCityId ?? null,
+      isCurated,
+      sortOrder: pkg.sortOrder,
+      defaultLowestPkr,
       options: entryOptions,
       optionByCode,
     })
   }
 
   if (pkgDepartures.length > 0) {
-    for (const dep of pkgDepartures) {
-      const entryOptions =
-        sharedSyncMatrixOptions ?? buildLeadAndManualOptions(dep)
+    for (let dIdx = 0; dIdx < pkgDepartures.length; dIdx += 1) {
+      const dep = pkgDepartures[dIdx]!
+      const entryOptions = sharedSyncMatrixOptions
+        ? dIdx === 0
+          ? sharedSyncMatrixOptions
+          : sharedSyncMatrixOptions.map((o) => ({
+              ...o,
+              publicDto: { ...o.publicDto, sourceDepartureId: dep.id },
+            }))
+        : buildLeadAndManualOptions(dep)
       buildEntry(dep, entryOptions)
     }
-  } else if (pkg.packageMode === "land_only") {
+  } else if (pkg.packageMode === "land_only" || allowZeroDepartures) {
     const entryOptions =
       sharedSyncMatrixOptions ?? buildLeadAndManualOptions(null)
     buildEntry(null, entryOptions)
@@ -1650,35 +2389,16 @@ function materializeBoardOptionDto(
 ): PublicFlightHotelOptionDto {
   const makkah = opt.makkah
   const madinah = opt.madinah
-  return {
+  return buildHydratedPublicOptionDto({
     optionCode: buildOptionCode(opt.packageId, opt.rawRef),
     title: madinah ? `${makkah.name} & ${madinah.name}` : makkah.name,
     makkahNights: opt.makkahNights,
     madinahNights: opt.madinahNights,
-    makkahHotelName: makkah.name,
-    makkahStars: makkah.stars,
-    makkahDistanceMeters: makkah.distanceMeters,
-    makkahDistanceLabel: formatVendorHotelDistanceLabel(
-      makkah.distanceMeters,
-      makkah.isShuttle,
-      makkah.road
-    ),
-    makkahDistanceBand: makkah.distanceBand,
-    makkahRoad: makkah.road,
-    makkahIsShuttle: makkah.isShuttle,
-    madinahHotelName: madinah?.name ?? null,
-    madinahStars: madinah?.stars ?? null,
-    madinahDistanceMeters: madinah?.distanceMeters ?? null,
-    madinahDistanceLabel: madinah
-      ? formatVendorHotelDistanceLabel(
-          madinah.distanceMeters,
-          madinah.isShuttle,
-          madinah.road
-        )
-      : null,
-    madinahDistanceBand: madinah?.distanceBand ?? null,
-    madinahRoad: madinah?.road ?? null,
-    madinahIsShuttle: madinah?.isShuttle ?? false,
+    makkahEntry: makkah,
+    madinahEntry: madinah,
+    orSimilar: opt.orSimilar,
+    sourcePackageId: opt.packageId,
+    sourceDepartureId: opt.departureId,
     sharingPricePkr: opt.sharingPricePkr,
     quintPricePkr: opt.quintPricePkr,
     quadPricePkr: opt.quadPricePkr,
@@ -1688,7 +2408,7 @@ function materializeBoardOptionDto(
     infantPricePkr: opt.infantPricePkr,
     lowestPositivePricePkr: opt.lowestPositivePricePkr,
     lowestPositiveRoomType: opt.lowestPositiveRoomType,
-  }
+  })
 }
 
 function getBoardOptionPriceForRoom(
@@ -1723,7 +2443,10 @@ function capBoardOptionsPreservingUniqueHotels(
     const pa = a.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER
     const pb = b.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER
     if (pa !== pb) return pa - pb
-    return (a.makkah.distanceMeters ?? 999_999) - (b.makkah.distanceMeters ?? 999_999)
+    return (
+      (a.makkah.distanceMeters ?? 999_999) -
+      (b.makkah.distanceMeters ?? 999_999)
+    )
   })
 
   const picked: BoardMatrixOption[] = []
@@ -1758,6 +2481,7 @@ function capBoardOptionsPreservingUniqueHotels(
 
 function buildBoardOptionsFromCompactSync(params: {
   packageId: string
+  departureId: string | null
   syncPayload: RawSyncPackagePayloadShape
   fallbackMakkahNights: number
   fallbackMadinahNights: number
@@ -1765,9 +2489,12 @@ function buildBoardOptionsFromCompactSync(params: {
   markupValue: number
   fallbackInfantPkr: number
   hotelsByKey: Map<string, HotelEntry>
+  lookup?: CanonicalHotelLookupMaps
+  commissionDeltaPkr?: number
 }): { options: BoardMatrixOption[]; totalDeclaredCount: number } | null {
   const {
     packageId,
+    departureId,
     syncPayload,
     fallbackMakkahNights,
     fallbackMadinahNights,
@@ -1775,6 +2502,8 @@ function buildBoardOptionsFromCompactSync(params: {
     markupValue,
     fallbackInfantPkr,
     hotelsByKey,
+    lookup,
+    commissionDeltaPkr = 0,
   } = params
 
   if (
@@ -1784,13 +2513,13 @@ function buildBoardOptionsFromCompactSync(params: {
   ) {
     const rawHotels = syncPayload.compactHotels as CompactHotelTuple[]
     const rawTuples = syncPayload.compactOptions as CompactHotelOptionTuple[]
-    const makkahDict = new Map<number, HotelEntry>()
-    const madinahDict = new Map<number, HotelEntry>()
+    const makkahDict = new Map<number, { entry: HotelEntry; orSimilar: boolean }>()
+    const madinahDict = new Map<number, { entry: HotelEntry; orSimilar: boolean }>()
 
     const resolveDictHotel = (
       idx: number,
       city: "makkah" | "madinah"
-    ): HotelEntry | null => {
+    ): { entry: HotelEntry; orSimilar: boolean } | null => {
       if (idx < 0 || idx >= rawHotels.length) return null
       const targetMap = city === "makkah" ? makkahDict : madinahDict
       const hit = targetMap.get(idx)
@@ -1809,16 +2538,26 @@ function buildBoardOptionsFromCompactSync(params: {
           : null
       const isShuttle = tuple[3] === 1
       const road = typeof tuple[4] === "string" ? tuple[4].trim() || null : null
-      const entry = registerHotelEntry(hotelsByKey, {
-        name,
+      const canonical = getMemoizedCanonicalHotel(
         city,
-        stars,
-        distanceMeters,
-        road,
-        isShuttle,
-      })
-      targetMap.set(idx, entry)
-      return entry
+        name,
+        lookup?.canonicalMemo
+      )
+      const entry = registerHotelEntry(
+        hotelsByKey,
+        {
+          name,
+          city,
+          stars,
+          distanceMeters,
+          road,
+          isShuttle,
+        },
+        lookup
+      )
+      const wrapped = { entry, orSimilar: canonical.orSimilar }
+      targetMap.set(idx, wrapped)
+      return wrapped
     }
 
     const built: BoardMatrixOption[] = []
@@ -1826,9 +2565,10 @@ function buildBoardOptionsFromCompactSync(params: {
     for (let i = 0; i < rawTuples.length; i += 1) {
       const tuple = rawTuples[i]
       if (!Array.isArray(tuple) || tuple.length < 12) continue
-      const makkah = resolveDictHotel(tuple[1], "makkah")
-      if (!makkah) continue
-      const madinah = tuple[2] >= 0 ? resolveDictHotel(tuple[2], "madinah") : null
+      const makkahResolved = resolveDictHotel(tuple[1], "makkah")
+      if (!makkahResolved) continue
+      const madinahResolved =
+        tuple[2] >= 0 ? resolveDictHotel(tuple[2], "madinah") : null
 
       const rawRef =
         typeof tuple[0] === "string" && tuple[0].trim()
@@ -1838,27 +2578,27 @@ function buildBoardOptionsFromCompactSync(params: {
       seenRefs.add(rawRef)
 
       const sharingPricePkr = computeVendorRetailPricePkr(
-        toPositiveIntOrNull(tuple[5]),
+        adjustMatrixBedNetPkr(toPositiveIntOrNull(tuple[5]), commissionDeltaPkr),
         markupMode,
         markupValue
       )
       const quintPricePkr = computeVendorRetailPricePkr(
-        toPositiveIntOrNull(tuple[6]),
+        adjustMatrixBedNetPkr(toPositiveIntOrNull(tuple[6]), commissionDeltaPkr),
         markupMode,
         markupValue
       )
       const quadPricePkr = computeVendorRetailPricePkr(
-        toPositiveIntOrNull(tuple[7]),
+        adjustMatrixBedNetPkr(toPositiveIntOrNull(tuple[7]), commissionDeltaPkr),
         markupMode,
         markupValue
       )
       const triplePricePkr = computeVendorRetailPricePkr(
-        toPositiveIntOrNull(tuple[8]),
+        adjustMatrixBedNetPkr(toPositiveIntOrNull(tuple[8]), commissionDeltaPkr),
         markupMode,
         markupValue
       )
       const doublePricePkr = computeVendorRetailPricePkr(
-        toPositiveIntOrNull(tuple[9]),
+        adjustMatrixBedNetPkr(toPositiveIntOrNull(tuple[9]), commissionDeltaPkr),
         markupMode,
         markupValue
       )
@@ -1870,7 +2610,11 @@ function buildBoardOptionsFromCompactSync(params: {
       const netInfant = toPositiveIntOrNull(tuple[11])
       const infantPricePkr =
         netInfant !== null && netInfant > 0
-          ? computeVendorInfantRetailPricePkr(netInfant, markupMode, markupValue)
+          ? computeVendorInfantRetailPricePkr(
+              netInfant,
+              markupMode,
+              markupValue
+            )
           : fallbackInfantPkr
 
       const { lowestPositivePricePkr, lowestPositiveRoomType } =
@@ -1884,9 +2628,10 @@ function buildBoardOptionsFromCompactSync(params: {
 
       built.push({
         packageId,
+        departureId,
         rawRef,
-        makkah,
-        madinah,
+        makkah: makkahResolved.entry,
+        madinah: madinahResolved?.entry ?? null,
         makkahNights:
           typeof tuple[3] === "number" && tuple[3] >= 0
             ? Math.round(tuple[3])
@@ -1895,6 +2640,9 @@ function buildBoardOptionsFromCompactSync(params: {
           typeof tuple[4] === "number" && tuple[4] >= 0
             ? Math.round(tuple[4])
             : fallbackMadinahNights,
+        orSimilar: Boolean(
+          makkahResolved.orSimilar || madinahResolved?.orSimilar
+        ),
         sharingPricePkr,
         quintPricePkr,
         quadPricePkr,
@@ -1932,66 +2680,110 @@ function buildBoardOptionsFromCompactSync(params: {
   for (let i = 0; i < expanded.length; i += 1) {
     const rawOpt = expanded[i]!
     const rawMakkah = rawOpt.makkahHotel
-    if (!rawMakkah || typeof rawMakkah.name !== "string" || !rawMakkah.name.trim()) {
+    if (
+      !rawMakkah ||
+      typeof rawMakkah.name !== "string" ||
+      !rawMakkah.name.trim()
+    ) {
       continue
     }
     const rawRef = toTrimmedStringOrNull(rawOpt.optionRef) ?? `opt-${i}`
     if (seenRefs.has(rawRef)) continue
     seenRefs.add(rawRef)
 
-    const makkah = registerHotelEntry(hotelsByKey, {
-      name: rawMakkah.name,
-      city: "makkah",
-      stars: normalizeHotelStarRating(rawMakkah.stars),
-      distanceMeters:
-        typeof rawMakkah.distanceMeters === "number" &&
-        Number.isFinite(rawMakkah.distanceMeters)
-          ? Math.max(0, Math.round(rawMakkah.distanceMeters))
-          : null,
-      road: rawMakkah.road ?? null,
-      isShuttle: rawMakkah.isShuttle === true,
-    })
+    const mCanonical = getMemoizedCanonicalHotel(
+      "makkah",
+      rawMakkah.name,
+      lookup?.canonicalMemo
+    )
+    const makkah = registerHotelEntry(
+      hotelsByKey,
+      {
+        name: rawMakkah.name,
+        city: "makkah",
+        stars: normalizeHotelStarRating(rawMakkah.stars),
+        distanceMeters:
+          typeof rawMakkah.distanceMeters === "number" &&
+          Number.isFinite(rawMakkah.distanceMeters)
+            ? Math.max(0, Math.round(rawMakkah.distanceMeters))
+            : null,
+        road: rawMakkah.road ?? null,
+        isShuttle: rawMakkah.isShuttle === true,
+        rawGoogleMapsUrl: rawMakkah.googleMapsUrl ?? null,
+      },
+      lookup
+    )
 
     const rawMadinah = rawOpt.madinahHotel
-    const madinah =
+    const dCanonical =
       rawMadinah && typeof rawMadinah.name === "string" && rawMadinah.name.trim()
-        ? registerHotelEntry(hotelsByKey, {
-            name: rawMadinah.name,
-            city: "madinah",
-            stars: normalizeHotelStarRating(rawMadinah.stars),
-            distanceMeters:
-              typeof rawMadinah.distanceMeters === "number" &&
-              Number.isFinite(rawMadinah.distanceMeters)
-                ? Math.max(0, Math.round(rawMadinah.distanceMeters))
-                : null,
-            road: rawMadinah.road ?? null,
-            isShuttle: rawMadinah.isShuttle === true,
-          })
+        ? getMemoizedCanonicalHotel(
+            "madinah",
+            rawMadinah.name,
+            lookup?.canonicalMemo
+          )
+        : null
+    const madinah =
+      rawMadinah &&
+      typeof rawMadinah.name === "string" &&
+      rawMadinah.name.trim()
+        ? registerHotelEntry(
+            hotelsByKey,
+            {
+              name: rawMadinah.name,
+              city: "madinah",
+              stars: normalizeHotelStarRating(rawMadinah.stars),
+              distanceMeters:
+                typeof rawMadinah.distanceMeters === "number" &&
+                Number.isFinite(rawMadinah.distanceMeters)
+                  ? Math.max(0, Math.round(rawMadinah.distanceMeters))
+                  : null,
+              road: rawMadinah.road ?? null,
+              isShuttle: rawMadinah.isShuttle === true,
+              rawGoogleMapsUrl: rawMadinah.googleMapsUrl ?? null,
+            },
+            lookup
+          )
         : null
 
     const netObj = rawOpt.trueNetPkr
     const sharingPricePkr = computeVendorRetailPricePkr(
-      toPositiveIntOrNull(netObj.sharing),
+      adjustMatrixBedNetPkr(
+        toPositiveIntOrNull(netObj.sharing),
+        commissionDeltaPkr
+      ),
       markupMode,
       markupValue
     )
     const quintPricePkr = computeVendorRetailPricePkr(
-      toPositiveIntOrNull(netObj.quint),
+      adjustMatrixBedNetPkr(
+        toPositiveIntOrNull(netObj.quint),
+        commissionDeltaPkr
+      ),
       markupMode,
       markupValue
     )
     const quadPricePkr = computeVendorRetailPricePkr(
-      toPositiveIntOrNull(netObj.quad),
+      adjustMatrixBedNetPkr(
+        toPositiveIntOrNull(netObj.quad),
+        commissionDeltaPkr
+      ),
       markupMode,
       markupValue
     )
     const triplePricePkr = computeVendorRetailPricePkr(
-      toPositiveIntOrNull(netObj.triple),
+      adjustMatrixBedNetPkr(
+        toPositiveIntOrNull(netObj.triple),
+        commissionDeltaPkr
+      ),
       markupMode,
       markupValue
     )
     const doublePricePkr = computeVendorRetailPricePkr(
-      toPositiveIntOrNull(netObj.double),
+      adjustMatrixBedNetPkr(
+        toPositiveIntOrNull(netObj.double),
+        commissionDeltaPkr
+      ),
       markupMode,
       markupValue
     )
@@ -2017,6 +2809,7 @@ function buildBoardOptionsFromCompactSync(params: {
 
     built.push({
       packageId,
+      departureId,
       rawRef,
       makkah,
       madinah,
@@ -2028,6 +2821,12 @@ function buildBoardOptionsFromCompactSync(params: {
         typeof rawOpt.madinahNights === "number" && rawOpt.madinahNights >= 0
           ? Math.round(rawOpt.madinahNights)
           : fallbackMadinahNights,
+      orSimilar: Boolean(
+        rawMakkah.orSimilar === true ||
+          rawMadinah?.orSimilar === true ||
+          mCanonical.orSimilar ||
+          dCanonical?.orSimilar
+      ),
       sharingPricePkr,
       quintPricePkr,
       quadPricePkr,
@@ -2057,6 +2856,63 @@ function buildBoardOptionsFromCompactSync(params: {
   }
 }
 
+function summarizeBoardOptionsMetrics(entryOptions: readonly BoardMatrixOption[]): {
+  uniqueMakkahHotels: HotelEntry[]
+  uniqueMadinahHotels: HotelEntry[]
+  defaultPreviewOption: PublicFlightHotelOptionDto | null
+  defaultLowestPkr: number | null
+  defaultLowestRoomType: UmrahRoomOccupancyKey | null
+  defaultClosestMakkahMeters: number | null
+} {
+  let bestOpt: BoardMatrixOption | null = null
+  let bestSortKey = Number.MAX_SAFE_INTEGER
+  let defaultLowestPkr: number | null = null
+  let defaultLowestRoomType: UmrahRoomOccupancyKey | null = null
+  let defaultClosestMakkahMeters: number | null = null
+  const uniqueMakkahMap = new Map<string, HotelEntry>()
+  const uniqueMadinahMap = new Map<string, HotelEntry>()
+
+  for (const opt of entryOptions) {
+    uniqueMakkahMap.set(opt.makkah.key, opt.makkah)
+    if (opt.madinah) {
+      uniqueMadinahMap.set(opt.madinah.key, opt.madinah)
+    }
+    if (opt.makkah.distanceMeters !== null) {
+      if (
+        defaultClosestMakkahMeters === null ||
+        opt.makkah.distanceMeters < defaultClosestMakkahMeters
+      ) {
+        defaultClosestMakkahMeters = opt.makkah.distanceMeters
+      }
+    }
+    const optPrice = opt.lowestPositivePricePkr
+    const score = optPrice ?? Number.MAX_SAFE_INTEGER
+    if (
+      bestOpt === null ||
+      score < bestSortKey ||
+      (score === bestSortKey &&
+        (opt.makkah.distanceMeters ?? 999_999) <
+          (bestOpt.makkah.distanceMeters ?? 999_999))
+    ) {
+      bestSortKey = score
+      bestOpt = opt
+      if (optPrice !== null && optPrice > 0) {
+        defaultLowestPkr = optPrice
+        defaultLowestRoomType = opt.lowestPositiveRoomType
+      }
+    }
+  }
+
+  return {
+    uniqueMakkahHotels: Array.from(uniqueMakkahMap.values()),
+    uniqueMadinahHotels: Array.from(uniqueMadinahMap.values()),
+    defaultPreviewOption: bestOpt ? materializeBoardOptionDto(bestOpt) : null,
+    defaultLowestPkr,
+    defaultLowestRoomType,
+    defaultClosestMakkahMeters,
+  }
+}
+
 function buildBoardPackageFlightEntries(params: {
   pkg: SlimMatrixPackageRow
   pkgDepartures: readonly SlimMatrixDepartureRow[]
@@ -2066,6 +2922,7 @@ function buildBoardPackageFlightEntries(params: {
   cityById: ReadonlyMap<string, SlimMatrixCityRow>
   hotelById: ReadonlyMap<string, HotelEntry>
   hotelsByKey: Map<string, HotelEntry>
+  lookup?: CanonicalHotelLookupMaps
 }): BoardFlightEntry[] {
   const {
     pkg,
@@ -2076,6 +2933,7 @@ function buildBoardPackageFlightEntries(params: {
     cityById,
     hotelById,
     hotelsByKey,
+    lookup,
   } = params
 
   if (pkgDepartures.length === 0 && pkg.packageMode !== "land_only") {
@@ -2085,6 +2943,10 @@ function buildBoardPackageFlightEntries(params: {
   const markupMode: MarkupMode =
     pkg.markupMode ?? supplier?.umrahMarkupMode ?? "fixed_pkr"
   const markupValue = pkg.markupValue ?? supplier?.umrahMarkupValue ?? 0
+  const commissionDeltaPkr = computeMatrixOptionCommissionDeltaPkr(
+    supplier,
+    syncPayload
+  )
 
   const multiOpts = parseMultiHotelOptionsJsonb(pkg.multiHotelOptions)
   const hasManualMultiOptions = multiOpts.length > 0
@@ -2093,6 +2955,7 @@ function buildBoardPackageFlightEntries(params: {
     !hasManualMultiOptions && syncPayload
       ? buildBoardOptionsFromCompactSync({
           packageId: pkg.id,
+          departureId: pkgDepartures[0]?.id ?? null,
           syncPayload,
           fallbackMakkahNights: pkg.makkahNights,
           fallbackMadinahNights: pkg.madinahNights,
@@ -2100,6 +2963,8 @@ function buildBoardPackageFlightEntries(params: {
           markupValue,
           fallbackInfantPkr: toNonNegInt(pkg.infantPricePkr),
           hotelsByKey,
+          lookup,
+          commissionDeltaPkr,
         })
       : null
 
@@ -2107,6 +2972,7 @@ function buildBoardPackageFlightEntries(params: {
     depOverride?: SlimMatrixDepartureRow | null
   ): BoardMatrixOption[] => {
     const result: BoardMatrixOption[] = []
+    const depId = depOverride?.id ?? null
     const makkahFromRel = pkg.makkahHotelId
       ? (hotelById.get(pkg.makkahHotelId) ?? null)
       : null
@@ -2146,41 +3012,63 @@ function buildBoardPackageFlightEntries(params: {
     const makkahRoad =
       makkahFromRel?.road ?? toTrimmedStringOrNull(syncMakkah?.road)
 
-    const makkahEntry = registerHotelEntry(hotelsByKey, {
-      name: makkahName,
-      city: "makkah",
-      stars: makkahStars,
-      distanceMeters: makkahMeters,
-      road: makkahRoad,
-      isShuttle: makkahShuttle,
-    })
+    const makkahCanonical = getMemoizedCanonicalHotel(
+      "makkah",
+      makkahName,
+      lookup?.canonicalMemo
+    )
+    const makkahEntry = registerHotelEntry(
+      hotelsByKey,
+      {
+        name: makkahName,
+        city: "makkah",
+        stars: makkahStars,
+        distanceMeters: makkahMeters,
+        road: makkahRoad,
+        isShuttle: makkahShuttle,
+        explicitHotelId: pkg.makkahHotelId,
+        rawGoogleMapsUrl: toTrimmedStringOrNull(syncMakkah?.googleMapsUrl),
+      },
+      lookup
+    )
 
     const madinahName =
       madinahFromRel?.name ??
       toTrimmedStringOrNull(pkg.madinahHotelNameSnapshot) ??
       toTrimmedStringOrNull(syncMadinah?.name)
+    const madinahCanonical = madinahName
+      ? getMemoizedCanonicalHotel("madinah", madinahName, lookup?.canonicalMemo)
+      : null
     const madinahEntry = madinahName
-      ? registerHotelEntry(hotelsByKey, {
-          name: madinahName,
-          city: "madinah",
-          stars:
-            madinahFromRel?.stars ??
-            normalizeHotelStarRating(pkg.madinahStars) ??
-            normalizeHotelStarRating(
-              typeof syncMadinah?.stars === "number" ? syncMadinah.stars : null
-            ),
-          distanceMeters:
-            madinahFromRel?.distanceMeters ??
-            pkg.madinahDistanceMeters ??
-            (typeof syncMadinah?.distanceMeters === "number"
-              ? Math.round(syncMadinah.distanceMeters)
-              : null),
-          road:
-            madinahFromRel?.road ?? toTrimmedStringOrNull(syncMadinah?.road),
-          isShuttle:
-            madinahFromRel?.isShuttle ??
-            Boolean(pkg.madinahIsShuttle || syncMadinah?.isShuttle === true),
-        })
+      ? registerHotelEntry(
+          hotelsByKey,
+          {
+            name: madinahName,
+            city: "madinah",
+            stars:
+              madinahFromRel?.stars ??
+              normalizeHotelStarRating(pkg.madinahStars) ??
+              normalizeHotelStarRating(
+                typeof syncMadinah?.stars === "number"
+                  ? syncMadinah.stars
+                  : null
+              ),
+            distanceMeters:
+              madinahFromRel?.distanceMeters ??
+              pkg.madinahDistanceMeters ??
+              (typeof syncMadinah?.distanceMeters === "number"
+                ? Math.round(syncMadinah.distanceMeters)
+                : null),
+            road:
+              madinahFromRel?.road ?? toTrimmedStringOrNull(syncMadinah?.road),
+            isShuttle:
+              madinahFromRel?.isShuttle ??
+              Boolean(pkg.madinahIsShuttle || syncMadinah?.isShuttle === true),
+            explicitHotelId: pkg.madinahHotelId,
+            rawGoogleMapsUrl: toTrimmedStringOrNull(syncMadinah?.googleMapsUrl),
+          },
+          lookup
+        )
       : null
 
     const sharingPricePkr = toNonNegInt(
@@ -2212,11 +3100,18 @@ function buildBoardPackageFlightEntries(params: {
 
     result.push({
       packageId: pkg.id,
-      rawRef: pkg.vendorExternalRef || "lead",
+      departureId: depId,
+      rawRef: pkg.vendorExternalRef ?? "base",
       makkah: makkahEntry,
       madinah: madinahEntry,
       makkahNights: pkg.makkahNights,
       madinahNights: pkg.madinahNights,
+      orSimilar: Boolean(
+        syncMakkah?.orSimilar === true ||
+          syncMadinah?.orSimilar === true ||
+          makkahCanonical.orSimilar ||
+          madinahCanonical?.orSimilar
+      ),
       sharingPricePkr,
       quintPricePkr,
       quadPricePkr,
@@ -2237,14 +3132,23 @@ function buildBoardPackageFlightEntries(params: {
       const mKnown = hotelsByKey.get(
         `makkah::${opt.makkahHotelName.trim().toLowerCase()}`
       )
-      const mEntry = registerHotelEntry(hotelsByKey, {
-        name: opt.makkahHotelName,
-        city: "makkah",
-        stars: mKnown?.stars ?? null,
-        distanceMeters: mKnown?.distanceMeters ?? mMeters,
-        road: mKnown?.road ?? null,
-        isShuttle: mKnown?.isShuttle ?? mShuttle,
-      })
+      const mCanonical = getMemoizedCanonicalHotel(
+        "makkah",
+        opt.makkahHotelName,
+        lookup?.canonicalMemo
+      )
+      const mEntry = registerHotelEntry(
+        hotelsByKey,
+        {
+          name: opt.makkahHotelName,
+          city: "makkah",
+          stars: mKnown?.stars ?? null,
+          distanceMeters: mKnown?.distanceMeters ?? mMeters,
+          road: mKnown?.road ?? null,
+          isShuttle: mKnown?.isShuttle ?? mShuttle,
+        },
+        lookup
+      )
 
       const dShuttle = Boolean(
         opt.madinahShuttle || /shuttle/i.test(opt.madinahDistance)
@@ -2255,15 +3159,26 @@ function buildBoardPackageFlightEntries(params: {
             `madinah::${opt.madinahHotelName.trim().toLowerCase()}`
           )
         : undefined
+      const dCanonical = opt.madinahHotelName
+        ? getMemoizedCanonicalHotel(
+            "madinah",
+            opt.madinahHotelName,
+            lookup?.canonicalMemo
+          )
+        : null
       const dEntry = opt.madinahHotelName
-        ? registerHotelEntry(hotelsByKey, {
-            name: opt.madinahHotelName,
-            city: "madinah",
-            stars: dKnown?.stars ?? null,
-            distanceMeters: dKnown?.distanceMeters ?? dMeters,
-            road: dKnown?.road ?? null,
-            isShuttle: dKnown?.isShuttle ?? dShuttle,
-          })
+        ? registerHotelEntry(
+            hotelsByKey,
+            {
+              name: opt.madinahHotelName,
+              city: "madinah",
+              stars: dKnown?.stars ?? null,
+              distanceMeters: dKnown?.distanceMeters ?? dMeters,
+              road: dKnown?.road ?? null,
+              isShuttle: dKnown?.isShuttle ?? dShuttle,
+            },
+            lookup
+          )
         : null
 
       const optSharing = toNonNegInt(opt.sharingPricePkr)
@@ -2281,11 +3196,13 @@ function buildBoardPackageFlightEntries(params: {
 
       result.push({
         packageId: pkg.id,
+        departureId: depId,
         rawRef: opt.vendorExternalRef || opt.pkgCode || `multi-${i}`,
         makkah: mEntry,
         madinah: dEntry,
         makkahNights: pkg.makkahNights,
         madinahNights: pkg.madinahNights,
+        orSimilar: Boolean(mCanonical.orSimilar || dCanonical?.orSimilar),
         sharingPricePkr: optSharing,
         quintPricePkr: optQuint,
         quadPricePkr: optQuad,
@@ -2302,6 +3219,11 @@ function buildBoardPackageFlightEntries(params: {
   }
 
   const entries: BoardFlightEntry[] = []
+  const isCurated = Boolean(pkg.isCuratedInStudio) || !pkg.vendorExternalRef
+  const safeGiftedInclusions = sanitizeCardGiftedInclusions(
+    pkg.giftedInclusions,
+    syncPayload?.giftedInclusions
+  )
 
   const buildEntry = (
     dep: SlimMatrixDepartureRow | null,
@@ -2370,16 +3292,9 @@ function buildBoardPackageFlightEntries(params: {
         : dep.status
       : "land_only"
 
-    const rawBatchCode = dep?.batchCode ?? null
-    const safeBatchCode =
-      rawBatchCode && /^(?:sar|upk|tfc|saer|upsky)-/i.test(rawBatchCode)
-        ? `ART-UF-${crypto
-            .createHash("sha256")
-            .update(dep?.id ?? pkg.id)
-            .digest("hex")
-            .slice(0, 8)
-            .toUpperCase()}`
-        : rawBatchCode
+    const safeBatchCode = dep?.batchCode
+      ? maskPublicVendorCode(dep.batchCode) || null
+      : null
 
     const fallbackAirlineNameRaw =
       pkg.packageMode === "land_only"
@@ -2389,45 +3304,25 @@ function buildBoardPackageFlightEntries(params: {
       ? sanitizeVendorFreeText(fallbackAirlineNameRaw) || fallbackAirlineNameRaw
       : null
 
-    let bestOpt: BoardMatrixOption | null = null
-    let bestSortKey = Number.MAX_SAFE_INTEGER
-    let defaultLowestPkr: number | null = null
-    let defaultLowestRoomType: UmrahRoomOccupancyKey | null = null
-    let defaultClosestMakkahMeters: number | null = null
-    const uniqueMakkahMap = new Map<string, HotelEntry>()
-    const uniqueMadinahMap = new Map<string, HotelEntry>()
+    const outboundFlightNumber =
+      dep?.outboundFlightNumber ??
+      toTrimmedStringOrNull(syncOutbound?.flightNumber)
+    const outboundDate = dep?.departureDate ?? null
+    const returnFlightNumber =
+      dep?.returnFlightNumber ??
+      toTrimmedStringOrNull(syncReturn?.flightNumber)
+    const returnDate = dep?.returnDate ?? null
 
-    for (const opt of entryOptions) {
-      uniqueMakkahMap.set(opt.makkah.key, opt.makkah)
-      if (opt.madinah) {
-        uniqueMadinahMap.set(opt.madinah.key, opt.madinah)
-      }
-      if (opt.makkah.distanceMeters !== null) {
-        if (
-          defaultClosestMakkahMeters === null ||
-          opt.makkah.distanceMeters < defaultClosestMakkahMeters
-        ) {
-          defaultClosestMakkahMeters = opt.makkah.distanceMeters
-        }
-      }
-      const optPrice = opt.lowestPositivePricePkr
-      const score = optPrice ?? Number.MAX_SAFE_INTEGER
-      if (
-        bestOpt === null ||
-        score < bestSortKey ||
-        (score === bestSortKey &&
-          (opt.makkah.distanceMeters ?? 999_999) <
-            (bestOpt.makkah.distanceMeters ?? 999_999))
-      ) {
-        bestSortKey = score
-        bestOpt = opt
-        if (optPrice !== null && optPrice > 0) {
-          defaultLowestPkr = optPrice
-          defaultLowestRoomType = opt.lowestPositiveRoomType
-        }
-      }
-    }
+    const canonicalFlightKey = computeCanonicalFlightKey({
+      packageMode: pkg.packageMode,
+      gatewayCode,
+      outboundDate,
+      returnDate,
+      outboundFlightNumber,
+      durationDays: pkg.durationDays,
+    })
 
+    const summary = summarizeBoardOptionsMetrics(entryOptions)
     const totalOptionsCount = Math.max(
       entryOptions.length,
       declaredOptionsCount
@@ -2457,19 +3352,17 @@ function buildBoardPackageFlightEntries(params: {
             ? null
             : toTrimmedStringOrNull(syncPayload?.airlineIataCode)),
         airlineLogoUrl: airline?.logoUrl ?? null,
-        outboundFlightNumber:
-          dep?.outboundFlightNumber ??
-          toTrimmedStringOrNull(syncOutbound?.flightNumber),
-        outboundDate: dep?.departureDate ?? null,
+        outboundFlightNumber,
+        outboundDate,
         outboundDepartureTime,
         outboundArrivalTime,
         outboundTimeWindow: classifyTimeWindow(outboundDepartureTime),
-        returnFlightNumber:
-          dep?.returnFlightNumber ??
-          toTrimmedStringOrNull(syncReturn?.flightNumber),
-        returnDate: dep?.returnDate ?? null,
+        outboundArrivesNextDay: syncOutbound?.arrivesNextDay === true,
+        returnFlightNumber,
+        returnDate,
         returnDepartureTime,
         returnArrivalTime,
+        returnArrivesNextDay: syncReturn?.arrivesNextDay === true,
         baggageAllowance:
           dep?.baggageAllowance ??
           toTrimmedStringOrNull(syncOutbound?.baggage) ??
@@ -2485,6 +3378,9 @@ function buildBoardPackageFlightEntries(params: {
         includesVisa: pkg.includesVisa,
         includesTransport: pkg.includesTransport,
         includesZiyarat: pkg.includesZiyarat,
+        giftedInclusions: safeGiftedInclusions,
+        ...(canonicalFlightKey ? { canonicalFlightKey } : {}),
+        contributingPackageIds: [pkg.id],
         totalOptionsCount,
         infantPricePkr: toNonNegInt(pkg.infantPricePkr),
         isFeatured: pkg.isFeatured,
@@ -2492,24 +3388,25 @@ function buildBoardPackageFlightEntries(params: {
       supplierId: pkg.supplierId ?? null,
       airlineId: pkg.airlineId ?? null,
       departureCityId: dep?.departureCityId ?? null,
+      isCurated,
+      sortOrder: pkg.sortOrder,
       options: entryOptions,
-      uniqueMakkahHotels: Array.from(uniqueMakkahMap.values()),
-      uniqueMadinahHotels: Array.from(uniqueMadinahMap.values()),
-      defaultPreviewOption: bestOpt ? materializeBoardOptionDto(bestOpt) : null,
-      defaultLowestPkr,
-      defaultLowestRoomType,
-      defaultClosestMakkahMeters,
+      ...summary,
     })
   }
 
   if (pkgDepartures.length > 0) {
-    for (const dep of pkgDepartures) {
+    for (let dIdx = 0; dIdx < pkgDepartures.length; dIdx += 1) {
+      const dep = pkgDepartures[dIdx]!
       if (syncBoardOptions) {
-        buildEntry(
-          dep,
-          syncBoardOptions.options,
-          syncBoardOptions.totalDeclaredCount
-        )
+        const depOpts =
+          dIdx === 0
+            ? syncBoardOptions.options
+            : syncBoardOptions.options.map((o) => ({
+                ...o,
+                departureId: dep.id,
+              }))
+        buildEntry(dep, depOpts, syncBoardOptions.totalDeclaredCount)
       } else {
         const manualOptions = buildLeadAndManualBoardOptions(dep)
         buildEntry(dep, manualOptions, manualOptions.length)
@@ -2531,12 +3428,271 @@ function buildBoardPackageFlightEntries(params: {
   return entries
 }
 
+function deduplicateCanonicalBoardFlights(
+  rawFlights: readonly BoardFlightEntry[]
+): {
+  flights: BoardFlightEntry[]
+  contributingPkgIdsByPkgAndKey: Map<string, string[]>
+  contributingPkgIdsBySlug: Map<string, string[]>
+} {
+  const groupByKey = new Map<string, BoardFlightEntry[]>()
+  const orderedItems: Array<
+    { kind: "single"; entry: BoardFlightEntry } | { kind: "group"; key: string }
+  > = []
+
+  for (const entry of rawFlights) {
+    const key = entry.cardBase.canonicalFlightKey
+    if (!key) {
+      orderedItems.push({ kind: "single", entry })
+      continue
+    }
+    const existing = groupByKey.get(key)
+    if (!existing) {
+      groupByKey.set(key, [entry])
+      orderedItems.push({ kind: "group", key })
+    } else {
+      existing.push(entry)
+    }
+  }
+
+  const flights: BoardFlightEntry[] = []
+  const contributingPkgIdsByPkgAndKey = new Map<string, string[]>()
+  const contributingPkgIdsBySlug = new Map<string, string[]>()
+
+  const registerContributors = (
+    group: readonly BoardFlightEntry[],
+    canonicalKey: string | undefined,
+    pkgIds: string[]
+  ): void => {
+    for (const member of group) {
+      if (canonicalKey) {
+        contributingPkgIdsByPkgAndKey.set(
+          `${member.cardBase.packageId}::${canonicalKey}`,
+          pkgIds
+        )
+      }
+      const slugKey = member.cardBase.slug.toLowerCase()
+      const prevSlugList = contributingPkgIdsBySlug.get(slugKey)
+      if (!prevSlugList) {
+        contributingPkgIdsBySlug.set(slugKey, pkgIds)
+      } else {
+        contributingPkgIdsBySlug.set(
+          slugKey,
+          Array.from(new Set([...prevSlugList, ...pkgIds]))
+        )
+      }
+    }
+  }
+
+  for (const item of orderedItems) {
+    if (item.kind === "single") {
+      const single = item.entry
+      const pkgIds = [single.cardBase.packageId]
+      single.cardBase.contributingPackageIds = pkgIds
+      flights.push(single)
+      registerContributors(
+        [single],
+        single.cardBase.canonicalFlightKey,
+        pkgIds
+      )
+      continue
+    }
+
+    const group = groupByKey.get(item.key)!
+    if (group.length === 1) {
+      const single = group[0]!
+      const pkgIds = [single.cardBase.packageId]
+      single.cardBase.contributingPackageIds = pkgIds
+      flights.push(single)
+      registerContributors([single], item.key, pkgIds)
+      continue
+    }
+
+    const sortedPrimary = [...group].sort((a, b) => {
+      const aSoldOut =
+        a.cardBase.departureStatus === "sold_out" ||
+        a.cardBase.seatsRemaining <= 0
+      const bSoldOut =
+        b.cardBase.departureStatus === "sold_out" ||
+        b.cardBase.seatsRemaining <= 0
+      if (aSoldOut !== bSoldOut) return aSoldOut ? 1 : -1
+
+      const pa = a.defaultLowestPkr ?? Number.MAX_SAFE_INTEGER
+      const pb = b.defaultLowestPkr ?? Number.MAX_SAFE_INTEGER
+      if (pa !== pb) return pa - pb
+
+      if (a.isCurated !== b.isCurated) return a.isCurated ? -1 : 1
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder
+      return a.cardBase.packageId.localeCompare(b.cardBase.packageId)
+    })
+
+    const primary = sortedPrimary[0]!
+    const seatsRemaining = Math.max(
+      ...group.map((e) => Math.max(0, e.cardBase.seatsRemaining))
+    )
+    const totalSeats = Math.max(
+      seatsRemaining,
+      ...group.map((e) => Math.max(0, e.cardBase.totalSeats))
+    )
+    const departureStatus = resolveMergedDepartureStatus(
+      group.map((e) => ({
+        status: e.cardBase.departureStatus,
+        seatsRemaining: e.cardBase.seatsRemaining,
+      })),
+      seatsRemaining,
+      totalSeats
+    )
+
+    const winnersByPairKey = new Map<
+      string,
+      {
+        option: BoardMatrixOption
+        soldOut: boolean
+        comparePrice: number
+        isCurated: boolean
+      }
+    >()
+
+    for (const member of group) {
+      const memberSoldOut =
+        member.cardBase.departureStatus === "sold_out" ||
+        member.cardBase.seatsRemaining <= 0
+      for (const opt of member.options) {
+        const pairKey = buildCanonicalOptionPairKey({
+          makkahHotelName: opt.makkah.name,
+          madinahHotelName: opt.madinah?.name ?? null,
+          makkahNights: opt.makkahNights,
+          madinahNights: opt.madinahNights,
+        })
+        const comparePrice = getComparisonBedPrice(opt)
+        const existing = winnersByPairKey.get(pairKey)
+        if (
+          !existing ||
+          isBetterMergedOption(
+            {
+              soldOut: memberSoldOut,
+              comparePrice,
+              isCurated: member.isCurated,
+              distanceMeters: opt.makkah.distanceMeters,
+            },
+            {
+              soldOut: existing.soldOut,
+              comparePrice: existing.comparePrice,
+              isCurated: existing.isCurated,
+              distanceMeters: existing.option.makkah.distanceMeters,
+            }
+          )
+        ) {
+          winnersByPairKey.set(pairKey, {
+            option: opt,
+            soldOut: memberSoldOut,
+            comparePrice,
+            isCurated: member.isCurated,
+          })
+        }
+      }
+    }
+
+    const mergedRawOptions = Array.from(winnersByPairKey.values()).map(
+      (w) => w.option
+    )
+    const cappedOptions = capBoardOptionsPreservingUniqueHotels(
+      mergedRawOptions,
+      MAX_BOARD_OPTIONS_PER_FLIGHT
+    )
+    const summary = summarizeBoardOptionsMetrics(cappedOptions)
+    const contributingPackageIds = Array.from(
+      new Set(group.map((e) => e.cardBase.packageId))
+    )
+
+    const mergedGifted = sanitizeCardGiftedInclusions(
+      group.flatMap((e) => e.cardBase.giftedInclusions ?? []),
+      undefined
+    )
+    const firstWithLogo = group.find((e) => Boolean(e.cardBase.airlineLogoUrl))
+    const firstWithBaggage = group.find((e) =>
+      Boolean(e.cardBase.baggageAllowance)
+    )
+    const firstWithOutArr = group.find((e) =>
+      Boolean(e.cardBase.outboundArrivalTime)
+    )
+    const firstWithRetDep = group.find((e) =>
+      Boolean(e.cardBase.returnDepartureTime)
+    )
+    const firstWithRetArr = group.find((e) =>
+      Boolean(e.cardBase.returnArrivalTime)
+    )
+
+    flights.push({
+      cardBase: {
+        ...primary.cardBase,
+        airlineLogoUrl:
+          primary.cardBase.airlineLogoUrl ??
+          firstWithLogo?.cardBase.airlineLogoUrl ??
+          null,
+        outboundArrivalTime:
+          primary.cardBase.outboundArrivalTime ??
+          firstWithOutArr?.cardBase.outboundArrivalTime ??
+          null,
+        outboundArrivesNextDay: group.some(
+          (e) => e.cardBase.outboundArrivesNextDay === true
+        ),
+        returnDepartureTime:
+          primary.cardBase.returnDepartureTime ??
+          firstWithRetDep?.cardBase.returnDepartureTime ??
+          null,
+        returnArrivalTime:
+          primary.cardBase.returnArrivalTime ??
+          firstWithRetArr?.cardBase.returnArrivalTime ??
+          null,
+        returnArrivesNextDay: group.some(
+          (e) => e.cardBase.returnArrivesNextDay === true
+        ),
+        baggageAllowance:
+          primary.cardBase.baggageAllowance ??
+          firstWithBaggage?.cardBase.baggageAllowance ??
+          null,
+        mealIncluded: group.some((e) => e.cardBase.mealIncluded),
+        seatsRemaining,
+        totalSeats,
+        departureStatus,
+        giftedInclusions: mergedGifted,
+        canonicalFlightKey: item.key,
+        contributingPackageIds,
+        totalOptionsCount: Math.max(
+          mergedRawOptions.length,
+          ...group.map((e) => e.cardBase.totalOptionsCount)
+        ),
+        isFeatured: group.some((e) => e.cardBase.isFeatured),
+      },
+      supplierId: primary.supplierId,
+      airlineId: primary.airlineId,
+      departureCityId: primary.departureCityId,
+      isCurated: primary.isCurated,
+      sortOrder: primary.sortOrder,
+      options: cappedOptions,
+      ...summary,
+    })
+
+    registerContributors(group, item.key, contributingPackageIds)
+  }
+
+  return {
+    flights,
+    contributingPkgIdsByPkgAndKey,
+    contributingPkgIdsBySlug,
+  }
+}
+
 async function fetchBoardVendorSyncPayloadsChunked(
   pkgIds: readonly string[]
-): Promise<Map<string, RawSyncPackagePayloadShape>> {
+): Promise<{
+  syncPayloadByPkgId: Map<string, RawSyncPackagePayloadShape>
+  budgetExceeded: boolean
+}> {
   const syncPayloadByPkgId = new Map<string, RawSyncPackagePayloadShape>()
   if (pkgIds.length === 0) {
-    return syncPayloadByPkgId
+    return { syncPayloadByPkgId, budgetExceeded: false }
   }
 
   const chunks: string[][] = []
@@ -2546,6 +3702,7 @@ async function fetchBoardVendorSyncPayloadsChunked(
 
   const startedAt = Date.now()
   let nextChunkIdx = 0
+  let budgetExceeded = false
 
   const slimPayloadProjection = sql<unknown>`CASE
     WHEN jsonb_typeof(${schema.vendorSyncItems.payloadJson}->'compactOptions') = 'array'
@@ -2570,6 +3727,7 @@ async function fetchBoardVendorSyncPayloadsChunked(
   const runWorker = async (): Promise<void> => {
     while (nextChunkIdx < chunks.length) {
       if (Date.now() - startedAt > SYNC_ENRICH_BUDGET_MS) {
+        budgetExceeded = true
         if (!shouldSuppressOfflineBuildOrTestLog()) {
           logger.warn("umrah_flight_matrix_sync_enrich_budget_exceeded", {
             completedChunks: nextChunkIdx,
@@ -2626,13 +3784,13 @@ async function fetchBoardVendorSyncPayloadsChunked(
 
   const workerCount = Math.min(SYNC_FETCH_CONCURRENCY, chunks.length)
   await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-  return syncPayloadByPkgId
+  return { syncPayloadByPkgId, budgetExceeded }
 }
 
 async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
   const todayPktIso = getTodayPktIso()
 
-  const [depRows, airlineRows, cityRows, hotelRows, supplierRows] =
+  const [depRows, airlineRows, cityRows, supplierRows, pkgRows] =
     await Promise.all([
       db
         .select(MATRIX_DEPARTURE_SELECT)
@@ -2646,28 +3804,26 @@ async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
         .orderBy(asc(schema.groupDepartures.departureDate)),
       db.select(MATRIX_AIRLINE_SELECT).from(schema.airlines),
       db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
-      db.select(MATRIX_HOTEL_SELECT).from(schema.hotels),
       db.select(MATRIX_SUPPLIER_SELECT).from(schema.suppliers),
-    ])
-
-  const pkgRows = await db
-    .select(MATRIX_BOARD_PACKAGE_SELECT)
-    .from(schema.groupPackages)
-    .where(
-      and(
-        eq(schema.groupPackages.isActive, true),
-        or(
-          eq(schema.groupPackages.packageMode, "land_only"),
-          sql`EXISTS (
-            SELECT 1 FROM ${schema.groupDepartures} d
-            WHERE d.package_id = ${schema.groupPackages.id}
-              AND d.status != 'closed'
-              AND d.departure_date >= ${todayPktIso}
-          )`
+      db
+        .select(MATRIX_BOARD_PACKAGE_SELECT)
+        .from(schema.groupPackages)
+        .where(
+          and(
+            eq(schema.groupPackages.isActive, true),
+            or(
+              eq(schema.groupPackages.packageMode, "land_only"),
+              sql`EXISTS (
+                SELECT 1 FROM ${schema.groupDepartures} d
+                WHERE d.package_id = ${schema.groupPackages.id}
+                  AND d.status != 'closed'
+                  AND d.departure_date >= ${todayPktIso}
+              )`
+            )
+          )
         )
-      )
-    )
-    .orderBy(asc(schema.groupPackages.sortOrder))
+        .orderBy(asc(schema.groupPackages.sortOrder)),
+    ])
 
   const depsByPackageId = new Map<string, SlimMatrixDepartureRow[]>()
   for (const dep of depRows) {
@@ -2685,15 +3841,24 @@ async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
     )
     .map((pkg) => pkg.id)
 
-  const syncPayloadByPkgId =
+  // Fetch vendor_sync_items FIRST so all #1..#512 option hotel names are known before loading canonical hotels & aliases
+  const { syncPayloadByPkgId, budgetExceeded } =
     await fetchBoardVendorSyncPayloadsChunked(syncCandidatePkgIds)
 
-  const { hotelsByKey, hotelById } = registerHotelsIntoMaps(hotelRows)
+  const [hotelRows, aliasRows] = await Promise.all([
+    db.select(MATRIX_HOTEL_SELECT).from(schema.hotels),
+    db.select(MATRIX_HOTEL_ALIAS_SELECT).from(schema.hotelAliases),
+  ])
+
+  const { hotelsByKey, hotelById, lookup } = buildCanonicalHotelLookupMaps(
+    hotelRows,
+    aliasRows
+  )
   const airlineById = new Map(airlineRows.map((a) => [a.id, a]))
   const cityById = new Map(cityRows.map((c) => [c.id, c]))
   const supplierById = new Map(supplierRows.map((s) => [s.id, s]))
 
-  const flights: BoardFlightEntry[] = []
+  const rawFlights: BoardFlightEntry[] = []
 
   for (const pkg of pkgRows) {
     const pkgDepartures = depsByPackageId.get(pkg.id) ?? []
@@ -2705,7 +3870,9 @@ async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
       const entries = buildBoardPackageFlightEntries({
         pkg,
         pkgDepartures,
-        airline: pkg.airlineId ? (airlineById.get(pkg.airlineId) ?? null) : null,
+        airline: pkg.airlineId
+          ? (airlineById.get(pkg.airlineId) ?? null)
+          : null,
         supplier: pkg.supplierId
           ? (supplierById.get(pkg.supplierId) ?? null)
           : null,
@@ -2713,9 +3880,10 @@ async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
         cityById,
         hotelById,
         hotelsByKey,
+        lookup,
       })
       for (const entry of entries) {
-        flights.push(entry)
+        rawFlights.push(entry)
       }
     } catch (err) {
       if (!shouldSuppressOfflineBuildOrTestLog(err)) {
@@ -2728,52 +3896,57 @@ async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
     }
   }
 
+  const deduped = deduplicateCanonicalBoardFlights(rawFlights)
+
   return {
     builtAtMs: Date.now(),
     builtAtIso: new Date().toISOString(),
-    isSlimFallback: false,
+    isSlimFallback: budgetExceeded,
     hotelsByKey,
-    flights,
+    flights: deduped.flights,
+    contributingPkgIdsByPkgAndKey: deduped.contributingPkgIdsByPkgAndKey,
+    contributingPkgIdsBySlug: deduped.contributingPkgIdsBySlug,
   }
 }
 
 async function buildSlimFallbackFlightMatrixIndex(): Promise<FlightMatrixIndex> {
   const todayPktIso = getTodayPktIso()
 
-  const [depRows, airlineRows, cityRows, hotelRows] = await Promise.all([
-    db
-      .select(MATRIX_DEPARTURE_SELECT)
-      .from(schema.groupDepartures)
-      .where(
-        and(
-          ne(schema.groupDepartures.status, "closed"),
-          gte(schema.groupDepartures.departureDate, todayPktIso)
+  const [depRows, airlineRows, cityRows, hotelRows, aliasRows, slimPkgRows] =
+    await Promise.all([
+      db
+        .select(MATRIX_DEPARTURE_SELECT)
+        .from(schema.groupDepartures)
+        .where(
+          and(
+            ne(schema.groupDepartures.status, "closed"),
+            gte(schema.groupDepartures.departureDate, todayPktIso)
+          )
         )
-      )
-      .orderBy(asc(schema.groupDepartures.departureDate)),
-    db.select(MATRIX_AIRLINE_SELECT).from(schema.airlines),
-    db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
-    db.select(MATRIX_HOTEL_SELECT).from(schema.hotels),
-  ])
-
-  const slimPkgRows = await db
-    .select(HOME_FEATURED_PACKAGE_SELECT)
-    .from(schema.groupPackages)
-    .where(
-      and(
-        eq(schema.groupPackages.isActive, true),
-        or(
-          eq(schema.groupPackages.packageMode, "land_only"),
-          sql`EXISTS (
-            SELECT 1 FROM ${schema.groupDepartures} d
-            WHERE d.package_id = ${schema.groupPackages.id}
-              AND d.status != 'closed'
-              AND d.departure_date >= ${todayPktIso}
-          )`
+        .orderBy(asc(schema.groupDepartures.departureDate)),
+      db.select(MATRIX_AIRLINE_SELECT).from(schema.airlines),
+      db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
+      db.select(MATRIX_HOTEL_SELECT).from(schema.hotels),
+      db.select(MATRIX_HOTEL_ALIAS_SELECT).from(schema.hotelAliases),
+      db
+        .select(HOME_FEATURED_PACKAGE_SELECT)
+        .from(schema.groupPackages)
+        .where(
+          and(
+            eq(schema.groupPackages.isActive, true),
+            or(
+              eq(schema.groupPackages.packageMode, "land_only"),
+              sql`EXISTS (
+                SELECT 1 FROM ${schema.groupDepartures} d
+                WHERE d.package_id = ${schema.groupPackages.id}
+                  AND d.status != 'closed'
+                  AND d.departure_date >= ${todayPktIso}
+              )`
+            )
+          )
         )
-      )
-    )
-    .orderBy(asc(schema.groupPackages.sortOrder))
+        .orderBy(asc(schema.groupPackages.sortOrder)),
+    ])
 
   const depsByPackageId = new Map<string, SlimMatrixDepartureRow[]>()
   for (const dep of depRows) {
@@ -2782,11 +3955,14 @@ async function buildSlimFallbackFlightMatrixIndex(): Promise<FlightMatrixIndex> 
     depsByPackageId.set(dep.packageId, list)
   }
 
-  const { hotelsByKey, hotelById } = registerHotelsIntoMaps(hotelRows)
+  const { hotelsByKey, hotelById, lookup } = buildCanonicalHotelLookupMaps(
+    hotelRows,
+    aliasRows
+  )
   const airlineById = new Map(airlineRows.map((a) => [a.id, a]))
   const cityById = new Map(cityRows.map((c) => [c.id, c]))
 
-  const flights: BoardFlightEntry[] = []
+  const rawFlights: BoardFlightEntry[] = []
 
   for (const slimPkg of slimPkgRows) {
     const pkgDepartures = depsByPackageId.get(slimPkg.id) ?? []
@@ -2797,7 +3973,7 @@ async function buildSlimFallbackFlightMatrixIndex(): Promise<FlightMatrixIndex> 
     const pkgAsMatrixRow: SlimMatrixPackageRow = {
       ...slimPkg,
       supplierId: null,
-      vendorExternalRef: null,
+      vendorExternalRef: slimPkg.vendorExternalRef ?? null,
       netSharingPkr: null,
       netQuintPkr: null,
       netQuadPkr: null,
@@ -2821,28 +3997,143 @@ async function buildSlimFallbackFlightMatrixIndex(): Promise<FlightMatrixIndex> 
       cityById,
       hotelById,
       hotelsByKey,
+      lookup,
     })
     for (const entry of entries) {
-      flights.push(entry)
+      rawFlights.push(entry)
     }
   }
+
+  const deduped = deduplicateCanonicalBoardFlights(rawFlights)
 
   return {
     builtAtMs: Date.now(),
     builtAtIso: new Date().toISOString(),
     isSlimFallback: true,
     hotelsByKey,
-    flights,
+    flights: deduped.flights,
+    contributingPkgIdsByPkgAndKey: deduped.contributingPkgIdsByPkgAndKey,
+    contributingPkgIdsBySlug: deduped.contributingPkgIdsBySlug,
   }
 }
 
-async function loadSinglePackageEntries(lookup: {
+function collectPackageHotelLookupTokens(params: {
+  pkg: SlimMatrixPackageRow
+  multiOpts: ReturnType<typeof parseMultiHotelOptionsJsonb>
+  syncPayload: RawSyncPackagePayloadShape | undefined
+}): {
+  canonicalKeys: string[]
+  aliasTokens: string[]
+  rawNamesLower: string[]
+} {
+  const { pkg, multiOpts, syncPayload } = params
+  const canonicalKeys = new Set<string>()
+  const aliasTokens = new Set<string>()
+  const rawNamesLower = new Set<string>()
+
+  const addCandidate = (city: "makkah" | "madinah", rawName: unknown) => {
+    if (typeof rawName !== "string") return
+    const trimmed = rawName.trim()
+    if (!trimmed) return
+    rawNamesLower.add(trimmed.toLowerCase())
+    const c = canonicalizeHotelName(city, trimmed)
+    if (c.canonicalKey) {
+      canonicalKeys.add(c.canonicalKey)
+      aliasTokens.add(c.canonicalKey)
+    }
+    if (c.normalizedAlias) {
+      aliasTokens.add(c.normalizedAlias)
+    }
+  }
+
+  addCandidate("makkah", pkg.makkahHotelNameSnapshot)
+  addCandidate("madinah", pkg.madinahHotelNameSnapshot)
+  for (const opt of multiOpts) {
+    addCandidate("makkah", opt.makkahHotelName)
+    addCandidate("madinah", opt.madinahHotelName)
+  }
+
+  if (syncPayload) {
+    const syncMakkah =
+      syncPayload.makkahHotel && typeof syncPayload.makkahHotel === "object"
+        ? (syncPayload.makkahHotel as RawHotelPayloadShape)
+        : null
+    const syncMadinah =
+      syncPayload.madinahHotel && typeof syncPayload.madinahHotel === "object"
+        ? (syncPayload.madinahHotel as RawHotelPayloadShape)
+        : null
+    addCandidate("makkah", syncMakkah?.name)
+    addCandidate("madinah", syncMadinah?.name)
+
+    if (Array.isArray(syncPayload.compactHotels)) {
+      const compactHotels = syncPayload.compactHotels as CompactHotelTuple[]
+      if (
+        Array.isArray(syncPayload.compactOptions) &&
+        syncPayload.compactOptions.length > 0
+      ) {
+        const makkahIndices = new Set<number>()
+        const madinahIndices = new Set<number>()
+        for (const tuple of syncPayload.compactOptions as CompactHotelOptionTuple[]) {
+          if (!Array.isArray(tuple) || tuple.length < 3) continue
+          if (typeof tuple[1] === "number" && tuple[1] >= 0) {
+            makkahIndices.add(tuple[1])
+          }
+          if (typeof tuple[2] === "number" && tuple[2] >= 0) {
+            madinahIndices.add(tuple[2])
+          }
+        }
+        for (const idx of makkahIndices) {
+          addCandidate("makkah", compactHotels[idx]?.[0])
+        }
+        for (const idx of madinahIndices) {
+          addCandidate("madinah", compactHotels[idx]?.[0])
+        }
+      } else {
+        for (const tuple of compactHotels) {
+          if (Array.isArray(tuple) && typeof tuple[0] === "string") {
+            addCandidate("makkah", tuple[0])
+            addCandidate("madinah", tuple[0])
+          }
+        }
+      }
+    }
+
+    if (Array.isArray(syncPayload.hotelOptions)) {
+      for (const rawOpt of syncPayload.hotelOptions as RawHotelOptionPayloadShape[]) {
+        if (!rawOpt || typeof rawOpt !== "object") continue
+        const m =
+          rawOpt.makkahHotel && typeof rawOpt.makkahHotel === "object"
+            ? (rawOpt.makkahHotel as RawHotelPayloadShape)
+            : null
+        const d =
+          rawOpt.madinahHotel && typeof rawOpt.madinahHotel === "object"
+            ? (rawOpt.madinahHotel as RawHotelPayloadShape)
+            : null
+        addCandidate("makkah", m?.name)
+        addCandidate("madinah", d?.name)
+      }
+    }
+  }
+
+  return {
+    canonicalKeys: Array.from(canonicalKeys),
+    aliasTokens: Array.from(aliasTokens),
+    rawNamesLower: Array.from(rawNamesLower),
+  }
+}
+
+export async function loadSinglePackageEntries(lookupInput: {
   slug?: string
   packageId?: string
+  includeInactive?: boolean
+  includeWithoutFutureDepartures?: boolean
 }): Promise<InternalFlightEntry[]> {
-  const cleanSlug = lookup.slug?.trim().toLowerCase() || undefined
-  const rawPkgId = lookup.packageId?.trim()
+  const cleanSlug = lookupInput.slug?.trim().toLowerCase() || undefined
+  const rawPkgId = lookupInput.packageId?.trim()
   const validPkgId = rawPkgId && UUID_RE.test(rawPkgId) ? rawPkgId : undefined
+  const includeInactive = lookupInput.includeInactive === true
+  const includeWithoutFutureDepartures =
+    lookupInput.includeWithoutFutureDepartures === true
 
   if (!validPkgId && !cleanSlug) {
     return []
@@ -2861,7 +4152,11 @@ async function loadSinglePackageEntries(lookup: {
   const [pkg] = await db
     .select(MATRIX_PACKAGE_SELECT)
     .from(schema.groupPackages)
-    .where(and(eq(schema.groupPackages.isActive, true), whereMatch))
+    .where(
+      includeInactive
+        ? whereMatch
+        : and(eq(schema.groupPackages.isActive, true), whereMatch)
+    )
     .limit(1)
 
   if (!pkg) {
@@ -2870,6 +4165,69 @@ async function loadSinglePackageEntries(lookup: {
 
   const todayPktIso = getTodayPktIso()
   const multiOpts = parseMultiHotelOptionsJsonb(pkg.multiHotelOptions)
+
+  // Fetch departures, vendor_sync_items, airline, and supplier FIRST so all #1..#512 option hotel names are known
+  const [depRows, syncRows, airlineRows, supplierRows] = await Promise.all([
+    db
+      .select(MATRIX_DEPARTURE_SELECT)
+      .from(schema.groupDepartures)
+      .where(
+        includeWithoutFutureDepartures
+          ? eq(schema.groupDepartures.packageId, pkg.id)
+          : and(
+              eq(schema.groupDepartures.packageId, pkg.id),
+              ne(schema.groupDepartures.status, "closed"),
+              gte(schema.groupDepartures.departureDate, todayPktIso)
+            )
+      )
+      .orderBy(asc(schema.groupDepartures.departureDate)),
+    db
+      .select({ payloadJson: schema.vendorSyncItems.payloadJson })
+      .from(schema.vendorSyncItems)
+      .where(
+        includeInactive
+          ? and(
+              eq(schema.vendorSyncItems.publishedPackageId, pkg.id),
+              eq(schema.vendorSyncItems.itemKind, "umrah_package")
+            )
+          : and(
+              eq(schema.vendorSyncItems.publishedPackageId, pkg.id),
+              eq(schema.vendorSyncItems.itemKind, "umrah_package"),
+              eq(schema.vendorSyncItems.status, "published")
+            )
+      )
+      .orderBy(desc(schema.vendorSyncItems.lastSyncedAt))
+      .limit(1),
+    pkg.airlineId
+      ? db
+          .select(MATRIX_AIRLINE_SELECT)
+          .from(schema.airlines)
+          .where(eq(schema.airlines.id, pkg.airlineId))
+          .limit(1)
+      : Promise.resolve([]),
+    pkg.supplierId
+      ? db
+          .select(MATRIX_SUPPLIER_SELECT)
+          .from(schema.suppliers)
+          .where(eq(schema.suppliers.id, pkg.supplierId))
+          .limit(1)
+      : Promise.resolve([]),
+  ])
+
+  if (
+    depRows.length === 0 &&
+    pkg.packageMode !== "land_only" &&
+    !includeWithoutFutureDepartures
+  ) {
+    return []
+  }
+
+  const rawSync = syncRows[0]?.payloadJson
+  const syncPayload =
+    rawSync && typeof rawSync === "object"
+      ? (rawSync as RawSyncPackagePayloadShape)
+      : undefined
+
   const relHotelIds = Array.from(
     new Set(
       [pkg.makkahHotelId, pkg.madinahHotelId].filter((id): id is string =>
@@ -2877,90 +4235,64 @@ async function loadSinglePackageEntries(lookup: {
       )
     )
   )
-  const multiHotelNamesLower = Array.from(
-    new Set(
-      multiOpts
-        .flatMap((o) => [o.makkahHotelName, o.madinahHotelName])
-        .map((n) => n.trim().toLowerCase())
-        .filter(Boolean)
-    )
-  )
-
-  const hotelWhere =
-    relHotelIds.length > 0 && multiHotelNamesLower.length > 0
-      ? or(
-          inArray(schema.hotels.id, relHotelIds),
-          inArray(sql`lower(${schema.hotels.name})`, multiHotelNamesLower)
-        )
-      : relHotelIds.length > 0
-        ? inArray(schema.hotels.id, relHotelIds)
-        : multiHotelNamesLower.length > 0
-          ? inArray(sql`lower(${schema.hotels.name})`, multiHotelNamesLower)
-          : null
-
-  const [depRows, syncRows, airlineRows, supplierRows, hotelRows] =
-    await Promise.all([
-      db
-        .select(MATRIX_DEPARTURE_SELECT)
-        .from(schema.groupDepartures)
-        .where(
-          and(
-            eq(schema.groupDepartures.packageId, pkg.id),
-            ne(schema.groupDepartures.status, "closed"),
-            gte(schema.groupDepartures.departureDate, todayPktIso)
-          )
-        )
-        .orderBy(asc(schema.groupDepartures.departureDate)),
-      db
-        .select({ payloadJson: schema.vendorSyncItems.payloadJson })
-        .from(schema.vendorSyncItems)
-        .where(
-          and(
-            eq(schema.vendorSyncItems.publishedPackageId, pkg.id),
-            eq(schema.vendorSyncItems.itemKind, "umrah_package"),
-            eq(schema.vendorSyncItems.status, "published")
-          )
-        )
-        .limit(1),
-      pkg.airlineId
-        ? db
-            .select(MATRIX_AIRLINE_SELECT)
-            .from(schema.airlines)
-            .where(eq(schema.airlines.id, pkg.airlineId))
-            .limit(1)
-        : Promise.resolve([]),
-      pkg.supplierId
-        ? db
-            .select(MATRIX_SUPPLIER_SELECT)
-            .from(schema.suppliers)
-            .where(eq(schema.suppliers.id, pkg.supplierId))
-            .limit(1)
-        : Promise.resolve([]),
-      hotelWhere
-        ? db.select(MATRIX_HOTEL_SELECT).from(schema.hotels).where(hotelWhere)
-        : Promise.resolve([]),
-    ])
-
-  if (depRows.length === 0 && pkg.packageMode !== "land_only") {
-    return []
-  }
+  const hotelTokens = collectPackageHotelLookupTokens({
+    pkg,
+    multiOpts,
+    syncPayload,
+  })
 
   const cityIds = Array.from(new Set(depRows.map((d) => d.departureCityId)))
-  const cityRows =
+  const [cityRows, aliasRows] = await Promise.all([
     cityIds.length > 0
-      ? await db
+      ? db
           .select(MATRIX_CITY_SELECT)
           .from(schema.departureCities)
           .where(inArray(schema.departureCities.id, cityIds))
+      : Promise.resolve([]),
+    hotelTokens.aliasTokens.length > 0
+      ? db
+          .select(MATRIX_HOTEL_ALIAS_SELECT)
+          .from(schema.hotelAliases)
+          .where(
+            inArray(
+              schema.hotelAliases.normalizedAlias,
+              hotelTokens.aliasTokens
+            )
+          )
+      : Promise.resolve([]),
+  ])
+
+  const allHotelIds = Array.from(
+    new Set([...relHotelIds, ...aliasRows.map((a) => a.hotelId)])
+  )
+  const hotelPredicates = [
+    ...(allHotelIds.length > 0
+      ? [inArray(schema.hotels.id, allHotelIds)]
+      : []),
+    ...(hotelTokens.canonicalKeys.length > 0
+      ? [inArray(schema.hotels.canonicalKey, hotelTokens.canonicalKeys)]
+      : []),
+    ...(hotelTokens.rawNamesLower.length > 0
+      ? [inArray(sql`lower(${schema.hotels.name})`, hotelTokens.rawNamesLower)]
+      : []),
+  ]
+  const hotelRows =
+    hotelPredicates.length > 0
+      ? await db
+          .select(MATRIX_HOTEL_SELECT)
+          .from(schema.hotels)
+          .where(
+            hotelPredicates.length === 1
+              ? hotelPredicates[0]
+              : or(...hotelPredicates)
+          )
       : []
 
-  const { hotelsByKey, hotelById } = registerHotelsIntoMaps(hotelRows)
+  const { hotelsByKey, hotelById, lookup } = buildCanonicalHotelLookupMaps(
+    hotelRows,
+    aliasRows
+  )
   const cityById = new Map(cityRows.map((c) => [c.id, c]))
-  const rawSync = syncRows[0]?.payloadJson
-  const syncPayload =
-    rawSync && typeof rawSync === "object"
-      ? (rawSync as RawSyncPackagePayloadShape)
-      : undefined
 
   return buildPackageFlightEntries({
     pkg,
@@ -2971,14 +4303,25 @@ async function loadSinglePackageEntries(lookup: {
     cityById,
     hotelById,
     hotelsByKey,
+    lookup,
+    allowZeroDepartures: includeWithoutFutureDepartures,
   })
 }
 
 async function getFlightEntriesForLookup(lookup: {
   slugOrId?: string
   packageId?: string
+  bypassCache?: boolean
+  includeInactive?: boolean
+  includeWithoutFutureDepartures?: boolean
 }): Promise<InternalFlightEntry[]> {
   const now = Date.now()
+  const includeInactive = lookup.includeInactive === true
+  const includeWithoutFutureDepartures =
+    lookup.includeWithoutFutureDepartures === true
+  const bypassSinglePackageCache =
+    includeInactive || includeWithoutFutureDepartures
+
   const cacheKey = lookup.packageId
     ? `id:${lookup.packageId.trim()}`
     : lookup.slugOrId
@@ -2991,7 +4334,7 @@ async function getFlightEntriesForLookup(lookup: {
     process.env.VITEST === "true" ||
     typeof process.env.JEST_WORKER_ID === "string"
 
-  if (!isTestEnv) {
+  if (!isTestEnv && !lookup.bypassCache && !bypassSinglePackageCache) {
     const hit = globalForMatrix.__alRamlahSinglePackageCache?.get(cacheKey)
     if (hit && now - hit.builtAtMs < CACHE_TTL_MS) {
       return hit.entries
@@ -3001,19 +4344,32 @@ async function getFlightEntriesForLookup(lookup: {
   let entries: InternalFlightEntry[] = []
   try {
     if (lookup.packageId) {
-      entries = await loadSinglePackageEntries({ packageId: lookup.packageId })
+      entries = await loadSinglePackageEntries({
+        packageId: lookup.packageId,
+        includeInactive,
+        includeWithoutFutureDepartures,
+      })
     } else if (lookup.slugOrId) {
       const trimmed = lookup.slugOrId.trim()
       const slug = trimmed.toLowerCase()
       entries = UUID_RE.test(trimmed)
-        ? await loadSinglePackageEntries({ packageId: trimmed, slug })
-        : await loadSinglePackageEntries({ slug })
+        ? await loadSinglePackageEntries({
+            packageId: trimmed,
+            slug,
+            includeInactive,
+            includeWithoutFutureDepartures,
+          })
+        : await loadSinglePackageEntries({
+            slug,
+            includeInactive,
+            includeWithoutFutureDepartures,
+          })
     }
   } catch {
     return []
   }
 
-  if (!isTestEnv) {
+  if (!isTestEnv && !bypassSinglePackageCache) {
     if (!globalForMatrix.__alRamlahSinglePackageCache) {
       globalForMatrix.__alRamlahSinglePackageCache = new Map()
     }
@@ -3185,7 +4541,8 @@ async function fetchPublicHomeFeaturedFlightsTop(
           .where(inArray(schema.hotels.id, hotelIdsNeeded))
       : []
 
-  const { hotelById } = registerHotelsIntoMaps(hotelRows)
+  const { hotelsByKey, hotelById, lookup } =
+    buildCanonicalHotelLookupMaps(hotelRows)
   const airlineById = new Map(airlineRows.map((a) => [a.id, a]))
   const cityById = new Map(cityRows.map((c) => [c.id, c]))
 
@@ -3235,16 +4592,9 @@ async function fetchPublicHomeFeaturedFlightsTop(
         : dep.status
       : "land_only"
 
-    const rawBatchCode = dep?.batchCode ?? null
-    const safeBatchCode =
-      rawBatchCode && /^(?:sar|upk|tfc|saer|upsky)-/i.test(rawBatchCode)
-        ? `ART-UF-${crypto
-            .createHash("sha256")
-            .update(dep?.id ?? pkg.id)
-            .digest("hex")
-            .slice(0, 8)
-            .toUpperCase()}`
-        : rawBatchCode
+    const safeBatchCode = dep?.batchCode
+      ? maskPublicVendorCode(dep.batchCode) || null
+      : null
 
     const makkahName =
       sanitizeVendorFreeText(
@@ -3258,6 +4608,19 @@ async function fetchPublicHomeFeaturedFlightsTop(
     const makkahStars =
       makkahRel?.stars ?? normalizeHotelStarRating(pkg.makkahStars)
     const makkahRoad = makkahRel?.road ?? null
+    const makkahEntry = registerHotelEntry(
+      hotelsByKey,
+      {
+        name: makkahName,
+        city: "makkah",
+        stars: makkahStars,
+        distanceMeters: makkahMeters,
+        road: makkahRoad,
+        isShuttle: makkahShuttle,
+        explicitHotelId: pkg.makkahHotelId,
+      },
+      lookup
+    )
 
     const rawMadinahName =
       madinahRel?.name ?? toTrimmedStringOrNull(pkg.madinahHotelNameSnapshot)
@@ -3271,41 +4634,44 @@ async function fetchPublicHomeFeaturedFlightsTop(
     const madinahStars =
       madinahRel?.stars ?? normalizeHotelStarRating(pkg.madinahStars)
     const madinahRoad = madinahRel?.road ?? null
+    const madinahEntry = madinahName
+      ? registerHotelEntry(
+          hotelsByKey,
+          {
+            name: madinahName,
+            city: "madinah",
+            stars: madinahStars,
+            distanceMeters: madinahMeters,
+            road: madinahRoad,
+            isShuttle: madinahShuttle,
+            explicitHotelId: pkg.madinahHotelId,
+          },
+          lookup
+        )
+      : null
 
-    const previewOption: PublicFlightHotelOptionDto = {
-      optionCode: buildOptionCode(pkg.id, "lead"),
-      title: madinahName ? `${makkahName} & ${madinahName}` : makkahName,
+    const previewOption = buildHydratedPublicOptionDto({
+      optionCode: buildOptionCode(pkg.id, pkg.vendorExternalRef ?? "base"),
+      title: madinahEntry
+        ? `${makkahEntry.name} & ${madinahEntry.name}`
+        : makkahEntry.name,
       makkahNights: pkg.makkahNights,
       madinahNights: pkg.madinahNights,
-      makkahHotelName: makkahName,
-      makkahStars,
-      makkahDistanceMeters: makkahMeters,
-      makkahDistanceLabel: formatVendorHotelDistanceLabel(
-        makkahMeters,
-        makkahShuttle,
-        makkahRoad
+      makkahEntry,
+      madinahEntry,
+      orSimilar: Boolean(
+        getMemoizedCanonicalHotel("makkah", makkahName, lookup.canonicalMemo)
+          .orSimilar ||
+          (madinahName
+            ? getMemoizedCanonicalHotel(
+                "madinah",
+                madinahName,
+                lookup.canonicalMemo
+              ).orSimilar
+            : false)
       ),
-      makkahDistanceBand: classifyUmrahDistanceBand(
-        makkahMeters,
-        makkahShuttle
-      ),
-      makkahRoad,
-      makkahIsShuttle: makkahShuttle,
-      madinahHotelName: madinahName,
-      madinahStars,
-      madinahDistanceMeters: madinahMeters,
-      madinahDistanceLabel: madinahName
-        ? formatVendorHotelDistanceLabel(
-            madinahMeters,
-            madinahShuttle,
-            madinahRoad
-          )
-        : null,
-      madinahDistanceBand: madinahName
-        ? classifyUmrahDistanceBand(madinahMeters, madinahShuttle)
-        : null,
-      madinahRoad,
-      madinahIsShuttle: madinahShuttle,
+      sourcePackageId: pkg.id,
+      sourceDepartureId: dep?.id ?? null,
       sharingPricePkr: c.sharingPricePkr,
       quintPricePkr: c.quintPricePkr,
       quadPricePkr: c.quadPricePkr,
@@ -3315,7 +4681,16 @@ async function fetchPublicHomeFeaturedFlightsTop(
       infantPricePkr: toNonNegInt(pkg.infantPricePkr),
       lowestPositivePricePkr: c.lowestPositivePricePkr,
       lowestPositiveRoomType: c.lowestPositiveRoomType,
-    }
+    })
+
+    const canonicalFlightKey = computeCanonicalFlightKey({
+      packageMode: pkg.packageMode,
+      gatewayCode,
+      outboundDate: dep?.departureDate ?? null,
+      returnDate: dep?.returnDate ?? null,
+      outboundFlightNumber: dep?.outboundFlightNumber ?? null,
+      durationDays: pkg.durationDays,
+    })
 
     return {
       packageId: pkg.id,
@@ -3341,10 +4716,12 @@ async function fetchPublicHomeFeaturedFlightsTop(
       outboundDepartureTime,
       outboundArrivalTime: null,
       outboundTimeWindow: classifyTimeWindow(outboundDepartureTime),
+      outboundArrivesNextDay: false,
       returnFlightNumber: dep?.returnFlightNumber ?? null,
       returnDate: dep?.returnDate ?? null,
       returnDepartureTime: null,
       returnArrivalTime: null,
+      returnArrivesNextDay: false,
       baggageAllowance: dep?.baggageAllowance ?? null,
       mealIncluded: false,
       isDirect: airline?.isDirectAvailable ?? true,
@@ -3354,12 +4731,18 @@ async function fetchPublicHomeFeaturedFlightsTop(
       includesVisa: pkg.includesVisa,
       includesTransport: pkg.includesTransport,
       includesZiyarat: pkg.includesZiyarat,
+      giftedInclusions: sanitizeCardGiftedInclusions(
+        pkg.giftedInclusions,
+        undefined
+      ),
+      ...(canonicalFlightKey ? { canonicalFlightKey } : {}),
+      contributingPackageIds: [pkg.id],
       totalOptionsCount: 1,
       matchingOptionsCount: 1,
       lowestMatchingPkr: c.lowestPositivePricePkr,
       lowestMatchingRoomType: c.lowestPositiveRoomType,
       previewOption,
-      closestMakkahMeters: makkahMeters,
+      closestMakkahMeters: makkahEntry.distanceMeters,
       infantPricePkr: toNonNegInt(pkg.infantPricePkr),
       isFeatured: pkg.isFeatured,
     }
@@ -3445,6 +4828,8 @@ async function getFlightMatrixIndex(): Promise<FlightMatrixIndex> {
           isSlimFallback: true,
           hotelsByKey: new Map<string, HotelEntry>(),
           flights: [],
+          contributingPkgIdsByPkgAndKey: new Map<string, string[]>(),
+          contributingPkgIdsBySlug: new Map<string, string[]>(),
         }
       }
     })
@@ -3730,10 +5115,7 @@ function doesBoardOptionMatchHotelCriteria(
   }
 
   if (c.madinahDistanceBands.size > 0) {
-    if (
-      !opt.madinah ||
-      !c.madinahDistanceBands.has(opt.madinah.distanceBand)
-    ) {
+    if (!opt.madinah || !c.madinahDistanceBands.has(opt.madinah.distanceBand)) {
       return false
     }
   }
@@ -4135,12 +5517,7 @@ export async function queryPublicUmrahFlightBoard(
 
     totalMatchingCombinations += matchingOptions.length
     matchedCards.push(
-      buildBoardFlightCardFromMatches(
-        entry,
-        matchingOptions,
-        f.roomType,
-        false
-      )
+      buildBoardFlightCardFromMatches(entry, matchingOptions, f.roomType, false)
     )
   }
 
@@ -4544,10 +5921,124 @@ export async function queryPublicUmrahFlightBoard(
   }
 }
 
+export interface PublicUmrahMatrixSnapshot {
+  flights: PublicFlightGroupCardDto[]
+  totalFlights: number
+  generatedAtIso: string
+  isSlimFallback: boolean
+}
+
+/**
+ * Returns the complete cached Umrah flight matrix snapshot without pagination truncation (`E-057`).
+ */
+export async function getPublicUmrahMatrixSnapshot(): Promise<PublicUmrahMatrixSnapshot> {
+  const index = await getFlightMatrixIndex()
+  const flights = index.flights.map((entry) =>
+    buildBoardFlightCardFromMatches(entry, entry.options, "any", true)
+  )
+  return {
+    flights,
+    totalFlights: flights.length,
+    generatedAtIso: index.builtAtIso,
+    isSlimFallback: Boolean(index.isSlimFallback),
+  }
+}
+
+/**
+ * Returns every flight entry and its full materialized options array from the cached matrix (`E-057`).
+ */
+export async function getPublicUmrahMatrixIndexEntries(): Promise<
+  Array<{
+    flight: PublicFlightGroupCardDto
+    options: PublicFlightHotelOptionDto[]
+  }>
+> {
+  const index = await getFlightMatrixIndex()
+  return index.flights.map((entry) => ({
+    flight: buildBoardFlightCardFromMatches(entry, entry.options, "any", true),
+    options: entry.options.map(materializeBoardOptionDto),
+  }))
+}
+
+/**
+ * Finds all flights in the cached matrix featuring a given canonical hotel across `#1..#512` options (`E-057`).
+ */
+export async function findMatrixFlightsForHotel(
+  city: "makkah" | "madinah",
+  hotelId?: string | null,
+  hotelCanonicalKey?: string | null,
+  aliasSet?: ReadonlySet<string> | ReadonlyArray<string> | null
+): Promise<PublicFlightGroupCardDto[]> {
+  const index = await getFlightMatrixIndex()
+  const cleanHotelId = hotelId?.trim() || null
+  const cleanCanonicalKey = hotelCanonicalKey?.trim().toLowerCase() || null
+
+  const normalizedAliases = new Set<string>()
+  const canonicalAliasKeys = new Set<string>()
+  if (aliasSet) {
+    for (const raw of aliasSet) {
+      const cleaned = raw.trim().toLowerCase()
+      if (!cleaned) continue
+      normalizedAliases.add(cleaned)
+      const c = canonicalizeHotelName(city, raw)
+      if (c.canonicalKey) canonicalAliasKeys.add(c.canonicalKey)
+      if (c.normalizedAlias) normalizedAliases.add(c.normalizedAlias)
+    }
+  }
+  if (cleanCanonicalKey) {
+    canonicalAliasKeys.add(cleanCanonicalKey)
+  }
+
+  const matchesHotel = (h: HotelEntry | null): boolean => {
+    if (!h) return false
+    if (cleanHotelId && h.hotelId && h.hotelId === cleanHotelId) {
+      return true
+    }
+    if (
+      h.canonicalKey &&
+      canonicalAliasKeys.size > 0 &&
+      canonicalAliasKeys.has(h.canonicalKey)
+    ) {
+      return true
+    }
+    if (
+      normalizedAliases.size > 0 &&
+      (normalizedAliases.has(h.nameLower) ||
+        (h.normalizedAlias !== "" && normalizedAliases.has(h.normalizedAlias)))
+    ) {
+      return true
+    }
+    return false
+  }
+
+  const matchedFlights: PublicFlightGroupCardDto[] = []
+  for (const entry of index.flights) {
+    const matchingOptions = entry.options.filter((opt) =>
+      matchesHotel(city === "makkah" ? opt.makkah : opt.madinah)
+    )
+    if (matchingOptions.length === 0) continue
+    matchedFlights.push(
+      buildBoardFlightCardFromMatches(entry, matchingOptions, "any", false)
+    )
+  }
+
+  matchedFlights.sort((a, b) => {
+    const pa = a.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+    const pb = b.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+    if (pa !== pb) return pa - pb
+    return (a.outboundDate ?? "9999-12-31").localeCompare(
+      b.outboundDate ?? "9999-12-31"
+    )
+  })
+
+  return matchedFlights
+}
+
 export interface QueryFlightHotelOptionsParams {
   departureId?: string
   roomType?: UmrahRoomTypeFilter
   hotelSearch?: string
+  maxPricePkr?: number | null
   makkahDistanceBands?: UmrahDistanceBand[]
   makkahRoads?: string[]
   makkahHotels?: string[]
@@ -4557,6 +6048,324 @@ export interface QueryFlightHotelOptionsParams {
   sort?: "price_asc" | "makkah_distance_asc" | "stars_desc"
   offset?: number
   limit?: number
+}
+
+export type QueryFlightHotelOptionsInput = QueryFlightHotelOptionsParams
+
+async function findCanonicalSiblingPackageIds(
+  baseEntry: InternalFlightEntry
+): Promise<string[]> {
+  const basePkgId = baseEntry.cardBase.packageId
+  const canonicalKey = baseEntry.cardBase.canonicalFlightKey
+  if (!canonicalKey || baseEntry.cardBase.packageMode !== "with_flight") {
+    return [basePkgId]
+  }
+
+  const cached = globalForMatrix.__alRamlahFlightMatrixCache
+  if (cached) {
+    const ttl = cached.isSlimFallback
+      ? SLIM_FALLBACK_CACHE_TTL_MS
+      : CACHE_TTL_MS
+    if (Date.now() - cached.builtAtMs < ttl) {
+      const hit = cached.contributingPkgIdsByPkgAndKey.get(
+        `${basePkgId}::${canonicalKey}`
+      )
+      if (hit && hit.length > 0) {
+        return hit
+      }
+    }
+  }
+
+  const baseOutboundDate = baseEntry.cardBase.outboundDate
+  if (!baseOutboundDate) {
+    return [basePkgId]
+  }
+
+  const baseReturnDate = baseEntry.cardBase.returnDate || "ow"
+  const baseGatewayCode = baseEntry.cardBase.gatewayCode.trim().toUpperCase()
+  const baseFlightKey = normalizeFlightNumberKey(
+    baseEntry.cardBase.outboundFlightNumber
+  )
+  const baseDurationDays = baseEntry.cardBase.durationDays
+
+  try {
+    const [depRows, cityRows] = await Promise.all([
+      db
+        .select({
+          packageId: schema.groupDepartures.packageId,
+          departureCityId: schema.groupDepartures.departureCityId,
+          departureDate: schema.groupDepartures.departureDate,
+          returnDate: schema.groupDepartures.returnDate,
+          outboundFlightNumber: schema.groupDepartures.outboundFlightNumber,
+          status: schema.groupDepartures.status,
+        })
+        .from(schema.groupDepartures)
+        .where(
+          and(
+            eq(schema.groupDepartures.departureDate, baseOutboundDate),
+            ne(schema.groupDepartures.status, "closed")
+          )
+        ),
+      db.select(MATRIX_CITY_SELECT).from(schema.departureCities),
+    ])
+
+    const cityById = new Map(cityRows.map((c) => [c.id, c]))
+    const candidatePkgIds = new Set<string>()
+    for (const dep of depRows) {
+      if (dep.packageId === basePkgId) continue
+      if (dep.departureDate !== baseOutboundDate) continue
+      if (dep.status === "closed") continue
+      const depReturn = dep.returnDate || "ow"
+      if (depReturn !== baseReturnDate) continue
+      const depCityCode = (
+        cityById.get(dep.departureCityId)?.airportCode ?? ""
+      )
+        .trim()
+        .toUpperCase()
+      if (depCityCode && depCityCode !== baseGatewayCode) continue
+      if (dep.outboundFlightNumber) {
+        if (normalizeFlightNumberKey(dep.outboundFlightNumber) !== baseFlightKey) {
+          continue
+        }
+      }
+      candidatePkgIds.add(dep.packageId)
+    }
+
+    if (candidatePkgIds.size === 0) {
+      return [basePkgId]
+    }
+
+    const candidateList = Array.from(candidatePkgIds).slice(0, 25)
+    const pkgRows = await db
+      .select({
+        id: schema.groupPackages.id,
+        packageMode: schema.groupPackages.packageMode,
+        durationDays: schema.groupPackages.durationDays,
+        isActive: schema.groupPackages.isActive,
+      })
+      .from(schema.groupPackages)
+      .where(
+        and(
+          inArray(schema.groupPackages.id, candidateList),
+          eq(schema.groupPackages.isActive, true),
+          eq(schema.groupPackages.packageMode, "with_flight"),
+          eq(schema.groupPackages.durationDays, baseDurationDays)
+        )
+      )
+
+    const matchingIds = pkgRows
+      .filter(
+        (p) =>
+          p.id !== basePkgId &&
+          p.packageMode === "with_flight" &&
+          p.durationDays === baseDurationDays &&
+          (p as { isActive?: boolean }).isActive !== false
+      )
+      .map((p) => p.id)
+
+    return Array.from(new Set([basePkgId, ...matchingIds]))
+  } catch {
+    return [basePkgId]
+  }
+}
+
+function mergeCanonicalInternalFlightEntries(
+  group: readonly InternalFlightEntry[]
+): InternalFlightEntry {
+  if (group.length === 1) {
+    return group[0]!
+  }
+
+  const sortedPrimary = [...group].sort((a, b) => {
+    const aSoldOut =
+      a.cardBase.departureStatus === "sold_out" ||
+      a.cardBase.seatsRemaining <= 0
+    const bSoldOut =
+      b.cardBase.departureStatus === "sold_out" ||
+      b.cardBase.seatsRemaining <= 0
+    if (aSoldOut !== bSoldOut) return aSoldOut ? 1 : -1
+
+    const pa = a.defaultLowestPkr ?? Number.MAX_SAFE_INTEGER
+    const pb = b.defaultLowestPkr ?? Number.MAX_SAFE_INTEGER
+    if (pa !== pb) return pa - pb
+
+    if (a.isCurated !== b.isCurated) return a.isCurated ? -1 : 1
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder
+    return a.cardBase.packageId.localeCompare(b.cardBase.packageId)
+  })
+
+  const primary = sortedPrimary[0]!
+  const seatsRemaining = Math.max(
+    ...group.map((e) => Math.max(0, e.cardBase.seatsRemaining))
+  )
+  const totalSeats = Math.max(
+    seatsRemaining,
+    ...group.map((e) => Math.max(0, e.cardBase.totalSeats))
+  )
+  const departureStatus = resolveMergedDepartureStatus(
+    group.map((e) => ({
+      status: e.cardBase.departureStatus,
+      seatsRemaining: e.cardBase.seatsRemaining,
+    })),
+    seatsRemaining,
+    totalSeats
+  )
+
+  const winnersByPairKey = new Map<
+    string,
+    {
+      option: InternalMatrixOption
+      soldOut: boolean
+      comparePrice: number
+      isCurated: boolean
+    }
+  >()
+
+  for (const member of group) {
+    const memberSoldOut =
+      member.cardBase.departureStatus === "sold_out" ||
+      member.cardBase.seatsRemaining <= 0
+    for (const opt of member.options) {
+      const dto = opt.publicDto
+      const pairKey = buildCanonicalOptionPairKey({
+        makkahHotelName: dto.makkahHotelName,
+        madinahHotelName: dto.madinahHotelName,
+        makkahNights: dto.makkahNights,
+        madinahNights: dto.madinahNights,
+      })
+      const comparePrice = getComparisonBedPrice(dto)
+      const existing = winnersByPairKey.get(pairKey)
+      if (
+        !existing ||
+        isBetterMergedOption(
+          {
+            soldOut: memberSoldOut,
+            comparePrice,
+            isCurated: member.isCurated,
+            distanceMeters: dto.makkahDistanceMeters,
+          },
+          {
+            soldOut: existing.soldOut,
+            comparePrice: existing.comparePrice,
+            isCurated: existing.isCurated,
+            distanceMeters: existing.option.publicDto.makkahDistanceMeters,
+          }
+        )
+      ) {
+        winnersByPairKey.set(pairKey, {
+          option: opt,
+          soldOut: memberSoldOut,
+          comparePrice,
+          isCurated: member.isCurated,
+        })
+      }
+    }
+  }
+
+  const mergedOptions = Array.from(winnersByPairKey.values()).map(
+    (w) => w.option
+  )
+  const optionByCode = new Map<string, InternalMatrixOption>()
+
+  const registerOptCodes = (opt: InternalMatrixOption) => {
+    if (!optionByCode.has(opt.publicDto.optionCode)) {
+      optionByCode.set(opt.publicDto.optionCode, opt)
+    }
+    if (opt.legacyPkgCode && !optionByCode.has(opt.legacyPkgCode)) {
+      optionByCode.set(opt.legacyPkgCode, opt)
+    }
+    if (opt.aliases) {
+      for (const alias of opt.aliases) {
+        const cleanAlias = alias.trim()
+        if (cleanAlias && !optionByCode.has(cleanAlias)) {
+          optionByCode.set(cleanAlias, opt)
+        }
+      }
+    }
+  }
+
+  for (const opt of mergedOptions) {
+    registerOptCodes(opt)
+  }
+  for (const member of group) {
+    for (const [code, opt] of member.optionByCode.entries()) {
+      if (!optionByCode.has(code)) {
+        optionByCode.set(code, opt)
+      }
+    }
+  }
+
+  let defaultLowestPkr: number | null = null
+  for (const opt of mergedOptions) {
+    const p = opt.publicDto.lowestPositivePricePkr
+    if (p !== null && p > 0 && (defaultLowestPkr === null || p < defaultLowestPkr)) {
+      defaultLowestPkr = p
+    }
+  }
+
+  const contributingPackageIds = Array.from(
+    new Set(group.map((e) => e.cardBase.packageId))
+  )
+  const mergedGifted = sanitizeCardGiftedInclusions(
+    group.flatMap((e) => e.cardBase.giftedInclusions ?? []),
+    undefined
+  )
+
+  return {
+    cardBase: {
+      ...primary.cardBase,
+      airlineLogoUrl:
+        primary.cardBase.airlineLogoUrl ??
+        group.find((e) => Boolean(e.cardBase.airlineLogoUrl))?.cardBase
+          .airlineLogoUrl ??
+        null,
+      outboundArrivalTime:
+        primary.cardBase.outboundArrivalTime ??
+        group.find((e) => Boolean(e.cardBase.outboundArrivalTime))?.cardBase
+          .outboundArrivalTime ??
+        null,
+      outboundArrivesNextDay: group.some(
+        (e) => e.cardBase.outboundArrivesNextDay === true
+      ),
+      returnDepartureTime:
+        primary.cardBase.returnDepartureTime ??
+        group.find((e) => Boolean(e.cardBase.returnDepartureTime))?.cardBase
+          .returnDepartureTime ??
+        null,
+      returnArrivalTime:
+        primary.cardBase.returnArrivalTime ??
+        group.find((e) => Boolean(e.cardBase.returnArrivalTime))?.cardBase
+          .returnArrivalTime ??
+        null,
+      returnArrivesNextDay: group.some(
+        (e) => e.cardBase.returnArrivesNextDay === true
+      ),
+      baggageAllowance:
+        primary.cardBase.baggageAllowance ??
+        group.find((e) => Boolean(e.cardBase.baggageAllowance))?.cardBase
+          .baggageAllowance ??
+        null,
+      mealIncluded: group.some((e) => e.cardBase.mealIncluded),
+      seatsRemaining,
+      totalSeats,
+      departureStatus,
+      giftedInclusions: mergedGifted,
+      contributingPackageIds,
+      totalOptionsCount: Math.max(
+        mergedOptions.length,
+        ...group.map((e) => e.cardBase.totalOptionsCount)
+      ),
+      isFeatured: group.some((e) => e.cardBase.isFeatured),
+    },
+    supplierId: primary.supplierId,
+    airlineId: primary.airlineId,
+    departureCityId: primary.departureCityId,
+    isCurated: primary.isCurated,
+    sortOrder: primary.sortOrder,
+    defaultLowestPkr,
+    options: mergedOptions,
+    optionByCode,
+  }
 }
 
 export async function queryPublicFlightHotelOptions(
@@ -4572,7 +6381,7 @@ export async function queryPublicFlightHotelOptions(
 
   const pkgEntries = await getFlightEntriesForLookup({ slugOrId: trimmed })
   const requestedDepartureId = params?.departureId?.trim() || undefined
-  const entry =
+  const baseEntry =
     (requestedDepartureId
       ? pkgEntries.find((e) => e.cardBase.departureId === requestedDepartureId)
       : undefined) ??
@@ -4585,11 +6394,50 @@ export async function queryPublicFlightHotelOptions(
     pkgEntries[0] ??
     null
 
-  if (!entry) {
+  if (!baseEntry) {
     return null
   }
 
+  let entry = baseEntry
+  const canonicalKey = baseEntry.cardBase.canonicalFlightKey
+  if (canonicalKey && baseEntry.cardBase.packageMode === "with_flight") {
+    const siblingIds = await findCanonicalSiblingPackageIds(baseEntry)
+    const otherIds = siblingIds.filter(
+      (id) => id !== baseEntry.cardBase.packageId
+    )
+    if (otherIds.length > 0) {
+      const siblingEntryArrays = await Promise.all(
+        otherIds.map((id) => getFlightEntriesForLookup({ packageId: id }))
+      )
+      const groupEntries: InternalFlightEntry[] = [baseEntry]
+      for (const sEntries of siblingEntryArrays) {
+        const matching = sEntries.filter(
+          (e) => e.cardBase.canonicalFlightKey === canonicalKey
+        )
+        const picked =
+          matching.find(
+            (e) =>
+              e.cardBase.departureStatus === "open" ||
+              e.cardBase.departureStatus === "filling_fast"
+          ) ?? matching[0]
+        if (picked) {
+          groupEntries.push(picked)
+        }
+      }
+      if (groupEntries.length >= 2) {
+        entry = mergeCanonicalInternalFlightEntries(groupEntries)
+      }
+    }
+  }
+
   const roomType: UmrahRoomTypeFilter = params?.roomType ?? "any"
+  const maxPricePkr =
+    typeof params?.maxPricePkr === "number" &&
+    Number.isFinite(params.maxPricePkr) &&
+    params.maxPricePkr > 0
+      ? Math.round(params.maxPricePkr)
+      : null
+
   const criteria: HotelCriteria = {
     roomType,
     makkahDistanceBands: new Set(params?.makkahDistanceBands ?? []),
@@ -4607,7 +6455,7 @@ export async function queryPublicFlightHotelOptions(
       (params?.madinahHotels ?? []).map((h) => h.trim().toLowerCase())
     ),
     hotelSearchLower: (params?.hotelSearch ?? "").trim().toLowerCase(),
-    maxPricePkr: null,
+    maxPricePkr,
   }
 
   const matching = entry.options.filter((opt) =>
@@ -4672,6 +6520,7 @@ export async function resolveServerBookingOptionPricing(input: {
 }): Promise<ServerResolvedBookingOptionPricing | null> {
   const pkgEntries = await getFlightEntriesForLookup({
     packageId: input.packageId,
+    bypassCache: true,
   })
   if (pkgEntries.length === 0) {
     return null
@@ -4698,8 +6547,52 @@ export async function resolveServerBookingOptionPricing(input: {
   if (!matchedEntry) return null
 
   let matchedOption: InternalMatrixOption | undefined
-  if (input.optionCode?.trim()) {
-    matchedOption = matchedEntry.optionByCode.get(input.optionCode.trim())
+  const requestedCode = input.optionCode?.trim()
+  if (requestedCode) {
+    matchedOption = matchedEntry.optionByCode.get(requestedCode)
+    if (!matchedOption && matchedEntry.cardBase.canonicalFlightKey) {
+      const siblingIds = await findCanonicalSiblingPackageIds(matchedEntry)
+      const otherIds = siblingIds.filter(
+        (id) => id !== matchedEntry!.cardBase.packageId
+      )
+      if (otherIds.length > 0) {
+        const siblingEntriesList = await Promise.all(
+          otherIds.map((id) =>
+            getFlightEntriesForLookup({ packageId: id, bypassCache: true })
+          )
+        )
+        const targetCanonicalKey = matchedEntry.cardBase.canonicalFlightKey
+        const siblingHits: Array<{
+          entry: InternalFlightEntry
+          option: InternalMatrixOption
+        }> = []
+        for (const entries of siblingEntriesList) {
+          for (const sEntry of entries) {
+            if (sEntry.cardBase.canonicalFlightKey !== targetCanonicalKey) {
+              continue
+            }
+            const opt = sEntry.optionByCode.get(requestedCode)
+            if (opt) {
+              siblingHits.push({ entry: sEntry, option: opt })
+            }
+          }
+        }
+        if (siblingHits.length > 0) {
+          siblingHits.sort((a, b) => {
+            const aSoldOut =
+              a.entry.cardBase.departureStatus === "sold_out" ||
+              a.entry.cardBase.seatsRemaining <= 0
+            const bSoldOut =
+              b.entry.cardBase.departureStatus === "sold_out" ||
+              b.entry.cardBase.seatsRemaining <= 0
+            if (aSoldOut !== bSoldOut) return aSoldOut ? 1 : -1
+            return 0
+          })
+          matchedEntry = siblingHits[0]!.entry
+          matchedOption = siblingHits[0]!.option
+        }
+      }
+    }
     if (!matchedOption) {
       return null
     }
@@ -4776,13 +6669,20 @@ export async function resolveServerBookingOptionPricing(input: {
 
 export async function queryAdminFlightHotelOptions(
   packageId: string,
-  includeWholesale: boolean
+  includeWholesale: boolean,
+  options?: {
+    includeInactive?: boolean
+    includeWithoutFutureDepartures?: boolean
+  }
 ): Promise<{
   flight: PublicFlightGroupCardDto
   options: AdminFlightHotelOptionDto[]
 } | null> {
   const pkgEntries = await getFlightEntriesForLookup({
     packageId: packageId.trim(),
+    includeInactive: options?.includeInactive ?? true,
+    includeWithoutFutureDepartures:
+      options?.includeWithoutFutureDepartures ?? true,
   })
   const entry = pkgEntries[0] ?? null
   if (!entry) {
@@ -4790,7 +6690,7 @@ export async function queryAdminFlightHotelOptions(
   }
 
   const card = buildFlightCardFromMatches(entry, entry.options, "any")
-  const options: AdminFlightHotelOptionDto[] = [...entry.options]
+  const adminOptions: AdminFlightHotelOptionDto[] = [...entry.options]
     .sort((a, b) => {
       const pa = a.publicDto.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER
       const pb = b.publicDto.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER
@@ -4829,5 +6729,5 @@ export async function queryAdminFlightHotelOptions(
       }
     })
 
-  return { flight: card, options }
+  return { flight: card, options: adminOptions }
 }

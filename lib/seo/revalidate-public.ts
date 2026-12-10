@@ -1,6 +1,6 @@
 import { revalidatePath, revalidateTag } from "next/cache"
 import { after } from "next/server"
-import { PUBLIC_CACHE_TAGS } from "./cache-tags"
+import { PUBLIC_CACHE_TAGS, type PublicCacheTag } from "./cache-tags"
 import { normalizeIndexNowUrls, notifyIndexNow } from "./indexnow"
 
 export { PUBLIC_CACHE_TAGS }
@@ -33,6 +33,25 @@ export const PUBLIC_SEO_PATHS = [
 
 export type PublicSeoPath = (typeof PUBLIC_SEO_PATHS)[number]
 
+export const INVENTORY_REVALIDATED_HUBS = [
+  "/",
+  "/umrah-packages",
+  "/ramadan-umrah-2027",
+  "/group-tickets",
+  "/custom-umrah",
+  "/umrah-packages/from-lahore",
+  "/umrah-packages/from-karachi",
+  "/umrah-packages/from-islamabad",
+  "/umrah-packages/from-multan",
+  "/umrah-packages/from-sialkot",
+  "/umrah-packages/from-faisalabad",
+  "/umrah-packages/from-peshawar",
+  "/umrah-packages/from-quetta",
+  "/hotels/makkah",
+  "/hotels/madinah",
+  "/sitemap.xml",
+] as const
+
 const ADDITIONAL_REVALIDATED_HUBS = [
   "/custom-umrah",
   "/umrah-packages",
@@ -44,15 +63,159 @@ const ADDITIONAL_REVALIDATED_HUBS = [
   "/umrah-packages/from-quetta",
 ] as const
 
+const DYNAMIC_ROUTE_PATTERNS = [
+  "/umrah-packages/[slug]",
+  "/umrah-packages/[slug]/[facet]",
+  "/group-tickets/[route]",
+  "/hotels/[city]/[hotelSlug]",
+] as const
+
+const LEGAL_POLICY_PATHS: ReadonlySet<string> = new Set([
+  "/privacy",
+  "/terms",
+  "/refund-policy",
+  "/cancellation-charges",
+  "/chargeback-policy",
+])
+
+export interface RevalidateInventorySeoOptions {
+  extraPathsOrSlugs?: ReadonlyArray<string | null | undefined>
+  packagesMutated?: boolean
+  ticketsMutated?: boolean
+  hotelsMutated?: boolean
+}
+
 function clearGlobalFlightMatrixCache(): void {
   const g = globalThis as {
     __alRamlahFlightMatrixCache?: unknown
+    __alRamlahFlightMatrixIndexCache?: unknown
     __alRamlahFlightMatrixBuildPromise?: unknown
     __alRamlahSinglePackageCache?: unknown
   }
   g.__alRamlahFlightMatrixCache = undefined
+  g.__alRamlahFlightMatrixIndexCache = undefined
   g.__alRamlahFlightMatrixBuildPromise = undefined
   g.__alRamlahSinglePackageCache = undefined
+}
+
+function resolveExtraPaths(
+  extraPathsOrSlugs?: ReadonlyArray<string | null | undefined>
+): string[] {
+  if (!extraPathsOrSlugs) return []
+  const resolved: string[] = []
+  for (const raw of extraPathsOrSlugs) {
+    const trimmed = (raw ?? "").trim()
+    if (!trimmed) continue
+    resolved.push(
+      trimmed.startsWith("/") ? trimmed : `/umrah-packages/${trimmed}`
+    )
+  }
+  return resolved
+}
+
+function safeRevalidatePath(targetPath: string, type?: "page" | "layout"): void {
+  try {
+    if (type) {
+      revalidatePath(targetPath, type)
+    } else {
+      revalidatePath(targetPath)
+    }
+  } catch {
+    // Safe no-op outside Next.js incremental cache runtime (e.g. unit/integration tests)
+  }
+}
+
+function safeRevalidateTag(tag: PublicCacheTag): void {
+  try {
+    revalidateTag(tag, "max")
+  } catch {
+    // Safe no-op outside Next.js incremental cache runtime (e.g. unit/integration tests)
+  }
+}
+
+function safeDispatchIndexNow(pathsOrUrls: readonly string[]): void {
+  const candidateUrls = normalizeIndexNowUrls(pathsOrUrls)
+  if (candidateUrls.length === 0) return
+  try {
+    after(() => notifyIndexNow(candidateUrls))
+  } catch {
+    // Safe no-op outside Next.js request scope (e.g. Vitest or CLI scripts)
+  }
+}
+
+/**
+ * Revalidates commercial inventory hubs, dynamic routes, matrix caches, and minimal mutated
+ * IndexNow URLs without touching static legal or informational routes (`E-056`).
+ */
+export function revalidateInventorySeoPaths(
+  options?: RevalidateInventorySeoOptions
+): void {
+  clearGlobalFlightMatrixCache()
+
+  const explicitExtraPaths = resolveExtraPaths(options?.extraPathsOrSlugs)
+  const uniquePaths = new Set<string>([
+    ...INVENTORY_REVALIDATED_HUBS,
+    ...explicitExtraPaths,
+  ])
+
+  for (const targetPath of uniquePaths) {
+    safeRevalidatePath(targetPath)
+  }
+
+  for (const pattern of DYNAMIC_ROUTE_PATTERNS) {
+    safeRevalidatePath(pattern, "page")
+  }
+
+  const hasExplicitFlags =
+    options?.packagesMutated !== undefined ||
+    options?.ticketsMutated !== undefined ||
+    options?.hotelsMutated !== undefined
+
+  const tagsToRevalidate = new Set<PublicCacheTag>([
+    PUBLIC_CACHE_TAGS.flightMatrix,
+  ])
+  if (!hasExplicitFlags) {
+    tagsToRevalidate.add(PUBLIC_CACHE_TAGS.packages)
+    tagsToRevalidate.add(PUBLIC_CACHE_TAGS.tickets)
+    tagsToRevalidate.add(PUBLIC_CACHE_TAGS.hotels)
+  } else {
+    if (options?.packagesMutated || explicitExtraPaths.length > 0) {
+      tagsToRevalidate.add(PUBLIC_CACHE_TAGS.packages)
+    }
+    if (options?.ticketsMutated) {
+      tagsToRevalidate.add(PUBLIC_CACHE_TAGS.tickets)
+    }
+    if (options?.hotelsMutated) {
+      tagsToRevalidate.add(PUBLIC_CACHE_TAGS.hotels)
+    }
+  }
+
+  for (const tag of tagsToRevalidate) {
+    safeRevalidateTag(tag)
+  }
+
+  const indexNowPaths: string[] = []
+  if (options?.packagesMutated) {
+    indexNowPaths.push(
+      "/umrah-packages",
+      "/umrah-packages/from-lahore",
+      "/umrah-packages/from-karachi",
+      "/umrah-packages/from-islamabad"
+    )
+  }
+  if (options?.ticketsMutated) {
+    indexNowPaths.push("/group-tickets")
+  }
+  if (options?.hotelsMutated) {
+    indexNowPaths.push("/hotels/makkah", "/hotels/madinah")
+  }
+  for (const extra of explicitExtraPaths) {
+    if (!LEGAL_POLICY_PATHS.has(extra)) {
+      indexNowPaths.push(extra)
+    }
+  }
+
+  safeDispatchIndexNow(indexNowPaths)
 }
 
 /**
@@ -65,57 +228,29 @@ export function revalidatePublicSeoPaths(
 ): void {
   clearGlobalFlightMatrixCache()
 
+  const explicitExtraPaths = resolveExtraPaths(extraPathsOrSlugs)
+  const explicitSet = new Set(explicitExtraPaths)
   const uniquePaths = new Set<string>([
     ...PUBLIC_SEO_PATHS,
     ...ADDITIONAL_REVALIDATED_HUBS,
+    ...explicitExtraPaths,
   ])
 
-  if (extraPathsOrSlugs) {
-    for (const raw of extraPathsOrSlugs) {
-      const trimmed = (raw ?? "").trim()
-      if (!trimmed) continue
-      if (trimmed.startsWith("/")) {
-        uniquePaths.add(trimmed)
-      } else {
-        uniquePaths.add(`/umrah-packages/${trimmed}`)
-      }
-    }
-  }
-
   for (const targetPath of uniquePaths) {
-    try {
-      revalidatePath(targetPath)
-    } catch {
-      // Safe no-op outside Next.js incremental cache runtime (e.g. unit/integration tests)
-    }
+    safeRevalidatePath(targetPath)
   }
 
-  for (const pattern of [
-    "/umrah-packages/[slug]",
-    "/group-tickets/[route]",
-    "/umrah-packages/from-[city]",
-  ]) {
-    try {
-      revalidatePath(pattern, "page")
-    } catch {
-      // Safe no-op outside Next.js incremental cache runtime
-    }
+  for (const pattern of DYNAMIC_ROUTE_PATTERNS) {
+    safeRevalidatePath(pattern, "page")
   }
 
   for (const tag of Object.values(PUBLIC_CACHE_TAGS)) {
-    try {
-      revalidateTag(tag, "max")
-    } catch {
-      // Safe no-op outside Next.js incremental cache runtime (e.g. unit/integration tests)
-    }
+    safeRevalidateTag(tag)
   }
 
-  const candidatePaths = normalizeIndexNowUrls(Array.from(uniquePaths))
-  if (candidatePaths.length > 0) {
-    try {
-      after(() => notifyIndexNow(candidatePaths))
-    } catch {
-      // Safe no-op outside Next.js request scope (e.g. Vitest or CLI scripts)
-    }
-  }
+  const indexNowInputs = Array.from(uniquePaths).filter(
+    (targetPath) =>
+      !LEGAL_POLICY_PATHS.has(targetPath) || explicitSet.has(targetPath)
+  )
+  safeDispatchIndexNow(indexNowInputs)
 }

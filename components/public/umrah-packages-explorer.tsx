@@ -147,6 +147,7 @@ function isMakkahWalkingHotel(pkg: PublicGroupPackageDto): boolean {
     if (hotel.accessType === "walking") return true
     if (hotel.accessType === "shuttle") return false
     return (
+      typeof hotel.distanceMeters === "number" &&
       hotel.distanceMeters <= 800 &&
       !/shuttle/i.test(hotel.distanceLabel ?? "")
     )

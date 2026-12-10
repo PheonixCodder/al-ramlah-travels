@@ -12,15 +12,19 @@ import { recordAuditLog } from "@/lib/audit-log"
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth-guard"
 import { computeInventorySeatStatus } from "@/lib/domain/seat-status"
 import { extractClientIp } from "@/lib/rate-limit"
-import { notifyIndexNow } from "@/lib/seo/indexnow"
-import { revalidatePublicSeoPaths } from "@/lib/seo/revalidate-public"
+import {
+  revalidateInventorySeoPaths,
+  type RevalidateInventorySeoOptions,
+} from "@/lib/seo/revalidate-public"
 import { buildCorridorRouteSlug } from "@/lib/seo/slugs"
+import { maskPublicVendorCode } from "@/lib/umrah/display-formatters"
+import { invalidateFlightMatrixCache } from "@/lib/umrah/flight-matrix-engine"
 import {
   cloneGroupDepartureBatchSchema,
   groupDepartureSchema,
+  groupPackageBatchInputSchema,
   groupPackageSchema,
   groupTicketSchema,
-  upsertGroupPackageWithBatchesSchema,
   type GroupDepartureInput,
   type GroupPackageBatchInput,
   type GroupPackageInput,
@@ -41,6 +45,45 @@ const studioPackageFlagsSchema = z.object({
 const studioTicketFlagsSchema = z.object({
   resetToSupplierMarkup: z.boolean().optional(),
 })
+
+const alignedMultiHotelOptionsSchema = z
+  .array(groupPackageSchema.shape.multiHotelOptions.unwrap().element)
+  .max(50, "Cannot bundle more than 50 hotel options in one group package")
+  .default([])
+
+const studioAlignedGroupPackageSchema = groupPackageSchema.safeExtend({
+  multiHotelOptions: alignedMultiHotelOptionsSchema,
+})
+
+const studioAlignedGroupDepartureSchema = groupDepartureSchema.safeExtend({
+  totalSeats: z.number().int().min(1).max(2000),
+  bookedSeats: z.number().int().min(0).max(2000).default(0),
+})
+
+const studioAlignedGroupPackageBatchInputSchema =
+  groupPackageBatchInputSchema.safeExtend({
+    totalSeats: z.number().int().min(1).max(2000),
+    bookedSeats: z.number().int().min(0).max(2000).default(0),
+  })
+
+const studioAlignedUpsertGroupPackageWithBatchesSchema = z.object({
+  package: studioAlignedGroupPackageSchema,
+  batches: z.array(studioAlignedGroupPackageBatchInputSchema).max(30).default([]),
+})
+
+const studioAlignedGroupTicketSchema = groupTicketSchema.safeExtend({
+  totalSeats: z.number().int().min(1).max(2000),
+  bookedSeats: z.number().int().min(0).max(2000).default(0),
+})
+
+function getTodayPktIsoDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now)
+}
 
 type StudioPackageFlags = z.infer<typeof studioPackageFlagsSchema>
 
@@ -154,20 +197,19 @@ function isUniqueConstraintError(err: unknown): boolean {
 }
 
 function revalidateGroupInventoryPaths(
-  extraSlugs?: ReadonlyArray<string | null | undefined>
+  options?: RevalidateInventorySeoOptions
 ): void {
+  invalidateFlightMatrixCache()
   try {
-    revalidatePath("/")
     revalidatePath("/admin")
     revalidatePath("/admin/studio")
     revalidatePath("/admin/desk")
     revalidatePath("/admin/catalog")
     revalidatePath("/admin/groups")
-    revalidatePath("/group-tickets")
   } catch {
     // Safe no-op outside Next.js incremental cache runtime
   }
-  revalidatePublicSeoPaths(extraSlugs)
+  revalidateInventorySeoPaths(options)
 }
 
 function redactGroupPackageForRole(
@@ -212,8 +254,10 @@ function redactGroupTicketForRole(
   }
   return {
     ...row,
+    ticketCode: maskPublicVendorCode(row.ticketCode),
     supplierId: null,
     vendorExternalRef: null,
+    upstreamSource: null,
     netAdultPkr: null,
     netChildPkr: null,
     netInfantPkr: null,
@@ -396,6 +440,101 @@ async function upsertGroupPackageInTx(
           }
         })
 
+    const effectiveSupplierId =
+      isSuperAdmin && validated.supplierId !== undefined
+        ? validated.supplierId
+        : (existingRow.supplierId ?? null)
+
+    let linkedSupplier:
+      | {
+          umrahMarkupMode: "fixed_pkr" | "percent"
+          umrahMarkupValue: number
+        }
+      | undefined
+    if (isSuperAdmin && effectiveSupplierId) {
+      const [supRow] = await tx
+        .select({
+          umrahMarkupMode: schema.suppliers.umrahMarkupMode,
+          umrahMarkupValue: schema.suppliers.umrahMarkupValue,
+        })
+        .from(schema.suppliers)
+        .where(eq(schema.suppliers.id, effectiveSupplierId))
+        .limit(1)
+      linkedSupplier = supRow
+    }
+
+    const retailPriceChanged =
+      validated.quadPricePkr !== existingRow.quadPricePkr ||
+      validated.triplePricePkr !== existingRow.triplePricePkr ||
+      validated.doublePricePkr !== existingRow.doublePricePkr ||
+      validated.sharingPricePkr !== existingRow.sharingPricePkr ||
+      validated.quintPricePkr !== existingRow.quintPricePkr ||
+      validated.childWithoutBedPricePkr !==
+        existingRow.childWithoutBedPricePkr ||
+      validated.infantPricePkr !== existingRow.infantPricePkr
+
+    const effectiveMarkupMode =
+      validated.markupMode !== undefined
+        ? validated.markupMode
+        : existingRow.markupMode
+    const effectiveMarkupValue =
+      validated.markupValue !== undefined
+        ? validated.markupValue
+        : existingRow.markupValue
+    const markupChanged =
+      (validated.markupMode !== undefined &&
+        validated.markupMode !== existingRow.markupMode) ||
+      (validated.markupValue !== undefined &&
+        validated.markupValue !== existingRow.markupValue)
+
+    const markupDiffersFromSupplier = linkedSupplier
+      ? (effectiveMarkupMode !== null &&
+          effectiveMarkupMode !== undefined &&
+          effectiveMarkupMode !== linkedSupplier.umrahMarkupMode) ||
+        (effectiveMarkupValue !== null &&
+          effectiveMarkupValue !== undefined &&
+          effectiveMarkupValue !== linkedSupplier.umrahMarkupValue)
+      : hasExplicitCustomMarkup
+
+    const nextHasCustomMarkup = resetToSupplierMarkup
+      ? false
+      : linkedSupplier
+        ? retailPriceChanged || markupDiffersFromSupplier
+          ? true
+          : existingRow.hasCustomMarkup
+        : hasExplicitCustomMarkup
+          ? true
+          : existingRow.hasCustomMarkup
+
+    const contentOrPricingChanged =
+      validated.title !== existingRow.title ||
+      resolvedSlug !== existingRow.slug ||
+      validated.tier !== existingRow.tier ||
+      validated.packageMode !== existingRow.packageMode ||
+      validated.durationDays !== existingRow.durationDays ||
+      validated.makkahNights !== existingRow.makkahNights ||
+      validated.madinahNights !== existingRow.madinahNights ||
+      (validated.airlineId || null) !== (existingRow.airlineId ?? null) ||
+      (validated.makkahHotelId || null) !==
+        (existingRow.makkahHotelId ?? null) ||
+      (validated.madinahHotelId || null) !==
+        (existingRow.madinahHotelId ?? null) ||
+      validated.includesVisa !== existingRow.includesVisa ||
+      validated.includesTransport !== existingRow.includesTransport ||
+      validated.includesZiyarat !== existingRow.includesZiyarat ||
+      retailPriceChanged ||
+      (isSuperAdmin && (markupChanged || resetToSupplierMarkup)) ||
+      (!shouldPreserveExistingMultiOptions &&
+        JSON.stringify(mergedMultiOptions) !==
+          JSON.stringify(existingMultiOptions)) ||
+      JSON.stringify(validated.giftedInclusions) !==
+        JSON.stringify(existingRow.giftedInclusions ?? []) ||
+      JSON.stringify(validated.highlights) !==
+        JSON.stringify(existingRow.highlights ?? [])
+
+    const nextIsCuratedInStudio =
+      Boolean(existingRow.isCuratedInStudio) || contentOrPricingChanged
+
     const wholesaleUpdates = isSuperAdmin
       ? {
           ...(validated.supplierId !== undefined
@@ -431,11 +570,7 @@ async function upsertGroupPackageInTx(
           ...(validated.markupValue !== undefined
             ? { markupValue: validated.markupValue }
             : {}),
-          ...(resetToSupplierMarkup
-            ? { hasCustomMarkup: false }
-            : hasExplicitCustomMarkup
-              ? { hasCustomMarkup: true }
-              : {}),
+          hasCustomMarkup: nextHasCustomMarkup,
         }
       : {}
 
@@ -497,7 +632,7 @@ async function upsertGroupPackageInTx(
         giftedInclusions: validated.giftedInclusions,
         multiHotelOptions: mergedMultiOptions,
         highlights: validated.highlights,
-        isCuratedInStudio: true,
+        isCuratedInStudio: nextIsCuratedInStudio,
         isFeatured: validated.isFeatured,
         isActive: validated.isActive,
         sortOrder: validated.sortOrder,
@@ -519,6 +654,7 @@ async function upsertGroupPackageInTx(
         .update(schema.groupDepartures)
         .set({
           status: "closed",
+          closedReason: "manual_admin",
           updatedAt: new Date(),
         })
         .where(
@@ -545,6 +681,27 @@ async function upsertGroupPackageInTx(
     }
 
     return { previousSlug, packageRow: updated }
+  }
+
+  let insertHasCustomMarkup = !resetToSupplierMarkup && hasExplicitCustomMarkup
+  if (isSuperAdmin && validated.supplierId && !resetToSupplierMarkup) {
+    const [insertSup] = await tx
+      .select({
+        umrahMarkupMode: schema.suppliers.umrahMarkupMode,
+        umrahMarkupValue: schema.suppliers.umrahMarkupValue,
+      })
+      .from(schema.suppliers)
+      .where(eq(schema.suppliers.id, validated.supplierId))
+      .limit(1)
+    if (insertSup) {
+      insertHasCustomMarkup =
+        (validated.markupMode !== null &&
+          validated.markupMode !== undefined &&
+          validated.markupMode !== insertSup.umrahMarkupMode) ||
+        (validated.markupValue !== null &&
+          validated.markupValue !== undefined &&
+          validated.markupValue !== insertSup.umrahMarkupValue)
+    }
   }
 
   const [inserted] = await tx
@@ -591,7 +748,7 @@ async function upsertGroupPackageInTx(
             netInfantPkr: validated.netInfantPkr ?? null,
             markupMode: validated.markupMode ?? null,
             markupValue: validated.markupValue ?? null,
-            hasCustomMarkup: !resetToSupplierMarkup && hasExplicitCustomMarkup,
+            hasCustomMarkup: insertHasCustomMarkup,
           }
         : {}),
       isCuratedInStudio: true,
@@ -701,12 +858,21 @@ async function upsertGroupDepartureInTx(
       )
     }
 
+    const todayPktIso = getTodayPktIsoDate()
+    const isExpired = validated.departureDate < todayPktIso
+    const effectiveForceClosed = Boolean(options?.forceClosed) || isExpired
     const effectiveStatus = computeEffectiveBatchStatus(
       validated.status,
       validated.totalSeats,
       liveBookedSeats,
-      Boolean(options?.forceClosed)
+      effectiveForceClosed
     )
+    const effectiveClosedReason: "manual_admin" | "expired" | null =
+      effectiveStatus === "closed"
+        ? isExpired
+          ? "expired"
+          : "manual_admin"
+        : null
 
     const [updated] = await tx
       .update(schema.groupDepartures)
@@ -720,6 +886,7 @@ async function upsertGroupDepartureInTx(
         // Preserve live `bookedSeats` so stale admin forms never clobber concurrent approvals (`T-061`)
         bookedSeats: liveBookedSeats,
         status: effectiveStatus,
+        closedReason: effectiveClosedReason,
         quadPriceOverridePkr: validated.quadPriceOverridePkr ?? null,
         triplePriceOverridePkr: validated.triplePriceOverridePkr ?? null,
         doublePriceOverridePkr: validated.doublePriceOverridePkr ?? null,
@@ -764,12 +931,21 @@ async function upsertGroupDepartureInTx(
     )
   }
 
+  const todayPktIso = getTodayPktIsoDate()
+  const isExpired = validated.departureDate < todayPktIso
+  const effectiveForceClosed = Boolean(options?.forceClosed) || isExpired
   const initialStatus = computeEffectiveBatchStatus(
     validated.status,
     validated.totalSeats,
     validated.bookedSeats,
-    Boolean(options?.forceClosed)
+    effectiveForceClosed
   )
+  const initialClosedReason: "manual_admin" | "expired" | null =
+    initialStatus === "closed"
+      ? isExpired
+        ? "expired"
+        : "manual_admin"
+      : null
 
   const [inserted] = await tx
     .insert(schema.groupDepartures)
@@ -782,6 +958,7 @@ async function upsertGroupDepartureInTx(
       totalSeats: validated.totalSeats,
       bookedSeats: validated.bookedSeats,
       status: initialStatus,
+      closedReason: initialClosedReason,
       quadPriceOverridePkr: validated.quadPriceOverridePkr ?? null,
       triplePriceOverridePkr: validated.triplePriceOverridePkr ?? null,
       doublePriceOverridePkr: validated.doublePriceOverridePkr ?? null,
@@ -820,7 +997,7 @@ async function upsertGroupDepartureInTx(
 export async function upsertGroupPackage(rawInput: unknown) {
   const session = await requireSuperAdmin()
 
-  const parsed = groupPackageSchema.safeParse(rawInput)
+  const parsed = studioAlignedGroupPackageSchema.safeParse(rawInput)
   if (!parsed.success) {
     return {
       success: false as const,
@@ -842,16 +1019,10 @@ export async function upsertGroupPackage(rawInput: unknown) {
     const txResult = await withTransaction((tx) =>
       upsertGroupPackageInTx(tx, session, { ...validated, ...flagsCheck.flags })
     )
-    revalidateGroupInventoryPaths([
-      txResult.previousSlug,
-      txResult.packageRow.slug,
-    ])
-    if (txResult.packageRow.isActive) {
-      void notifyIndexNow([
-        "/umrah-packages",
-        `/umrah-packages/${txResult.packageRow.slug}`,
-      ]).catch(() => undefined)
-    }
+    revalidateGroupInventoryPaths({
+      extraPathsOrSlugs: [txResult.previousSlug, txResult.packageRow.slug],
+      packagesMutated: true,
+    })
     return {
       success: true as const,
       id: txResult.packageRow.id,
@@ -882,7 +1053,8 @@ export async function upsertGroupPackage(rawInput: unknown) {
 export async function upsertGroupPackageWithBatches(rawInput: unknown) {
   const session = await requireSuperAdmin()
 
-  const parsed = upsertGroupPackageWithBatchesSchema.safeParse(rawInput)
+  const parsed =
+    studioAlignedUpsertGroupPackageWithBatchesSchema.safeParse(rawInput)
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0]
     return {
@@ -967,16 +1139,10 @@ export async function upsertGroupPackageWithBatches(rawInput: unknown) {
       return { previousSlug, packageRow, savedBatches }
     })
 
-    revalidateGroupInventoryPaths([
-      txResult.previousSlug,
-      txResult.packageRow.slug,
-    ])
-    if (txResult.packageRow.isActive) {
-      void notifyIndexNow([
-        "/umrah-packages",
-        `/umrah-packages/${txResult.packageRow.slug}`,
-      ]).catch(() => undefined)
-    }
+    revalidateGroupInventoryPaths({
+      extraPathsOrSlugs: [txResult.previousSlug, txResult.packageRow.slug],
+      packagesMutated: true,
+    })
 
     return {
       success: true as const,
@@ -1032,11 +1198,13 @@ export async function toggleGroupPackageActive(id: string, isActive: boolean) {
     }
   }
 
+  const now = new Date()
+  const todayPktIso = getTodayPktIsoDate(now)
   let toggledSlug: string | null = null
   await withTransaction(async (tx) => {
     const [updated] = await tx
       .update(schema.groupPackages)
-      .set({ isActive: activeCheck.data, updatedAt: new Date() })
+      .set({ isActive: activeCheck.data, updatedAt: now })
       .where(eq(schema.groupPackages.id, idCheck.data))
       .returning({ slug: schema.groupPackages.slug })
     toggledSlug = updated?.slug ?? null
@@ -1044,11 +1212,62 @@ export async function toggleGroupPackageActive(id: string, isActive: boolean) {
     if (!activeCheck.data) {
       await tx
         .update(schema.groupDepartures)
-        .set({ status: "closed", updatedAt: new Date() })
+        .set({ status: "closed", closedReason: "manual_admin", updatedAt: now })
         .where(
           sql`${schema.groupDepartures.packageId} = ${idCheck.data} AND ${schema.groupDepartures.status} IN ('open', 'filling_fast')`
         )
+    } else {
+      const childDeps = await tx
+        .select({
+          id: schema.groupDepartures.id,
+          departureDate: schema.groupDepartures.departureDate,
+          totalSeats: schema.groupDepartures.totalSeats,
+          bookedSeats: schema.groupDepartures.bookedSeats,
+          status: schema.groupDepartures.status,
+          closedReason: schema.groupDepartures.closedReason,
+        })
+        .from(schema.groupDepartures)
+        .where(eq(schema.groupDepartures.packageId, idCheck.data))
+
+      for (const dep of childDeps) {
+        if (dep.departureDate < todayPktIso) {
+          if (dep.status !== "sold_out") {
+            await tx
+              .update(schema.groupDepartures)
+              .set({ status: "closed", closedReason: "expired", updatedAt: now })
+              .where(eq(schema.groupDepartures.id, dep.id))
+          }
+          continue
+        }
+
+        if (dep.closedReason === "vendor_missing") {
+          continue
+        }
+
+        if (dep.status === "closed" || dep.closedReason === "manual_admin") {
+          const reopenedStatus = computeInventorySeatStatus({
+            totalSeats: dep.totalSeats,
+            bookedSeats: dep.bookedSeats,
+          })
+          await tx
+            .update(schema.groupDepartures)
+            .set({
+              status: reopenedStatus,
+              closedReason: null,
+              updatedAt: now,
+            })
+            .where(eq(schema.groupDepartures.id, dep.id))
+        }
+      }
     }
+
+    await tx
+      .update(schema.vendorSyncItems)
+      .set({
+        status: activeCheck.data ? "published" : "dismissed",
+        updatedAt: now,
+      })
+      .where(eq(schema.vendorSyncItems.publishedPackageId, idCheck.data))
 
     await recordAuditLog(
       {
@@ -1063,13 +1282,10 @@ export async function toggleGroupPackageActive(id: string, isActive: boolean) {
     )
   })
 
-  revalidateGroupInventoryPaths([toggledSlug])
-  if (activeCheck.data && toggledSlug) {
-    void notifyIndexNow([
-      "/umrah-packages",
-      `/umrah-packages/${toggledSlug}`,
-    ]).catch(() => undefined)
-  }
+  revalidateGroupInventoryPaths({
+    extraPathsOrSlugs: toggledSlug ? [toggledSlug] : undefined,
+    packagesMutated: true,
+  })
   return { success: true as const }
 }
 
@@ -1091,21 +1307,35 @@ export async function deleteGroupPackage(id: string) {
     .where(eq(schema.groupPackages.id, idCheck.data))
     .limit(1)
   const targetSlug = existingPkg?.slug ?? null
+  const now = new Date()
 
   try {
-    await db
-      .delete(schema.groupPackages)
-      .where(eq(schema.groupPackages.id, idCheck.data))
+    await withTransaction(async (tx) => {
+      await tx
+        .update(schema.vendorSyncItems)
+        .set({ status: "dismissed", updatedAt: now })
+        .where(eq(schema.vendorSyncItems.publishedPackageId, idCheck.data))
 
-    await recordAuditLog({
-      actorId: session.user.id,
-      actorRole: session.user.role,
-      action: "group_package.delete",
-      entityType: "group_package",
-      entityId: idCheck.data,
+      await tx
+        .delete(schema.groupPackages)
+        .where(eq(schema.groupPackages.id, idCheck.data))
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "group_package.delete",
+          entityType: "group_package",
+          entityId: idCheck.data,
+        },
+        tx
+      )
     })
 
-    revalidateGroupInventoryPaths([targetSlug])
+    revalidateGroupInventoryPaths({
+      extraPathsOrSlugs: targetSlug ? [targetSlug] : undefined,
+      packagesMutated: true,
+    })
     return {
       success: true as const,
       softDeleted: false as const,
@@ -1116,15 +1346,24 @@ export async function deleteGroupPackage(id: string) {
       await withTransaction(async (tx) => {
         await tx
           .update(schema.groupPackages)
-          .set({ isActive: false, updatedAt: new Date() })
+          .set({ isActive: false, updatedAt: now })
           .where(eq(schema.groupPackages.id, idCheck.data))
 
         await tx
           .update(schema.groupDepartures)
-          .set({ status: "closed", updatedAt: new Date() })
+          .set({
+            status: "closed",
+            closedReason: "manual_admin",
+            updatedAt: now,
+          })
           .where(
             sql`${schema.groupDepartures.packageId} = ${idCheck.data} AND ${schema.groupDepartures.status} IN ('open', 'filling_fast')`
           )
+
+        await tx
+          .update(schema.vendorSyncItems)
+          .set({ status: "dismissed", updatedAt: now })
+          .where(eq(schema.vendorSyncItems.publishedPackageId, idCheck.data))
 
         await recordAuditLog(
           {
@@ -1139,7 +1378,10 @@ export async function deleteGroupPackage(id: string) {
         )
       })
 
-      revalidateGroupInventoryPaths([targetSlug])
+      revalidateGroupInventoryPaths({
+        extraPathsOrSlugs: targetSlug ? [targetSlug] : undefined,
+        packagesMutated: true,
+      })
       const msg =
         "This group package is referenced by existing applications or departure batches and cannot be permanently deleted. It has been deactivated and open departures closed instead."
       return {
@@ -1263,7 +1505,7 @@ function buildCollisionSafeClonedBatchCode(
 export async function upsertGroupDeparture(rawInput: unknown) {
   const session = await requireSuperAdmin()
 
-  const parsed = groupDepartureSchema.safeParse(rawInput)
+  const parsed = studioAlignedGroupDepartureSchema.safeParse(rawInput)
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0]
     const issuePath = String(firstIssue?.path?.[0] ?? "")
@@ -1293,7 +1535,7 @@ export async function upsertGroupDeparture(rawInput: unknown) {
     const savedDep = await withTransaction((tx) =>
       upsertGroupDepartureInTx(tx, session, validated)
     )
-    revalidateGroupInventoryPaths()
+    revalidateGroupInventoryPaths({ packagesMutated: true })
     return { success: true as const, id: savedDep.id, data: savedDep }
   } catch (err: unknown) {
     if (err instanceof GroupTransactionAbortError) {
@@ -1343,6 +1585,7 @@ export async function cloneGroupDepartureBatch(rawInput: unknown) {
         .select({
           dep: schema.groupDepartures,
           pkgSlug: schema.groupPackages.slug,
+          pkgIsActive: schema.groupPackages.isActive,
           sourceAirportCode: schema.departureCities.airportCode,
         })
         .from(schema.groupDepartures)
@@ -1395,6 +1638,23 @@ export async function cloneGroupDepartureBatch(rawInput: unknown) {
         validated.departureDateOffsetDays
       )
 
+      const todayPktIso = getTodayPktIsoDate()
+      const isParentInactive = !sourceRow.pkgIsActive
+      const isPastDepartureDate = clonedDepartureDate < todayPktIso
+      const clonedStatus = computeInventorySeatStatus({
+        totalSeats: sourceRow.dep.totalSeats,
+        bookedSeats: 0,
+        forceClosed: isParentInactive || isPastDepartureDate,
+      })
+      const clonedClosedReason: "manual_admin" | "expired" | null =
+        clonedStatus === "closed"
+          ? isParentInactive
+            ? "manual_admin"
+            : isPastDepartureDate
+              ? "expired"
+              : "manual_admin"
+          : null
+
       const clonedBatches: Array<typeof schema.groupDepartures.$inferSelect> =
         []
 
@@ -1417,7 +1677,8 @@ export async function cloneGroupDepartureBatch(rawInput: unknown) {
             returnDate: clonedReturnDate,
             totalSeats: sourceRow.dep.totalSeats,
             bookedSeats: 0,
-            status: "open",
+            status: clonedStatus,
+            closedReason: clonedClosedReason,
             quadPriceOverridePkr: sourceRow.dep.quadPriceOverridePkr,
             triplePriceOverridePkr: sourceRow.dep.triplePriceOverridePkr,
             doublePriceOverridePkr: sourceRow.dep.doublePriceOverridePkr,
@@ -1462,7 +1723,10 @@ export async function cloneGroupDepartureBatch(rawInput: unknown) {
       return { pkgSlug: sourceRow.pkgSlug, clonedBatches }
     })
 
-    revalidateGroupInventoryPaths([txRes.pkgSlug])
+    revalidateGroupInventoryPaths({
+      extraPathsOrSlugs: [txRes.pkgSlug],
+      packagesMutated: true,
+    })
 
     return {
       success: true as const,
@@ -1517,7 +1781,7 @@ export async function deleteGroupDeparture(id: string) {
       entityId: idCheck.data,
     })
 
-    revalidateGroupInventoryPaths()
+    revalidateGroupInventoryPaths({ packagesMutated: true })
     return {
       success: true as const,
       softDeleted: false as const,
@@ -1527,7 +1791,11 @@ export async function deleteGroupDeparture(id: string) {
     if (isForeignKeyError(err)) {
       await db
         .update(schema.groupDepartures)
-        .set({ status: "closed", updatedAt: new Date() })
+        .set({
+          status: "closed",
+          closedReason: "manual_admin",
+          updatedAt: new Date(),
+        })
         .where(eq(schema.groupDepartures.id, idCheck.data))
 
       await recordAuditLog({
@@ -1539,7 +1807,7 @@ export async function deleteGroupDeparture(id: string) {
         after: { status: "closed" },
       })
 
-      revalidateGroupInventoryPaths()
+      revalidateGroupInventoryPaths({ packagesMutated: true })
       const msg =
         "This departure batch is referenced by existing pilgrim applications and cannot be deleted. It has been closed instead."
       return {
@@ -1579,7 +1847,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
   const session = await requireSuperAdmin()
   const isSuperAdmin = session.user.role === "super_admin"
 
-  const parsed = groupTicketSchema.safeParse(rawInput)
+  const parsed = studioAlignedGroupTicketSchema.safeParse(rawInput)
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0]
     return {
@@ -1612,16 +1880,28 @@ export async function upsertGroupTicket(rawInput: unknown) {
     validated.markupValue !== null &&
     validated.markupValue !== undefined
   const resolvedSlug = buildGroupTicketSlug(validated)
+  const todayPktIso = getTodayPktIsoDate()
+  const isExpired = validated.outboundDate < todayPktIso
 
   try {
     const saved = await withTransaction(async (tx) => {
       if (validated.id) {
         const lockRes = await tx.execute(
-          sql`SELECT id, booked_seats FROM group_tickets WHERE id = ${validated.id} FOR UPDATE`
+          sql`SELECT id, booked_seats, supplier_id, adult_price_pkr, child_price_pkr, infant_price_pkr, markup_mode, markup_value, has_custom_markup FROM group_tickets WHERE id = ${validated.id} FOR UPDATE`
         )
         const lockedRow = (
           lockRes as unknown as {
-            rows?: Array<{ id: string; booked_seats: number }>
+            rows?: Array<{
+              id: string
+              booked_seats: number
+              supplier_id?: string | null
+              adult_price_pkr?: number
+              child_price_pkr?: number
+              infant_price_pkr?: number
+              markup_mode?: "fixed_pkr" | "percent" | null
+              markup_value?: number | null
+              has_custom_markup?: boolean
+            }>
           }
         ).rows?.[0]
 
@@ -1640,12 +1920,78 @@ export async function upsertGroupTicket(rawInput: unknown) {
           )
         }
 
+        const effectiveSupplierId =
+          isSuperAdmin && validated.supplierId !== undefined
+            ? validated.supplierId || null
+            : (lockedRow.supplier_id ?? null)
+
+        let linkedSupplier:
+          | {
+              ticketMarkupMode: "fixed_pkr" | "percent"
+              ticketMarkupValue: number
+            }
+          | undefined
+        if (isSuperAdmin && effectiveSupplierId) {
+          const [supRow] = await tx
+            .select({
+              ticketMarkupMode: schema.suppliers.ticketMarkupMode,
+              ticketMarkupValue: schema.suppliers.ticketMarkupValue,
+            })
+            .from(schema.suppliers)
+            .where(eq(schema.suppliers.id, effectiveSupplierId))
+            .limit(1)
+          linkedSupplier = supRow
+        }
+
+        const retailPriceChanged =
+          (lockedRow.adult_price_pkr !== undefined &&
+            validated.adultPricePkr !== lockedRow.adult_price_pkr) ||
+          (lockedRow.child_price_pkr !== undefined &&
+            validated.childPricePkr !== lockedRow.child_price_pkr) ||
+          (lockedRow.infant_price_pkr !== undefined &&
+            validated.infantPricePkr !== lockedRow.infant_price_pkr)
+
+        const effectiveMarkupMode =
+          validated.markupMode !== undefined
+            ? validated.markupMode
+            : (lockedRow.markup_mode ?? null)
+        const effectiveMarkupValue =
+          validated.markupValue !== undefined
+            ? validated.markupValue
+            : (lockedRow.markup_value ?? null)
+        const markupDiffersFromSupplier = linkedSupplier
+          ? (effectiveMarkupMode !== null &&
+              effectiveMarkupMode !== undefined &&
+              effectiveMarkupMode !== linkedSupplier.ticketMarkupMode) ||
+            (effectiveMarkupValue !== null &&
+              effectiveMarkupValue !== undefined &&
+              effectiveMarkupValue !== linkedSupplier.ticketMarkupValue)
+          : hasExplicitCustomMarkup
+
+        const nextHasCustomMarkup = resetToSupplierMarkup
+          ? false
+          : linkedSupplier
+            ? retailPriceChanged || markupDiffersFromSupplier
+              ? true
+              : Boolean(lockedRow.has_custom_markup)
+            : hasExplicitCustomMarkup
+              ? true
+              : Boolean(lockedRow.has_custom_markup)
+
         const effectiveStatus = computeEffectiveBatchStatus(
           validated.status,
           validated.totalSeats,
           liveBooked,
-          !validated.isActive
+          !validated.isActive || isExpired
         )
+        const effectiveClosedReason: "manual_admin" | "expired" | null =
+          effectiveStatus === "closed"
+            ? !validated.isActive
+              ? "manual_admin"
+              : isExpired
+                ? "expired"
+                : "manual_admin"
+            : null
 
         const [updated] = await tx
           .update(schema.groupTickets)
@@ -1677,6 +2023,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
             totalSeats: validated.totalSeats,
             bookedSeats: liveBooked,
             status: effectiveStatus,
+            closedReason: effectiveClosedReason,
             adultPricePkr: validated.adultPricePkr,
             childPricePkr: validated.childPricePkr,
             infantPricePkr: validated.infantPricePkr,
@@ -1700,11 +2047,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
                   ...(validated.markupValue !== undefined
                     ? { markupValue: validated.markupValue }
                     : {}),
-                  ...(resetToSupplierMarkup
-                    ? { hasCustomMarkup: false }
-                    : hasExplicitCustomMarkup
-                      ? { hasCustomMarkup: true }
-                      : {}),
+                  hasCustomMarkup: nextHasCustomMarkup,
                 }
               : {}),
             isFeatured: validated.isFeatured,
@@ -1744,12 +2087,42 @@ export async function upsertGroupTicket(rawInput: unknown) {
         )
       }
 
+      let insertHasCustomMarkup =
+        !resetToSupplierMarkup && hasExplicitCustomMarkup
+      if (isSuperAdmin && validated.supplierId && !resetToSupplierMarkup) {
+        const [supRow] = await tx
+          .select({
+            ticketMarkupMode: schema.suppliers.ticketMarkupMode,
+            ticketMarkupValue: schema.suppliers.ticketMarkupValue,
+          })
+          .from(schema.suppliers)
+          .where(eq(schema.suppliers.id, validated.supplierId))
+          .limit(1)
+        if (supRow) {
+          insertHasCustomMarkup =
+            (validated.markupMode !== null &&
+              validated.markupMode !== undefined &&
+              validated.markupMode !== supRow.ticketMarkupMode) ||
+            (validated.markupValue !== null &&
+              validated.markupValue !== undefined &&
+              validated.markupValue !== supRow.ticketMarkupValue)
+        }
+      }
+
       const initialStatus = computeEffectiveBatchStatus(
         validated.status,
         validated.totalSeats,
         validated.bookedSeats,
-        !validated.isActive
+        !validated.isActive || isExpired
       )
+      const initialClosedReason: "manual_admin" | "expired" | null =
+        initialStatus === "closed"
+          ? !validated.isActive
+            ? "manual_admin"
+            : isExpired
+              ? "expired"
+              : "manual_admin"
+          : null
 
       const [inserted] = await tx
         .insert(schema.groupTickets)
@@ -1781,6 +2154,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
           totalSeats: validated.totalSeats,
           bookedSeats: validated.bookedSeats,
           status: initialStatus,
+          closedReason: initialClosedReason,
           adultPricePkr: validated.adultPricePkr,
           childPricePkr: validated.childPricePkr,
           infantPricePkr: validated.infantPricePkr,
@@ -1792,8 +2166,7 @@ export async function upsertGroupTicket(rawInput: unknown) {
                 netInfantPkr: validated.netInfantPkr ?? null,
                 markupMode: validated.markupMode ?? null,
                 markupValue: validated.markupValue ?? null,
-                hasCustomMarkup:
-                  !resetToSupplierMarkup && hasExplicitCustomMarkup,
+                hasCustomMarkup: insertHasCustomMarkup,
               }
             : {}),
           isFeatured: validated.isFeatured,
@@ -1822,17 +2195,16 @@ export async function upsertGroupTicket(rawInput: unknown) {
       return inserted
     })
 
-    revalidateGroupInventoryPaths(["/group-tickets"])
-    if (saved.isActive) {
-      const corridorSlug = buildCorridorRouteSlug(
-        saved.originCode,
-        saved.destinationCode
-      )
-      void notifyIndexNow([
-        "/group-tickets",
-        ...(corridorSlug ? [`/group-tickets/${corridorSlug}`] : []),
-      ]).catch(() => undefined)
-    }
+    const corridorSlug = buildCorridorRouteSlug(
+      saved.originCode,
+      saved.destinationCode
+    )
+    revalidateGroupInventoryPaths({
+      extraPathsOrSlugs: corridorSlug
+        ? [`/group-tickets/${corridorSlug}`]
+        : undefined,
+      ticketsMutated: true,
+    })
     return {
       success: true as const,
       id: saved.id,
@@ -1880,12 +2252,15 @@ export async function toggleGroupTicketActive(id: string, isActive: boolean) {
   }
 
   const clientIp = await resolveClientIp()
+  const now = new Date()
+  const todayPktIso = getTodayPktIsoDate(now)
 
   const txResult = await withTransaction(async (tx) => {
     const [existingTicket] = await tx
       .select({
         id: schema.groupTickets.id,
         ticketCode: schema.groupTickets.ticketCode,
+        outboundDate: schema.groupTickets.outboundDate,
         totalSeats: schema.groupTickets.totalSeats,
         bookedSeats: schema.groupTickets.bookedSeats,
         status: schema.groupTickets.status,
@@ -1899,19 +2274,35 @@ export async function toggleGroupTicketActive(id: string, isActive: boolean) {
       return null
     }
 
-    const nextStatus = activeCheck.data
-      ? computeInventorySeatStatus({
-          totalSeats: existingTicket.totalSeats,
-          bookedSeats: existingTicket.bookedSeats,
-        })
-      : "closed"
+    let nextStatus: "open" | "filling_fast" | "sold_out" | "closed"
+    let nextClosedReason: "manual_admin" | "expired" | null
+
+    if (!activeCheck.data) {
+      nextStatus = existingTicket.bookedSeats > 0 ? "sold_out" : "closed"
+      nextClosedReason =
+        existingTicket.bookedSeats > 0 ? null : "manual_admin"
+    } else if (existingTicket.outboundDate < todayPktIso) {
+      nextStatus =
+        existingTicket.bookedSeats > 0 &&
+        existingTicket.bookedSeats >= existingTicket.totalSeats
+          ? "sold_out"
+          : "closed"
+      nextClosedReason = nextStatus === "closed" ? "expired" : null
+    } else {
+      nextStatus = computeInventorySeatStatus({
+        totalSeats: existingTicket.totalSeats,
+        bookedSeats: existingTicket.bookedSeats,
+      })
+      nextClosedReason = null
+    }
 
     const [updated] = await tx
       .update(schema.groupTickets)
       .set({
         isActive: activeCheck.data,
         status: nextStatus,
-        updatedAt: new Date(),
+        closedReason: nextClosedReason,
+        updatedAt: now,
       })
       .where(eq(schema.groupTickets.id, idCheck.data))
       .returning({
@@ -1923,6 +2314,14 @@ export async function toggleGroupTicketActive(id: string, isActive: boolean) {
     if (!updated) {
       return null
     }
+
+    await tx
+      .update(schema.vendorSyncItems)
+      .set({
+        status: activeCheck.data ? "published" : "dismissed",
+        updatedAt: now,
+      })
+      .where(eq(schema.vendorSyncItems.publishedTicketId, idCheck.data))
 
     await recordAuditLog(
       {
@@ -1938,6 +2337,7 @@ export async function toggleGroupTicketActive(id: string, isActive: boolean) {
         after: {
           isActive: activeCheck.data,
           status: updated.status,
+          closedReason: nextClosedReason,
         },
         ipAddress: clientIp,
       },
@@ -1951,10 +2351,7 @@ export async function toggleGroupTicketActive(id: string, isActive: boolean) {
     return { success: false as const, error: "Group ticket not found." }
   }
 
-  revalidateGroupInventoryPaths(["/group-tickets"])
-  if (activeCheck.data) {
-    void notifyIndexNow(["/group-tickets"]).catch(() => undefined)
-  }
+  revalidateGroupInventoryPaths({ ticketsMutated: true })
   return { success: true as const }
 }
 
@@ -1969,20 +2366,32 @@ export async function deleteGroupTicket(id: string) {
     }
   }
 
-  try {
-    await db
-      .delete(schema.groupTickets)
-      .where(eq(schema.groupTickets.id, idCheck.data))
+  const now = new Date()
 
-    await recordAuditLog({
-      actorId: session.user.id,
-      actorRole: session.user.role,
-      action: "group_ticket.delete",
-      entityType: "group_ticket",
-      entityId: idCheck.data,
+  try {
+    await withTransaction(async (tx) => {
+      await tx
+        .update(schema.vendorSyncItems)
+        .set({ status: "dismissed", updatedAt: now })
+        .where(eq(schema.vendorSyncItems.publishedTicketId, idCheck.data))
+
+      await tx
+        .delete(schema.groupTickets)
+        .where(eq(schema.groupTickets.id, idCheck.data))
+
+      await recordAuditLog(
+        {
+          actorId: session.user.id,
+          actorRole: session.user.role,
+          action: "group_ticket.delete",
+          entityType: "group_ticket",
+          entityId: idCheck.data,
+        },
+        tx
+      )
     })
 
-    revalidateGroupInventoryPaths(["/group-tickets"])
+    revalidateGroupInventoryPaths({ ticketsMutated: true })
     return {
       success: true as const,
       softDeleted: false as const,
@@ -1990,21 +2399,40 @@ export async function deleteGroupTicket(id: string) {
     }
   } catch (err: unknown) {
     if (isForeignKeyError(err)) {
-      await db
-        .update(schema.groupTickets)
-        .set({ isActive: false, status: "closed", updatedAt: new Date() })
-        .where(eq(schema.groupTickets.id, idCheck.data))
+      await withTransaction(async (tx) => {
+        await tx
+          .update(schema.groupTickets)
+          .set({
+            isActive: false,
+            status: "closed",
+            closedReason: "manual_admin",
+            updatedAt: now,
+          })
+          .where(eq(schema.groupTickets.id, idCheck.data))
 
-      await recordAuditLog({
-        actorId: session.user.id,
-        actorRole: session.user.role,
-        action: "group_ticket.soft_deactivate",
-        entityType: "group_ticket",
-        entityId: idCheck.data,
-        after: { isActive: false, status: "closed" },
+        await tx
+          .update(schema.vendorSyncItems)
+          .set({ status: "dismissed", updatedAt: now })
+          .where(eq(schema.vendorSyncItems.publishedTicketId, idCheck.data))
+
+        await recordAuditLog(
+          {
+            actorId: session.user.id,
+            actorRole: session.user.role,
+            action: "group_ticket.soft_deactivate",
+            entityType: "group_ticket",
+            entityId: idCheck.data,
+            after: {
+              isActive: false,
+              status: "closed",
+              closedReason: "manual_admin",
+            },
+          },
+          tx
+        )
       })
 
-      revalidateGroupInventoryPaths(["/group-tickets"])
+      revalidateGroupInventoryPaths({ ticketsMutated: true })
       const msg =
         "This group ticket is referenced by existing bookings and cannot be permanently deleted. It has been hidden and closed instead."
       return {

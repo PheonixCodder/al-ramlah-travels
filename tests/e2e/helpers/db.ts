@@ -426,9 +426,13 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
   }
 
   // Ensure B2B Vendor Sync Supplier & Active Group Ticket Fixture (`OD-12`)
-  let supplier = await db.query.suppliers.findFirst({
-    where: eq(schema.suppliers.slug, "e2e-upsky-supplier"),
-  })
+  let supplier =
+    (await db.query.suppliers.findFirst({
+      where: eq(schema.suppliers.slug, "e2e-upsky-supplier"),
+    })) ??
+    (await db.query.suppliers.findFirst({
+      where: eq(schema.suppliers.vendorAdapter, "upsky_mcp"),
+    }))
   if (!supplier) {
     const [createdSupplier] = await db
       .insert(schema.suppliers)
@@ -441,7 +445,7 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
         umrahMarkupValue: 20000,
         ticketMarkupMode: "fixed_pkr",
         ticketMarkupValue: 4000,
-        upskyCommissionDeductionPkr: 22000,
+        commissionDeductionPkr: 22000,
         autoUpdatePublishedOnSync: true,
         isActive: true,
       })

@@ -1,9 +1,15 @@
 import * as React from "react"
 import { asc, eq, sql } from "drizzle-orm"
+import {
+  loadStagedVendorSyncItemsPage,
+  loadStudioPackagesPage,
+  loadStudioTicketsPage,
+} from "@/app/actions/studio-queries"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { requireAdminPageSession } from "@/lib/auth-guard"
 import { getTodayPktIso } from "@/lib/seo/public-queries"
+import { maskPublicVendorCode } from "@/lib/umrah/display-formatters"
 import { StudioHubClient } from "@/components/admin/hubs/studio-hub-client"
 import type { GroupTicketRecord } from "@/components/admin/studio/group-tickets-workbench-client"
 import type { StudioPackageRecord } from "@/components/admin/studio/package-workbench-client"
@@ -12,7 +18,7 @@ import type { SupplierStudioSummary } from "@/components/admin/studio/vendor-syn
 export const metadata = {
   title: "Inventory & Pricing Studio | Al Ramlah Travels Admin",
   description:
-    "Manage auto-published Umrah flights, hotel combination matrices, group air tickets, and supplier markup rules.",
+    "Manage auto-published Umrah flights, hotel combination matrices, group air tickets, and supplier markup rules across SAER.PK, UpSky, The Flight Centre, and Jinnah Travels.",
 }
 
 interface AdminStudioPageProps {
@@ -68,9 +74,10 @@ export default async function AdminStudioPage({
   const todayPktIso = getTodayPktIso()
 
   const [
-    groupPackagesData,
-    groupTicketsData,
-    packageOptionCountsRaw,
+    packagesPage,
+    ticketsPage,
+    stagedSyncPage,
+    totalCombinationsRaw,
     suppliersRaw,
     supplierPkgAggRaw,
     supplierTktAggRaw,
@@ -79,122 +86,51 @@ export default async function AdminStudioPage({
     allHotels,
     allCities,
   ] = await Promise.all([
-    db.query.groupPackages.findMany({
-      orderBy: (table, { asc: ascCol }) => [
-        ascCol(table.sortOrder),
-        ascCol(table.createdAt),
-      ],
-      limit: 1500,
-      columns: {
+    loadStudioPackagesPage({
+      page: 1,
+      pageSize: 50,
+      statusFilter: "active",
+      projection: {
         multiHotelOptions: false,
-      },
-      extras: {
-        slimMultiHotelOptions: sql<
-          typeof schema.groupPackages.$inferSelect.multiHotelOptions
-        >`CASE WHEN ${schema.groupPackages.vendorExternalRef} IS NOT NULL THEN '[]'::jsonb ELSE ${schema.groupPackages.multiHotelOptions} END`.as(
-          "slim_multi_hotel_options"
-        ),
-        multiOptionsDbCount:
-          sql<number>`CASE WHEN jsonb_typeof(${schema.groupPackages.multiHotelOptions}) = 'array' THEN jsonb_array_length(${schema.groupPackages.multiHotelOptions})::int ELSE 0 END`.as(
-            "multi_options_db_count"
-          ),
-      },
-      with: {
-        airline: {
-          columns: {
-            id: true,
-            name: true,
-            iataCode: true,
-          },
-        },
-        ...(isSuperAdmin
-          ? {
-              supplier: {
-                columns: {
-                  id: true,
-                  name: true,
-                  codePrefix: true,
-                  vendorAdapter: true,
-                },
-              },
-            }
-          : {}),
-        makkahHotel: {
-          columns: {
-            id: true,
-            name: true,
-            city: true,
-            starRating: true,
-            distanceMeters: true,
-            distanceLabel: true,
-            accessType: true,
-          },
-        },
-        madinahHotel: {
-          columns: {
-            id: true,
-            name: true,
-            city: true,
-            starRating: true,
-            distanceMeters: true,
-            distanceLabel: true,
-            accessType: true,
-          },
-        },
-        departures: {
-          orderBy: (dep, { asc: ascCol }) => [ascCol(dep.departureDate)],
-          with: {
-            departureCity: {
-              columns: {
-                id: true,
-                cityName: true,
-                airportCode: true,
-              },
-            },
-          },
-        },
+        multiOptionsDbCount: true,
       },
     }),
-    db.query.groupTickets.findMany({
-      orderBy: (table, { asc: ascCol, desc: descCol }) => [
-        ascCol(table.sortOrder),
-        ascCol(table.outboundDate),
-        descCol(table.createdAt),
-      ],
-      limit: 3000,
-      with: {
-        airline: {
-          columns: {
-            id: true,
-            name: true,
-            iataCode: true,
-          },
-        },
-        departureCity: {
-          columns: {
-            id: true,
-            cityName: true,
-            airportCode: true,
-          },
-        },
-        ...(isSuperAdmin
-          ? {
-              supplier: {
-                columns: {
-                  id: true,
-                  name: true,
-                  codePrefix: true,
-                  vendorAdapter: true,
-                },
-              },
-            }
-          : {}),
-      },
+    loadStudioTicketsPage({
+      page: 1,
+      pageSize: 50,
+      statusFilter: "active",
     }),
+    isSuperAdmin
+      ? loadStagedVendorSyncItemsPage({
+          page: 1,
+          pageSize: 50,
+        })
+      : Promise.resolve({
+          items: [],
+          page: 1,
+          pageSize: 50,
+          totalCount: 0,
+          totalPages: 1,
+        }),
     db.execute(sql`
       SELECT
-        published_package_id,
         COALESCE(
+          SUM(
+            GREATEST(
+              COALESCE(vsi.options_count, 1),
+              CASE
+                WHEN jsonb_typeof(gp.multi_hotel_options) = 'array'
+                THEN 1 + jsonb_array_length(gp.multi_hotel_options)::int
+                ELSE 1
+              END
+            )
+          ),
+          0
+        )::int AS total_combinations
+      FROM group_packages gp
+      LEFT JOIN (
+        SELECT
+          published_package_id,
           SUM(
             CASE
               WHEN jsonb_typeof(payload_json->'compactOptions') = 'array'
@@ -205,13 +141,12 @@ export default async function AdminStudioPage({
               THEN jsonb_array_length(payload_json->'hotelOptions')
               ELSE 1
             END
-          ),
-          1
-        )::int AS options_count
-      FROM vendor_sync_items
-      WHERE item_kind = 'umrah_package'
-        AND published_package_id IS NOT NULL
-      GROUP BY published_package_id
+          ) AS options_count
+        FROM vendor_sync_items
+        WHERE item_kind = 'umrah_package'
+          AND published_package_id IS NOT NULL
+        GROUP BY published_package_id
+      ) vsi ON vsi.published_package_id = gp.id
     `),
     isSuperAdmin
       ? db
@@ -225,8 +160,7 @@ export default async function AdminStudioPage({
             umrahMarkupValue: schema.suppliers.umrahMarkupValue,
             ticketMarkupMode: schema.suppliers.ticketMarkupMode,
             ticketMarkupValue: schema.suppliers.ticketMarkupValue,
-            upskyCommissionDeductionPkr:
-              schema.suppliers.upskyCommissionDeductionPkr,
+            commissionDeductionPkr: schema.suppliers.commissionDeductionPkr,
             autoUpdatePublishedOnSync:
               schema.suppliers.autoUpdatePublishedOnSync,
             updatedAt: schema.suppliers.updatedAt,
@@ -316,110 +250,48 @@ export default async function AdminStudioPage({
       .orderBy(asc(schema.departureCities.cityName)),
   ])
 
-  const optionCountByPackageId = new Map<string, number>()
-  for (const row of extractSqlRows<{
-    published_package_id: string
-    options_count: unknown
-  }>(packageOptionCountsRaw)) {
-    if (row.published_package_id) {
-      optionCountByPackageId.set(
-        row.published_package_id,
-        Math.max(1, toInt(row.options_count))
-      )
-    }
-  }
-
-  type StudioHydratedPackageRecord = StudioPackageRecord & {
-    multiOptionsDbCount: number
-    isCuratedInStudio: boolean
-    hasCustomMarkup: boolean
-  }
-
-  // T-061 Wholesale Redaction: strip supplier metadata, net costs & markup values for non-super_admin
-  const safePackages: StudioHydratedPackageRecord[] = groupPackagesData.map(
-    (row) => {
-      const { slimMultiHotelOptions, multiOptionsDbCount, ...pkg } = row
-      const safeSlimOptions = Array.isArray(slimMultiHotelOptions)
-        ? slimMultiHotelOptions
-        : []
-      const safeMultiOptionsDbCount = toInt(multiOptionsDbCount)
-      const dbOptionsCount =
-        safeMultiOptionsDbCount > 0 ? 1 + safeMultiOptionsDbCount : 1
-      const syncOptionsCount = optionCountByPackageId.get(pkg.id) ?? 1
-      const optionsCount = Math.max(syncOptionsCount, dbOptionsCount)
-
-      if (isSuperAdmin) {
-        return {
-          ...pkg,
-          multiHotelOptions: safeSlimOptions,
-          optionsCount,
-          multiOptionsDbCount: safeMultiOptionsDbCount,
-          isCuratedInStudio: Boolean(pkg.isCuratedInStudio),
-          hasCustomMarkup: Boolean(pkg.hasCustomMarkup),
-        } as unknown as StudioHydratedPackageRecord
-      }
-
-      return {
-        ...pkg,
-        supplier: null,
-        supplierId: null,
-        vendorExternalRef: null,
-        netSharingPkr: null,
-        netQuintPkr: null,
-        netQuadPkr: null,
-        netTriplePkr: null,
-        netDoublePkr: null,
-        netChildWithoutBedPkr: null,
-        netInfantPkr: null,
-        markupMode: null,
-        markupValue: null,
-        hasCustomMarkup: false,
-        lastSyncedAt: null,
-        departures: (pkg.departures ?? []).map((dep) => ({
+  // T-061 Wholesale Redaction & E-064 staff batchCode masking defense-in-depth
+  const safePackages: StudioPackageRecord[] = packagesPage.items.map((pkg) => ({
+    ...pkg,
+    multiOptionsDbCount: pkg.multiOptionsDbCount ?? 0,
+    departures: isSuperAdmin
+      ? pkg.departures
+      : pkg.departures.map((dep) => ({
           ...dep,
+          batchCode: maskPublicVendorCode(dep.batchCode),
           vendorExternalRef: null,
           lastSyncedAt: null,
         })),
-        multiHotelOptions: safeSlimOptions.map((opt) => ({
-          ...opt,
-          vendorExternalRef: undefined,
-          netSharingPkr: null,
-          netQuintPkr: null,
-          netQuadPkr: null,
-          netTriplePkr: null,
-          netDoublePkr: null,
-        })),
-        optionsCount,
-        multiOptionsDbCount: safeMultiOptionsDbCount,
-        isCuratedInStudio: Boolean(pkg.isCuratedInStudio),
-      } as unknown as StudioHydratedPackageRecord
-    }
+  }))
+
+  const safeTickets: GroupTicketRecord[] = ticketsPage.items.map((ticket) =>
+    isSuperAdmin
+      ? ticket
+      : {
+          ...ticket,
+          ticketCode: maskPublicVendorCode(ticket.ticketCode),
+          supplier: null,
+          supplierId: null,
+          vendorExternalRef: null,
+          upstreamSource: null,
+          netAdultPkr: null,
+          netChildPkr: null,
+          netInfantPkr: null,
+          markupMode: null,
+          markupValue: null,
+          lastSyncedAt: null,
+        }
   )
 
-  const totalHotelCombinations = safePackages.reduce(
-    (sum, pkg) => sum + (pkg.optionsCount ?? 1),
-    0
-  )
-
-  const safeTickets: GroupTicketRecord[] = groupTicketsData.map((ticket) => {
-    if (isSuperAdmin) {
-      return ticket as unknown as GroupTicketRecord
-    }
-    return {
-      ...ticket,
-      supplier: null,
-      supplierId: null,
-      vendorExternalRef: null,
-      upstreamSource: null,
-      netAdultPkr: null,
-      netChildPkr: null,
-      netInfantPkr: null,
-      markupMode: null,
-      markupValue: null,
-      hasCustomMarkup: false,
-      lastSyncedAt: null,
-    } as unknown as GroupTicketRecord
-  })
+  const totalHotelCombinations =
+    extractSqlRows<{ total_combinations: unknown }>(totalCombinationsRaw)[0]
+      ?.total_combinations !== undefined
+      ? toInt(
+          extractSqlRows<{ total_combinations: unknown }>(
+            totalCombinationsRaw
+          )[0]?.total_combinations
+        )
+      : safePackages.reduce((sum, pkg) => sum + (pkg.optionsCount ?? 1), 0)
 
   let safeSuppliers: SupplierStudioSummary[] = []
   if (isSuperAdmin) {
@@ -497,7 +369,7 @@ export default async function AdminStudioPage({
         umrahMarkupValue: sup.umrahMarkupValue,
         ticketMarkupMode: sup.ticketMarkupMode,
         ticketMarkupValue: sup.ticketMarkupValue,
-        upskyCommissionDeductionPkr: sup.upskyCommissionDeductionPkr,
+        commissionDeductionPkr: sup.commissionDeductionPkr,
         autoUpdatePublishedOnSync: sup.autoUpdatePublishedOnSync,
         liveFlightsCount: pkgAgg?.live ?? 0,
         totalFlightsCount: pkgAgg?.total ?? 0,
@@ -510,6 +382,12 @@ export default async function AdminStudioPage({
     })
   }
 
+  const studioHotels = allHotels.map((hotel) => ({
+    ...hotel,
+    starRating: hotel.starRating ?? 0,
+    distanceMeters: hotel.distanceMeters ?? undefined,
+  }))
+
   return (
     <StudioHubClient
       initialTab={initialTab}
@@ -517,10 +395,34 @@ export default async function AdminStudioPage({
       isSuperAdmin={isSuperAdmin}
       groupPackages={safePackages}
       groupTickets={safeTickets}
+      packagesPagination={{
+        page: packagesPage.page,
+        pageSize: packagesPage.pageSize,
+        totalCount: packagesPage.totalCount,
+        totalPages: packagesPage.totalPages,
+      }}
+      ticketsPagination={{
+        page: ticketsPage.page,
+        pageSize: ticketsPage.pageSize,
+        totalCount: ticketsPage.totalCount,
+        totalPages: ticketsPage.totalPages,
+      }}
+      stagedSyncItems={stagedSyncPage.items}
+      stagedSyncPagination={{
+        page: stagedSyncPage.page,
+        pageSize: stagedSyncPage.pageSize,
+        totalCount: stagedSyncPage.totalCount,
+        totalPages: stagedSyncPage.totalPages,
+      }}
+      totalActivePackages={packagesPage.activeCount}
+      totalPackages={packagesPage.totalPackages}
+      totalActiveTickets={ticketsPage.activeCount}
+      totalTickets={ticketsPage.totalTickets}
+      totalStagedSyncItems={stagedSyncPage.totalCount}
       suppliers={safeSuppliers}
       totalHotelCombinations={totalHotelCombinations}
       airlines={allAirlines}
-      hotels={allHotels}
+      hotels={studioHotels}
       departureCities={allCities}
     />
   )

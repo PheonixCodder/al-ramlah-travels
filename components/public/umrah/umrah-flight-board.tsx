@@ -10,6 +10,7 @@ import {
   useState,
   useTransition,
 } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
@@ -24,6 +25,7 @@ import {
   ChevronUp,
   Compass,
   Filter,
+  Gift,
   Luggage,
   MapPin,
   MessageCircle,
@@ -37,6 +39,8 @@ import { useSafeQueryClient } from "@/components/providers/query-provider"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { UmrahOptionBookingDrawer } from "@/components/public/booking/umrah-option-booking-drawer"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
+import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -135,6 +139,173 @@ const SHORT_BAND_LABELS: Readonly<Record<UmrahDistanceBand, string>> = {
   "1_to_2km": "1 to 2 km",
   over_2km: "Over 2 km",
   shuttle: "Shuttle",
+  unknown: "Distance TBD",
+}
+
+const EXPANDED_MATRIX_BATCH_SIZE = 100
+const DETAIL_MATRIX_PAGE_SIZE = 25
+
+function sanitizeOptionThumbnailUrl(
+  rawUrl: string | null | undefined
+): string | null {
+  if (typeof rawUrl !== "string") return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed || trimmed.includes("images.unsplash.com")) return null
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === "https:" ? trimmed : null
+  } catch {
+    return null
+  }
+}
+
+function sanitizeAirlineIataBadge(
+  iataCode: string | null | undefined,
+  airlineName: string | null | undefined
+): string | null {
+  const cleaned = (iataCode ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase()
+  if (cleaned.length >= 2 && cleaned.length <= 3) {
+    return cleaned
+  }
+  const tokens = (airlineName ?? "").trim().split(/\s+/).filter(Boolean)
+  if (tokens.length >= 2) {
+    return `${tokens[0]![0] ?? ""}${tokens[1]![0] ?? ""}`.toUpperCase() || null
+  }
+  const fallback = (airlineName ?? "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 2)
+    .toUpperCase()
+  return fallback.length >= 2 ? fallback : null
+}
+
+function formatArrivalTimeDisplay(
+  rawTime: string | null | undefined,
+  arrivesNextDay?: boolean
+): { timeText: string; isNextDay: boolean } {
+  const trimmed = (rawTime ?? "").trim()
+  if (!trimmed) {
+    return { timeText: "TBA", isNextDay: false }
+  }
+  const hasPlusOneText = /\(\s*\+1\s*\)|\+1\b/.test(trimmed)
+  const cleanTime = trimmed.replace(/\s*\(?\s*\+1\s*\)?/g, "").trim() || "TBA"
+  return {
+    timeText: cleanTime,
+    isNextDay: Boolean((arrivesNextDay || hasPlusOneText) && cleanTime !== "TBA"),
+  }
+}
+
+function buildShareOptionHref(
+  flight: Pick<PublicFlightGroupCardDto, "slug" | "departureId">,
+  opt: Pick<PublicFlightHotelOptionDto, "optionCode">
+): string {
+  const sp = new URLSearchParams()
+  sp.set("opt", opt.optionCode)
+  if (flight.departureId) {
+    sp.set("departureId", flight.departureId)
+  }
+  return `/umrah-packages/${encodeURIComponent(flight.slug)}?${sp.toString()}`
+}
+
+interface HotelCellSummaryProps {
+  city: "makkah" | "madinah"
+  hotelName: string
+  nights: number
+  stars: number | null
+  distanceLabel: string | null
+  hotelSlug?: string | null
+  hotelImageUrl?: string | null
+  googleMapsUrl?: string | null
+  orSimilar?: boolean
+  isPinned?: boolean
+}
+
+function HotelCellSummary({
+  city,
+  hotelName,
+  nights,
+  stars,
+  distanceLabel,
+  hotelSlug,
+  hotelImageUrl,
+  googleMapsUrl,
+  orSimilar,
+  isPinned,
+}: HotelCellSummaryProps): React.ReactElement {
+  const displayName = formatHotelDisplayName(hotelName)
+  const thumbUrl = sanitizeOptionThumbnailUrl(hotelImageUrl)
+  const safeMapUrl = sanitizeGoogleMapsUrl(googleMapsUrl)
+  const cleanSlug = hotelSlug?.trim()
+
+  return (
+    <div className="flex items-start gap-2.5">
+      {thumbUrl ? (
+        <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
+          <Image
+            src={thumbUrl}
+            alt={displayName}
+            fill
+            sizes="48px"
+            unoptimized={shouldBypassNextImageOptimization(thumbUrl)}
+            className="object-cover"
+          />
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {cleanSlug ? (
+            <Link
+              href={`/hotels/${city}/${encodeURIComponent(cleanSlug)}`}
+              className="font-semibold text-primary underline decoration-gold-text/45 underline-offset-2 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+            >
+              {displayName}
+            </Link>
+          ) : (
+            <span className="font-semibold text-foreground">{displayName}</span>
+          )}
+          {orSimilar ? (
+            <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              or similar
+            </span>
+          ) : null}
+          {isPinned ? (
+            <Badge className="bg-primary text-[11px] font-semibold text-primary-foreground">
+              Selected
+            </Badge>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="font-semibold text-primary tabular-nums">
+            {nights}N
+          </span>
+          {stars ? (
+            <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
+              <Star className="size-3 fill-current" aria-hidden="true" />
+              {stars}
+            </span>
+          ) : null}
+          {distanceLabel ? <span>{distanceLabel}</span> : null}
+          {safeMapUrl ? (
+            <a
+              href={safeMapUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open ${displayName} on Google Maps`}
+              className="inline-flex min-h-5 items-center gap-0.5 rounded px-1 font-semibold text-primary transition-colors hover:bg-secondary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+            >
+              <MapPin
+                className="size-3 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>Map</span>
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
 }
 
 const TIME_WINDOW_TILES: ReadonlyArray<{
@@ -470,6 +641,9 @@ function buildOptionsApiQueryString(
   if (effectiveSearch) {
     params.set("hotelSearch", effectiveSearch)
   }
+  if (filters.maxPricePkr && filters.maxPricePkr > 0) {
+    params.set("maxPricePkr", String(filters.maxPricePkr))
+  }
   if (filters.makkahDistanceBands.length > 0) {
     params.set("makkahDistanceBands", filters.makkahDistanceBands.join(","))
   }
@@ -601,7 +775,12 @@ function ExpandedFlightMatrixPanel({
   const queryClient = useSafeQueryClient()
   const [localSearch, setLocalSearch] = useState("")
   const [localSort, setLocalSort] = useState<MatrixSortKey>("price_asc")
-  const [matrixLimit, setMatrixLimit] = useState(100)
+  const [extraPagesState, setExtraPagesState] = useState<{
+    baseKey: string
+    options: PublicFlightHotelOptionDto[]
+  }>({ baseKey: "", options: [] })
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
 
   const optionsQueryString = useMemo(
     () =>
@@ -610,10 +789,10 @@ function ExpandedFlightMatrixPanel({
         localSearch,
         localSort,
         0,
-        matrixLimit,
+        EXPANDED_MATRIX_BATCH_SIZE,
         flight.departureId
       ),
-    [filters, localSearch, localSort, matrixLimit, flight.departureId]
+    [filters, localSearch, localSort, flight.departureId]
   )
 
   const matrixQuery = useQuery<FlightOptionsApiResponse, Error>(
@@ -653,8 +832,79 @@ function ExpandedFlightMatrixPanel({
     queryClient
   )
 
-  const options = matrixQuery.data?.options ?? []
+  const options = useMemo(() => {
+    const base = matrixQuery.data?.options ?? []
+    const extra =
+      extraPagesState.baseKey === optionsQueryString
+        ? extraPagesState.options
+        : []
+    if (extra.length === 0) return base
+    const seen = new Set(base.map((opt) => opt.optionCode))
+    const merged = [...base]
+    for (const opt of extra) {
+      if (!seen.has(opt.optionCode)) {
+        seen.add(opt.optionCode)
+        merged.push(opt)
+      }
+    }
+    return merged
+  }, [matrixQuery.data?.options, extraPagesState, optionsQueryString])
+
   const totalMatching = matrixQuery.data?.totalMatching ?? 0
+
+  const handleLoadMoreOptions = useCallback(async () => {
+    if (isLoadingMore || options.length >= totalMatching) return
+    setIsLoadingMore(true)
+    setLoadMoreError(null)
+    const requestKey = optionsQueryString
+    try {
+      const nextQs = buildOptionsApiQueryString(
+        filters,
+        localSearch,
+        localSort,
+        options.length,
+        EXPANDED_MATRIX_BATCH_SIZE,
+        flight.departureId
+      )
+      const res = await fetch(
+        `/api/public/umrah-flights/${encodeURIComponent(flight.slug)}/options?${nextQs}`,
+        { method: "GET" }
+      )
+      const json = (await res.json()) as {
+        success?: boolean
+        options?: PublicFlightHotelOptionDto[]
+        error?: string
+      }
+      if (!res.ok || !json.success || !Array.isArray(json.options)) {
+        throw new Error(json.error ?? "Unable to load additional combinations.")
+      }
+      setExtraPagesState((prev) => ({
+        baseKey: requestKey,
+        options:
+          prev.baseKey === requestKey
+            ? [...prev.options, ...json.options!]
+            : json.options!,
+      }))
+    } catch (err) {
+      setLoadMoreError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load additional combinations."
+      )
+    } finally {
+      setIsLoadingMore(false)
+    }
+  }, [
+    isLoadingMore,
+    options.length,
+    totalMatching,
+    optionsQueryString,
+    filters,
+    localSearch,
+    localSort,
+    flight.departureId,
+    flight.slug,
+  ])
 
   return (
     <div className="border-t border-border bg-secondary/35 p-4 sm:p-5">
@@ -669,7 +919,7 @@ function ExpandedFlightMatrixPanel({
             value={localSearch}
             onChange={(e) => {
               setLocalSearch(e.target.value)
-              setMatrixLimit(100)
+              setLoadMoreError(null)
             }}
             placeholder="Filter hotels in this flight…"
             className="text-xs"
@@ -680,7 +930,7 @@ function ExpandedFlightMatrixPanel({
                 aria-label="Clear flight hotel filter"
                 onClick={() => {
                   setLocalSearch("")
-                  setMatrixLimit(100)
+                  setLoadMoreError(null)
                 }}
               >
                 <X aria-hidden="true" />
@@ -712,7 +962,7 @@ function ExpandedFlightMatrixPanel({
                 nextVal === "stars_desc"
               ) {
                 setLocalSort(nextVal)
-                setMatrixLimit(100)
+                setLoadMoreError(null)
               }
             }}
           >
@@ -807,7 +1057,8 @@ function ExpandedFlightMatrixPanel({
                 size="sm"
                 onClick={() => {
                   setLocalSearch("")
-                  setMatrixLimit(100)
+                  setLoadMoreError(null)
+                  setExtraPagesState({ baseKey: "", options: [] })
                 }}
               >
                 <RotateCcw data-icon="inline-start" aria-hidden="true" />
@@ -864,48 +1115,31 @@ function ExpandedFlightMatrixPanel({
                       className="transition-colors hover:bg-secondary/35 motion-reduce:transition-none"
                     >
                       <TableCell className="px-3.5 py-2.5 align-top whitespace-normal">
-                        <span className="block font-semibold text-foreground">
-                          {formatHotelDisplayName(opt.makkahHotelName)}
-                        </span>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                          <span className="font-semibold text-primary tabular-nums">
-                            {opt.makkahNights}N
-                          </span>
-                          {opt.makkahStars ? (
-                            <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
-                              <Star
-                                className="size-3 fill-current"
-                                aria-hidden="true"
-                              />
-                              {opt.makkahStars}
-                            </span>
-                          ) : null}
-                          <span>{opt.makkahDistanceLabel}</span>
-                        </div>
+                        <HotelCellSummary
+                          city="makkah"
+                          hotelName={opt.makkahHotelName}
+                          nights={opt.makkahNights}
+                          stars={opt.makkahStars}
+                          distanceLabel={opt.makkahDistanceLabel}
+                          hotelSlug={opt.makkahHotelSlug}
+                          hotelImageUrl={opt.makkahHotelImageUrl}
+                          googleMapsUrl={opt.makkahGoogleMapsUrl}
+                          orSimilar={opt.orSimilar}
+                        />
                       </TableCell>
 
                       <TableCell className="px-3.5 py-2.5 align-top whitespace-normal">
                         {opt.madinahHotelName ? (
-                          <>
-                            <span className="block font-semibold text-foreground">
-                              {formatHotelDisplayName(opt.madinahHotelName)}
-                            </span>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <span className="font-semibold text-primary tabular-nums">
-                                {opt.madinahNights}N
-                              </span>
-                              {opt.madinahStars ? (
-                                <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
-                                  <Star
-                                    className="size-3 fill-current"
-                                    aria-hidden="true"
-                                  />
-                                  {opt.madinahStars}
-                                </span>
-                              ) : null}
-                              <span>{opt.madinahDistanceLabel}</span>
-                            </div>
-                          </>
+                          <HotelCellSummary
+                            city="madinah"
+                            hotelName={opt.madinahHotelName}
+                            nights={opt.madinahNights}
+                            stars={opt.madinahStars}
+                            distanceLabel={opt.madinahDistanceLabel}
+                            hotelSlug={opt.madinahHotelSlug}
+                            hotelImageUrl={opt.madinahHotelImageUrl}
+                            googleMapsUrl={opt.madinahGoogleMapsUrl}
+                          />
                         ) : (
                           <span className="text-muted-foreground">
                             Makkah Only
@@ -991,7 +1225,7 @@ function ExpandedFlightMatrixPanel({
                           )}
 
                           <Link
-                            href={`/umrah-packages/${flight.slug}?opt=${encodeURIComponent(opt.optionCode)}`}
+                            href={buildShareOptionHref(flight, opt)}
                             aria-label={`Share ${opt.title}`}
                             className="inline-flex min-h-8 items-center gap-0.5 rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                           >
@@ -1010,22 +1244,26 @@ function ExpandedFlightMatrixPanel({
             </Table>
           </div>
 
+          {loadMoreError ? (
+            <p className="mt-2 text-center text-xs text-status-danger">
+              {loadMoreError}
+            </p>
+          ) : null}
+
           {options.length < totalMatching ? (
             <div className="mt-3 flex justify-center">
               <Button
                 type="button"
                 variant="outline"
-                disabled={matrixQuery.isFetching || matrixLimit >= 600}
-                onClick={() =>
-                  setMatrixLimit((prev) => Math.min(600, prev + 100))
-                }
+                disabled={matrixQuery.isFetching || isLoadingMore}
+                onClick={() => void handleLoadMoreOptions()}
                 className="min-h-9 border-border bg-background px-4 text-xs font-semibold text-primary"
               >
-                {matrixQuery.isFetching ? (
+                {matrixQuery.isFetching || isLoadingMore ? (
                   <Spinner data-icon="inline-start" aria-hidden="true" />
                 ) : null}
                 <span className="tabular-nums">
-                  Show More Hotel Options ({totalMatching - options.length}{" "}
+                  Load More Options ({totalMatching - options.length}{" "}
                   remaining)
                 </span>
               </Button>
@@ -1181,6 +1419,7 @@ export function UmrahFlightBoard({
     if (filters.dateWindow) count += 1
     if (filters.roomType !== "any") count += 1
     if (filters.hotelSearch.trim()) count += 1
+    if (filters.maxPricePkr && filters.maxPricePkr > 0) count += 1
     count += filters.makkahDistanceBands.length
     count += filters.makkahRoads.length
     count += filters.makkahHotels.length
@@ -1724,7 +1963,10 @@ export function UmrahFlightBoard({
                       }
                     />
                     <AirlineLogo
-                      iataCode={airline.value}
+                      iataCode={sanitizeAirlineIataBadge(
+                        airline.value,
+                        cleanName
+                      )}
                       airlineName={cleanName}
                       size="xs"
                     />
@@ -2500,6 +2742,26 @@ export function UmrahFlightBoard({
                     flight.airlineName,
                     flight.airlineIataCode
                   )
+              const safeAirlineIata = sanitizeAirlineIataBadge(
+                flight.airlineIataCode,
+                carrierDisplayName
+              )
+              const outboundArrival = formatArrivalTimeDisplay(
+                flight.outboundArrivalTime,
+                flight.outboundArrivesNextDay
+              )
+              const returnArrival = formatArrivalTimeDisplay(
+                flight.returnArrivalTime,
+                flight.returnArrivesNextDay
+              )
+              const serviceInclusions = [
+                flight.includesVisa ? "Saudi E-Visa" : null,
+                flight.includesTransport ? "Ground Transfers" : null,
+                flight.includesZiyarat ? "Ziyarat" : null,
+              ].filter((item): item is string => Boolean(item))
+              const giftedInclusions = (flight.giftedInclusions ?? [])
+                .map((item) => item.trim())
+                .filter(Boolean)
 
               return (
                 <article
@@ -2516,7 +2778,7 @@ export function UmrahFlightBoard({
                         </div>
                       ) : (
                         <AirlineLogo
-                          iataCode={flight.airlineIataCode}
+                          iataCode={safeAirlineIata}
                           airlineName={carrierDisplayName}
                           logoUrl={flight.airlineLogoUrl}
                           size="md"
@@ -2606,7 +2868,12 @@ export function UmrahFlightBoard({
 
                             <div className="flex min-w-[90px] flex-col items-end text-right">
                               <span className="text-base font-bold text-foreground tabular-nums">
-                                {flight.outboundArrivalTime ?? "TBA"}
+                                {outboundArrival.timeText}
+                                {outboundArrival.isNextDay ? (
+                                  <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-[10px] font-bold text-gold-text tabular-nums">
+                                    (+1)
+                                  </span>
+                                ) : null}
                               </span>
                               <span className="text-xs font-medium text-foreground">
                                 {formatAirportLabel(flight.arrivalAirportCode)}
@@ -2651,7 +2918,12 @@ export function UmrahFlightBoard({
 
                               <div className="flex min-w-[90px] flex-col items-end text-right">
                                 <span className="text-base font-bold text-foreground tabular-nums">
-                                  {flight.returnArrivalTime ?? "TBA"}
+                                  {returnArrival.timeText}
+                                  {returnArrival.isNextDay ? (
+                                    <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-[10px] font-bold text-gold-text tabular-nums">
+                                      (+1)
+                                    </span>
+                                  ) : null}
                                 </span>
                                 <span className="text-xs font-medium text-foreground">
                                   {flight.gatewayCityName} (
@@ -2675,7 +2947,7 @@ export function UmrahFlightBoard({
                                 )}
                               </span>
                               {flight.previewOption.madinahHotelName
-                                ? ` · ${formatHotelDisplayName(
+                                ? ` & ${formatHotelDisplayName(
                                     flight.previewOption.madinahHotelName
                                   )}`
                                 : ""}
@@ -2694,7 +2966,9 @@ export function UmrahFlightBoard({
                               </span>
                             ) : null}
                             <span className="text-muted-foreground">
-                              Saudi E-Visa &amp; Ground Transfers
+                              {serviceInclusions.length > 0
+                                ? serviceInclusions.join(" & ")
+                                : "Hotels Only (Flexible Arrival)"}
                             </span>
                           </div>
                           {flight.previewOption ? (
@@ -2712,6 +2986,32 @@ export function UmrahFlightBoard({
                           ) : null}
                         </div>
                       )}
+
+                      {serviceInclusions.length > 0 ||
+                      giftedInclusions.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {serviceInclusions.map((inc) => (
+                            <span
+                              key={inc}
+                              className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground"
+                            >
+                              {inc}
+                            </span>
+                          ))}
+                          {giftedInclusions.map((gift) => (
+                            <span
+                              key={gift}
+                              className="inline-flex items-center gap-1 rounded-md border border-gold-border/60 bg-accent/65 px-2 py-0.5 text-[11px] font-semibold text-primary"
+                            >
+                              <Gift
+                                className="size-3 shrink-0 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              <span>{gift}</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
 
                     {/* Col 3: Lowest PKR Fare + View Hotel Options */}
@@ -3055,6 +3355,45 @@ export function UmrahFlightOptionsMatrix({
   const [searchQuery, setSearchQuery] = useState("")
   const [focusRoom, setFocusRoom] = useState<UmrahRoomTypeFilter>("any")
   const [sortBy, setSortBy] = useState<MatrixSortKey>("price_asc")
+  const [extraOptionsState, setExtraOptionsState] = useState<{
+    baseKey: string
+    options: PublicFlightHotelOptionDto[]
+  }>({ baseKey: "", options: [] })
+  const [isLoadingMoreServer, setIsLoadingMoreServer] = useState(false)
+  const [loadMoreServerError, setLoadMoreServerError] = useState<string | null>(
+    null
+  )
+
+  const currentBatchKey = `${activeFlight.packageId}:${activeFlight.departureId ?? ""}`
+  const combinedOptions = useMemo(() => {
+    const extra =
+      extraOptionsState.baseKey === currentBatchKey
+        ? extraOptionsState.options
+        : []
+    if (extra.length === 0) return activeOptions
+    const seen = new Set(activeOptions.map((o) => o.optionCode))
+    const out = [...activeOptions]
+    for (const opt of extra) {
+      if (!seen.has(opt.optionCode)) {
+        seen.add(opt.optionCode)
+        out.push(opt)
+      }
+    }
+    return out
+  }, [activeOptions, extraOptionsState, currentBatchKey])
+
+  const matrixFilterKey = `${currentBatchKey}|${searchQuery.trim()}|${focusRoom}|${sortBy}|${effectiveHighlightedOptionCode ?? ""}`
+  const [pageState, setPageState] = useState<{
+    key: string
+    page: number
+  }>({ key: matrixFilterKey, page: 1 })
+  const currentPage = pageState.key === matrixFilterKey ? pageState.page : 1
+  const setCurrentPage = useCallback(
+    (nextPage: number) => {
+      setPageState({ key: matrixFilterKey, page: nextPage })
+    },
+    [matrixFilterKey]
+  )
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selectedOption, setSelectedOption] =
@@ -3065,7 +3404,7 @@ export function UmrahFlightOptionsMatrix({
 
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    const filtered = activeOptions.filter((opt) => {
+    const filtered = combinedOptions.filter((opt) => {
       if (focusRoom !== "any" && getRoomPrice(opt, focusRoom) <= 0) {
         return false
       }
@@ -3116,11 +3455,75 @@ export function UmrahFlightOptionsMatrix({
 
     return sorted
   }, [
-    activeOptions,
+    combinedOptions,
     searchQuery,
     focusRoom,
     sortBy,
     effectiveHighlightedOptionCode,
+  ])
+
+  const totalMatrixPages = Math.max(
+    1,
+    Math.ceil(filteredAndSorted.length / DETAIL_MATRIX_PAGE_SIZE)
+  )
+  const safeCurrentPage = Math.min(currentPage, totalMatrixPages)
+  const pageStartIndex = (safeCurrentPage - 1) * DETAIL_MATRIX_PAGE_SIZE
+  const pagedOptions = useMemo(
+    () =>
+      filteredAndSorted.slice(
+        pageStartIndex,
+        pageStartIndex + DETAIL_MATRIX_PAGE_SIZE
+      ),
+    [filteredAndSorted, pageStartIndex]
+  )
+
+  const handleLoadMoreServerOptions = useCallback(async () => {
+    if (isLoadingMoreServer || combinedOptions.length >= activeTotalMatching) {
+      return
+    }
+    setIsLoadingMoreServer(true)
+    setLoadMoreServerError(null)
+    const reqBatchKey = currentBatchKey
+    try {
+      const sp = new URLSearchParams()
+      if (activeFlight.departureId) {
+        sp.set("departureId", activeFlight.departureId)
+      }
+      sp.set("offset", String(combinedOptions.length))
+      sp.set("limit", "200")
+      const res = await fetch(
+        `/api/public/umrah-flights/${encodeURIComponent(activeFlight.slug)}/options?${sp.toString()}`,
+        { method: "GET" }
+      )
+      const json = (await res.json()) as {
+        success?: boolean
+        options?: PublicFlightHotelOptionDto[]
+        error?: string
+      }
+      if (!res.ok || !json.success || !Array.isArray(json.options)) {
+        throw new Error(json.error ?? "Unable to load more hotel options.")
+      }
+      setExtraOptionsState((prev) => ({
+        baseKey: reqBatchKey,
+        options:
+          prev.baseKey === reqBatchKey
+            ? [...prev.options, ...json.options!]
+            : json.options!,
+      }))
+    } catch (err) {
+      setLoadMoreServerError(
+        err instanceof Error ? err.message : "Unable to load more hotel options."
+      )
+    } finally {
+      setIsLoadingMoreServer(false)
+    }
+  }, [
+    isLoadingMoreServer,
+    combinedOptions.length,
+    activeTotalMatching,
+    currentBatchKey,
+    activeFlight.departureId,
+    activeFlight.slug,
   ])
 
   useEffect(() => {
@@ -3198,11 +3601,9 @@ export function UmrahFlightOptionsMatrix({
             />
           ) : null}
           <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-            Showing {filteredAndSorted.length} of{" "}
-            {activeTotalMatching > 0
-              ? activeTotalMatching
-              : activeOptions.length}{" "}
-            hotel options
+            {filteredAndSorted.length > 0
+              ? `Showing ${pageStartIndex + 1}–${pageStartIndex + pagedOptions.length} of ${filteredAndSorted.length} combinations`
+              : `0 of ${activeTotalMatching > 0 ? activeTotalMatching : combinedOptions.length} combinations`}
           </span>
         </div>
       </div>
@@ -3372,7 +3773,7 @@ export function UmrahFlightOptionsMatrix({
                 </TableCell>
               </TableRow>
             ) : (
-              filteredAndSorted.map((opt) => {
+              pagedOptions.map((opt) => {
                 const isPinned = Boolean(
                   effectiveHighlightedOptionCode &&
                   opt.optionCode === effectiveHighlightedOptionCode
@@ -3381,9 +3782,6 @@ export function UmrahFlightOptionsMatrix({
                 const makkahDisplay = formatHotelDisplayName(
                   opt.makkahHotelName
                 )
-                const madinahDisplay = opt.madinahHotelName
-                  ? formatHotelDisplayName(opt.madinahHotelName)
-                  : ""
                 const displayTitle = formatPublicUmrahTitle({
                   title: activeFlight.title,
                   durationDays: activeFlight.durationDays,
@@ -3401,59 +3799,32 @@ export function UmrahFlightOptionsMatrix({
                     )}
                   >
                     <TableCell className="px-4 py-3 align-top whitespace-normal">
-                      <div className="flex items-start gap-2">
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-foreground">
-                              {makkahDisplay}
-                            </span>
-                            {isPinned ? (
-                              <Badge className="bg-primary text-[11px] font-semibold text-primary-foreground">
-                                Selected
-                              </Badge>
-                            ) : null}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            <span className="font-semibold text-primary tabular-nums">
-                              {opt.makkahNights}N
-                            </span>
-                            {opt.makkahStars ? (
-                              <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
-                                <Star
-                                  className="size-3 fill-current"
-                                  aria-hidden="true"
-                                />
-                                {opt.makkahStars}
-                              </span>
-                            ) : null}
-                            <span>{opt.makkahDistanceLabel}</span>
-                          </div>
-                        </div>
-                      </div>
+                      <HotelCellSummary
+                        city="makkah"
+                        hotelName={opt.makkahHotelName}
+                        nights={opt.makkahNights}
+                        stars={opt.makkahStars}
+                        distanceLabel={opt.makkahDistanceLabel}
+                        hotelSlug={opt.makkahHotelSlug}
+                        hotelImageUrl={opt.makkahHotelImageUrl}
+                        googleMapsUrl={opt.makkahGoogleMapsUrl}
+                        orSimilar={opt.orSimilar}
+                        isPinned={isPinned}
+                      />
                     </TableCell>
 
                     <TableCell className="px-4 py-3 align-top whitespace-normal">
-                      {madinahDisplay ? (
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-semibold text-foreground">
-                            {madinahDisplay}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            <span className="font-semibold text-primary tabular-nums">
-                              {opt.madinahNights}N
-                            </span>
-                            {opt.madinahStars ? (
-                              <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
-                                <Star
-                                  className="size-3 fill-current"
-                                  aria-hidden="true"
-                                />
-                                {opt.madinahStars}
-                              </span>
-                            ) : null}
-                            <span>{opt.madinahDistanceLabel}</span>
-                          </div>
-                        </div>
+                      {opt.madinahHotelName ? (
+                        <HotelCellSummary
+                          city="madinah"
+                          hotelName={opt.madinahHotelName}
+                          nights={opt.madinahNights}
+                          stars={opt.madinahStars}
+                          distanceLabel={opt.madinahDistanceLabel}
+                          hotelSlug={opt.madinahHotelSlug}
+                          hotelImageUrl={opt.madinahHotelImageUrl}
+                          googleMapsUrl={opt.madinahGoogleMapsUrl}
+                        />
                       ) : (
                         <span className="text-xs text-muted-foreground">
                           Makkah Only
@@ -3533,6 +3904,79 @@ export function UmrahFlightOptionsMatrix({
           </TableBody>
         </Table>
       </div>
+
+      {totalMatrixPages > 1 ||
+      combinedOptions.length < activeTotalMatching ? (
+        <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs sm:flex-row">
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            Showing {pageStartIndex + 1} to {pageStartIndex + pagedOptions.length}{" "}
+            of {filteredAndSorted.length} combinations
+          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {totalMatrixPages > 1 ? (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={safeCurrentPage <= 1}
+                  onClick={() =>
+                    setCurrentPage(Math.max(1, safeCurrentPage - 1))
+                  }
+                  className="min-h-9 border-border bg-background px-3 text-xs font-semibold text-primary"
+                >
+                  <ChevronLeft data-icon="inline-start" aria-hidden="true" />
+                  <span>Previous</span>
+                </Button>
+                <span className="px-2 text-xs font-semibold text-foreground tabular-nums">
+                  Page {safeCurrentPage} of {totalMatrixPages}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={safeCurrentPage >= totalMatrixPages}
+                  onClick={() =>
+                    setCurrentPage(
+                      Math.min(totalMatrixPages, safeCurrentPage + 1)
+                    )
+                  }
+                  className="min-h-9 border-border bg-background px-3 text-xs font-semibold text-primary"
+                >
+                  <span>Next</span>
+                  <ChevronRight data-icon="inline-end" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
+
+            {combinedOptions.length < activeTotalMatching ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isLoadingMoreServer}
+                onClick={() => void handleLoadMoreServerOptions()}
+                className="min-h-9 border-border bg-secondary px-3 text-xs font-semibold text-primary"
+              >
+                {isLoadingMoreServer ? (
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
+                ) : null}
+                <span className="tabular-nums">
+                  Load More Options (
+                  {activeTotalMatching - combinedOptions.length} remaining)
+                </span>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {loadMoreServerError ? (
+        <p className="text-center text-xs text-status-danger">
+          {loadMoreServerError}
+        </p>
+      ) : null}
 
       <UmrahOptionBookingDrawer
         open={drawerOpen}

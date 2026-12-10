@@ -13,6 +13,7 @@ const VALID_BANDS = new Set<UmrahDistanceBand>([
   "1_to_2km",
   "over_2km",
   "shuttle",
+  "unknown",
 ])
 
 const queryParamsSchema = z.object({
@@ -21,6 +22,7 @@ const queryParamsSchema = z.object({
     .enum(["any", "sharing", "quad", "triple", "double", "quint"])
     .default("any"),
   hotelSearch: z.string().trim().max(160).optional(),
+  maxPricePkr: z.coerce.number().int().min(1).max(50_000_000).optional(),
   sort: z
     .enum(["price_asc", "makkah_distance_asc", "stars_desc"])
     .default("price_asc"),
@@ -62,6 +64,7 @@ export async function GET(
     departureId: sp.get("departureId") ?? undefined,
     roomType: sp.get("roomType") ?? sp.get("room") ?? undefined,
     hotelSearch: sp.get("hotelSearch") ?? sp.get("q") ?? undefined,
+    maxPricePkr: sp.get("maxPricePkr") ?? sp.get("maxPrice") ?? undefined,
     sort: sp.get("sort") ?? undefined,
     offset: sp.get("offset") ?? undefined,
     limit: sp.get("limit") ?? undefined,
@@ -95,6 +98,7 @@ export async function GET(
     departureId: parsedBase.data.departureId,
     roomType: parsedBase.data.roomType as UmrahRoomTypeFilter,
     hotelSearch: parsedBase.data.hotelSearch,
+    maxPricePkr: parsedBase.data.maxPricePkr,
     makkahDistanceBands,
     makkahRoads: collectArrayParams(sp, ["makkahRoads", "makkahRoad"]),
     makkahHotels: collectArrayParams(sp, ["makkahHotels", "makkahHotel"]),

@@ -222,25 +222,33 @@ export const applications = pgTable(
     entryAirport: varchar("entry_airport", { length: 3 }),
     exitAirport: varchar("exit_airport", { length: 3 }),
     departureCityId: uuid("departure_city_id").references(
-      () => departureCities.id
+      () => departureCities.id,
+      { onDelete: "restrict" }
     ),
     flightRouteType: flightRouteTypeEnum("flight_route_type"),
     cabinClass: cabinClassEnum("cabin_class"),
     preferredAirlineId: uuid("preferred_airline_id").references(
-      () => airlines.id
+      () => airlines.id,
+      { onDelete: "restrict" }
     ),
 
     // Group Package, Group Ticket or Hajj Links
-    groupPackageId: uuid("group_package_id").references(() => groupPackages.id),
+    groupPackageId: uuid("group_package_id").references(
+      () => groupPackages.id,
+      {
+        onDelete: "restrict",
+      }
+    ),
     groupDepartureId: uuid("group_departure_id").references(
-      () => groupDepartures.id
+      () => groupDepartures.id,
+      { onDelete: "restrict" }
     ),
     groupTicketId: uuid("group_ticket_id").references(() => groupTickets.id, {
       onDelete: "restrict",
     }),
     selectedRoomType: roomTypeEnum("selected_room_type"),
     selectedHotelOptionCode: varchar("selected_hotel_option_code", {
-      length: 64,
+      length: 160,
     }),
     hajjPackageId: uuid("hajj_package_id").references(() => hajjPackages.id, {
       onDelete: "restrict",
@@ -290,7 +298,9 @@ export const applications = pgTable(
 
     // Ziyarat Selection
     ziyaratScope: ziyaratScopeEnum("ziyarat_scope"),
-    ziyaratVehicleId: uuid("ziyarat_vehicle_id").references(() => vehicles.id),
+    ziyaratVehicleId: uuid("ziyarat_vehicle_id").references(() => vehicles.id, {
+      onDelete: "restrict",
+    }),
     selectedZiyaratPlaceIds: jsonb("selected_ziyarat_place_ids")
       .$type<string[]>()
       .notNull()
@@ -319,8 +329,11 @@ export const applications = pgTable(
     index("idx_app_created").on(table.createdAt),
     index("idx_app_assigned_staff").on(table.assignedStaffUserId),
     index("idx_app_payment_status").on(table.paymentStatus),
+    index("idx_app_group_package").on(table.groupPackageId),
+    index("idx_app_group_departure").on(table.groupDepartureId),
     index("idx_app_group_ticket").on(table.groupTicketId),
     index("idx_app_hajj_package").on(table.hajjPackageId),
+    index("idx_app_supplier").on(table.supplierId),
     index("idx_applications_utm_source_campaign").on(
       table.utmSource,
       table.utmCampaign
@@ -355,7 +368,7 @@ export const applicationHotelStays = pgTable(
     city: cityNameEnum("city").notNull(),
     hotelId: uuid("hotel_id")
       .notNull()
-      .references(() => hotels.id),
+      .references(() => hotels.id, { onDelete: "restrict" }),
     checkInDate: date("check_in_date").notNull(),
     checkOutDate: date("check_out_date").notNull(),
     nights: integer("nights").notNull(),
@@ -402,13 +415,13 @@ export const applicationTransportSegments = pgTable(
     segmentOrder: integer("segment_order").notNull(),
     sectorId: uuid("sector_id")
       .notNull()
-      .references(() => transportSectors.id),
+      .references(() => transportSectors.id, { onDelete: "restrict" }),
     serviceType: transportServiceTypeEnum("service_type")
       .notNull()
       .default("private"),
     vehicleId: uuid("vehicle_id")
       .notNull()
-      .references(() => vehicles.id),
+      .references(() => vehicles.id, { onDelete: "restrict" }),
     vehicleQuantity: integer("vehicle_quantity").notNull().default(1),
     scheduledDate: date("scheduled_date"),
     pickupTime: varchar("pickup_time", { length: 5 }),

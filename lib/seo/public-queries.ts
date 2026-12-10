@@ -1,18 +1,58 @@
 import { cache } from "react"
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { parseMultiHotelOptionsJsonb } from "@/db/schema/jsonb-parsers"
 import { createPublicCachedLoader } from "@/lib/cache/safe-unstable-cache"
+import {
+  buildFallbackGoogleMapsUrl,
+  CANONICAL_VENDOR_NAME_SCRUB_RE,
+  sanitizeGoogleMapsUrl,
+} from "@/lib/domain/hotel-canonical"
 import { getCachedCompanyInfo } from "@/lib/seo/company-info-loader"
 import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
 import {
-  ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
+  bucketUmrahDurationDays,
+  getInactiveUmrahPackageRedirectBySlug,
+  inferGatewayCitySlugFromPackage,
+  isEphemeralDateHashPackageSlug,
+  resolveEvergreenSpokeForExpiredPackage,
+  resolveEvergreenSpokeWithMatrixCheck,
+  selectCanonicalIndexablePackages,
+  type CanonicalSitemapPackageEntry,
+} from "@/lib/seo/package-redirects"
+import {
+  normalizeRouteSlug,
   resolveAnyPakistanGatewayCity,
   resolveUmrahGatewayCity,
 } from "@/lib/seo/slugs"
+import {
+  formatHotelDisplayName,
+  maskPublicVendorCode,
+  normalizeFlightNumberKey,
+} from "@/lib/umrah/display-formatters"
 
-export { getCachedCompanyInfo }
+export {
+  bucketUmrahDurationDays,
+  getCachedCompanyInfo,
+  getInactiveUmrahPackageRedirectBySlug,
+  isEphemeralDateHashPackageSlug,
+  resolveEvergreenSpokeForExpiredPackage,
+  resolveEvergreenSpokeWithMatrixCheck,
+  selectCanonicalIndexablePackages,
+  type CanonicalSitemapPackageEntry,
+}
 
 export function getTodayPktIso(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -32,8 +72,6 @@ function toHydratedDate(value: Date | string): Date {
 }
 
 const SYNCED_VIA_PREFIX_RE = /^\s*synced\s+via\s+[^(]+(?:\(([^)]+)\))?.*$/i
-const VENDOR_IDENTITY_WORD_RE =
-  /\b(?:saer(?:\.pk)?|upsky(?:\s+group\s+of\s+travels)?|the\s+flight\s+centre|tfc(?:\s+tours)?)\b/gi
 
 /**
  * Strips legacy `"Synced via <Vendor>"` annotations and vendor brand words from public hotel location notes.
@@ -47,18 +85,24 @@ export function sanitizePublicLocationNotes(
 
   const syncedMatch = SYNCED_VIA_PREFIX_RE.exec(trimmed)
   if (syncedMatch) {
-    const road = syncedMatch[1]?.replace(VENDOR_IDENTITY_WORD_RE, "").trim()
+    const road = syncedMatch[1]
+      ?.replace(CANONICAL_VENDOR_NAME_SCRUB_RE, "")
+      .replace(/\s{2,}/g, " ")
+      .trim()
     return road ? road : null
   }
 
   if (/synced\s+via/i.test(trimmed)) {
     const parenMatch = /\(([^)]+)\)/.exec(trimmed)
-    const road = parenMatch?.[1]?.replace(VENDOR_IDENTITY_WORD_RE, "").trim()
+    const road = parenMatch?.[1]
+      ?.replace(CANONICAL_VENDOR_NAME_SCRUB_RE, "")
+      .replace(/\s{2,}/g, " ")
+      .trim()
     return road ? road : null
   }
 
   const cleaned = trimmed
-    .replace(VENDOR_IDENTITY_WORD_RE, "")
+    .replace(CANONICAL_VENDOR_NAME_SCRUB_RE, "")
     .replace(/\s{2,}/g, " ")
     .trim()
   return cleaned || null
@@ -83,6 +127,10 @@ const PUBLIC_HOTEL_SELECT = {
   validFrom: schema.hotels.validFrom,
   validUntil: schema.hotels.validUntil,
   locationNotes: schema.hotels.locationNotes,
+  isVerified: schema.hotels.isVerified,
+  googleMapsUrl: schema.hotels.googleMapsUrl,
+  latitude: schema.hotels.latitude,
+  longitude: schema.hotels.longitude,
   isFeatured: schema.hotels.isFeatured,
   sortOrder: schema.hotels.sortOrder,
   updatedAt: schema.hotels.updatedAt,
@@ -174,8 +222,8 @@ export interface PublicHotelDto {
   id: string
   name: string
   city: "makkah" | "madinah"
-  starRating: number
-  distanceMeters: number
+  starRating: number | null
+  distanceMeters: number | null
   distanceLabel: string
   accessType: "walking" | "shuttle"
   imageUrl: string | null
@@ -192,6 +240,10 @@ export interface PublicHotelDto {
   validFrom: string | null
   validUntil: string | null
   locationNotes: string | null
+  isVerified: boolean
+  googleMapsUrl: string
+  latitude: number | null
+  longitude: number | null
   isFeatured: boolean
   sortOrder: number
   updatedAt: Date
@@ -201,8 +253,8 @@ interface PublicHotelRow {
   id: string
   name: string
   city: "makkah" | "madinah"
-  starRating: number
-  distanceMeters: number
+  starRating: number | null
+  distanceMeters: number | null
   distanceLabel: string
   accessType: "walking" | "shuttle"
   imageUrl: string | null
@@ -218,6 +270,10 @@ interface PublicHotelRow {
   validFrom: string | null
   validUntil: string | null
   locationNotes: string | null
+  isVerified: boolean
+  googleMapsUrl: string | null
+  latitude: number | null
+  longitude: number | null
   isFeatured: boolean
   sortOrder: number
   updatedAt: Date | string
@@ -228,8 +284,8 @@ function toPublicHotelDto(row: PublicHotelRow): PublicHotelDto {
     id: row.id,
     name: row.name,
     city: row.city,
-    starRating: row.starRating,
-    distanceMeters: row.distanceMeters,
+    starRating: row.starRating ?? null,
+    distanceMeters: row.distanceMeters ?? null,
     distanceLabel: row.distanceLabel,
     accessType: row.accessType,
     imageUrl: row.imageUrl,
@@ -248,6 +304,12 @@ function toPublicHotelDto(row: PublicHotelRow): PublicHotelDto {
     validFrom: row.validFrom,
     validUntil: row.validUntil,
     locationNotes: sanitizePublicLocationNotes(row.locationNotes),
+    isVerified: Boolean(row.isVerified),
+    googleMapsUrl:
+      sanitizeGoogleMapsUrl(row.googleMapsUrl) ??
+      buildFallbackGoogleMapsUrl(row.name, row.city),
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     isFeatured: row.isFeatured,
     sortOrder: row.sortOrder,
     updatedAt: toHydratedDate(row.updatedAt),
@@ -524,7 +586,7 @@ function toPublicGroupPackageDto(
     departures: row.departures.map((dep) => ({
       id: dep.id,
       packageId: dep.packageId,
-      batchCode: dep.batchCode,
+      batchCode: maskPublicVendorCode(dep.batchCode),
       departureCityId: dep.departureCityId,
       departureCity: dep.departureCity
         ? {
@@ -1029,6 +1091,7 @@ const loadAllPublicHotelsCached = createPublicCachedLoader(
       .where(
         and(
           eq(schema.hotels.isActive, true),
+          eq(schema.hotels.isVerified, true),
           or(
             isNull(schema.hotels.validUntil),
             gte(schema.hotels.validUntil, todayPktIso)
@@ -1037,15 +1100,15 @@ const loadAllPublicHotelsCached = createPublicCachedLoader(
       )
       .orderBy(
         desc(schema.hotels.isFeatured),
-        desc(schema.hotels.starRating),
-        asc(schema.hotels.distanceMeters),
+        sql`${schema.hotels.starRating} DESC NULLS LAST`,
+        sql`${schema.hotels.distanceMeters} ASC NULLS LAST`,
         asc(schema.hotels.sortOrder)
       )
     return rows
       .filter((row) => !row.validUntil || row.validUntil >= todayPktIso)
       .map(toPublicHotelDto)
   },
-  ["public-hotels-catalog-v1"],
+  ["public-hotels-catalog-v2"],
   {
     revalidate: 3600,
     tags: [PUBLIC_CACHE_TAGS.hotels],
@@ -1053,22 +1116,36 @@ const loadAllPublicHotelsCached = createPublicCachedLoader(
 )
 
 /**
- * 6. Cached loader for Makkah & Madinah hotels (ALL wholesale `*PriceSar*` columns stripped & expired contracts excluded).
+ * 6. Cached loader for Makkah & Madinah hotels (ALL wholesale `*PriceSar*` columns stripped & expired/unverified contracts excluded).
  */
 export const getPublicHotelsCatalog = cache(
   async (city?: "makkah" | "madinah"): Promise<PublicHotelDto[]> => {
     try {
       const todayPktIso = getTodayPktIso()
       const rows = await loadAllPublicHotelsCached()
-      const filtered = rows.filter(
-        (h) =>
-          (!city || h.city === city) &&
-          (!h.validUntil || h.validUntil >= todayPktIso)
-      )
-      return filtered.map((h) => ({
-        ...h,
-        updatedAt: toHydratedDate(h.updatedAt),
-      }))
+      const seenByCityAndSlug = new Set<string>()
+      const deduplicated: PublicHotelDto[] = []
+
+      for (const h of rows) {
+        if (h.isVerified !== true) continue
+        if (city && h.city !== city) continue
+        if (h.validUntil && h.validUntil < todayPktIso) continue
+
+        const slug =
+          normalizeRouteSlug(formatHotelDisplayName(h.name), 100) ||
+          normalizeRouteSlug(h.name, 100) ||
+          h.id
+        const dedupKey = `${h.city}:${slug}`
+        if (seenByCityAndSlug.has(dedupKey)) continue
+        seenByCityAndSlug.add(dedupKey)
+
+        deduplicated.push({
+          ...h,
+          updatedAt: toHydratedDate(h.updatedAt),
+        })
+      }
+
+      return deduplicated
     } catch {
       return []
     }
@@ -1084,6 +1161,7 @@ const loadHomeTopHotelsCached = createPublicCachedLoader(
       .where(
         and(
           eq(schema.hotels.isActive, true),
+          eq(schema.hotels.isVerified, true),
           or(
             isNull(schema.hotels.validUntil),
             gte(schema.hotels.validUntil, todayPktIso)
@@ -1092,13 +1170,13 @@ const loadHomeTopHotelsCached = createPublicCachedLoader(
       )
       .orderBy(
         desc(schema.hotels.isFeatured),
-        asc(schema.hotels.distanceMeters),
+        sql`${schema.hotels.distanceMeters} ASC NULLS LAST`,
         asc(schema.hotels.sortOrder)
       )
       .limit(safeLimit)
     return rows.map(toPublicHotelDto)
   },
-  ["public-home-top-hotels-v1"],
+  ["public-home-top-hotels-v2"],
   {
     revalidate: 3600,
     tags: [PUBLIC_CACHE_TAGS.hotels],
@@ -1590,6 +1668,154 @@ async function fetchPublicGroupTicketsRaw(): Promise<RawGroupTicketsBundle> {
   return { rows, airlineRows, cityRows }
 }
 
+function isGroupTicketOpenWithSeats(t: PublicGroupTicketDto): boolean {
+  return (
+    (t.status === "open" || t.status === "filling_fast") &&
+    t.seatsRemaining > 0
+  )
+}
+
+function buildCanonicalTicketFlightKey(
+  t: Pick<
+    PublicGroupTicketDto,
+    | "originCode"
+    | "destinationCode"
+    | "outboundDate"
+    | "returnDate"
+    | "outboundFlightNumber"
+  >
+): string | null {
+  const origin = t.originCode.trim().toUpperCase()
+  const dest = t.destinationCode.trim().toUpperCase()
+  const outboundDate = t.outboundDate.trim()
+  const flightKey = normalizeFlightNumberKey(t.outboundFlightNumber)
+  if (!origin || !dest || !outboundDate || !flightKey) {
+    return null
+  }
+  const returnDate = t.returnDate?.trim() || "ow"
+  return `${origin}:${dest}:${outboundDate}:${returnDate}:${flightKey}`
+}
+
+/**
+ * Deduplicates active public `group_tickets` sharing the exact same canonical physical flight
+ * (`origin:dest:outboundDate:returnDate|ow:normalizedFlightNumber`), preferring non-sold-out
+ * listings, then lowest positive adult PKR price, then featured status, and aggregating seat
+ * counts via `Math.max` so shared allotments are never summed 2-4x (`E-016`).
+ */
+export function deduplicatePublicGroupTickets(
+  tickets: readonly PublicGroupTicketDto[]
+): PublicGroupTicketDto[] {
+  if (tickets.length <= 1) {
+    return [...tickets]
+  }
+
+  const groupByKey = new Map<string, PublicGroupTicketDto[]>()
+  const orderedSlots: Array<
+    | { kind: "single"; ticket: PublicGroupTicketDto }
+    | { kind: "group"; key: string }
+  > = []
+
+  for (const ticket of tickets) {
+    const key = buildCanonicalTicketFlightKey(ticket)
+    if (!key) {
+      orderedSlots.push({ kind: "single", ticket })
+      continue
+    }
+    const existing = groupByKey.get(key)
+    if (!existing) {
+      groupByKey.set(key, [ticket])
+      orderedSlots.push({ kind: "group", key })
+    } else {
+      existing.push(ticket)
+    }
+  }
+
+  const result: PublicGroupTicketDto[] = []
+  for (const slot of orderedSlots) {
+    if (slot.kind === "single") {
+      result.push(slot.ticket)
+      continue
+    }
+
+    const group = groupByKey.get(slot.key)!
+    if (group.length === 1) {
+      result.push(group[0]!)
+      continue
+    }
+
+    const sorted = [...group].sort((a, b) => {
+      const aOpen = isGroupTicketOpenWithSeats(a)
+      const bOpen = isGroupTicketOpenWithSeats(b)
+      if (aOpen !== bOpen) return aOpen ? -1 : 1
+
+      const pa =
+        a.adultPricePkr > 0 ? a.adultPricePkr : Number.MAX_SAFE_INTEGER
+      const pb =
+        b.adultPricePkr > 0 ? b.adultPricePkr : Number.MAX_SAFE_INTEGER
+      if (pa !== pb) return pa - pb
+
+      if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1
+      return a.id.localeCompare(b.id)
+    })
+
+    const primary = sorted[0]!
+    const seatsRemaining = Math.max(
+      ...group.map((t) => Math.max(0, t.seatsRemaining))
+    )
+    const totalSeats = Math.max(
+      seatsRemaining,
+      ...group.map((t) => Math.max(0, t.totalSeats))
+    )
+    const bookedSeats = Math.max(0, totalSeats - seatsRemaining)
+
+    let resolvedStatus: PublicGroupTicketDto["status"]
+    if (seatsRemaining <= 0) {
+      resolvedStatus = "sold_out"
+    } else if (
+      group.some((t) => t.seatsRemaining > 0 && t.status === "open")
+    ) {
+      resolvedStatus = "open"
+    } else if (
+      group.some((t) => t.seatsRemaining > 0 && t.status === "filling_fast")
+    ) {
+      resolvedStatus = "filling_fast"
+    } else {
+      resolvedStatus = primary.status
+    }
+
+    const firstWithBaggage = group.find((t) => Boolean(t.baggageAllowance))
+    const firstWithOutboundTime = group.find((t) => Boolean(t.outboundTime))
+    const firstWithReturnFlight = group.find((t) =>
+      Boolean(t.returnFlightNumber)
+    )
+    const firstWithReturnTime = group.find((t) => Boolean(t.returnTime))
+    const latestUpdatedAt = maxHydratedDate(group.map((t) => t.updatedAt))
+
+    result.push({
+      ...primary,
+      baggageAllowance:
+        primary.baggageAllowance ?? firstWithBaggage?.baggageAllowance ?? null,
+      outboundTime:
+        primary.outboundTime ?? firstWithOutboundTime?.outboundTime ?? null,
+      returnFlightNumber:
+        primary.returnFlightNumber ??
+        firstWithReturnFlight?.returnFlightNumber ??
+        null,
+      returnTime: primary.returnTime ?? firstWithReturnTime?.returnTime ?? null,
+      mealIncluded: group.some((t) => t.mealIncluded),
+      totalSeats,
+      bookedSeats,
+      seatsRemaining,
+      status: resolvedStatus,
+      isFeatured: group.some((t) => t.isFeatured),
+      updatedAt:
+        latestUpdatedAt.getTime() > 0 ? latestUpdatedAt : primary.updatedAt,
+    })
+  }
+
+  return result
+}
+
 function hydratePublicGroupTickets(
   raw: RawGroupTicketsBundle
 ): PublicGroupTicketDto[] {
@@ -1600,7 +1826,7 @@ function hydratePublicGroupTickets(
   const airlineMap = new Map(raw.airlineRows.map((a) => [a.id, a]))
   const cityMap = new Map(raw.cityRows.map((c) => [c.id, c]))
 
-  return raw.rows.map((row) => {
+  const mapped: PublicGroupTicketDto[] = raw.rows.map((row) => {
     const airline = row.airlineId
       ? (airlineMap.get(row.airlineId) ?? null)
       : null
@@ -1611,7 +1837,7 @@ function hydratePublicGroupTickets(
     return {
       id: row.id,
       slug: row.slug,
-      ticketCode: row.ticketCode,
+      ticketCode: maskPublicVendorCode(row.ticketCode),
       category: row.category,
       isRoundTrip: row.isRoundTrip,
       originCode: row.originCode,
@@ -1656,6 +1882,8 @@ function hydratePublicGroupTickets(
       updatedAt: toHydratedDate(row.updatedAt),
     }
   })
+
+  return deduplicatePublicGroupTickets(mapped)
 }
 
 const loadPublicGroupTicketsCached = createPublicCachedLoader(
@@ -1685,22 +1913,6 @@ export const getPublicGroupTickets = cache(
     }
   }
 )
-
-const EPHEMERAL_DATE_HASH_SLUG_RE = /-20\d{2}-\d{2}-\d{2}-[0-9a-f]{4,}$/i
-
-export function isEphemeralDateHashPackageSlug(slug: string): boolean {
-  return EPHEMERAL_DATE_HASH_SLUG_RE.test(slug.trim())
-}
-
-export function bucketUmrahDurationDays(durationDays: number): string {
-  const days = Math.round(durationDays)
-  if (days >= 5 && days <= 8) return "7d"
-  if (days >= 9 && days <= 12) return "10d"
-  if (days >= 13 && days <= 16) return "15d"
-  if (days >= 19 && days <= 23) return "21d"
-  if (days >= 25 && days <= 30) return "28d"
-  return `${days}d`
-}
 
 export interface CanonicalPackageCandidateInput {
   id: string
@@ -1760,36 +1972,6 @@ export interface UmrahPackageSeoIndexingResolution {
   expiredRedirectPath: string | null
 }
 
-const DURATION_BUCKET_TO_FACET_SLUG: Readonly<Record<string, string>> = {
-  "7d": "7-days",
-  "10d": "10-days",
-  "15d": "15-days",
-  "21d": "21-days",
-  "28d": "28-days",
-}
-
-export function resolveEvergreenSpokeForExpiredPackage(
-  primaryGatewayCitySlug: string | null | undefined,
-  durationDays?: number | null
-): string {
-  const cleanCity = (primaryGatewayCitySlug ?? "").trim().toLowerCase()
-  if (!cleanCity) {
-    return "/umrah-packages"
-  }
-  if (
-    typeof durationDays === "number" &&
-    Number.isFinite(durationDays) &&
-    durationDays > 0
-  ) {
-    const bucket = bucketUmrahDurationDays(durationDays)
-    const facetSlug = DURATION_BUCKET_TO_FACET_SLUG[bucket]
-    if (facetSlug) {
-      return `/umrah-packages/from-${cleanCity}/${facetSlug}`
-    }
-  }
-  return `/umrah-packages/from-${cleanCity}`
-}
-
 function normalizeCanonicalHotelSegment(
   hotelId: string | null | undefined,
   snapshotName: string | null | undefined,
@@ -1809,26 +1991,6 @@ function normalizeCanonicalHotelSegment(
     }
   }
   return hotelId?.trim() || "none"
-}
-
-function inferGatewayCitySlugFromPackage(
-  primaryAirportCode: string | null | undefined,
-  slug: string
-): string | null {
-  if (primaryAirportCode) {
-    const resolved = resolveAnyPakistanGatewayCity(primaryAirportCode)
-    if (resolved) return resolved.slug
-  }
-  const lowerSlug = slug.trim().toLowerCase()
-  for (const citySlug of ALL_PAKISTAN_GATEWAY_CITY_SLUGS) {
-    if (
-      lowerSlug.includes(`-${citySlug}-`) ||
-      lowerSlug.endsWith(`-${citySlug}`)
-    ) {
-      return citySlug
-    }
-  }
-  return null
 }
 
 function computeLowestPackageOrDeparturePricePkr(
@@ -2267,30 +2429,17 @@ const getCanonicalIndexResolutionCached = cache(
   }
 )
 
-/**
- * 13. Returns deduplicated canonical-representative Umrah packages safe for `sitemap.xml` (`Spec 0038` `AC-3`).
- */
-export const selectCanonicalIndexablePackages = cache(
-  async (): Promise<CanonicalIndexablePackageEntry[]> => {
-    try {
-      const resolved = await getCanonicalIndexResolutionCached()
-      return resolved.indexable
-    } catch {
-      try {
-        const raw = await fetchCanonicalIndexSnapshotRaw()
-        return buildCanonicalPackageIndexResolution({
-          packages: raw.packages,
-          departures: raw.departures,
-        }).indexable
-      } catch {
-        return []
-      }
-    }
-  }
-)
+function parseDurationDaysFromFacetRedirect(
+  redirectPath: string
+): number | null {
+  const match = /\/(\d+)-days$/i.exec(redirectPath.trim())
+  if (!match?.[1]) return null
+  const parsed = Number.parseInt(match[1], 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+}
 
 /**
- * 14. Resolves canonical URL & indexability for any active `/umrah-packages/[slug]` (`Spec 0038` `AC-3`).
+ * 13. Resolves canonical URL & indexability for any active `/umrah-packages/[slug]` (`Spec 0038` `AC-3`, `E-063`).
  * - Curated packages and canonical ephemeral representatives self-canonicalize with `noIndex: false`.
  * - Alternate-date ephemeral siblings point `canonicalPath` to their representative slug (`noIndex: false`).
  * - Past-departure or unpriced ephemeral packages point to `/umrah-packages/from-[city]` with `noIndex: true`.
@@ -2305,6 +2454,18 @@ export const resolveUmrahPackageSeoIndexing = cache(
       const resolved = await getCanonicalIndexResolutionCached()
       const hit = resolved.bySlug.get(cleanSlug)
       if (hit) {
+        if (hit.expiredRedirectPath) {
+          const checkedTarget = await resolveEvergreenSpokeWithMatrixCheck(
+            hit.primaryGatewayCitySlug,
+            fallbackPkg?.durationDays ??
+              parseDurationDaysFromFacetRedirect(hit.expiredRedirectPath)
+          )
+          return {
+            ...hit,
+            canonicalPath: checkedTarget,
+            expiredRedirectPath: checkedTarget,
+          }
+        }
         return hit
       }
     } catch {
@@ -2336,7 +2497,7 @@ export const resolveUmrahPackageSeoIndexing = cache(
         cleanSlug
       )
       if (!hasUpcoming) {
-        const evergreenTarget = resolveEvergreenSpokeForExpiredPackage(
+        const evergreenTarget = await resolveEvergreenSpokeWithMatrixCheck(
           primaryGatewayCitySlug,
           fallbackPkg.durationDays
         )

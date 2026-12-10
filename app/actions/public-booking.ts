@@ -11,9 +11,7 @@ import {
   normalizePublicPhone,
   toWaMeUrl,
 } from "@/components/public/public-utils"
-import {
-  computeDefaultDepositRequiredPkr,
-} from "@/lib/domain/payment-ledger"
+import { computeDefaultDepositRequiredPkr } from "@/lib/domain/payment-ledger"
 import {
   decryptDocumentPortalPath,
   PILGRIM_DOCUMENT_TYPES,
@@ -355,7 +353,7 @@ const umrahPackageInstantSchema = z.object({
   departureId: z
     .union([z.string().uuid(), z.literal(""), z.null(), z.undefined()])
     .optional(),
-  optionCode: z.union([z.string().trim().max(80), z.null()]).optional(),
+  optionCode: z.union([z.string().trim().max(160), z.null()]).optional(),
   roomType: z.enum(["sharing", "quint", "quad", "triple", "double"]),
   ...sharedBookingFields,
   childrenWithoutBed: z.number().int().min(0).max(20).default(0),
@@ -611,6 +609,8 @@ export async function createInstantCatalogBookingAction(
           liveDeparture = dep
         }
 
+        const hasUnpricedInfant =
+          infants > 0 && serverPricing.infantRetailPkr <= 0
         const agreedTotalPkr =
           hotelBedCount * serverPricing.unitRetailPkr +
           childrenWithoutBed * serverPricing.childWithoutBedRetailPkr +
@@ -666,7 +666,11 @@ export async function createInstantCatalogBookingAction(
         ].filter(Boolean)
 
         const summaryLabel = `${serverPricing.packageTitle} · ${hotelPairLabel} (${data.roomType.toUpperCase()})`
-        const customerPriceNotes = `Group Package: ${serverPricing.packageTitle}${flightSummarySuffix} [Option ${serverPricing.optionCode}: ${hotelPairLabel}] (Room Tier: ${data.roomType.toUpperCase()}) — ${paxBreakdownParts.join(", ")} (${hotelBedCount} hotel bed(s), ${pkgBedAndSeatCount} flight seat(s)). Seats are soft-held pending deposit verification.`
+        const customerPriceNotes = `Group Package: ${serverPricing.packageTitle}${flightSummarySuffix} [Option ${serverPricing.optionCode}: ${hotelPairLabel}] (Room Tier: ${data.roomType.toUpperCase()}) — ${paxBreakdownParts.join(", ")} (${hotelBedCount} hotel bed(s), ${pkgBedAndSeatCount} flight seat(s)).${
+          hasUnpricedInfant
+            ? " Excl. On-Request Infant Fare — concierge confirmation required."
+            : " Seats are soft-held pending deposit verification."
+        }`
 
         const [insertedApp] = await tx
           .insert(schema.applications)
@@ -675,7 +679,7 @@ export async function createInstantCatalogBookingAction(
             clientSubmissionId: data.clientSubmissionId,
             source: "group_booking",
             presetMode: "group_package",
-            status: "quoted",
+            status: hasUnpricedInfant ? "pending_quote" : "quoted",
             customerName: data.customerName,
             customerPhone: normalizedPhone.e164,
             customerWhatsapp: (normalizedWhatsapp ?? normalizedPhone).e164,
@@ -713,16 +717,18 @@ export async function createInstantCatalogBookingAction(
             groupPackageId: serverPricing.packageId,
             groupDepartureId: liveDeparture?.id ?? null,
             selectedRoomType: data.roomType,
-            selectedHotelOptionCode: serverPricing.optionCode.slice(0, 64),
+            selectedHotelOptionCode: serverPricing.optionCode.slice(0, 160),
             supplierId: serverPricing.supplierId ?? null,
             agreedTotalPkr,
-            depositRequiredPkr: computeDefaultDepositRequiredPkr(agreedTotalPkr),
+            depositRequiredPkr: hasUnpricedInfant
+              ? 0
+              : computeDefaultDepositRequiredPkr(agreedTotalPkr),
             supplierNetCostPkr,
             commissionPkr,
             paymentStatus: "unpaid",
             customerPriceNotes,
             specialRequests: specialReqTrimmed,
-            quoteSentAt: now,
+            quoteSentAt: hasUnpricedInfant ? null : now,
           })
           .returning()
 
@@ -741,12 +747,15 @@ export async function createInstantCatalogBookingAction(
           insertedApp,
           agreedTotalPkr,
           summaryLabel,
+          hasUnpricedInfant,
           documentPortalPath: null,
         }
       })
 
       const waSuffix = formatWhatsAppAttributionSuffix(resolvedAttribution)
-      const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have booked an Umrah Package.\nReference: *${txResult.insertedApp.referenceNumber}*\nPackage: ${txResult.summaryLabel}\nPilgrim: ${data.customerName} (${data.customerCity})\nTravellers: ${adults} Adults, ${childrenWithBed} Children (Bed)${childrenWithoutBed > 0 ? `, ${childrenWithoutBed} Children (No Bed)` : ""}, ${infants} Infants\nTotal Amount: PKR ${txResult.agreedTotalPkr.toLocaleString()}${waSuffix}`
+      const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have booked an Umrah Package.\nReference: *${txResult.insertedApp.referenceNumber}*\nPackage: ${txResult.summaryLabel}\nPilgrim: ${data.customerName} (${data.customerCity})\nTravellers: ${adults} Adults, ${childrenWithBed} Children (Bed)${childrenWithoutBed > 0 ? `, ${childrenWithoutBed} Children (No Bed)` : ""}, ${infants} Infants\nTotal Amount: PKR ${txResult.agreedTotalPkr.toLocaleString()}${
+        txResult.hasUnpricedInfant ? " (Excl. On-Request Infant Fare)" : ""
+      }${waSuffix}`
 
       return {
         success: true,
@@ -795,10 +804,15 @@ export async function createInstantCatalogBookingAction(
 
       const childUnitPkr =
         ticket.childPricePkr > 0 ? ticket.childPricePkr : ticket.adultPricePkr
+      const infantRetailPkr = Math.max(
+        0,
+        Math.floor(Number(ticket.infantPricePkr ?? 0))
+      )
+      const hasUnpricedInfant = infants > 0 && infantRetailPkr <= 0
       const agreedTotalPkr =
         adults * ticket.adultPricePkr +
         children * childUnitPkr +
-        infants * ticket.infantPricePkr
+        infants * infantRetailPkr
 
       let supplierNetCostPkr = 0
       let commissionPkr = 0
@@ -810,7 +824,7 @@ export async function createInstantCatalogBookingAction(
         const netInfant =
           ticket.netInfantPkr && ticket.netInfantPkr > 0
             ? ticket.netInfantPkr
-            : Math.max(0, ticket.infantPricePkr)
+            : infantRetailPkr
         supplierNetCostPkr =
           adults * ticket.netAdultPkr +
           children * netChild +
@@ -838,7 +852,11 @@ export async function createInstantCatalogBookingAction(
           : ""
       } — ${adults} Adult(s)${children > 0 ? `, ${children} Child(ren)` : ""}${
         infants > 0 ? `, ${infants} Infant(s)` : ""
-      }.`
+      }.${
+        hasUnpricedInfant
+          ? " Excl. On-Request Infant Fare — concierge confirmation required."
+          : ""
+      }`
 
       const [insertedApp] = await tx
         .insert(schema.applications)
@@ -847,7 +865,7 @@ export async function createInstantCatalogBookingAction(
           clientSubmissionId: data.clientSubmissionId,
           source: "group_ticket",
           presetMode: "group_ticket",
-          status: "quoted",
+          status: hasUnpricedInfant ? "pending_quote" : "quoted",
           customerName: data.customerName,
           customerPhone: normalizedPhone.e164,
           customerWhatsapp: (normalizedWhatsapp ?? normalizedPhone).e164,
@@ -885,13 +903,15 @@ export async function createInstantCatalogBookingAction(
           groupTicketId: ticket.id,
           supplierId: ticket.supplierId ?? null,
           agreedTotalPkr,
-          depositRequiredPkr: computeDefaultDepositRequiredPkr(agreedTotalPkr),
+          depositRequiredPkr: hasUnpricedInfant
+            ? 0
+            : computeDefaultDepositRequiredPkr(agreedTotalPkr),
           supplierNetCostPkr,
           commissionPkr,
           paymentStatus: "unpaid",
           customerPriceNotes,
           specialRequests: specialReqTrimmed,
-          quoteSentAt: now,
+          quoteSentAt: hasUnpricedInfant ? null : now,
         })
         .returning()
 
@@ -910,12 +930,15 @@ export async function createInstantCatalogBookingAction(
         insertedApp,
         agreedTotalPkr,
         summaryLabel,
+        hasUnpricedInfant,
         documentPortalPath: null,
       }
     })
 
     const waSuffix = formatWhatsAppAttributionSuffix(resolvedAttribution)
-    const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have booked a Group Air Ticket.\nReference: *${ticketTxResult.insertedApp.referenceNumber}*\nFlight: ${ticketTxResult.summaryLabel}\nPassenger: ${data.customerName} (${data.customerCity})\nTravellers: ${adults} Adults, ${children} Children, ${infants} Infants\nTotal Amount: PKR ${ticketTxResult.agreedTotalPkr.toLocaleString()}${waSuffix}`
+    const waMessage = `Assalam-o-Alaikum Al Ramlah Travels! I have booked a Group Air Ticket.\nReference: *${ticketTxResult.insertedApp.referenceNumber}*\nFlight: ${ticketTxResult.summaryLabel}\nPassenger: ${data.customerName} (${data.customerCity})\nTravellers: ${adults} Adults, ${children} Children, ${infants} Infants\nTotal Amount: PKR ${ticketTxResult.agreedTotalPkr.toLocaleString()}${
+      ticketTxResult.hasUnpricedInfant ? " (Excl. On-Request Infant Fare)" : ""
+    }${waSuffix}`
 
     return {
       success: true,

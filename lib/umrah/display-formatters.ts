@@ -155,3 +155,34 @@ export function formatPublicUmrahTitle(options: {
     ? `${options.durationDays} Days Umrah from ${city}`
     : `${options.durationDays} Days Umrah Package`
 }
+
+const VENDOR_BATCH_PREFIX_RE = /^(?:sar|upk|tfc|jnh|saer|upsky|jinnah)-/i
+
+/**
+ * Replaces leading vendor batch/reference prefixes (`sar-`, `upk-`, `tfc-`, `jnh-`,
+ * `saer-`, `upsky-`, `jinnah-`) with the agency-neutral `"ART-"` prefix for public DTOs.
+ */
+export function maskPublicVendorCode(code: string | null | undefined): string {
+  const trimmed = (code ?? "").trim()
+  if (!trimmed) return ""
+  return trimmed.replace(VENDOR_BATCH_PREFIX_RE, "ART-")
+}
+
+/**
+ * Normalizes carrier flight numbers into a canonical deduplication key by uppercasing,
+ * stripping spaces and hyphens, and collapsing leading zeros after a 2-character IATA
+ * carrier prefix (e.g., `"SV 0701"`, `"SV-701"`, `"SV701"` -> `"SV701"`).
+ */
+export function normalizeFlightNumberKey(
+  raw: string | null | undefined
+): string {
+  const compact = (raw ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, "")
+  if (!compact) return ""
+  return compact.replace(
+    /^([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])0+(\d.*)$/,
+    "$1$2"
+  )
+}

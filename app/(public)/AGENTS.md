@@ -2,7 +2,7 @@
 
 ## Overview
 
-Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered by `PUBLIC_SEO_PATHS` + dynamic `/umrah-packages/[slug]`), luxury Custom Journey Builder flows, and token-gated confirmation vouchers (`/voucher/[token]`). Operates in `Persuade` (landing, packages, builder) and `Read` (visa, Hajj, hotel, Ziyarat guides, FAQ, policies) modes per [DESIGN.md](../../DESIGN.md).
+Public pilgrim-facing Hub-and-Spoke pages (`20` indexable route patterns covered by `PUBLIC_SEO_PATHS` + dynamic `/umrah-packages/[slug]`, `/hotels/[city]/[hotelSlug]`, and `/guides/[slug]`), luxury Custom Journey Builder flows, and token-gated confirmation vouchers (`/voucher/[token]`). Operates in `Persuade` (landing, packages, builder) and `Read` (visa, Hajj, hotel, Ziyarat guides, FAQ, policies) modes per [DESIGN.md](../../DESIGN.md).
 
 ## Key files
 
@@ -13,7 +13,8 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 | [public-page-hero.tsx](../../components/public/public-page-hero.tsx) | Shared editorial `PublicPageHero` (`persuade-emerald`, `persuade-ivory`, `read`) |
 | [umrah-packages/from-city](./umrah-packages/from-%5Bcity%5D/page.tsx) | Locked Tier-1/diaspora gateway spokes (`lahore`, `karachi`, `islamabad`, etc.) + [slug/facet](./umrah-packages/%5Bslug%5D/%5Bfacet%5D/page.tsx) (`7-days`, `10-days`, `15-days`, `21-days`, `28-days`, rolling PKT months, `economy`..`5-star`) |
 | [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail (date-clone canonical dedup + past-departure `noindex`) + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
-| [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`) + [hotels/city/hotelSlug](./hotels/%5Bcity%5D/%5BhotelSlug%5D/page.tsx) individual hotel spokes |
+| [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`, Google Maps pill) + [hotels/city/hotelSlug](./hotels/%5Bcity%5D/%5BhotelSlug%5D/page.tsx) verified hotel spokes (`isVerified`-only + [hotel-gallery-lightbox.tsx](../../components/public/hotel-gallery-lightbox.tsx)) |
+| [flight-matrix-engine.ts](../../lib/umrah/flight-matrix-engine.ts) | Cross-vendor canonical flight dedup (`E-016`), `Math.max` seats, cheapest active supplier failover, `maxPricePkr`/`unknown` band filters, #2..#512 photo/map hydration & `getPublicUmrahMatrixSnapshot()` |
 | [guides](./guides/page.tsx) | Pilgrim Authority Guides hub + [guides/slug](./guides/%5Bslug%5D/page.tsx) (`15` seeded articles, `Article` + `FAQPage` JSON-LD, live DB PKR sidebar) |
 | [track/page.tsx](./track/page.tsx) | Dedicated `Operate` dossier lookup & quotation approval workbench (`noindex`) |
 | [legal-document-shell.tsx](../../components/seo/legal-document-shell.tsx) | Shared 2-column Swiss-editorial `Read` shell for `/terms`, `/privacy`, `/refund-policy`, `/cancellation-charges`, `/chargeback-policy` |
@@ -28,14 +29,15 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 
 - **Metadata & Canonicals**: Every indexable route must call `buildPublicMetadata()` — clamps title to `50–60` chars, description to `150–160` chars, sets query-free apex canonical (`https://alramlahtravels.com`), and generates `1200×630` `en_PK` OG cards via [og-card.tsx](../../lib/seo/og-card.tsx).
 - **Wholesale Cost Isolation**: Fetch public DB data solely through [public-queries.ts](../../lib/seo/public-queries.ts). Never expose wholesale SAR tariffs (`sharingPriceSar`, `roomPriceSar`, `quadPriceSar`, `defaultRateSar`, `ziyaratRateSar`), vendor net PKR columns (`net*`), `updatedByUserId`, or expired hotel contracts (`validUntil < getTodayPktIso()`).
-- **Penalty-Free JSON-LD**: Emit Schema.org only via `<JsonLd />` in [json-ld.ts](../../lib/seo/json-ld.ts). `stripUndefinedDeep()` strips `aggregateRating` and `review` (`OD-10`); `buildHajjServiceJsonLd()` omits `Offer.price` and `InStock` (`OD-09e`); `buildUmrahPackageJsonLd()` filters `price > 0` (`OD-09b`); license `PropertyValue`s require verified non-null DB fields. Mount `<PublicPageHero />` *after* `<JsonLd />` tags so inline `BreadcrumbList` stays last.
+- **Penalty-Free JSON-LD & Ephemeral Suppression**: Emit Schema.org only via `<JsonLd />` in [json-ld.ts](../../lib/seo/json-ld.ts). `stripUndefinedDeep()` strips `aggregateRating` and `review` (`OD-10`); `buildHajjServiceJsonLd()` omits `Offer.price` and `InStock` (`OD-09e`); `buildUmrahPackageJsonLd()` filters `price > 0` (`OD-09b`) and honors `matrixPriceRange`; `buildHotelItemListJsonLd()` caps at `50` items, includes `url`/`hasMap`/`geo`, and omits null/0 `starRating`; `isEphemeralDateHashPackageSlug()` (`noindex` + `sitemap.ts` suppression) blocks date-hash clones. Mount `<PublicPageHero />` *after* `<JsonLd />` tags so inline `BreadcrumbList` stays last.
+- **Dedup, Maps, Galleries & Batch Masking (`Spec 0048`)**: Collapse overlapping vendor flights (`E-016` via [flight-matrix-engine.ts](../../lib/umrah/flight-matrix-engine.ts)) and group tickets (`deduplicatePublicGroupTickets` in [public-queries.ts](../../lib/seo/public-queries.ts)) taking `Math.max` available seats and cheapest active supplier failover; mask all vendor batch prefixes (`SAR-`, `UPK-`, `TFC-`, `JNH-`, `SAER-`, `UPSKY-`, `JINNAH-`) to `ART-`; pass awaited `searchParams` (`await searchParams` + `parseUmrahBoardSearchParams`) into gateway & facet boards; render R2 galleries only via [hotel-gallery-lightbox.tsx](../../components/public/hotel-gallery-lightbox.tsx) (`collectSafeHotelGalleryUrls`).
 - **Static/ISR Preservation**: Keep [utm-tracker.tsx](../../components/seo/utm-tracker.tsx) (`<UtmTracker />`) and `<PlannerUrlHydrator />` ([planner-context.tsx](../../components/planner/planner-context.tsx)) wrapped in `<Suspense fallback={null}>` so `useSearchParams()` never triggers dynamic rendering bailout.
 
 ## Gotchas
 
 - **Voucher Access Gate (`OD-03`/`OD-04`)**: `/voucher/[token]` runs `resolvePublicVoucherByToken()` ([voucher-loader.ts](../../components/public/voucher-loader.ts)) with constant-time hash comparison — returns `404` `notFound()` on invalid token and HTTP `403` `forbidden()` until `approved` plus verified deposit or full payment.
 - **Route Parameter Locks**: `/umrah-packages/from-[city]` and `/hotels/[city]` enforce `dynamicParams = false`; Next.js 16 `params` and `searchParams` must be awaited as `Promise`s.
-- **Preview Crawl Block & Revalidation**: [robots.ts](../robots.ts) blocks everything when `VERCEL_ENV !== "production"`, plus `/admin/`, `/api/`, `/voucher/`, `/quote/`, `/documents/`, `/track`, `CCBot`, and `Bytespider`. Catalog/CMS mutations must call `revalidatePublicSeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)).
+- **Preview Crawl Block & Revalidation**: [robots.ts](../robots.ts) blocks everything when `VERCEL_ENV !== "production"`, plus `/admin/`, `/api/`, `/voucher/`, `/quote/`, `/documents/`, `/track`, `CCBot`, and `Bytespider`. Catalog/CMS mutations call `revalidatePublicSeoPaths()`, while vendor sync / publish / ticket mutations call `revalidateInventorySeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)) without double-pinging IndexNow or submitting legal policy URLs.
 - **Online Checkout & `/track` Confirmation (`Spec 0034`)**: Instant package/ticket bookings leave `documentPortalToken*` un-minted while unpaid `quoted` and route to `/track?trackRef=...`; pilgrim `"Accept Quotation"` on `/track` records confirmation (`decisionAt`) without locking airline seats until Admin approves.
 
 ## Agent skills
@@ -58,5 +60,7 @@ Public pilgrim-facing Hub-and-Spoke pages (`19` indexable route patterns covered
 - [Spec 0038 · Entity Graph, Search Console & Canonical Sitemap](../../docs/specs/0038-entity-graph-search-console-and-canonical-sitemap.md)
 - [Spec 0039 · Programmatic Umrah Facets & Hotel Spokes](../../docs/specs/0039-programmatic-umrah-facets-and-hotel-spokes.md)
 - [Spec 0040 · Topical Authority Guides & Internal Link Mesh](../../docs/specs/0040-topical-authority-guides-and-link-mesh.md)
+- [Spec 0043 · GSC Indexing Hygiene, Crawl Budget & Package Redirects](../../docs/specs/0043-gsc-indexing-hygiene-and-canonical-consolidation.md)
+- [Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene](../../docs/specs/0048-storefront-ux-hotel-maps-dedup-studio-scale-and-seo.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

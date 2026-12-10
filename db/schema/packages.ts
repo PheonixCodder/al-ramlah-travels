@@ -11,6 +11,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core"
@@ -51,10 +52,18 @@ export const groupTicketCategoryEnum = pgEnum("group_ticket_category", [
   "uk_other",
 ])
 
+export const inventoryClosedReasonEnum = pgEnum("inventory_closed_reason", [
+  "manual_admin",
+  "vendor_missing",
+  "expired",
+])
+
 export type PackageTier = (typeof packageTierEnum.enumValues)[number]
 export type UmrahPackageMode = (typeof umrahPackageModeEnum.enumValues)[number]
 export type GroupTicketCategory =
   (typeof groupTicketCategoryEnum.enumValues)[number]
+export type InventoryClosedReason =
+  (typeof inventoryClosedReasonEnum.enumValues)[number]
 
 // ==========================================
 // GROUP PACKAGES & DEPARTURE BATCHES
@@ -73,9 +82,15 @@ export const groupPackages = pgTable(
     durationDays: integer("duration_days").notNull(),
     makkahNights: integer("makkah_nights").notNull(),
     madinahNights: integer("madinah_nights").notNull(),
-    airlineId: uuid("airline_id").references(() => airlines.id),
-    makkahHotelId: uuid("makkah_hotel_id").references(() => hotels.id),
-    madinahHotelId: uuid("madinah_hotel_id").references(() => hotels.id),
+    airlineId: uuid("airline_id").references(() => airlines.id, {
+      onDelete: "restrict",
+    }),
+    makkahHotelId: uuid("makkah_hotel_id").references(() => hotels.id, {
+      onDelete: "restrict",
+    }),
+    madinahHotelId: uuid("madinah_hotel_id").references(() => hotels.id, {
+      onDelete: "restrict",
+    }),
     makkahHotelNameSnapshot: text("makkah_hotel_name_snapshot"),
     makkahDistanceMeters: integer("makkah_distance_meters"),
     makkahStars: integer("makkah_stars"),
@@ -170,9 +185,18 @@ export const groupPackages = pgTable(
     index("idx_package_supplier").on(table.supplierId),
     index("idx_package_active").on(table.isActive),
     index("idx_package_featured").on(table.isFeatured),
+    uniqueIndex("uq_group_packages_supplier_ref")
+      .on(table.supplierId, table.vendorExternalRef)
+      .where(
+        sql`${table.supplierId} IS NOT NULL AND ${table.vendorExternalRef} IS NOT NULL`
+      ),
     check(
       "chk_group_packages_durations_and_prices",
       sql`${table.durationDays} >= 1 AND ${table.makkahNights} >= 0 AND ${table.madinahNights} >= 0 AND ${table.quadPricePkr} >= 0 AND ${table.triplePricePkr} >= 0 AND ${table.doublePricePkr} >= 0 AND ${table.sharingPricePkr} >= 0 AND ${table.quintPricePkr} >= 0 AND ${table.childWithoutBedPricePkr} >= 0 AND ${table.infantPricePkr} >= 0`
+    ),
+    check(
+      "chk_group_packages_net_non_negative",
+      sql`(${table.netSharingPkr} IS NULL OR ${table.netSharingPkr} >= 0) AND (${table.netQuintPkr} IS NULL OR ${table.netQuintPkr} >= 0) AND (${table.netQuadPkr} IS NULL OR ${table.netQuadPkr} >= 0) AND (${table.netTriplePkr} IS NULL OR ${table.netTriplePkr} >= 0) AND (${table.netDoublePkr} IS NULL OR ${table.netDoublePkr} >= 0) AND (${table.netChildWithoutBedPkr} IS NULL OR ${table.netChildWithoutBedPkr} >= 0) AND (${table.netInfantPkr} IS NULL OR ${table.netInfantPkr} >= 0) AND (${table.makkahStars} IS NULL OR ${table.makkahStars} BETWEEN 1 AND 5) AND (${table.madinahStars} IS NULL OR ${table.madinahStars} BETWEEN 1 AND 5)`
     ),
   ]
 )
@@ -187,13 +211,14 @@ export const groupDepartures = pgTable(
     batchCode: varchar("batch_code", { length: 32 }).notNull().unique(),
     departureCityId: uuid("departure_city_id")
       .notNull()
-      .references(() => departureCities.id),
+      .references(() => departureCities.id, { onDelete: "restrict" }),
     departureDate: date("departure_date").notNull(),
     returnDate: date("return_date").notNull(),
     totalSeats: integer("total_seats").notNull(),
     bookedSeats: integer("booked_seats").notNull().default(0),
     vendorReportedSeats: integer("vendor_reported_seats"),
     status: groupDepartureStatusEnum("status").notNull().default("open"),
+    closedReason: inventoryClosedReasonEnum("closed_reason"),
     quadPriceOverridePkr: bigint("quad_price_override_pkr", { mode: "number" }),
     triplePriceOverridePkr: bigint("triple_price_override_pkr", {
       mode: "number",
@@ -248,12 +273,15 @@ export const groupTickets = pgTable(
     category: groupTicketCategoryEnum("category").notNull().default("umrah"),
     isRoundTrip: boolean("is_round_trip").notNull().default(true),
     departureCityId: uuid("departure_city_id").references(
-      () => departureCities.id
+      () => departureCities.id,
+      { onDelete: "restrict" }
     ),
     originCode: varchar("origin_code", { length: 8 }).notNull(),
     destinationCode: varchar("destination_code", { length: 8 }).notNull(),
     sector: varchar("sector", { length: 64 }).notNull(),
-    airlineId: uuid("airline_id").references(() => airlines.id),
+    airlineId: uuid("airline_id").references(() => airlines.id, {
+      onDelete: "restrict",
+    }),
     airlineNameSnapshot: text("airline_name_snapshot").notNull(),
     outboundFlightNumber: varchar("outbound_flight_number", {
       length: 32,
@@ -269,6 +297,7 @@ export const groupTickets = pgTable(
     bookedSeats: integer("booked_seats").notNull().default(0),
     vendorReportedSeats: integer("vendor_reported_seats"),
     status: groupDepartureStatusEnum("status").notNull().default("open"),
+    closedReason: inventoryClosedReasonEnum("closed_reason"),
     adultPricePkr: bigint("adult_price_pkr", { mode: "number" }).notNull(),
     childPricePkr: bigint("child_price_pkr", { mode: "number" })
       .notNull()
@@ -307,9 +336,18 @@ export const groupTickets = pgTable(
     index("idx_group_tickets_outbound_date").on(table.outboundDate),
     index("idx_group_tickets_status").on(table.status),
     index("idx_group_tickets_supplier").on(table.supplierId),
+    uniqueIndex("uq_group_tickets_supplier_ref")
+      .on(table.supplierId, table.vendorExternalRef)
+      .where(
+        sql`${table.supplierId} IS NOT NULL AND ${table.vendorExternalRef} IS NOT NULL`
+      ),
     check(
       "chk_group_tickets_seats_and_prices",
       sql`${table.totalSeats} > 0 AND ${table.bookedSeats} >= 0 AND ${table.bookedSeats} <= ${table.totalSeats} AND (${table.vendorReportedSeats} IS NULL OR ${table.vendorReportedSeats} >= 0) AND ${table.adultPricePkr} > 0 AND ${table.childPricePkr} >= 0 AND ${table.infantPricePkr} >= 0 AND (NOT ${table.isRoundTrip} OR (${table.returnDate} IS NOT NULL AND ${table.returnDate} >= ${table.outboundDate})) AND (${table.returnDate} IS NULL OR ${table.returnDate} >= ${table.outboundDate})`
+    ),
+    check(
+      "chk_group_tickets_net_non_negative",
+      sql`(${table.netAdultPkr} IS NULL OR ${table.netAdultPkr} >= 0) AND (${table.netChildPkr} IS NULL OR ${table.netChildPkr} >= 0) AND (${table.netInfantPkr} IS NULL OR ${table.netInfantPkr} >= 0)`
     ),
   ]
 )

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next"
-import { eq, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
@@ -9,7 +9,7 @@ import { CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import {
   isEphemeralDateHashPackageSlug,
   selectCanonicalIndexablePackages,
-} from "@/lib/seo/public-queries"
+} from "@/lib/seo/package-redirects"
 import {
   ALL_PAKISTAN_GATEWAY_CITIES,
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
@@ -101,7 +101,12 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
           latest: sql<Date | null>`MAX(${schema.hotels.updatedAt})`,
         })
         .from(schema.hotels)
-        .where(eq(schema.hotels.isActive, true))
+        .where(
+          and(
+            eq(schema.hotels.isActive, true),
+            eq(schema.hotels.isVerified, true)
+          )
+        )
         .groupBy(schema.hotels.city),
       db
         .select({
@@ -118,10 +123,12 @@ async function loadSitemapFreshness(): Promise<SitemapFreshnessSnapshot> {
       selectCanonicalIndexablePackages(),
     ])
 
-    const activePackages = canonicalPackages.map((pkg) => ({
-      slug: pkg.slug,
-      lastModified: toSafeDate(pkg.lastModified, FALLBACK_LAST_MODIFIED),
-    }))
+    const activePackages = canonicalPackages
+      .filter((pkg) => !isEphemeralDateHashPackageSlug(pkg.slug))
+      .map((pkg) => ({
+        slug: pkg.slug,
+        lastModified: toSafeDate(pkg.lastModified, FALLBACK_LAST_MODIFIED),
+      }))
 
     const makkahHotelRow = hotelMaxRows.find((r) => r.city === "makkah")
     const madinahHotelRow = hotelMaxRows.find((r) => r.city === "madinah")

@@ -60,6 +60,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
+import { MIN_HOTEL_BEDS_BY_ROOM_TYPE } from "@/lib/domain/vendor-sync"
 import { readStoredAttribution } from "@/lib/seo/utm"
 import { cn } from "@/lib/utils"
 
@@ -200,6 +201,7 @@ const groupBookingFormSchema = z
   .object({
     adults: z.number().int().min(1).max(30),
     children: z.number().int().min(0).max(20),
+    childrenWithoutBed: z.number().int().min(0).max(10),
     infants: z.number().int().min(0).max(10),
     customerName: z
       .string()
@@ -272,6 +274,7 @@ export function GroupBookingModal({
     defaultValues: {
       adults: 2,
       children: 0,
+      childrenWithoutBed: 0,
       infants: 0,
       customerName: "",
       customerPhone: "",
@@ -325,6 +328,10 @@ export function GroupBookingModal({
 
   const adults = useWatch({ control: form.control, name: "adults" })
   const children = useWatch({ control: form.control, name: "children" })
+  const childrenWithoutBed = useWatch({
+    control: form.control,
+    name: "childrenWithoutBed",
+  })
   const infants = useWatch({ control: form.control, name: "infants" })
 
   const isLandOnly = pkg.packageMode === "land_only"
@@ -341,8 +348,17 @@ export function GroupBookingModal({
   const remainingSeats = activeBatch
     ? activeBatch.totalSeats - activeBatch.bookedSeats
     : 0
-  const partySeatCount = adults + children
-  const totalPassports = adults + children + infants
+  const childWithoutBedRate =
+    pkg.childWithoutBedPricePkr && pkg.childWithoutBedPricePkr > 0
+      ? pkg.childWithoutBedPricePkr
+      : 0
+  const hasChildWithoutBedOption = childWithoutBedRate > 0
+  const effectiveChildrenWithoutBed = hasChildWithoutBedOption
+    ? childrenWithoutBed
+    : 0
+  const hotelBedCount = adults + children
+  const partySeatCount = adults + children + effectiveChildrenWithoutBed
+  const totalPassports = partySeatCount + infants
   const isOverCapacity = activeBatch ? partySeatCount > remainingSeats : false
 
   const effectiveHotelCode =
@@ -401,9 +417,15 @@ export function GroupBookingModal({
   else if (roomType === "triple") pricePerPerson = tripleTierRate
   else pricePerPerson = doubleTierRate
 
-  const infantPrice = pkg.infantPricePkr ?? 65000
+  const infantPrice =
+    pkg.infantPricePkr && pkg.infantPricePkr > 0 ? pkg.infantPricePkr : 0
+  const hasUnpricedInfant = infants > 0 && infantPrice <= 0
+  const minBedsRequired = MIN_HOTEL_BEDS_BY_ROOM_TYPE[roomType]
+  const requiresSupplementReview = hotelBedCount < minBedsRequired
   const estimatedTotal =
-    Math.max(0, pricePerPerson) * partySeatCount + infants * infantPrice
+    Math.max(0, pricePerPerson) * hotelBedCount +
+    effectiveChildrenWithoutBed * childWithoutBedRate +
+    infants * infantPrice
 
   function updateAdults(delta: number) {
     const nextAdults = Math.max(1, Math.min(30, adults + delta))
@@ -417,6 +439,13 @@ export function GroupBookingModal({
   function updateChildren(delta: number) {
     const next = Math.max(0, Math.min(20, children + delta))
     form.setValue("children", next, { shouldValidate: true })
+    setSubmissionKey(createSubmissionKey("grp"))
+  }
+
+  function updateChildrenWithoutBed(delta: number) {
+    if (!hasChildWithoutBedOption) return
+    const next = Math.max(0, Math.min(10, childrenWithoutBed + delta))
+    form.setValue("childrenWithoutBed", next, { shouldValidate: true })
     setSubmissionKey(createSubmissionKey("grp"))
   }
 
@@ -440,6 +469,7 @@ export function GroupBookingModal({
           passengers: {
             adults: values.adults,
             children: values.children,
+            childrenWithoutBed: effectiveChildrenWithoutBed,
             infants: values.infants,
           },
           contact: {
@@ -530,6 +560,7 @@ export function GroupBookingModal({
     setSuccessResult(null)
     setServerError(null)
     form.clearErrors()
+    form.setValue("childrenWithoutBed", 0)
     setUserBatchId(null)
     setUserRoomType(null)
     setSelectedHotelOptionCode("__standard__")
@@ -614,6 +645,7 @@ export function GroupBookingModal({
         if (!nextOpen) {
           setServerError(null)
           form.clearErrors()
+          form.setValue("childrenWithoutBed", 0)
           setUserBatchId(null)
           setUserRoomType(null)
           setSelectedHotelOptionCode("__standard__")
@@ -661,7 +693,9 @@ export function GroupBookingModal({
               <div className="flex justify-between border-t border-border/80 pt-1 text-xs text-muted-foreground">
                 <span>Total Estimated Cost:</span>
                 <span className="font-mono font-bold text-primary tabular-nums">
-                  {formatPkr(successResult.grandTotalPkr)}
+                  {successResult.grandTotalPkr > 0
+                    ? `${formatPkr(successResult.grandTotalPkr)}${hasUnpricedInfant ? " (Excl. On-Request Infant Fare)" : ""}`
+                    : "Pending Supplement Quote"}
                 </span>
               </div>
             </div>
@@ -966,15 +1000,29 @@ export function GroupBookingModal({
               <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-secondary/45 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-muted-foreground tabular-nums">
                   <span>Passenger Demographics</span>
-                  <span>
-                    Seats: {partySeatCount} · Passports: {totalPassports}
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>Beds: {hotelBedCount}</span>
+                    <span>Seats: {partySeatCount}</span>
+                    <span>Passports: {totalPassports}</span>
                   </span>
                 </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col gap-1.5 rounded-lg bg-card p-2.5">
-                    <span className="text-xs font-semibold text-foreground">
-                      Adults (12+ yrs)
-                    </span>
+                <div
+                  className={cn(
+                    "grid grid-cols-1 gap-3",
+                    hasChildWithoutBedOption ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                  )}
+                >
+                  <div className="flex flex-col justify-between gap-1.5 rounded-lg bg-card p-2.5">
+                    <div>
+                      <span className="block text-xs font-semibold text-foreground">
+                        Adults (12+ yrs)
+                      </span>
+                      {hasChildWithoutBedOption && pricePerPerson > 0 ? (
+                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {formatPkr(pricePerPerson)} (1 bed, 1 seat)
+                        </span>
+                      ) : null}
+                    </div>
                     <ButtonGroup
                       aria-label="Adults count"
                       className="w-full justify-between"
@@ -1007,10 +1055,19 @@ export function GroupBookingModal({
                     </ButtonGroup>
                   </div>
 
-                  <div className="flex flex-col gap-1.5 rounded-lg bg-card p-2.5">
-                    <span className="text-xs font-semibold text-foreground">
-                      Children (2 to 11 yrs)
-                    </span>
+                  <div className="flex flex-col justify-between gap-1.5 rounded-lg bg-card p-2.5">
+                    <div>
+                      <span className="block text-xs font-semibold text-foreground">
+                        {hasChildWithoutBedOption
+                          ? "Children (With Bed, 2-11)"
+                          : "Children (2 to 11 yrs)"}
+                      </span>
+                      {hasChildWithoutBedOption && pricePerPerson > 0 ? (
+                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {formatPkr(pricePerPerson)} (1 bed, 1 seat)
+                        </span>
+                      ) : null}
+                    </div>
                     <ButtonGroup
                       aria-label="Children count"
                       className="w-full justify-between"
@@ -1043,10 +1100,60 @@ export function GroupBookingModal({
                     </ButtonGroup>
                   </div>
 
-                  <div className="flex flex-col gap-1.5 rounded-lg bg-card p-2.5">
-                    <span className="text-xs font-semibold text-foreground">
-                      Infants (&lt;2 yrs)
-                    </span>
+                  {hasChildWithoutBedOption ? (
+                    <div className="flex flex-col justify-between gap-1.5 rounded-lg bg-card p-2.5">
+                      <div>
+                        <span className="block text-xs font-semibold text-foreground">
+                          Children (No Bed, 2-11 yrs)
+                        </span>
+                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {formatPkr(childWithoutBedRate)} (0 beds, 1 seat)
+                        </span>
+                      </div>
+                      <ButtonGroup
+                        aria-label="Children without bed count"
+                        className="w-full justify-between"
+                      >
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label="Decrease children without bed"
+                          disabled={childrenWithoutBed <= 0}
+                          onClick={() => updateChildrenWithoutBed(-1)}
+                          className="min-h-8 min-w-8"
+                        >
+                          <Minus aria-hidden="true" />
+                        </Button>
+                        <ButtonGroupText className="flex-1 justify-center bg-card font-mono text-sm font-bold text-primary tabular-nums">
+                          {childrenWithoutBed}
+                        </ButtonGroupText>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label="Increase children without bed"
+                          disabled={childrenWithoutBed >= 10}
+                          onClick={() => updateChildrenWithoutBed(1)}
+                          className="min-h-8 min-w-8"
+                        >
+                          <Plus aria-hidden="true" />
+                        </Button>
+                      </ButtonGroup>
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-col justify-between gap-1.5 rounded-lg bg-card p-2.5">
+                    <div>
+                      <span className="block text-xs font-semibold text-foreground">
+                        Infants (&lt;2 yrs)
+                      </span>
+                      {hasChildWithoutBedOption ? (
+                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {infantPrice > 0 ? formatPkr(infantPrice) : "On Request"} (0 beds, 0 seats)
+                        </span>
+                      ) : null}
+                    </div>
                     <ButtonGroup
                       aria-label="Infants count"
                       className="w-full justify-between"
@@ -1091,6 +1198,28 @@ export function GroupBookingModal({
                       Requested {partySeatCount} seat(s) exceeds the{" "}
                       {remainingSeats} available on this batch (infants require
                       0 seats).
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {requiresSupplementReview && (
+                  <Alert className="border-gold-border bg-accent/55 text-foreground">
+                    <AlertCircle
+                      className="text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <AlertTitle className="text-foreground">
+                      Under-Occupied Room Supplement Review
+                    </AlertTitle>
+                    <AlertDescription className="text-muted-foreground tabular-nums">
+                      Private {roomType.toUpperCase()} rooms normally require at
+                      least {minBedsRequired} bed-occupying pilgrims (currently{" "}
+                      {hotelBedCount}). Your inquiry will be logged as Pending
+                      Quote for private supplement review
+                      {sharingTierRate > 0
+                        ? ", or choose Sharing Bed for instant confirmation"
+                        : ""}
+                      .
                     </AlertDescription>
                   </Alert>
                 )}
@@ -1242,11 +1371,16 @@ export function GroupBookingModal({
                   <span className="block text-muted-foreground tabular-nums">
                     {pricePerPerson > 0 ? (
                       <>
-                        Estimated Total ({partySeatCount} seat
-                        {partySeatCount === 1 ? "" : "s"} ×{" "}
+                        Estimated Total ({hotelBedCount} bed
+                        {hotelBedCount === 1 ? "" : "s"} ×{" "}
                         {formatPkr(pricePerPerson)}
+                        {effectiveChildrenWithoutBed > 0
+                          ? ` + ${effectiveChildrenWithoutBed} child${effectiveChildrenWithoutBed > 1 ? "ren" : ""} (No Bed) × ${formatPkr(childWithoutBedRate)}`
+                          : ""}
                         {infants > 0
-                          ? ` + ${infants} infant${infants > 1 ? "s" : ""} × ${formatPkr(infantPrice)}`
+                          ? hasUnpricedInfant
+                            ? ` + ${infants} infant${infants > 1 ? "s" : ""} (Excl. On-Request Infant Fare)`
+                            : ` + ${infants} infant${infants > 1 ? "s" : ""} × ${formatPkr(infantPrice)}`
                           : ""}
                         ):
                       </>
@@ -1259,12 +1393,26 @@ export function GroupBookingModal({
                       ? formatPkr(estimatedTotal)
                       : "On Request"}
                   </span>
+                  {hasUnpricedInfant && pricePerPerson > 0 && (
+                    <span className="mt-0.5 block font-semibold text-gold-text">
+                      Excl. On-Request Infant Fare (concierge confirmation
+                      required)
+                    </span>
+                  )}
+                  {requiresSupplementReview && pricePerPerson > 0 && (
+                    <span className="mt-0.5 block font-semibold text-gold-text">
+                      Indicative reference: private room supplement quote
+                      required
+                    </span>
+                  )}
                 </div>
                 <Badge
                   variant="outline"
                   className="self-start border-gold-border bg-card text-xs text-foreground sm:self-auto"
                 >
-                  Soft Seat Hold
+                  {requiresSupplementReview || hasUnpricedInfant
+                    ? "Pending Concierge Quote"
+                    : "Soft Seat Hold"}
                 </Badge>
               </div>
 

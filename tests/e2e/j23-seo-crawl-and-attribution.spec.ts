@@ -28,6 +28,8 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
     expect(robotsText).toContain(
       "Sitemap: https://alramlahtravels.com/sitemap.xml"
     )
+    // covers: AC-5
+    expect(robotsText).not.toMatch(/^Host:/im)
 
     // 2. /llms.txt
     const llmsRes = await request.get("/llms.txt")

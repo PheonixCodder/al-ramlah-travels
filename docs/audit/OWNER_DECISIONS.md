@@ -1,7 +1,7 @@
-# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-13`)
+# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-14`)
 
-**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis) · Amended by `Spec 0032` (`OD-12`, 2026-11-27) & `Spec 0044` (`OD-13`, 2026-12-08)  
-**Date**: 2026-11-14 (Amended 2026-12-08)  
+**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis) · Amended by `Spec 0032` (`OD-12`, 2026-11-27), `Spec 0044` (`OD-13`, 2026-12-08) & `Spec 0049` (`OD-14`, 2026-12-10)  
+**Date**: 2026-11-14 (Amended 2026-12-10)  
 **Companion Backlog**: [02-triage.md](file:///c:/dev/al-ramlah-travels/web/docs/audit/02-triage.md) (`97` Canonical Items from `383` raw audit findings; **51 `UNBLOCKED`** + **46 `NEEDS_DECISION`**)  
 
 > [!IMPORTANT]
@@ -10,7 +10,7 @@
 
 ---
 
-## Quick Sign-Off Summary Matrix (`OD-01`..`OD-13`)
+## Quick Sign-Off Summary Matrix (`OD-01`..`OD-14`)
 
 | ID | Decision Area | Recommended Default (If You Say "Go With Recommended") | Gated `T-ID`s |
 | :--- | :--- | :--- | :--- |
@@ -27,10 +27,11 @@
 | **`OD-11`** | Core 5 Social Review & GBP v1 | **Option A**: Live IG/FB/YouTube; migrate GBP to v1 + add TikTok Audit UX gated behind approval flags; delete fake SHA-256 analytics & gate Auto-Plugs on real metrics | `T-035`, `T-036`, `T-069`, `T-070` |
 | **`OD-12`** | Platform Simplification & Vendor MCP Sync (`Spec 0032`) | **Option A (Ratified)**: Retire Gotenberg, Poster Studio & in-app WhatsApp CRM/Outreach (`wa.me` links only); attach financials directly onto `applications` (drop `application_quotes`); add `group_tickets`, `quint`/`child_without_bed`/`land_only`, and multi-vendor MCP sync (`upsky`, `saer`, `tfc`); keep Core 5 Social + Resend | `Spec 0032` |
 | **`OD-13`** | Centralized Anti-Burst Drip Vendor Sync & 4-Vendor MCP Hardening (`Spec 0044`, `Spec 0045`) | **Option A (Ratified)**: Consolidate all sync scripts into one `npm run vendor:sync` CLI (`web/scripts/vendor-sync.ts`, paused by default); enforce `concurrency = 1` human jitter + 60m circuit breakers inside all 4 MCPs (`upsky`, `saer`, `tfc`, `jinnah` `+PKR 10k` default markup); run Two-Phase Snapshot + Priority Drip Queue (`09:00–23:00 PKT`) with SHA-256 delta pushes & `autoPublish: true` | `Spec 0044`, `Spec 0045` |
+| **`OD-14`** | Live GSC MCP, Shared Google Auth, `RB-12` Playbooks & `robots.txt` Hygiene (`Spec 0049`) | **Option A (Ratified)**: Adopt `AminForou/mcp-gsc` (`v0.6.0`, local clone via `uv run`) across all 4 live MCP configs + 2 examples alongside the 19 existing `seo*` skills; share one external `~/.config/claude-seo/alramlah-gsc-sa.json` Service Account (Windows SID `icacls`, `GSC_CONFIG_DIR` unset); lock read-only (`GSC_SKIP_OAUTH=true`, `GSC_ALLOW_WRITE=false`, `GSC_ALLOW_DESTRUCTIVE=false`, GSC **Restricted** SA role) + ban Indexing API v3 on travel URLs; codify 4 `$0` playbooks into `RB-12`, delete `services/Suganthans-GSC-MCP`, and remove non-RFC-9309 `Host:` from `web/app/robots.ts` | `Spec 0049` |
 
 ---
 
-## Detailed Decision Briefs (`OD-01`..`OD-11`)
+## Detailed Decision Briefs (`OD-01`..`OD-14`)
 
 ### OD-01 — Baileys Linked-Device Topology & Ban-Safe WhatsApp Group/Status Queue
 
@@ -197,6 +198,19 @@
     3. **Two-Phase Snapshot + Priority Drip Queue (`CONST-SYNC-03`)**: Phase 1 fetches lightweight summaries (2–4 sequential calls per vendor, patching seat-only SAER changes in-place without extra `?flight=` calls); Phase 2 trickles deep hydration (`<= 12` SAER flights/cycle prioritized `changed` → `0–30d` → `31–60d` → `61d+` → `>24h`, `1–2` UpSky ticket tabs/cycle + `12h` hotel rates, `6h` TFC calculator catalog) persisted in `~/.alramlah-vendor-sync/`.
     4. **Paused-by-Default PKT Window, Delta Pushes & Auto-Publish**: Default `~/.alramlah-vendor-sync/config.json` to `enabled: false` (no Windows Scheduled Task active until explicitly enabled by Owner), restrict scheduled runs to `09:00–23:00 PKT` (`45m` + `0–8m` jitter), default to `autoPublish: true` (`--stage-only` override), push SHA-256 deltas only (`>= 2.6s` between POST chunks), and send `reconciliation` strictly on 100% healthy summary scans.
 - **Decision Status**: **Ratified Option A (`Spec 0044`, `Spec 0045`, `RB-11`)** — extended by `Spec 0045` to include `jinnah-travels-mcp` (`127.0.0.1:8791`, pure Node 22 `GET`-only public API v1 feed, `jinnah_mcp` / `JNH` supplier with `+PKR 10,000` default Umrah markup, Phase 1 `/groups` + `/hotels` snapshot + Phase 2 `5`-page `/packages` drip cursor with full-sweep reconciliation).
+
+---
+
+### OD-14 — Live GSC MCP Selection (`AminForou/mcp-gsc` v0.6.0), Shared External Auth Boundary, Read-Only Governance, Indexing API Prohibition & RFC 9309 `robots.txt` Hygiene (`Spec 0049`)
+
+- **Why It Matters**: Al Ramlah Travels' existing 19 `seo*` skills (`claude-seo` v2.7.1, 72 Python scripts) already cover PageSpeed Insights v5, CrUX 25-week history, GA4, YouTube, Cloud NLP, Bing Webmaster, SQLite Drift, and enterprise PDF/HTML/XLSX exports, but `seo-google` lacks native multi-harness MCP ergonomics, flexible query/page/period comparisons, and Google's official 2026 `scope: "generativeAi"` API (AI Overviews / AI Mode). A 5-repo forensic audit (`AminForou/mcp-gsc`, `iannuttall/seo`, `avansaber/seo-monster`, `saurabhsharma2u/search-console-mcp`, `Suganthans-GSC-MCP`) revealed severe security disqualifiers in competing servers (un-gated write/Indexing scopes, Service Account `readonly` bypasses, arbitrary file write, unguarded SSRF, default-ON telemetry, port `3000` collisions, and `name: seo` Gate 2 skill collisions). Meanwhile, `web/app/robots.ts:55` emitted the non-standard Yandex-only `Host:` directive triggering a live Google Search Console `robots.txt` warning.
+- **Concrete Options (5 Confirmed `/grill-me` Decisions — Ratified Option A)**:
+  1. **Single Read-Only GSC MCP via Audited Local Clone (`CONST-SEO-06`)**: Adopt **`AminForou/mcp-gsc` (`v0.6.0`, commit `c14acf58`, MIT)** launched via `uv run --directory services/mcp-gsc gsc_server.py` (`../services/mcp-gsc` in `web/.mcp.json`) identically across all 4 live MCP configs (`.mcp.json`, `web/.mcp.json`, `.gemini/settings.json`, `.agents/plugins/al-ramlah-workspace/mcp_config.json`) + 2 companion example templates, enforced by `verify-cdd.mjs` Gate 3, while keeping all 19 existing `seo*` skills intact without overlap.
+  2. **Single External Google Credential Boundary (`~/.config/claude-seo/`)**: Store all Google SEO credentials strictly outside Git under `~/.config/claude-seo/` (`oauth-client.json`, `google-api.json`, optional `alramlah-gsc-sa.json`) plus `%LOCALAPPDATA%\mcp-gsc\mcp-gsc\token.json`, all locked via Windows SID `icacls` (`*<SID>:F`, `/inheritance:r`), referenced exclusively via native `~` expansion with zero `C:\Users\...` paths and `GSC_CONFIG_DIR` left unset. Live `mcp-gsc` runs verified **Desktop OAuth 2.0** (`GSC_SKIP_OAUTH="false"`, `GSC_OAUTH_CLIENT_SECRETS_FILE="~/.config/claude-seo/oauth-client.json"`, GCP Publishing status **`In production`** -> non-expiring refresh token) because Google Search Console currently rejects newly created `*.iam.gserviceaccount.com` emails with `Failed to add user: email not found`; `~/.config/claude-seo/alramlah-gsc-sa.json` remains provisioned as an optional fallback (GA4 Viewer or future GSC SA use).
+  3. **Strict Read-Only Defense-in-Depth & Indexing API v3 Prohibition**: Lock every workspace MCP config to `GSC_ALLOW_WRITE="false"`, `GSC_ALLOW_DESTRUCTIVE="false"`, and `GSC_DATA_STATE="all"`, ensuring `mcp-gsc` requests **only** `https://www.googleapis.com/auth/webmasters.readonly` and refuses all write/destructive tools at runtime on `sc-domain:alramlahtravels.com`. Strictly prohibit calling Google Indexing API v3 (`indexing.googleapis.com`) on non-`JobPosting`/non-`BroadcastEvent` travel URLs (use `app/sitemap.ts`, GSC URL Inspection `<= 2,000/day`, and `lib/seo/indexnow.ts` instead). Any rare manual `submit_sitemap` requires audited temporary break-glass execution (`dry_run=True`, 24h cooldown, `%LOCALAPPDATA%\mcp-gsc\mcp-gsc\writes.log` review, per `RB-12`).
+  4. **Selective `$0` Playbook Harvesting & Rejected Clone Removal**: Codify the 4 net-new `$0` patterns into [`RB-12-gsc-mcp-and-seo-ops.md`](runbooks/RB-12-gsc-mcp-and-seo-ops.md) with zero new skills or duplicate scripts — (`likely-not-human` bot-spike filter + `seo_lint` `swap-test`/`commodity`/`stand-alone` lenses & `high-ctr` exemplars from `services/seo`; Difference-in-Differences `56d/7d/28d` `rank_change_attribution` + cache-busted RFC 9309 `robots.txt` check from `services/seo-monster`) — and permanently delete rejected `services/Suganthans-GSC-MCP` while keeping `services/mcp-gsc`, `services/seo`, `services/seo-monster`, and `services/search-console-mcp`.
+  5. **Atomic Spec `0049` Scope with RFC 9309 `robots.ts` Fix (`CONST-SEO-01`)**: Bundle removal of `host: CANONICAL_ORIGIN` from `web/app/robots.ts:55` plus unit (`gate-b-seo-invariants.test.ts` `GB-03`) and E2E (`j23-seo-crawl-and-attribution.spec.ts` `J23a`) regression guards into atomic Beta Spec `0049` (Feature `#73` · `Slice 69`).
+- **Decision Status**: **Ratified Option A (`Spec 0049`, `CONST-SEO-01`, `CONST-SEO-06`, `RB-12`)**.
 
 ---
 

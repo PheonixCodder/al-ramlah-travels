@@ -86,6 +86,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 70  | Spec 0046 · Platform Core Hardening, Reconciliation, Booking Fidelity & Canonical Hotels                                                                                                    | Slice 66   | done   |
 | 71  | Spec 0047 · 4-Vendor MCPs & Centralized Drip Sync Runner Hardening                                                                                                                          | Slice 67   | done   |
 | 72  | Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene                                                                                        | Slice 68   | done   |
+| 73  | Spec 0049 · Live GSC MCP (`mcp-gsc`), Shared Google SEO Auth & `robots.txt` Hygiene                                                                                                         | Slice 69   | done   |
 
 ## Foundations
 
@@ -1159,6 +1160,23 @@ spec [0048](docs/specs/0048-storefront-ux-hotel-maps-dedup-studio-scale-and-seo.
   - [x] Milestone 5 (`P3-W5` Spec `0048` Governance, AuthZ Registry & Regression Test Suite: `server-actions-authz.test.ts`, `phase3-storefront-studio-seo-spec0048.test.ts`)
 - [x] Verify it: `/check verify Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene`
 - [x] Test it: `/test Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene` ([phase3-storefront-studio-seo-spec0048.test.ts](tests/unit/phase3-storefront-studio-seo-spec0048.test.ts))
+
+## Slice 69: Live GSC MCP (`mcp-gsc`), Shared Google SEO Auth & `robots.txt` Hygiene
+
+### 73. Slice 69 · Spec 0049 · Live GSC MCP (`mcp-gsc`), Shared Google SEO Auth & `robots.txt` Hygiene · done · Beta
+
+Integrate one strictly read-only-by-default live Google Search Console MCP (`AminForou/mcp-gsc` `v0.6.0` via audited local clone `services/mcp-gsc` and `uv run`) across all 4 live workspace MCP configs and 2 example templates alongside the 19 existing `seo*` skills (`claude-seo` v2.7.1) without skill collisions or tool bloat; unify both `mcp-gsc` and `seo-google` under a single `~`-expanded external Google Service Account path (`~/.config/claude-seo/alramlah-gsc-sa.json` + `google-api.json`, `GSC_CONFIG_DIR` unset); enforce `gsc` canonical target parity and `GSC_ALLOW_WRITE="false"` / `GSC_ALLOW_DESTRUCTIVE="false"` in `verify-cdd.mjs` Gate 3; codify 4 harvested `$0` operational playbooks (`likely-not-human` bot-spike filter, Difference-in-Differences `56d/7d/28d` release attribution, cache-busted RFC 9309 `robots.txt` edge check, and `seo_lint` AI-trope review lenses + `high-ctr` exemplars) into `RB-12` while deleting rejected `services/Suganthans-GSC-MCP`; remove the non-standard Yandex-only `Host:` directive from `web/app/robots.ts:55` with unit/E2E regression guards; and synchronize `OD-14`, `CONST-SEO-06`, `INDEX.md`, and budget-safe `AGENTS.md` files.
+**Done when:** `web/app/robots.ts` omits `host` with passing `GB-03` unit & `J23a` E2E regression guards, all 4 live MCP configs + 2 templates expose read-only `gsc` verified by `verify-cdd.mjs` Gate 3, `uv run --directory services/mcp-gsc --with pytest pytest` passes all `123` collected offline tests (`119` passed, `4` POSIX skips on Windows), `services/Suganthans-GSC-MCP` is deleted, and `npm run cdd:check` (`9/9`), `typecheck`, `eslint`, and Vitest SEO suites pass cleanly.
+spec [0049](docs/specs/0049-gsc-mcp-integration-and-robots-hygiene.md) · code in `app/robots.ts`, `tests/seo/gate-b-seo-invariants.test.ts`, `tests/e2e/j23-seo-crawl-and-attribution.spec.ts`, `scripts/verify-cdd.mjs`, `.mcp.json`, `../.mcp.json`, `../.gemini/settings.json`, `../.agents/plugins/al-ramlah-workspace/mcp_config.json`
+
+- [x] Design it (spec): `/architect Live GSC MCP (mcp-gsc), Shared Google SEO Auth & robots.txt Hygiene` ([0049](docs/specs/0049-gsc-mcp-integration-and-robots-hygiene.md))
+- [x] Build it: `/develop Live GSC MCP (mcp-gsc), Shared Google SEO Auth & robots.txt Hygiene`
+  - [x] Milestone 1 (`Component 1`: RFC 9309 `web/app/robots.ts` `Host:` Removal & Unit/E2E Regression Guards)
+  - [x] Milestone 2 (`Component 2`: Multi-Harness `gsc` MCP Registration, `verify-cdd.mjs` Gate 3 Read-Only Parity, `uv sync` Warmup & Rejected Clone Removal)
+  - [x] Milestone 3 (`Component 3A`: `Spec 0049`, Runbook `RB-12`, `OD-14`, `CONST-SEO-06`, `scope.md` `#73` & `INDEX.md` Governance)
+  - [x] Milestone 4 (`Component 3B`: Budget-Safe `AGENTS.md` Rollup & Drift Reconciliation)
+- [x] Verify it: `/check verify Live GSC MCP (mcp-gsc), Shared Google SEO Auth & robots.txt Hygiene`
+- [x] Test it: `/test Live GSC MCP (mcp-gsc), Shared Google SEO Auth & robots.txt Hygiene` ([gate-b-seo-invariants.test.ts](tests/seo/gate-b-seo-invariants.test.ts))
 
 ## Deferred
 

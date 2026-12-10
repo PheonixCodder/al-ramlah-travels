@@ -52,6 +52,5 @@ export default function robots(): MetadataRoute.Robots {
       },
     ],
     sitemap: `${CANONICAL_ORIGIN}/sitemap.xml`,
-    host: CANONICAL_ORIGIN,
   }
 }

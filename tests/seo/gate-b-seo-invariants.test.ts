@@ -519,6 +519,9 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
     const robotsConfig = robots()
     expect(robotsConfig.sitemap).toBe("https://alramlahtravels.com/sitemap.xml")
     const serializedRobots = JSON.stringify(robotsConfig)
+    // covers: AC-5
+    expect(robotsConfig.host).toBeUndefined()
+    expect(serializedRobots).not.toContain('"host":')
     expect(serializedRobots).toContain("OAI-SearchBot")
     expect(serializedRobots).toContain("PerplexityBot")
     expect(serializedRobots).toContain("Claude-SearchBot")

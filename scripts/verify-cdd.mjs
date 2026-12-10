@@ -386,24 +386,43 @@ function normalizeMcpCommand(triggerCfg) {
 // =============================================================================
 function checkMultiHarnessMcpParity() {
   const failures = []
+  const expectedGscDir = path.resolve(REPO_ROOT, "services", "mcp-gsc")
+  // `.mcp.json` & `.gemini/settings.json` resolve relative to `REPO_ROOT`,
+  // `web/.mcp.json` resolves relative to `WEB_DIR`, and the Antigravity plugin
+  // `.agents/plugins/al-ramlah-workspace/mcp_config.json` resolves relative to
+  // its plugin root (expanding `${PLUGIN_ROOT}` to the plugin directory).
+  const pluginDir = path.join(
+    REPO_ROOT,
+    ".agents",
+    "plugins",
+    "al-ramlah-workspace"
+  )
   const targets = [
-    path.join(REPO_ROOT, ".mcp.json"),
-    path.join(WEB_DIR, ".mcp.json"),
-    path.join(REPO_ROOT, ".gemini", "settings.json"),
-    path.join(
-      REPO_ROOT,
-      ".agents",
-      "plugins",
-      "al-ramlah-workspace",
-      "plugin.json"
-    ),
-    path.join(
-      REPO_ROOT,
-      ".agents",
-      "plugins",
-      "al-ramlah-workspace",
-      "mcp_config.json"
-    ),
+    {
+      filePath: path.join(REPO_ROOT, ".mcp.json"),
+      baseDir: REPO_ROOT,
+      isLiveMcpConfig: true,
+    },
+    {
+      filePath: path.join(WEB_DIR, ".mcp.json"),
+      baseDir: WEB_DIR,
+      isLiveMcpConfig: true,
+    },
+    {
+      filePath: path.join(REPO_ROOT, ".gemini", "settings.json"),
+      baseDir: REPO_ROOT,
+      isLiveMcpConfig: true,
+    },
+    {
+      filePath: path.join(pluginDir, "plugin.json"),
+      baseDir: pluginDir,
+      isLiveMcpConfig: false,
+    },
+    {
+      filePath: path.join(pluginDir, "mcp_config.json"),
+      baseDir: pluginDir,
+      isLiveMcpConfig: true,
+    },
   ]
 
   const deadPathPatterns = [
@@ -413,9 +432,12 @@ function checkMultiHarnessMcpParity() {
   ]
 
   const triggerFingerprints = []
+  const gscFingerprints = []
+  const liveMcpCount = targets.filter((t) => t.isLiveMcpConfig).length
   let validCount = 0
 
-  for (const filePath of targets) {
+  for (const target of targets) {
+    const { filePath, baseDir, isLiveMcpConfig } = target
     const rel = relToRepo(filePath)
     if (!fs.existsSync(filePath)) {
       failures.push(`Missing MCP/plugin config: ${rel}`)
@@ -443,6 +465,107 @@ function checkMultiHarnessMcpParity() {
           args: JSON.stringify(normalized.args),
         })
       }
+
+      if (isLiveMcpConfig) {
+        const gscCfg = parsed?.mcpServers?.gsc
+        if (!gscCfg || typeof gscCfg !== "object") {
+          failures.push(`${rel} is missing required mcpServers.gsc entry`)
+        } else {
+          const normalized = normalizeMcpCommand(gscCfg)
+          if (normalized.command !== "uv") {
+            failures.push(
+              `${rel} mcpServers.gsc command must be "uv" (found "${normalized.command}")`
+            )
+          }
+          if (normalized.args[0] !== "run") {
+            failures.push(
+              `${rel} mcpServers.gsc args must start with "run" (found "${normalized.args[0] ?? ""}")`
+            )
+          }
+
+          const dirFlagIdx = normalized.args.indexOf("--directory")
+          const rawDirArg =
+            dirFlagIdx !== -1 ? normalized.args[dirFlagIdx + 1] : undefined
+          let resolvedGscDir = ""
+          if (!rawDirArg || typeof rawDirArg !== "string") {
+            failures.push(
+              `${rel} mcpServers.gsc args must include "--directory <path>"`
+            )
+          } else {
+            const expandedDirArg = rawDirArg.replaceAll(
+              "${PLUGIN_ROOT}",
+              baseDir
+            )
+            resolvedGscDir = path.resolve(baseDir, expandedDirArg)
+            if (resolvedGscDir !== expectedGscDir) {
+              failures.push(
+                `${rel} mcpServers.gsc --directory "${rawDirArg}" resolves to "${resolvedGscDir}", expected "${expectedGscDir}"`
+              )
+            }
+          }
+
+          const entrypoint = normalized.args[normalized.args.length - 1] ?? ""
+          if (entrypoint !== "gsc_server.py") {
+            failures.push(
+              `${rel} mcpServers.gsc entrypoint must be "gsc_server.py" (found "${entrypoint}")`
+            )
+          }
+
+          const gscEnv =
+            gscCfg.env && typeof gscCfg.env === "object" ? gscCfg.env : {}
+          if (gscEnv.GSC_ALLOW_WRITE !== "false") {
+            failures.push(
+              `${rel} mcpServers.gsc.env.GSC_ALLOW_WRITE must be "false" (read-only default)`
+            )
+          }
+          if (gscEnv.GSC_ALLOW_DESTRUCTIVE !== "false") {
+            failures.push(
+              `${rel} mcpServers.gsc.env.GSC_ALLOW_DESTRUCTIVE must be "false" (read-only default)`
+            )
+          }
+          if (
+            gscEnv.GSC_SKIP_OAUTH !== "false" &&
+            gscEnv.GSC_SKIP_OAUTH !== "true"
+          ) {
+            failures.push(
+              `${rel} mcpServers.gsc.env.GSC_SKIP_OAUTH must be "false" (read-only OAuth) or "true" (Service Account)`
+            )
+          }
+          const gscAuthFile =
+            gscEnv.GSC_SKIP_OAUTH === "false"
+              ? gscEnv.GSC_OAUTH_CLIENT_SECRETS_FILE
+              : gscEnv.GSC_CREDENTIALS_PATH
+          if (
+            typeof gscAuthFile !== "string" ||
+            !gscAuthFile.startsWith("~/.config/claude-seo/")
+          ) {
+            const expectedKey =
+              gscEnv.GSC_SKIP_OAUTH === "false"
+                ? "GSC_OAUTH_CLIENT_SECRETS_FILE"
+                : "GSC_CREDENTIALS_PATH"
+            failures.push(
+              `${rel} mcpServers.gsc.env.${expectedKey} must point inside "~/.config/claude-seo/" (outside Git)`
+            )
+          }
+          if (
+            typeof gscEnv.GSC_CONFIG_DIR === "string" &&
+            gscEnv.GSC_CONFIG_DIR.includes("~")
+          ) {
+            failures.push(
+              `${rel} mcpServers.gsc.env.GSC_CONFIG_DIR must not contain "~" (gsc_server.py does not tilde-expand GSC_CONFIG_DIR)`
+            )
+          }
+
+          gscFingerprints.push({
+            rel,
+            command: normalized.command,
+            resolvedDir: resolvedGscDir,
+            entrypoint,
+            skipOauth: gscEnv.GSC_SKIP_OAUTH ?? "",
+            authFile: typeof gscAuthFile === "string" ? gscAuthFile : "",
+          })
+        }
+      }
     } catch (err) {
       failures.push(`Invalid JSON in ${rel}: ${err.message}`)
     }
@@ -459,11 +582,28 @@ function checkMultiHarnessMcpParity() {
     }
   }
 
+  if (gscFingerprints.length > 1) {
+    const first = gscFingerprints[0]
+    for (const item of gscFingerprints.slice(1)) {
+      if (
+        item.command !== first.command ||
+        item.resolvedDir !== first.resolvedDir ||
+        item.entrypoint !== first.entrypoint ||
+        item.skipOauth !== first.skipOauth ||
+        item.authFile !== first.authFile
+      ) {
+        failures.push(
+          `GSC MCP mismatch: ${item.rel} (${item.command} ${item.resolvedDir} ${item.entrypoint} skipOauth=${item.skipOauth} auth=${item.authFile}) !== ${first.rel} (${first.command} ${first.resolvedDir} ${first.entrypoint} skipOauth=${first.skipOauth} auth=${first.authFile})`
+        )
+      }
+    }
+  }
+
   return {
     id: 3,
     name: "Multi-Harness MCP Parity",
     passed: failures.length === 0,
-    detail: `${validCount}/${targets.length} configs valid`,
+    detail: `${validCount}/${targets.length} configs valid (${gscFingerprints.length}/${liveMcpCount} gsc MCP parity locked)`,
     failures,
   }
 }

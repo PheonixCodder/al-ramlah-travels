@@ -43,6 +43,22 @@
       "args": [
         "../../jinnah-travels-mcp/dist/index.js"
       ]
+    },
+    "gsc": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "../services/mcp-gsc",
+        "gsc_server.py"
+      ],
+      "env": {
+        "GSC_SKIP_OAUTH": "false",
+        "GSC_OAUTH_CLIENT_SECRETS_FILE": "~/.config/claude-seo/oauth-client.json",
+        "GSC_ALLOW_WRITE": "false",
+        "GSC_ALLOW_DESTRUCTIVE": "false",
+        "GSC_DATA_STATE": "all"
+      }
     }
   }
 }

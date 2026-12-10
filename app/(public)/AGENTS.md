@@ -37,13 +37,15 @@ Public pilgrim-facing Hub-and-Spoke pages (`20` indexable route patterns covered
 
 - **Voucher Access Gate (`OD-03`/`OD-04`)**: `/voucher/[token]` runs `resolvePublicVoucherByToken()` ([voucher-loader.ts](../../components/public/voucher-loader.ts)) with constant-time hash comparison — returns `404` `notFound()` on invalid token and HTTP `403` `forbidden()` until `approved` plus verified deposit or full payment.
 - **Route Parameter Locks**: `/umrah-packages/from-[city]` and `/hotels/[city]` enforce `dynamicParams = false`; Next.js 16 `params` and `searchParams` must be awaited as `Promise`s.
-- **Preview Crawl Block & Revalidation**: [robots.ts](../robots.ts) blocks everything when `VERCEL_ENV !== "production"`, plus `/admin/`, `/api/`, `/voucher/`, `/quote/`, `/documents/`, `/track`, `CCBot`, and `Bytespider`. Catalog/CMS mutations call `revalidatePublicSeoPaths()`, while vendor sync / publish / ticket mutations call `revalidateInventorySeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)) without double-pinging IndexNow or submitting legal policy URLs.
+- **Preview Crawl Block & Revalidation**: [robots.ts](../robots.ts) enforces RFC 9309 (zero non-standard `Host:` directive, `CONST-SEO-01`) and blocks everything when `VERCEL_ENV !== "production"`, plus `/admin/`, `/api/`, `/voucher/`, `/quote/`, `/documents/`, `/track`, `CCBot`, and `Bytespider`. Catalog/CMS mutations call `revalidatePublicSeoPaths()`, while vendor sync / publish / ticket mutations call `revalidateInventorySeoPaths()` ([revalidate-public.ts](../../lib/seo/revalidate-public.ts)) without double-pinging IndexNow or submitting legal policy URLs.
+- **Live GSC & AI Search Diagnostics (`CONST-SEO-06`, `OD-14`, `Spec 0049`)**: Live GSC analytics, AI Overviews (`generativeAi`), and 10-URL indexing triage use read-only `gsc` MCP (`services/mcp-gsc`) + [RB-12](../../docs/audit/runbooks/RB-12-gsc-mcp-and-seo-ops.md) alongside the 19 `seo*` skills ([seo](../../.agents/skills/seo/), [seo-google](../../.agents/skills/seo-google/)).
 - **Online Checkout & `/track` Confirmation (`Spec 0034`)**: Instant package/ticket bookings leave `documentPortalToken*` un-minted while unpaid `quoted` and route to `/track?trackRef=...`; pilgrim `"Accept Quotation"` on `/track` records confirmation (`decisionAt`) without locking airline seats until Admin approves.
 
 ## Agent skills
 
 - [impeccable](../../.agents/skills/impeccable/): Luxury Haramain `Persuade`/`Read` layout polish, typography, and WCAG AA rules
 - [hallmark](../../.agents/skills/hallmark/): Sacred Arabic presentation and domain-specific editorial craft
+- [seo](../../.agents/skills/seo/) / [seo-google](../../.agents/skills/seo-google/) (`19` `seo*` skills): PSI v5, CrUX 25-wk, GA4, drift & reports paired with read-only `gsc` MCP ([RB-12](../../docs/audit/runbooks/RB-12-gsc-mcp-and-seo-ops.md))
 
 ## Related specs
 
@@ -62,5 +64,6 @@ Public pilgrim-facing Hub-and-Spoke pages (`20` indexable route patterns covered
 - [Spec 0040 · Topical Authority Guides & Internal Link Mesh](../../docs/specs/0040-topical-authority-guides-and-link-mesh.md)
 - [Spec 0043 · GSC Indexing Hygiene, Crawl Budget & Package Redirects](../../docs/specs/0043-gsc-indexing-hygiene-and-canonical-consolidation.md)
 - [Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene](../../docs/specs/0048-storefront-ux-hotel-maps-dedup-studio-scale-and-seo.md)
+- [Spec 0049 · Live GSC MCP, Shared Google SEO Auth & RFC 9309 robots.txt Hygiene](../../docs/specs/0049-gsc-mcp-integration-and-robots-hygiene.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

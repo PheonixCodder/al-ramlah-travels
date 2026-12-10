@@ -18,7 +18,7 @@ import {
   Star,
   X,
 } from "lucide-react"
-import { collectSafeHotelGalleryUrls } from "@/components/public/hotel-gallery-lightbox"
+import { collectSafeHotelGalleryUrls } from "@/lib/domain/hotel-canonical"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import {
   formatMealPlansSummary,

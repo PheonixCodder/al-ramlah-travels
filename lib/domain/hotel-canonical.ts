@@ -582,3 +582,48 @@ export function findBestCanonicalHotelMatch(
     ? { hotelId: bestHotelId, matchTier: "token_similarity" }
     : null
 }
+
+function sanitizeSafeHotelPhotoUrl(
+  raw: string | null | undefined
+): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed
+  }
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === "https:" ? trimmed : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Deduplicates safe HTTPS or root-relative hotel image URLs (`imageUrl` first, then `galleryUrls`).
+ * Isomorphic helper safe for both React Server Components and Client Components.
+ */
+export function collectSafeHotelGalleryUrls(
+  imageUrl?: string | null,
+  galleryUrls?: ReadonlyArray<string> | null
+): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+
+  const pushCandidate = (candidate: string | null | undefined) => {
+    const safe = sanitizeSafeHotelPhotoUrl(candidate)
+    if (!safe || seen.has(safe)) return
+    seen.add(safe)
+    result.push(safe)
+  }
+
+  pushCandidate(imageUrl)
+  if (Array.isArray(galleryUrls)) {
+    for (const url of galleryUrls) {
+      pushCandidate(url)
+    }
+  }
+
+  return result
+}

@@ -17,10 +17,7 @@ import {
   Utensils,
 } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
-import {
-  collectSafeHotelGalleryUrls,
-  HotelGalleryLightbox,
-} from "@/components/public/hotel-gallery-lightbox"
+import { HotelGalleryLightbox } from "@/components/public/hotel-gallery-lightbox"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import {
@@ -48,7 +45,10 @@ import {
   BRAND_ARABIC_NAME,
   LIVE_RATE_CONFIRMATION_LABEL,
 } from "@/lib/constants/brand"
-import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
+import {
+  collectSafeHotelGalleryUrls,
+  sanitizeGoogleMapsUrl,
+} from "@/lib/domain/hotel-canonical"
 import type { HotelDetailSpokeData } from "@/lib/seo/hotel-spokes"
 import { buildFaqPageJsonLd, JsonLd } from "@/lib/seo/json-ld"
 

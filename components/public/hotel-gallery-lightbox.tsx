@@ -20,8 +20,13 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
+import {
+  collectSafeHotelGalleryUrls,
+  sanitizeGoogleMapsUrl,
+} from "@/lib/domain/hotel-canonical"
 import { cn } from "@/lib/utils"
+
+export { collectSafeHotelGalleryUrls }
 
 export interface HotelGalleryLightboxProps {
   hotelName: string
@@ -29,48 +34,6 @@ export interface HotelGalleryLightboxProps {
   imageUrl?: string | null
   galleryUrls?: string[]
   googleMapsUrl?: string | null
-}
-
-function sanitizeSafePhotoUrl(raw: string | null | undefined): string | null {
-  if (typeof raw !== "string") return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    return trimmed
-  }
-  try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === "https:" ? trimmed : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Deduplicates safe HTTPS or root-relative hotel image URLs (`imageUrl` first, then `galleryUrls`).
- */
-export function collectSafeHotelGalleryUrls(
-  imageUrl?: string | null,
-  galleryUrls?: ReadonlyArray<string> | null
-): string[] {
-  const seen = new Set<string>()
-  const result: string[] = []
-
-  const pushCandidate = (candidate: string | null | undefined) => {
-    const safe = sanitizeSafePhotoUrl(candidate)
-    if (!safe || seen.has(safe)) return
-    seen.add(safe)
-    result.push(safe)
-  }
-
-  pushCandidate(imageUrl)
-  if (Array.isArray(galleryUrls)) {
-    for (const url of galleryUrls) {
-      pushCandidate(url)
-    }
-  }
-
-  return result
 }
 
 export function HotelGalleryLightbox({

@@ -169,6 +169,42 @@ describe("Spec 0046: Canonical Hotel Normalizer, Geo & Compaction", () => {
     ]) {
       expect(canonicalizeHotelName("madinah", raw).canonicalKey).toBe("retaj")
     }
+
+    // 7. TFC trailing "or similar n/N", plural "shuttle services", and transliteration drift
+    const bloraN = canonicalizeHotelName(
+      "makkah",
+      "Blora Moazan (350m) or similar n"
+    )
+    expect(bloraN.displayName).toBe("Blora Moazan")
+    expect(bloraN.canonicalKey).toBe("blora-moazan")
+    expect(bloraN.orSimilar).toBe(true)
+
+    const safeerUpperN = canonicalizeHotelName(
+      "madinah",
+      "Safeer sakni 2 x Firdous 4 (700m) or similar N"
+    )
+    expect(safeerUpperN.displayName).toBe("Safeer sakni 2 x Firdous 4")
+    expect(safeerUpperN.canonicalKey).toBe("safeer-sakni-2-x-firdous-4")
+
+    const baitShuttlePlural = canonicalizeHotelName(
+      "makkah",
+      "Bait Al Hajeej 2 Shuttle Services"
+    )
+    expect(baitShuttlePlural.displayName).toBe("Bait Al Hajeej 2")
+    expect(baitShuttlePlural.canonicalKey).toBe("bait-hajeej-2")
+
+    expect(
+      canonicalizeHotelName("madinah", "Ergwan Al Madinah").canonicalKey
+    ).toBe(canonicalizeHotelName("madinah", "Arjwan Al Madinah").canonicalKey)
+    expect(
+      canonicalizeHotelName("madinah", "Shaza Munawara").canonicalKey
+    ).toBe(canonicalizeHotelName("madinah", "Shaza Munawra").canonicalKey)
+    expect(
+      canonicalizeHotelName("madinah", "Manazil Marjan").canonicalKey
+    ).toBe(
+      canonicalizeHotelName("madinah", "Manazil Al Marjhaan Al Madina")
+        .canonicalKey
+    )
   })
 
   it("keeps distinct Haramain properties strictly separate across names, numbers, and cities", () => {
@@ -390,6 +426,7 @@ describe("Spec 0046: Canonical Hotel Normalizer, Geo & Compaction", () => {
       "Madinah Hotel",
       "Any 3 Star Hotel",
       "Shuttle Hotel",
+      "That Hotel",
     ]) {
       const res = canonicalizeHotelName("makkah", placeholder)
       expect(res.isPlaceholder).toBe(true)

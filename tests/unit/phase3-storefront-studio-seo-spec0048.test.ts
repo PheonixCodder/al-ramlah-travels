@@ -823,6 +823,7 @@ import {
 import { getAdminFlightOptionsAction } from "@/app/actions/vendor-sync"
 import { POST as vendorSyncPostRoute } from "@/app/api/admin/vendor-sync/route"
 import { GET as getPublicFlightOptionsRoute } from "@/app/api/public/umrah-flights/[slug]/options/route"
+import HotelDetailSpokePage from "@/app/(public)/hotels/[city]/[hotelSlug]/page"
 import UmrahPackageDetailPage from "@/app/(public)/umrah-packages/[slug]/page"
 import UmrahPackagesSlugFacetPage from "@/app/(public)/umrah-packages/[slug]/[facet]/page"
 import { PackageWorkbenchClient } from "@/components/admin/studio/package-workbench-client"
@@ -841,6 +842,7 @@ import {
 import {
   deduplicateVerifiedHotels,
   getHotelDetailSpokeData,
+  resolveHotelSpokeRedirectPath,
   type HotelDetailSpokeData,
 } from "@/lib/seo/hotel-spokes"
 import { isEphemeralDateHashPackageSlug } from "@/lib/seo/package-redirects"
@@ -1849,6 +1851,73 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
     expect(hiltonSpoke).not.toBeNull()
     expect(hiltonSpoke!.matchingPackages.length).toBeGreaterThanOrEqual(1)
     expect(hiltonSpoke!.matchingPackages[0]?.slug).toBe("snapshot-flight-510")
+
+    // Legacy GSC hotel spoke 308 redirect resolution (alias + plural shuttle-services canonical match) while keeping placeholders 404
+    const baitId = "40000000-0000-4000-8000-000000000091"
+    const vocoId = "40000000-0000-4000-8000-000000000092"
+    mockState.hotels.push(
+      makeHotelRow({
+        id: baitId,
+        name: "Bait Al Hajeej 2",
+        canonicalKey: "bait-hajeej-2",
+        city: "makkah",
+      }),
+      makeHotelRow({
+        id: vocoId,
+        name: "Voco Makkah an IHG Hotel",
+        canonicalKey: "voco-an-ihg",
+        city: "makkah",
+      })
+    )
+    mockState.hotelAliases.push({
+      id: "90000000-0000-4000-8000-000000000091",
+      hotelId: vocoId,
+      city: "makkah",
+      aliasName: "Voco Hotel Shuttle Service",
+      normalizedAlias: "voco hotel",
+      supplierId: null,
+      vendorHotelRef: null,
+    })
+
+    expect(
+      await resolveHotelSpokeRedirectPath(
+        "makkah",
+        "bait-al-hajeej-2-shuttle-services"
+      )
+    ).toBe("/hotels/makkah/bait-al-hajeej-2")
+    expect(
+      await resolveHotelSpokeRedirectPath(
+        "makkah",
+        "voco-hotel-shuttle-service"
+      )
+    ).toBe("/hotels/makkah/voco-makkah-an-ihg-hotel")
+    expect(
+      await resolveHotelSpokeRedirectPath("makkah", "bait-al-hajeej-2")
+    ).toBeNull()
+    expect(
+      await resolveHotelSpokeRedirectPath("makkah", "that-hotel")
+    ).toBeNull()
+    expect(
+      await resolveHotelSpokeRedirectPath("madinah", "any-hotel-in-markazia")
+    ).toBeNull()
+
+    await expect(
+      HotelDetailSpokePage({
+        params: Promise.resolve({
+          city: "makkah",
+          hotelSlug: "voco-hotel-shuttle-service",
+        }),
+      })
+    ).rejects.toThrow("NEXT_REDIRECT:/hotels/makkah/voco-makkah-an-ihg-hotel")
+
+    await expect(
+      HotelDetailSpokePage({
+        params: Promise.resolve({
+          city: "makkah",
+          hotelSlug: "that-hotel",
+        }),
+      })
+    ).rejects.toThrow("NEXT_NOT_FOUND")
 
     // E-056: revalidateInventorySeoPaths skips legal pages & route.ts calls it once with zero duplicate notifyIndexNow
     revalidateInventorySeoPaths({

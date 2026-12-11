@@ -1,13 +1,15 @@
 import * as React from "react"
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, permanentRedirect } from "next/navigation"
 import { FALLBACK_PUBLIC_HOTELS_BY_CITY } from "@/components/seo/guides-hotels-data"
 import { HotelDetailSpokeView } from "@/components/seo/hotel-detail-spoke-view"
 import {
   buildHotelDetailSeoMetadata,
   getHotelDetailSpokeData,
+  resolveHotelSpokeRedirectPath,
   slugifyHotelName,
 } from "@/lib/seo/hotel-spokes"
+import { buildPublicMetadata } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
   getPublicHotelsCatalog,
@@ -59,12 +61,20 @@ export async function generateMetadata({
   params,
 }: HotelDetailSpokePageProps): Promise<Metadata> {
   const resolved = await params
-  const data = await getHotelDetailSpokeData(
-    resolved?.city ?? "",
-    resolved?.hotelSlug ?? ""
-  )
+  const city = resolved?.city ?? ""
+  const hotelSlug = resolved?.hotelSlug ?? ""
+  const data = await getHotelDetailSpokeData(city, hotelSlug)
 
   if (!data) {
+    const redirectPath = await resolveHotelSpokeRedirectPath(city, hotelSlug)
+    if (redirectPath) {
+      return buildPublicMetadata({
+        path: redirectPath,
+        title: "Haramain Hotel Guide & Umrah Packages | Al Ramlah Travels",
+        description:
+          "View verified Makkah and Madinah Umrah hotel distances, access corridors, and active PKR group packages with Al Ramlah Travels.",
+      })
+    }
     notFound()
   }
 
@@ -75,12 +85,18 @@ export default async function HotelDetailSpokePage({
   params,
 }: HotelDetailSpokePageProps): Promise<React.ReactElement> {
   const resolved = await params
+  const city = resolved?.city ?? ""
+  const hotelSlug = resolved?.hotelSlug ?? ""
   const [data, companyInfo] = await Promise.all([
-    getHotelDetailSpokeData(resolved?.city ?? "", resolved?.hotelSlug ?? ""),
+    getHotelDetailSpokeData(city, hotelSlug),
     getCachedCompanyInfo(),
   ])
 
   if (!data) {
+    const redirectPath = await resolveHotelSpokeRedirectPath(city, hotelSlug)
+    if (redirectPath) {
+      permanentRedirect(redirectPath)
+    }
     notFound()
   }
 

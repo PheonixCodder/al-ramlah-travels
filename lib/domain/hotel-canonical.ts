@@ -20,13 +20,13 @@ export const CANONICAL_VENDOR_NAME_SCRUB_RE =
   /\b(?:saer(?:\.pk)?|upsky(?:\s+group\s+of\s+travels)?|the\s+flight\s+cent(?:re|er)|tfctours(?:\.com)?|tfc(?:\s+tours)?|jinnah\s+(?:international\s+)?travels?(?:\s*(?:&|and)\s*tours)?|jinnahtravels?(?:\.com)?|fullumrahpackage(?:\.com)?)\b/gi
 
 const OR_SIMILAR_RE =
-  /(?:\bor\s+similar\b|\bsimilar\s+hotel\b|(?:^|[\s(/,-])similar(?=$|[\s)/,-]))/gi
+  /(?:\bor\s+similar(?:\s*(?:\\n|n\b))?|\bsimilar\s+hotel\b|(?:^|[\s(/,-])similar(?:\s*(?:\\n|n\b))?(?=$|[\s)/,-]))/gi
 
 const PAREN_OR_BRACKET_METADATA_RE = /\([^)]*\)|\[[^\]]*\]/g
 const STAR_RATING_RE = /(?:^|\s)[1-7]\s*(?:[*★☆]|-?\s*stars?\b)/gi
 const INLINE_DISTANCE_RE =
   /\b\d+(?:\.\d+)?\s*(?:k?m|meters?|mtrs?)\b(?:\s+(?:from|to)\s+(?:haram|masjid\s+al[-\s]?haram|masjid\s+nabawi))?/gi
-const SHUTTLE_SERVICE_RE = /\b(?:free\s+|dedicated\s+)?shuttle\s+service\b/gi
+const SHUTTLE_SERVICE_RE = /\b(?:free\s+|dedicated\s+)?shuttle\s+services?\b/gi
 const AL_HYPHEN_SPACING_RE = /\b(al|el|ul)\s*-\s*/gi
 const CONTROL_OR_ZW_RE =
   /[\u0000-\u0020\u007F-\u009F\u200B-\u200D\uFEFF]+/g
@@ -95,6 +95,15 @@ const TRANSLITERATION_MAP: Readonly<Record<string, string>> = {
   moevenpick: "movenpick",
   movenpick: "movenpick",
   swissotel: "swissotel",
+  ergwan: "arjwan",
+  arjwan: "arjwan",
+  munawara: "munawra",
+  munawwara: "munawra",
+  munawra: "munawra",
+  marjhaan: "marjan",
+  marjan: "marjan",
+  tauheed: "toheed",
+  toheed: "toheed",
 }
 
 const CANONICAL_STOPWORDS = new Set([
@@ -304,7 +313,7 @@ function isPlaceholderSegment(rawSegment: string): boolean {
   }
 
   if (
-    /^(?:standard|economy|budget|deluxe|normal|regular|basic|shuttle|shared|private|group|makkah|madinah|mecca|medina)\s+hotel$/i.test(
+    /^(?:standard|economy|budget|deluxe|normal|regular|basic|shuttle|shared|private|group|makkah|madinah|mecca|medina|that|this|same|other|selected|chosen)\s+hotel$/i.test(
       normalized
     )
   ) {

@@ -1035,12 +1035,13 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     )
     expect(pruned.umrah?.map((t) => t.vendorExternalRef)).toEqual(["T-ACTIVE"])
 
-    // Verify fetchUpskySummary flags (`includeIncompleteStays: false`, `includeCallNow: false`)
+    // Verify fetchUpskySummary splits packages + tickets into 2 sequential RPC calls
+    // with `includeIncompleteStays: false` and `includeCallNow: false` (prevents 300s CDP timeout)
     const fakeHome = makeTempHome()
     const upskyCfg = resolveVendorMcpConfigs({ homeDir: fakeHome }).upsky
     fs.mkdirSync(upskyCfg.mcpHomeDir, { recursive: true })
     fs.writeFileSync(upskyCfg.tokenFile, "upk-tok-001", "utf8")
-    let capturedRpcArgs: Record<string, unknown> | null = null
+    const capturedRpcCalls: Array<Record<string, unknown>> = []
     const mcpTransport = createMcpTransport({
       homeDir: fakeHome,
       fetchImpl: async (url, init) => {
@@ -1049,28 +1050,51 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
             status: 200,
           })
         }
-        capturedRpcArgs = JSON.parse(String(init?.body ?? "{}")) as Record<
+        const parsedArgs = JSON.parse(String(init?.body ?? "{}")) as Record<
           string,
           unknown
         >
+        capturedRpcCalls.push(parsedArgs)
+        const isPackagesCall = parsedArgs.includePackages === true
         return new Response(
           JSON.stringify({
             schemaVersion: "al-ramlah-vendor-sync/v2",
             vendor: "upsky",
             exportedAtIso: "2026-12-08T08:00:00.000Z",
-            packages: [],
-            tickets: [],
+            packages: isPackagesCall
+              ? [makeSaerPackage("UPK-SPLIT-P1", "2026-12-20")]
+              : [],
+            tickets: isPackagesCall ? [] : [makeTicket("UPK-SPLIT-T1", "umrah")],
           }),
           { status: 200 }
         )
       },
     })
-    await mcpTransport.fetchUpskySummary("2026-12-08", 22_000)
-    expect(capturedRpcArgs).toMatchObject({
+    const splitSummary = await mcpTransport.fetchUpskySummary(
+      "2026-12-08",
+      22_000
+    )
+    expect(capturedRpcCalls).toHaveLength(2)
+    expect(capturedRpcCalls[0]).toMatchObject({
+      includePackages: true,
+      includeTickets: false,
       includeIncompleteStays: false,
       includeCallNow: false,
       commissionPerPersonPkr: 22_000,
     })
+    expect(capturedRpcCalls[1]).toMatchObject({
+      includePackages: false,
+      includeTickets: true,
+      includeIncompleteStays: false,
+      includeCallNow: false,
+      commissionPerPersonPkr: 22_000,
+    })
+    expect(splitSummary.packages.map((p) => p.vendorExternalRef)).toEqual([
+      "saer:flight:UPK-SPLIT-P1",
+    ])
+    expect(splitSummary.tickets.map((t) => t.vendorExternalRef)).toEqual([
+      "UPK-SPLIT-T1",
+    ])
 
     // Orchestrator: 12h rates enrich hotelRatesCache, 45m Cycle 2 coalesces enriched fields -> 0 duplicate POSTs!
     const homeDir = makeTempHome()

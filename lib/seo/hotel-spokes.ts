@@ -595,6 +595,109 @@ export const getHotelDetailSpokeData = cache(
   }
 )
 
+/**
+ * Resolves a legacy, alias, or shuttle/noise-suffixed hotel spoke URL to its canonical
+ * verified `/hotels/{city}/{canonicalSlug}` path for a clean `308 Permanent Redirect`.
+ * Rejects placeholder slugs (e.g., `that-hotel`, `any-hotel-in-markazia`) with `null` so
+ * they stay `404 Not Found`.
+ */
+export const resolveHotelSpokeRedirectPath = cache(
+  async (rawCity: string, rawHotelSlug: string): Promise<string | null> => {
+    const cleanedCity = (rawCity ?? "").trim().toLowerCase()
+    if (!isValidHotelSpokeCity(cleanedCity)) {
+      return null
+    }
+
+    const normalizedSlug = normalizeRouteSlug(rawHotelSlug, 120)
+    if (!normalizedSlug) {
+      return null
+    }
+
+    const parsedSlug = canonicalizeHotelName(
+      cleanedCity,
+      normalizedSlug.replace(/-/g, " ")
+    )
+    if (parsedSlug.isPlaceholder) {
+      return null
+    }
+
+    const catalogHotels = await getPublicHotelsCatalog(cleanedCity)
+    const verifiedCatalog = deduplicateVerifiedHotels(catalogHotels)
+    const effectiveHotels =
+      verifiedCatalog.length > 0
+        ? verifiedCatalog
+        : FALLBACK_PUBLIC_HOTELS_BY_CITY[cleanedCity]
+
+    const selfPath = `/hotels/${cleanedCity}/${normalizedSlug}`
+    if (
+      effectiveHotels.some((h) => slugifyHotelName(h.name) === normalizedSlug)
+    ) {
+      return null
+    }
+
+    const verifiedById = new Map<string, PublicHotelDto>(
+      effectiveHotels.map((h) => [h.id, h])
+    )
+    const parsedAliasSlug =
+      parsedSlug.normalizedAlias.length >= 4
+        ? normalizeRouteSlug(parsedSlug.normalizedAlias, 120)
+        : ""
+
+    // Tier 1: Explicit hotel_aliases lookup (preserves equity for merged names, road/shuttle suffixes, transliterations)
+    try {
+      const aliasRows = await db
+        .select({
+          hotelId: schema.hotelAliases.hotelId,
+          aliasName: schema.hotelAliases.aliasName,
+          normalizedAlias: schema.hotelAliases.normalizedAlias,
+        })
+        .from(schema.hotelAliases)
+        .where(eq(schema.hotelAliases.city, cleanedCity))
+
+      for (const row of aliasRows) {
+        const targetHotel = verifiedById.get(row.hotelId)
+        if (!targetHotel || targetHotel.isVerified !== true) continue
+
+        const aliasSlug = slugifyHotelName(row.aliasName)
+        const rawAliasSlug = normalizeRouteSlug(row.aliasName, 120)
+        const normAliasSlug = normalizeRouteSlug(row.normalizedAlias, 120)
+        const matchesDirect =
+          aliasSlug === normalizedSlug ||
+          rawAliasSlug === normalizedSlug ||
+          normAliasSlug === normalizedSlug
+        const matchesParsedAlias =
+          parsedAliasSlug.length >= 4 &&
+          (normAliasSlug === parsedAliasSlug ||
+            row.normalizedAlias === parsedSlug.normalizedAlias)
+
+        if (matchesDirect || matchesParsedAlias) {
+          const targetPath = buildHotelDetailPath(cleanedCity, targetHotel.name)
+          return targetPath !== selfPath ? targetPath : null
+        }
+      }
+    } catch {
+      // Safe fallback to in-memory canonical key matching outside DB runtime
+    }
+
+    // Tier 2: Canonical key match across verified hotels in the same city
+    if (parsedSlug.canonicalKey) {
+      for (const hotel of effectiveHotels) {
+        if (hotel.isVerified !== true) continue
+        const candidateKey = canonicalizeHotelName(
+          cleanedCity,
+          hotel.name
+        ).canonicalKey
+        if (candidateKey && candidateKey === parsedSlug.canonicalKey) {
+          const targetPath = buildHotelDetailPath(cleanedCity, hotel.name)
+          return targetPath !== selfPath ? targetPath : null
+        }
+      }
+    }
+
+    return null
+  }
+)
+
 export function buildHotelDetailSeoMetadata(
   data: HotelDetailSpokeData
 ): Metadata {

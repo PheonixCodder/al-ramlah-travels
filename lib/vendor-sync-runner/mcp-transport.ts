@@ -698,14 +698,15 @@ export function createMcpTransport(
     },
 
     async fetchUpskySummary(todayPkt, commissionPerPersonPkr) {
-      const raw = await invokeMcpEndpoint(
+      // Split packages and master tickets into 2 sequential local coordinator RPC calls
+      // (identical 2 paced upsky.pk page loads) so neither call hits Node's 300s RPC timeout.
+      const pkgRaw = await invokeMcpEndpoint(
         configs.upsky,
         "exportAlramlah",
         {
           includePackages: true,
-          includeTickets: true,
+          includeTickets: false,
           tab: "both",
-          ticketCategory: "all",
           includeIncompleteStays: false,
           includeCallNow: false,
           groupByFlightMatrix: true,
@@ -713,13 +714,38 @@ export function createMcpTransport(
           includeHotelRates: false,
           departureDateFrom: todayPkt,
           limit: 0,
+          commissionPerPersonPkr,
+          refresh: true,
+        },
+        options
+      )
+      const pkgPayload = unwrapExportPayload(pkgRaw)
+
+      const tktRaw = await invokeMcpEndpoint(
+        configs.upsky,
+        "exportAlramlah",
+        {
+          includePackages: false,
+          includeTickets: true,
+          ticketCategory: "all",
+          includeIncompleteStays: false,
+          includeCallNow: false,
+          includeCalculatorCatalog: false,
+          includeHotelRates: false,
+          departureDateFrom: todayPkt,
           ticketLimit: 0,
           commissionPerPersonPkr,
           refresh: true,
         },
         options
       )
-      return unwrapExportPayload(raw)
+      const tktPayload = unwrapExportPayload(tktRaw)
+
+      return {
+        ...pkgPayload,
+        exportedAtIso: tktPayload.exportedAtIso || pkgPayload.exportedAtIso,
+        tickets: tktPayload.tickets ?? [],
+      }
     },
 
     async fetchUpskyCategoryTickets(category, todayPkt) {

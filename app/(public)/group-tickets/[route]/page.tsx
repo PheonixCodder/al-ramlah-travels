@@ -12,17 +12,16 @@ import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { GroupTicketsExplorer } from "@/components/public/group-tickets-explorer"
 import { formatPkr } from "@/components/public/public-utils"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardHeader } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   getPopularPublicTicketCorridors,
   getTicketCorridorPageData,
@@ -449,37 +448,37 @@ export default async function GroupTicketCorridorPage({
         {/* 4 Corridor KPI Stat Cards */}
         <section
           aria-label="Route corridor summary figures"
-          className="grid grid-cols-2 gap-4 lg:grid-cols-4"
+          className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
         >
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
+          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
             <span className="block text-xs font-medium text-muted-foreground">
               Lowest Adult Fare
             </span>
-            <span className="block font-mono text-xl font-bold text-primary tabular-nums sm:text-2xl">
+            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
               {lowestRateLabel}
             </span>
           </Card>
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
+          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
             <span className="block text-xs font-medium text-muted-foreground">
               Confirmed Flight Blocks
             </span>
-            <span className="block font-mono text-xl font-bold text-primary tabular-nums sm:text-2xl">
+            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
               {stats.flightBlocksCount}
             </span>
           </Card>
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
+          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
             <span className="block text-xs font-medium text-muted-foreground">
               Total Open Seats
             </span>
-            <span className="block font-mono text-xl font-bold text-primary tabular-nums sm:text-2xl">
+            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
               {stats.totalOpenSeats}
             </span>
           </Card>
-          <Card className="gap-1.5 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0">
+          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
             <span className="block text-xs font-medium text-muted-foreground">
               Operating Airlines
             </span>
-            <span className="block font-mono text-xl font-bold text-primary tabular-nums sm:text-2xl">
+            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
               {stats.airlinesCount}
             </span>
           </Card>
@@ -498,192 +497,204 @@ export default async function GroupTicketCorridorPage({
               </h2>
 
               {/* Ticket Price by Date */}
-              <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
+              <Card className="min-w-0 gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
                 <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
                   <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
                     Ticket Price by Date ({corridor.originCode} to{" "}
                     {corridor.destCode})
                   </h3>
                 </CardHeader>
-                <div
-                  tabIndex={0}
-                  className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                <ResponsiveDataTable
+                  caption={`Ticket price by departure date for ${corridor.originCode} to ${corridor.destCode}`}
                 >
-                  <Table className="text-left text-xs sm:text-sm">
-                    <TableCaption className="sr-only">
-                      Ticket price by departure date for {corridor.originCode}{" "}
-                      to {corridor.destCode}
-                    </TableCaption>
-                    <TableHeader className="bg-secondary/40">
-                      <TableRow className="border-border hover:bg-secondary/40">
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
+                  <ResponsiveTableHeader className="bg-secondary/40">
+                    <ResponsiveTableRow className="border-border hover:bg-secondary/40">
+                      <ResponsiveTableHead className="md:py-2.5">
+                        Departure Date
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead
+                        align="right"
+                        className="md:px-3 md:py-2.5"
+                      >
+                        Blocks
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead
+                        align="right"
+                        className="md:px-3 md:py-2.5"
+                      >
+                        Open Seats
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead align="right" className="md:py-2.5">
+                        Lowest Adult PKR
+                      </ResponsiveTableHead>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody
+                    mobileInitialRows={8}
+                    mobileItemLabel="departure dates"
+                  >
+                    {priceByDate.length === 0 ? (
+                      <ResponsiveTableRow className="border-border hover:bg-transparent">
+                        <td
+                          colSpan={4}
+                          className="block px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground md:table-cell"
                         >
-                          Departure Date
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-3 py-2.5 text-right font-bold whitespace-normal text-primary"
+                          No dated blocks currently open.
+                        </td>
+                      </ResponsiveTableRow>
+                    ) : (
+                      priceByDate.map((row) => (
+                        <ResponsiveTableRow
+                          key={row.date}
+                          className="border-border hover:bg-secondary/40"
                         >
-                          Blocks
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-3 py-2.5 text-right font-bold whitespace-normal text-primary"
-                        >
-                          Open Seats
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 text-right font-bold whitespace-normal text-primary"
-                        >
-                          Lowest Adult PKR
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {priceByDate.length === 0 ? (
-                        <TableRow className="border-border hover:bg-transparent">
-                          <TableCell
-                            colSpan={4}
-                            className="px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground"
+                          <ResponsiveDataCell
+                            isRowHeader
+                            className="tabular-nums"
                           >
-                            No dated blocks currently open.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        priceByDate.map((row) => (
-                          <TableRow
-                            key={row.date}
-                            className="border-border hover:bg-secondary/40"
-                          >
-                            <TableCell className="px-4 py-3 text-xs font-semibold whitespace-normal text-foreground tabular-nums">
-                              <span className="inline-flex items-center gap-2">
-                                <span className="font-mono">
-                                  {formatIsoDateLabel(row.date)}
-                                </span>
-                                {row.isCheapest ? (
-                                  <Badge className="bg-status-success-bg text-status-success">
-                                    Cheapest
-                                  </Badge>
-                                ) : null}
+                            <span className="inline-flex flex-wrap items-center gap-2">
+                              <span className="font-mono whitespace-nowrap">
+                                {formatIsoDateLabel(row.date)}
                               </span>
-                            </TableCell>
-                            <TableCell className="px-3 py-3 text-right font-mono text-xs tabular-nums">
-                              {row.flightsCount}
-                            </TableCell>
-                            <TableCell className="px-3 py-3 text-right font-mono text-xs tabular-nums">
-                              {row.seatsCount}
-                            </TableCell>
-                            <TableCell className="px-4 py-3 text-right font-mono text-xs font-bold text-primary tabular-nums">
-                              {row.lowestAdultPkr > 0
-                                ? formatPkr(row.lowestAdultPkr)
-                                : "On Request"}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                              {row.isCheapest ? (
+                                <Badge className="bg-status-success-bg text-status-success">
+                                  Cheapest
+                                </Badge>
+                              ) : null}
+                            </span>
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Blocks"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:px-3 md:py-3"
+                            valueClassName="font-mono text-xs tabular-nums"
+                          >
+                            {row.flightsCount}
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Open Seats"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:px-3 md:py-3"
+                            valueClassName="font-mono text-xs tabular-nums"
+                          >
+                            {row.seatsCount}
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Lowest Adult PKR"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:py-3"
+                            valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
+                          >
+                            {row.lowestAdultPkr > 0
+                              ? formatPkr(row.lowestAdultPkr)
+                              : "On Request"}
+                          </ResponsiveDataCell>
+                        </ResponsiveTableRow>
+                      ))
+                    )}
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
               </Card>
 
               {/* Price by Airline */}
-              <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
+              <Card className="min-w-0 gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
                 <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
                   <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
                     Price by Airline ({corridor.originCityName} to{" "}
                     {corridor.destCityName})
                   </h3>
                 </CardHeader>
-                <div
-                  tabIndex={0}
-                  className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                <ResponsiveDataTable
+                  caption={`Airline price comparison for ${corridor.originCityName} to ${corridor.destCityName}`}
                 >
-                  <Table className="text-left text-xs sm:text-sm">
-                    <TableCaption className="sr-only">
-                      Airline price comparison for {corridor.originCityName} to{" "}
-                      {corridor.destCityName}
-                    </TableCaption>
-                    <TableHeader className="bg-secondary/40">
-                      <TableRow className="border-border hover:bg-secondary/40">
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
+                  <ResponsiveTableHeader className="bg-secondary/40">
+                    <ResponsiveTableRow className="border-border hover:bg-secondary/40">
+                      <ResponsiveTableHead className="md:py-2.5">
+                        Airline
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead className="md:px-3 md:py-2.5">
+                        Baggage
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead
+                        align="right"
+                        className="md:px-3 md:py-2.5"
+                      >
+                        Blocks
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead align="right" className="md:py-2.5">
+                        Lowest Adult PKR
+                      </ResponsiveTableHead>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody>
+                    {priceByAirline.length === 0 ? (
+                      <ResponsiveTableRow className="border-border hover:bg-transparent">
+                        <td
+                          colSpan={4}
+                          className="block px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground md:table-cell"
                         >
-                          Airline
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-3 py-2.5 font-bold whitespace-normal text-primary"
-                        >
-                          Baggage
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-3 py-2.5 text-right font-bold whitespace-normal text-primary"
-                        >
-                          Blocks
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 text-right font-bold whitespace-normal text-primary"
-                        >
-                          Lowest Adult PKR
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {priceByAirline.length === 0 ? (
-                        <TableRow className="border-border hover:bg-transparent">
-                          <TableCell
-                            colSpan={4}
-                            className="px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground"
-                          >
-                            Carrier fares confirmed on request.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        priceByAirline.map((row) => {
-                          const { shortName, displayLabel } =
-                            formatAirlineWithIata(
-                              row.airlineName,
-                              row.airlineIata
-                            )
-                          return (
-                            <TableRow
-                              key={`${row.airlineName}-${row.airlineIata ?? ""}`}
-                              className="border-border hover:bg-secondary/40"
-                            >
-                              <TableCell className="px-4 py-3 text-xs font-bold whitespace-normal text-foreground">
-                                <div className="flex items-center gap-2.5">
-                                  <AirlineLogo
-                                    iataCode={row.airlineIata}
-                                    airlineName={shortName}
-                                    size="xs"
-                                  />
-                                  <span>{displayLabel}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
-                                {row.baggageSummary || "Standard Baggage"}
-                              </TableCell>
-                              <TableCell className="px-3 py-3 text-right font-mono text-xs tabular-nums">
-                                {row.flightsCount}
-                              </TableCell>
-                              <TableCell className="px-4 py-3 text-right font-mono text-xs font-bold text-primary tabular-nums">
-                                {row.lowestAdultPkr > 0
-                                  ? formatPkr(row.lowestAdultPkr)
-                                  : "On Request"}
-                              </TableCell>
-                            </TableRow>
+                          Carrier fares confirmed on request.
+                        </td>
+                      </ResponsiveTableRow>
+                    ) : (
+                      priceByAirline.map((row) => {
+                        const { shortName, displayLabel } =
+                          formatAirlineWithIata(
+                            row.airlineName,
+                            row.airlineIata
                           )
-                        })
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                        return (
+                          <ResponsiveTableRow
+                            key={`${row.airlineName}-${row.airlineIata ?? ""}`}
+                            className="border-border hover:bg-secondary/40"
+                          >
+                            <ResponsiveDataCell isRowHeader>
+                              <div className="flex items-center gap-2.5">
+                                <AirlineLogo
+                                  iataCode={row.airlineIata}
+                                  airlineName={shortName}
+                                  size="xs"
+                                />
+                                <span>{displayLabel}</span>
+                              </div>
+                            </ResponsiveDataCell>
+                            <ResponsiveDataCell
+                              label="Baggage"
+                              mobileLayout="inline"
+                              className="md:px-3 md:py-3"
+                              valueClassName="text-xs text-muted-foreground"
+                            >
+                              {row.baggageSummary || "Standard Baggage"}
+                            </ResponsiveDataCell>
+                            <ResponsiveDataCell
+                              label="Blocks"
+                              mobileLayout="inline"
+                              align="right"
+                              className="md:px-3 md:py-3"
+                              valueClassName="font-mono text-xs tabular-nums"
+                            >
+                              {row.flightsCount}
+                            </ResponsiveDataCell>
+                            <ResponsiveDataCell
+                              label="Lowest Adult PKR"
+                              mobileLayout="inline"
+                              align="right"
+                              className="md:py-3"
+                              valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
+                            >
+                              {row.lowestAdultPkr > 0
+                                ? formatPkr(row.lowestAdultPkr)
+                                : "On Request"}
+                            </ResponsiveDataCell>
+                          </ResponsiveTableRow>
+                        )
+                      })
+                    )}
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
               </Card>
             </section>
           </HaramainSectionReveal>
@@ -703,117 +714,121 @@ export default async function GroupTicketCorridorPage({
               Schedule
             </h2>
             <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
-              <div
-                tabIndex={0}
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <ResponsiveDataTable
+                className="md:min-w-[740px]"
+                caption={`Full ${corridor.originCityName} to ${corridor.destCityName} flight schedule and live PKR tariffs`}
               >
-                <Table className="min-w-[740px] text-left text-xs sm:text-sm">
-                  <TableCaption className="sr-only">
-                    Full {corridor.originCityName} to {corridor.destCityName}{" "}
-                    flight schedule and live PKR tariffs
-                  </TableCaption>
-                  <TableHeader className="bg-secondary">
-                    <TableRow className="border-border hover:bg-secondary">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
+                <ResponsiveTableHeader>
+                  <ResponsiveTableRow className="border-border hover:bg-secondary">
+                    <ResponsiveTableHead>Airline</ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:px-3">
+                      Flight #
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:px-3">
+                      Outbound
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:px-3">
+                      Return / Trip
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:px-3">
+                      Baggage
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead align="right" className="md:px-3">
+                      Seats
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead align="right">
+                      Adult PKR
+                    </ResponsiveTableHead>
+                  </ResponsiveTableRow>
+                </ResponsiveTableHeader>
+                <ResponsiveTableBody
+                  mobileInitialRows={8}
+                  mobileItemLabel="scheduled flights"
+                >
+                  {tickets.map((ticket) => {
+                    const { shortName, displayLabel } = formatAirlineWithIata(
+                      ticket.airline?.name ?? ticket.airlineNameSnapshot,
+                      ticket.airline?.iataCode
+                    )
+                    return (
+                      <ResponsiveTableRow
+                        key={ticket.id}
+                        className="border-border hover:bg-secondary/40"
                       >
-                        Airline
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
-                      >
-                        Flight #
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
-                      >
-                        Outbound
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
-                      >
-                        Return / Trip
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
-                      >
-                        Baggage
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-3 text-right font-bold whitespace-normal text-primary"
-                      >
-                        Seats
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3 text-right font-bold whitespace-normal text-primary"
-                      >
-                        Adult PKR
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {tickets.map((ticket) => {
-                      const { shortName, displayLabel } = formatAirlineWithIata(
-                        ticket.airline?.name ?? ticket.airlineNameSnapshot,
-                        ticket.airline?.iataCode
-                      )
-                      return (
-                        <TableRow
-                          key={ticket.id}
-                          className="border-border hover:bg-secondary/40"
+                        <ResponsiveDataCell isRowHeader>
+                          <div className="flex items-center gap-2.5">
+                            <AirlineLogo
+                              iataCode={ticket.airline?.iataCode}
+                              airlineName={shortName}
+                              logoUrl={ticket.airline?.logoUrl}
+                              size="xs"
+                            />
+                            <span>{displayLabel}</span>
+                          </div>
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Flight #"
+                          mobileLayout="inline"
+                          className="md:px-3 md:py-3"
+                          valueClassName="font-mono text-xs font-semibold text-primary tabular-nums"
                         >
-                          <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                            <div className="flex items-center gap-2.5">
-                              <AirlineLogo
-                                iataCode={ticket.airline?.iataCode}
-                                airlineName={shortName}
-                                logoUrl={ticket.airline?.logoUrl}
-                                size="xs"
-                              />
-                              <span>{displayLabel}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="px-3 py-3 font-mono text-xs font-semibold text-primary tabular-nums">
-                            {ticket.outboundFlightNumber}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
-                            {formatIsoDateLabel(ticket.outboundDate)}
-                            {ticket.outboundTime
-                              ? ` ${ticket.outboundTime}`
-                              : ""}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 font-mono text-xs tabular-nums">
-                            {ticket.isRoundTrip && ticket.returnDate
-                              ? `${formatIsoDateLabel(ticket.returnDate)}${ticket.returnTime ? ` ${ticket.returnTime}` : ""}`
-                              : "One-Way"}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground">
-                            {ticket.baggageAllowance || "Standard Baggage"}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-right font-mono text-xs font-semibold tabular-nums">
-                            {ticket.status === "sold_out" ||
-                            ticket.seatsRemaining <= 0
-                              ? "Sold Out"
-                              : ticket.seatsRemaining}
-                          </TableCell>
-                          <TableCell className="px-4 py-3 text-right font-mono text-xs font-bold text-primary tabular-nums">
-                            {ticket.adultPricePkr > 0
-                              ? formatPkr(ticket.adultPricePkr)
-                              : "On Request"}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+                          {ticket.outboundFlightNumber}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Outbound"
+                          mobileLayout="inline"
+                          className="md:px-3 md:py-3"
+                          valueClassName="font-mono text-xs tabular-nums"
+                        >
+                          {formatIsoDateLabel(ticket.outboundDate)}
+                          {ticket.outboundTime ? ` ${ticket.outboundTime}` : ""}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Return / Trip"
+                          mobileLayout="inline"
+                          className="md:px-3 md:py-3"
+                          valueClassName="font-mono text-xs tabular-nums"
+                        >
+                          {ticket.isRoundTrip && ticket.returnDate
+                            ? `${formatIsoDateLabel(ticket.returnDate)}${ticket.returnTime ? ` ${ticket.returnTime}` : ""}`
+                            : "One-Way"}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Baggage"
+                          mobileLayout="inline"
+                          className="md:px-3 md:py-3"
+                          valueClassName="text-xs text-muted-foreground"
+                        >
+                          {ticket.baggageAllowance || "Standard Baggage"}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Seats"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-3"
+                          valueClassName="font-mono text-xs font-semibold tabular-nums"
+                        >
+                          {ticket.status === "sold_out" ||
+                          ticket.seatsRemaining <= 0
+                            ? "Sold Out"
+                            : ticket.seatsRemaining}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Adult PKR"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:py-3"
+                          valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
+                        >
+                          {ticket.adultPricePkr > 0
+                            ? formatPkr(ticket.adultPricePkr)
+                            : "On Request"}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )
+                  })}
+                </ResponsiveTableBody>
+              </ResponsiveDataTable>
             </Card>
           </section>
         ) : null}
@@ -824,8 +839,11 @@ export default async function GroupTicketCorridorPage({
           className="flex flex-col gap-5"
         >
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <Luggage className="size-5 text-gold-text" aria-hidden="true" />
+            <div className="flex items-start gap-2">
+              <Luggage
+                className="mt-1 size-5 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
               <h2
                 id="corridor-baggage-zamzam-heading"
                 className="text-2xl font-bold tracking-[-0.02em] text-primary"
@@ -839,103 +857,98 @@ export default async function GroupTicketCorridorPage({
           </div>
 
           <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
-            <div
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <ResponsiveDataTable
+              className="md:min-w-[720px]"
+              caption={baggageGuide.tableCaption}
             >
-              <Table className="min-w-[720px] text-left text-xs sm:text-sm">
-                <TableCaption className="sr-only">
-                  {baggageGuide.tableCaption}
-                </TableCaption>
-                <TableHeader className="bg-secondary/40">
-                  <TableRow className="border-border hover:bg-secondary/40">
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      Carrier Tier
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      Typical Airlines
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      Baggage Allowance
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-3 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      Meals &amp; 5L Zamzam
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                    >
-                      Group PNR Rules
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {baggageGuide.rows.map((row) => (
-                    <TableRow
-                      key={row.tier}
-                      className="border-border hover:bg-secondary/40"
-                    >
-                      <TableCell className="px-4 py-3.5 align-top whitespace-normal">
-                        <div className="flex flex-col items-start gap-1.5">
-                          <span className="text-xs font-bold text-primary sm:text-sm">
-                            {row.tier}
-                          </span>
-                          {row.badgeTone === "success" ? (
-                            <Badge className="h-auto bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success">
-                              {row.badgeLabel}
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="h-auto border-gold-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-gold-text"
-                            >
-                              {row.badgeLabel}
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-3 py-3.5 align-top text-xs font-semibold whitespace-normal text-foreground">
-                        {row.carriers}
-                      </TableCell>
-                      <TableCell className="px-3 py-3.5 align-top text-xs whitespace-normal tabular-nums">
-                        <span className="block font-bold text-primary">
-                          {row.checkedBaggage}
+              <ResponsiveTableHeader className="bg-secondary/40">
+                <ResponsiveTableRow className="border-border hover:bg-secondary/40">
+                  <ResponsiveTableHead>Carrier Tier</ResponsiveTableHead>
+                  <ResponsiveTableHead className="md:px-3">
+                    Typical Airlines
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="md:px-3">
+                    Baggage Allowance
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="md:px-3">
+                    Meals &amp; 5L Zamzam
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead>Group PNR Rules</ResponsiveTableHead>
+                </ResponsiveTableRow>
+              </ResponsiveTableHeader>
+              <ResponsiveTableBody>
+                {baggageGuide.rows.map((row) => (
+                  <ResponsiveTableRow
+                    key={row.tier}
+                    className="border-border hover:bg-secondary/40"
+                  >
+                    <ResponsiveDataCell isRowHeader>
+                      <div className="flex flex-col items-start gap-1.5">
+                        <span className="text-sm font-bold text-primary">
+                          {row.tier}
                         </span>
-                        <span className="block text-muted-foreground">
-                          + {row.cabinBaggage}
-                        </span>
-                      </TableCell>
-                      <TableCell className="px-3 py-3.5 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
-                        {row.mealsAndZamzam}
-                      </TableCell>
-                      <TableCell className="px-4 py-3.5 align-top text-xs whitespace-normal text-muted-foreground tabular-nums">
-                        {row.pnrRule}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        {row.badgeTone === "success" ? (
+                          <Badge className="h-auto bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success">
+                            {row.badgeLabel}
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="h-auto border-gold-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-gold-text"
+                          >
+                            {row.badgeLabel}
+                          </Badge>
+                        )}
+                      </div>
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Typical Airlines"
+                      mobileLayout="stacked"
+                      className="md:px-3"
+                      valueClassName="text-xs font-semibold text-foreground"
+                    >
+                      {row.carriers}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Baggage Allowance"
+                      mobileLayout="stacked"
+                      className="md:px-3"
+                      valueClassName="font-mono text-xs tabular-nums"
+                    >
+                      <span className="block font-bold text-primary">
+                        {row.checkedBaggage}
+                      </span>
+                      <span className="block text-muted-foreground">
+                        + {row.cabinBaggage}
+                      </span>
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Meals & 5L Zamzam"
+                      mobileLayout="stacked"
+                      className="md:px-3"
+                      valueClassName="text-xs leading-relaxed text-muted-foreground"
+                    >
+                      {row.mealsAndZamzam}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Group PNR Rules"
+                      mobileLayout="stacked"
+                      valueClassName="font-mono text-xs text-muted-foreground tabular-nums"
+                    >
+                      {row.pnrRule}
+                    </ResponsiveDataCell>
+                  </ResponsiveTableRow>
+                ))}
+              </ResponsiveTableBody>
+            </ResponsiveDataTable>
           </Card>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-surface p-5">
               <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                   <CalendarRange
-                    className="size-4 shrink-0 text-gold-text"
+                    className="mt-1 size-4 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
                   <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
@@ -956,9 +969,9 @@ export default async function GroupTicketCorridorPage({
             </div>
 
             <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2">
                 <ShieldCheck
-                  className="size-4 shrink-0 text-gold-text"
+                  className="mt-1 size-4 shrink-0 text-gold-text"
                   aria-hidden="true"
                 />
                 <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
@@ -977,8 +990,11 @@ export default async function GroupTicketCorridorPage({
           aria-labelledby="corridor-faq-heading"
           className="flex flex-col gap-5"
         >
-          <div className="flex items-center gap-2">
-            <HelpCircle className="size-5 text-gold-text" aria-hidden="true" />
+          <div className="flex items-start gap-2">
+            <HelpCircle
+              className="mt-1 size-5 shrink-0 text-gold-text"
+              aria-hidden="true"
+            />
             <h2
               id="corridor-faq-heading"
               className="text-2xl font-bold tracking-[-0.02em] text-primary"

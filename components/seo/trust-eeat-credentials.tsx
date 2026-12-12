@@ -112,9 +112,9 @@ export function TrustEeatCredentials({
 
       {company.ibanVerified && company.officialIban && company.accountTitle ? (
         <div className="flex flex-col gap-2 border-t border-border pt-5 text-xs text-primary sm:text-sm">
-          <div className="flex items-center gap-2 font-bold">
+          <div className="flex items-start gap-2 font-bold">
             <FileCheck2
-              className="size-4 shrink-0 text-primary"
+              className="mt-1 size-4 shrink-0 text-primary"
               aria-hidden="true"
             />
             <span>Verified Corporate Settlement Account</span>
@@ -130,7 +130,7 @@ export function TrustEeatCredentials({
             ) : null}
             <span>
               <strong>IBAN:</strong>{" "}
-              <code className="font-mono font-semibold tabular-nums">
+              <code className="font-mono font-semibold break-all tabular-nums sm:break-normal">
                 {company.officialIban}
               </code>
             </span>

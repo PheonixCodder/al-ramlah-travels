@@ -16,16 +16,15 @@ import { ArabicText } from "@/components/public/arabic-text"
 import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
-import { Badge } from "@/components/ui/badge"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
+import { Badge } from "@/components/ui/badge"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -245,50 +244,56 @@ export function GuideArticleView({
                   </div>
 
                   {section.table ? (
-                    <div
-                      tabIndex={0}
-                      className="mt-2 overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    <ResponsiveDataTable
+                      containerClassName="mt-2 overflow-hidden rounded-xl border border-border"
+                      className="md:min-w-[620px]"
+                      caption={section.table.caption}
                     >
-                      <Table className="min-w-[620px] text-left text-xs sm:text-sm">
-                        <TableCaption className="sr-only">
-                          {section.table.caption}
-                        </TableCaption>
-                        <TableHeader className="bg-secondary/75">
-                          <TableRow className="border-border hover:bg-secondary/75">
-                            {section.table.columns.map((col) => (
-                              <TableHead
-                                key={col}
-                                scope="col"
-                                className="h-auto px-4 py-3 text-xs font-bold whitespace-normal text-primary"
-                              >
-                                {col}
-                              </TableHead>
-                            ))}
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody className="tabular-nums">
-                          {section.table.rows.map((row) => (
-                            <TableRow
-                              key={row[0]}
-                              className="border-border align-top hover:bg-secondary/35"
+                      <ResponsiveTableHeader className="bg-secondary/75">
+                        <ResponsiveTableRow className="border-border hover:bg-secondary/75">
+                          {section.table.columns.map((col) => (
+                            <ResponsiveTableHead
+                              key={col}
+                              className="text-xs font-bold"
                             >
-                              {row.map((cell, cellIdx) => (
-                                <TableCell
-                                  key={`${row[0]}-${cellIdx}`}
-                                  className={
-                                    cellIdx === 0
-                                      ? "px-4 py-3.5 align-top font-semibold whitespace-normal text-primary"
-                                      : "px-4 py-3.5 align-top leading-relaxed whitespace-normal text-foreground"
-                                  }
-                                >
-                                  {cell}
-                                </TableCell>
-                              ))}
-                            </TableRow>
+                              {col}
+                            </ResponsiveTableHead>
                           ))}
-                        </TableBody>
-                      </Table>
-                    </div>
+                        </ResponsiveTableRow>
+                      </ResponsiveTableHeader>
+                      <ResponsiveTableBody
+                        mobileInitialRows={8}
+                        mobileItemLabel="entries"
+                        className="tabular-nums"
+                      >
+                        {section.table.rows.map((row) => (
+                          <ResponsiveTableRow
+                            key={row[0]}
+                            className="border-border align-top hover:bg-secondary/35"
+                          >
+                            {row.map((cell, cellIdx) => (
+                              <ResponsiveDataCell
+                                key={`${row[0]}-${cellIdx}`}
+                                isRowHeader={cellIdx === 0}
+                                label={
+                                  cellIdx > 0
+                                    ? section.table?.columns[cellIdx]
+                                    : undefined
+                                }
+                                mobileLayout="stacked"
+                                valueClassName={
+                                  cellIdx > 0
+                                    ? "text-xs leading-relaxed text-foreground sm:text-sm"
+                                    : undefined
+                                }
+                              >
+                                {cell}
+                              </ResponsiveDataCell>
+                            ))}
+                          </ResponsiveTableRow>
+                        ))}
+                      </ResponsiveTableBody>
+                    </ResponsiveDataTable>
                   ) : null}
 
                   {section.checklist && section.checklist.length > 0 ? (
@@ -440,7 +445,7 @@ export function GuideArticleView({
                 </h2>
                 <Badge
                   variant="secondary"
-                  className="h-auto rounded-md px-2 py-0.5 text-xs font-semibold text-gold-text"
+                  className="h-auto shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-gold-text"
                 >
                   Live Catalog
                 </Badge>
@@ -451,7 +456,7 @@ export function GuideArticleView({
                   <dt className="text-muted-foreground">
                     Lahore (LHE) Lowest Package
                   </dt>
-                  <dd className="font-mono font-bold text-primary tabular-nums">
+                  <dd className="shrink-0 text-right font-mono font-bold text-primary tabular-nums">
                     {rateSnapshot.lahoreLowestPackagePkr &&
                     rateSnapshot.lahoreLowestPackagePkr > 0
                       ? formatPkr(rateSnapshot.lahoreLowestPackagePkr)
@@ -465,7 +470,7 @@ export function GuideArticleView({
                     <dt className="text-muted-foreground">
                       15-Day Lahore Batch Floor
                     </dt>
-                    <dd className="font-mono font-bold text-primary tabular-nums">
+                    <dd className="shrink-0 text-right font-mono font-bold text-primary tabular-nums">
                       {formatPkr(rateSnapshot.lahore15DayLowestPkr)}
                     </dd>
                   </div>
@@ -477,7 +482,7 @@ export function GuideArticleView({
                     <dt className="text-muted-foreground">
                       21-Day Lahore Batch Floor
                     </dt>
-                    <dd className="font-mono font-bold text-primary tabular-nums">
+                    <dd className="shrink-0 text-right font-mono font-bold text-primary tabular-nums">
                       {formatPkr(rateSnapshot.lahore21DayLowestPkr)}
                     </dd>
                   </div>
@@ -487,7 +492,7 @@ export function GuideArticleView({
                   <dt className="text-muted-foreground">
                     Visa-Only (&lt;= 30d KSA)
                   </dt>
-                  <dd className="font-mono font-bold text-primary tabular-nums">
+                  <dd className="shrink-0 text-right font-mono font-bold text-primary tabular-nums">
                     {rateSnapshot.shortTermVisaPkr &&
                     rateSnapshot.shortTermVisaPkr > 0
                       ? formatPkr(rateSnapshot.shortTermVisaPkr)
@@ -499,7 +504,7 @@ export function GuideArticleView({
                   <dt className="text-muted-foreground">
                     Visa-Only (31 to 90d KSA)
                   </dt>
-                  <dd className="font-mono font-bold text-primary tabular-nums">
+                  <dd className="shrink-0 text-right font-mono font-bold text-primary tabular-nums">
                     {rateSnapshot.longTermVisaPkr &&
                     rateSnapshot.longTermVisaPkr > 0
                       ? formatPkr(rateSnapshot.longTermVisaPkr)
@@ -511,7 +516,7 @@ export function GuideArticleView({
                   <dt className="text-muted-foreground">
                     Active LHE Schedules
                   </dt>
-                  <dd className="font-semibold text-foreground tabular-nums">
+                  <dd className="shrink-0 text-right font-semibold text-foreground tabular-nums">
                     <span className="font-mono">
                       {rateSnapshot.lahoreUpcomingFlightsCount}
                     </span>{" "}
@@ -526,7 +531,10 @@ export function GuideArticleView({
                   className="inline-flex min-h-9 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   <span>Check 15-Day Lahore Departures</span>
-                  <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+                  <ArrowRight
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
                 </Link>
                 <Link
                   href="/custom-umrah"

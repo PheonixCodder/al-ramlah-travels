@@ -201,7 +201,7 @@ export function PublicFooter({
         className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-35"
       />
 
-      <div className="relative mx-auto max-w-7xl px-4 pt-16 pb-12 sm:px-6 lg:px-8">
+      <div className="relative mx-auto max-w-7xl px-4 pt-12 pb-6 sm:px-6 sm:pt-16 sm:pb-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 border-b border-white/15 pb-12 md:grid-cols-2 lg:grid-cols-4 lg:gap-8">
           {/* Column 1: Unboxed Entity Lockup & Verified Askari 10 NAP */}
           <div className="flex flex-col gap-4">
@@ -381,7 +381,9 @@ export function PublicFooter({
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      rel={item.href.startsWith("/track") ? "nofollow" : undefined}
+                      rel={
+                        item.href.startsWith("/track") ? "nofollow" : undefined
+                      }
                       className="group inline-flex min-h-6 items-center gap-1 rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                     >
                       <span>{item.label}</span>
@@ -463,13 +465,13 @@ export function PublicFooter({
         </div>
 
         {/* Bottom Bar: Copyright & Canonical Legal Routes */}
-        <div className="flex flex-col items-center justify-between gap-4 pt-6 text-xs text-white/75 sm:flex-row">
+        <div className="flex flex-col items-center justify-between gap-4 pt-6 pb-16 text-center text-xs text-white/75 sm:flex-row sm:pb-6 sm:text-left">
           <div>
             &copy; {currentYear} {resolvedLegalName}. All rights reserved.
           </div>
           <nav
             aria-label="Legal policies"
-            className="flex flex-wrap items-center gap-x-5 gap-y-2"
+            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-end"
           >
             {POLICY_LINKS.map((item) => (
               <Link

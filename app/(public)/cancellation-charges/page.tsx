@@ -8,14 +8,13 @@ import {
   type LegalSectionAnchor,
 } from "@/components/seo/legal-document-shell"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { toTelHref } from "@/lib/company-info"
 import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
@@ -106,9 +105,9 @@ export default async function CancellationChargesPage() {
           id="cost-components"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <Calculator
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
@@ -168,119 +167,175 @@ export default async function CancellationChargesPage() {
             every component booked through {legalEntityName}:
           </p>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <ResponsiveDataTable
+            caption="Service-by-service cancellation charges and date change rules"
+            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
           >
-            <Table className="text-left text-xs sm:text-sm">
-              <TableCaption className="sr-only">
-                Service-by-service cancellation charges and date change rules
-              </TableCaption>
-              <TableHeader className="bg-secondary/75">
-                <TableRow className="border-border hover:bg-secondary/75">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
+            <ResponsiveTableHeader className="bg-secondary/75">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead>Booking Component</ResponsiveTableHead>
+                <ResponsiveTableHead>Cancellation Charge</ResponsiveTableHead>
+                <ResponsiveTableHead>
+                  Date Change / Re-Issuance Rule
+                </ResponsiveTableHead>
+              </tr>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground tabular-nums">
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Unpaid / Soft-Submitted{" "}
+                  <code className="font-mono text-xs text-primary">
+                    ART-...
+                  </code>{" "}
+                  Quotations
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Cancellation Charge"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="font-mono font-semibold text-primary tabular-nums"
+                >
+                  PKR 0
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Date Change / Re-Issuance Rule"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Expires automatically after{" "}
+                  <code className="font-mono text-xs text-primary">
+                    validUntil
+                  </code>
+                  ; revise dates freely at no cost prior to deposit.
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Individual Commercial GDS Air Tickets
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Cancellation Charge"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Airline IATA fare penalty + non-refundable taxes +{" "}
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
+                    PKR 5,000
+                  </span>{" "}
+                  per passenger, per ticket
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Date Change / Re-Issuance Rule"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Airline date-change fee + cabin/fare difference +{" "}
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
+                    PKR 5,000
+                  </span>{" "}
+                  re-issuance fee per passenger, per ticket
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Confirmed Group Block Tickets (
+                  <Link
+                    href="/group-tickets"
+                    className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
                   >
-                    Booking Component
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Cancellation Charge
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Date Change / Re-Issuance Rule
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-muted-foreground tabular-nums">
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Unpaid / Soft-Submitted{" "}
-                    <code className="font-mono text-xs text-primary">
-                      ART-...
-                    </code>{" "}
-                    Quotations
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-primary">
+                    /group-tickets
+                  </Link>{" "}
+                  &amp; Group Umrah PNRs)
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Cancellation Charge"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% non-refundable once named or ticketed
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Date Change / Re-Issuance Rule"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Date-locked, non-reroutable, and non-transferable to another
+                  passenger
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Saudi Umrah / Hajj e-Visas
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Cancellation Charge"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
                     PKR 0
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Expires automatically after{" "}
-                    <code className="font-mono text-xs text-primary">
-                      validUntil
-                    </code>
-                    ; revise dates freely at no cost prior to deposit.
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Individual Commercial GDS Air Tickets
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Airline IATA fare penalty + non-refundable taxes + PKR 5,000
-                    per passenger, per ticket
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Airline date-change fee + cabin/fare difference + PKR 5,000
-                    re-issuance fee per passenger, per ticket
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Confirmed Group Block Tickets (
-                    <Link
-                      href="/group-tickets"
-                      className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                    >
-                      /group-tickets
-                    </Link>{" "}
-                    &amp; Group Umrah PNRs)
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% non-refundable once named or ticketed
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Date-locked, non-reroutable, and non-transferable to another
-                    passenger
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Saudi Umrah / Hajj e-Visas
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    PKR 0 before MOFA/Nusuk portal submission; 100%
-                    non-refundable once transmitted
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Cannot be amended or transferred once a MOFA number is
-                    generated
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Haramain Hotels &amp; Private KSA Ground Transport
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Standard season: 10% retention at 30+ days; 50% hotel / 20%
-                    transport at 15 to 29 days; 100% hotel / 50% transport at 7
-                    to 14 days; 100% under 7 days or Peak Ramadan &amp; Zil-Hajj
-                    blackouts
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Subject to Saudi hotel room availability, seasonal rate
-                    difference, and fleet schedule approval
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
+                  </span>{" "}
+                  before MOFA/Nusuk portal submission; 100% non-refundable once
+                  transmitted
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Date Change / Re-Issuance Rule"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Cannot be amended or transferred once a MOFA number is
+                  generated
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Haramain Hotels &amp; Private KSA Ground Transport
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Cancellation Charge"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Standard season: 10% retention at 30+ days; 50% hotel / 20%
+                  transport at 15 to 29 days; 100% hotel / 50% transport at 7 to
+                  14 days; 100% under 7 days or Peak Ramadan &amp; Zil-Hajj
+                  blackouts
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Date Change / Re-Issuance Rule"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Subject to Saudi hotel room availability, seasonal rate
+                  difference, and fleet schedule approval
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
         </section>
 
         {/* 3. Zero Cancellation Waivers */}
@@ -328,9 +383,9 @@ export default async function CancellationChargesPage() {
           id="worked-pkr-examples"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <ReceiptText
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">

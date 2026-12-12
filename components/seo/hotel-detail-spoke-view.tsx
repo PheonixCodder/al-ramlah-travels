@@ -24,17 +24,16 @@ import {
   formatMealPlansSummary,
   formatRoomTypesSummary,
 } from "@/components/seo/guides-hotels-data"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -452,8 +451,8 @@ export function HotelDetailSpokeView({
             <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
               Standalone hotel inventory updates continuously with Nusuk Masar
               room blocks. Launch the Custom Umrah Builder prefilled with{" "}
-              {displayName} to pair your preferred room occupancy, direct flights
-              from Pakistan, Saudi e-visa, and Haramain transfers.
+              {displayName} to pair your preferred room occupancy, direct
+              flights from Pakistan, Saudi e-visa, and Haramain transfers.
             </p>
             <div className="rounded-xl border border-gold-border bg-secondary/65 p-3.5 text-xs">
               <p className="font-semibold text-primary">
@@ -509,116 +508,116 @@ export function HotelDetailSpokeView({
             </div>
 
             {data.matchingPackages.length > 0 ? (
-              <div
-                tabIndex={0}
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <ResponsiveDataTable
+                caption={`Active Umrah packages featuring ${displayName} in ${cityLabel}`}
               >
-                <Table className="min-w-[720px] text-left text-xs sm:text-sm">
-                  <TableCaption className="sr-only">
-                    Active Umrah packages featuring {displayName} in {cityLabel}
-                  </TableCaption>
-                  <TableHeader className="bg-surface">
-                    <TableRow className="border-border hover:bg-surface">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-5 py-3.5 font-bold text-primary"
+                <ResponsiveTableHeader className="bg-surface">
+                  <ResponsiveTableRow className="border-border hover:bg-surface">
+                    <ResponsiveTableHead className="md:px-5 md:py-3.5">
+                      Umrah Package
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:py-3.5">
+                      Duration &amp; Split
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:py-3.5">
+                      Gateways &amp; Airline
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead align="right" className="md:py-3.5">
+                      Quad PKR Fare
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead
+                      align="right"
+                      className="md:px-5 md:py-3.5"
+                    >
+                      Details
+                    </ResponsiveTableHead>
+                  </ResponsiveTableRow>
+                </ResponsiveTableHeader>
+                <ResponsiveTableBody>
+                  {data.matchingPackages.map((pkg) => {
+                    const displayFare = pkg.quadPricePkr ?? pkg.lowestPricePkr
+                    return (
+                      <ResponsiveTableRow
+                        key={pkg.id}
+                        className="border-border hover:bg-secondary/40"
                       >
-                        Umrah Package
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 font-bold text-primary"
-                      >
-                        Duration &amp; Split
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 font-bold text-primary"
-                      >
-                        Gateways &amp; Airline
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 text-right font-bold text-primary"
-                      >
-                        Quad PKR Fare
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-5 py-3.5 text-right font-bold text-primary"
-                      >
-                        Details
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.matchingPackages.map((pkg) => {
-                      const displayFare =
-                        pkg.quadPricePkr ?? pkg.lowestPricePkr
-                      return (
-                        <TableRow
-                          key={pkg.id}
-                          className="border-border hover:bg-secondary/40"
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="md:px-5 md:py-4"
                         >
-                          <TableCell className="px-5 py-4 align-top">
-                            <div className="flex flex-col gap-1">
-                              <Link
-                                href={`/umrah-packages/${pkg.slug}`}
-                                className="font-bold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                              >
-                                {pkg.title}
-                              </Link>
-                              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                                <span>{pkg.tierLabel}</span>
-                                {pkg.matchedOptionLabel ? (
-                                  <span>({pkg.matchedOptionLabel})</span>
-                                ) : null}
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="px-4 py-4 align-top text-xs text-foreground tabular-nums">
-                            <div>{pkg.durationDays} Days</div>
-                            <div className="text-muted-foreground">
-                              {pkg.makkahNights}N Makkah + {pkg.madinahNights}N
-                              Madinah
-                            </div>
-                          </TableCell>
-                          <TableCell className="px-4 py-4 align-top text-xs text-muted-foreground">
-                            <div className="font-semibold text-foreground">
-                              {pkg.airlineName ??
-                                (pkg.packageMode === "land_only"
-                                  ? "Land Package"
-                                  : "Scheduled Carrier")}
-                            </div>
-                            <div className="font-mono tabular-nums">
-                              {pkg.gatewayCodes.length > 0
-                                ? pkg.gatewayCodes.join(", ")
-                                : "All Gateways"}
-                            </div>
-                          </TableCell>
-                          <TableCell className="px-4 py-4 text-right align-top font-mono font-bold text-primary tabular-nums">
-                            {displayFare !== null && displayFare > 0
-                              ? formatPkr(displayFare)
-                              : "On Request"}
-                          </TableCell>
-                          <TableCell className="px-5 py-4 text-right align-top">
+                          <div className="flex flex-col gap-1">
                             <Link
                               href={`/umrah-packages/${pkg.slug}`}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border bg-secondary px-3 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                              className="font-bold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
-                              <span>View Package</span>
-                              <ArrowRight
-                                className="size-3"
-                                aria-hidden="true"
-                              />
+                              {pkg.title}
                             </Link>
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                              <span>{pkg.tierLabel}</span>
+                              {pkg.matchedOptionLabel ? (
+                                <span>({pkg.matchedOptionLabel})</span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Duration & Split"
+                          mobileLayout="inline"
+                          className="md:py-4"
+                          valueClassName="font-mono text-xs text-foreground tabular-nums"
+                        >
+                          <div>{pkg.durationDays} Days</div>
+                          <div className="text-muted-foreground">
+                            {pkg.makkahNights}N Makkah + {pkg.madinahNights}N
+                            Madinah
+                          </div>
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Gateways & Airline"
+                          mobileLayout="inline"
+                          className="md:py-4"
+                          valueClassName="text-xs text-muted-foreground"
+                        >
+                          <div className="font-semibold text-foreground">
+                            {pkg.airlineName ??
+                              (pkg.packageMode === "land_only"
+                                ? "Land Package"
+                                : "Scheduled Carrier")}
+                          </div>
+                          <div className="font-mono tabular-nums">
+                            {pkg.gatewayCodes.length > 0
+                              ? pkg.gatewayCodes.join(", ")
+                              : "All Gateways"}
+                          </div>
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Quad PKR Fare"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:py-4"
+                          valueClassName="font-mono font-bold text-primary tabular-nums"
+                        >
+                          {displayFare !== null && displayFare > 0
+                            ? formatPkr(displayFare)
+                            : "On Request"}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          align="right"
+                          className="pt-1 md:px-5 md:py-4"
+                        >
+                          <Link
+                            href={`/umrah-packages/${pkg.slug}`}
+                            className="inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none md:min-h-8 md:w-auto md:rounded-lg md:py-1"
+                          >
+                            <span>View Package</span>
+                            <ArrowRight className="size-3" aria-hidden="true" />
+                          </Link>
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )
+                  })}
+                </ResponsiveTableBody>
+              </ResponsiveDataTable>
             ) : (
               <div className="flex flex-col gap-3 p-6 text-sm text-muted-foreground">
                 <p>
@@ -645,9 +644,9 @@ export function HotelDetailSpokeView({
         {/* Section 3: Hotel FAQs (1:1 Parity with FAQPage JSON-LD) */}
         <section aria-labelledby="hotel-faq-heading">
           <Card className="gap-5 rounded-2xl border border-border p-6 shadow-2xs ring-0 sm:p-8">
-            <div className="flex items-center gap-2">
+            <div className="flex items-start gap-2">
               <HelpCircle
-                className="size-5 shrink-0 text-gold-text"
+                className="mt-1 size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
               <h2
@@ -685,7 +684,8 @@ export function HotelDetailSpokeView({
                   More {cityLabel} Hotels Near {data.sacredMosqueName}
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Al Ramlah Travels (<ArabicText>{BRAND_ARABIC_NAME}</ArabicText>
+                  Al Ramlah Travels (
+                  <ArabicText>{BRAND_ARABIC_NAME}</ArabicText>
                   ), Askari 10, Lahore Cantt. Desk lines:{" "}
                   <a
                     href={toTelHref(primaryWhatsapp)}
@@ -776,10 +776,7 @@ export function HotelDetailSpokeView({
                 href="/contact"
                 className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
-                <Phone
-                  className="size-3.5 text-gold-text"
-                  aria-hidden="true"
-                />
+                <Phone className="size-3.5 text-gold-text" aria-hidden="true" />
                 <span>Contact Lahore Desk</span>
               </Link>
             </nav>

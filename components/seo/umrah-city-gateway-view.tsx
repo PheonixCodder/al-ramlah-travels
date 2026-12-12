@@ -11,20 +11,19 @@ import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
 import { formatPkr } from "@/components/public/public-utils"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
 import { UMRAH_CITY_GATEWAY_PROFILES } from "@/components/seo/umrah-city-gateway-data"
 import { Badge } from "@/components/ui/badge"
 import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { Card, CardHeader } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   formatPkPhoneDisplay,
   toTelHref,
@@ -362,13 +361,13 @@ export function UmrahCityGatewayView({
 
           <div
             aria-label={`${gateway.cityName} Umrah corridor key figures`}
-            className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
+            className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4"
           >
-            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+            <Card className="min-w-0 gap-1 rounded-2xl border border-border px-3.5 py-4 shadow-2xs ring-0 sm:px-4">
               <span className="text-xs font-semibold text-muted-foreground">
                 Lowest Package Fare
               </span>
-              <span className="text-xl font-bold text-primary tabular-nums">
+              <span className="font-mono text-base font-bold text-primary tabular-nums sm:text-xl">
                 {stats.lowestPackagePkr !== null && stats.lowestPackagePkr > 0
                   ? formatPkr(stats.lowestPackagePkr)
                   : "On Request"}
@@ -378,11 +377,11 @@ export function UmrahCityGatewayView({
               </span>
             </Card>
 
-            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+            <Card className="min-w-0 gap-1 rounded-2xl border border-border px-3.5 py-4 shadow-2xs ring-0 sm:px-4">
               <span className="text-xs font-semibold text-muted-foreground">
                 Upcoming Flights
               </span>
-              <span className="text-xl font-bold text-foreground tabular-nums">
+              <span className="font-mono text-base font-bold text-foreground tabular-nums sm:text-xl">
                 {stats.upcomingFlightsCount}
               </span>
               <span className="text-xs text-muted-foreground">
@@ -390,11 +389,11 @@ export function UmrahCityGatewayView({
               </span>
             </Card>
 
-            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+            <Card className="min-w-0 gap-1 rounded-2xl border border-border px-3.5 py-4 shadow-2xs ring-0 sm:px-4">
               <span className="text-xs font-semibold text-muted-foreground">
                 Hotel Combinations
               </span>
-              <span className="text-xl font-bold text-foreground tabular-nums">
+              <span className="font-mono text-base font-bold text-foreground tabular-nums sm:text-xl">
                 {stats.totalCombinationsCount.toLocaleString()}
               </span>
               <span className="text-xs text-muted-foreground">
@@ -402,11 +401,11 @@ export function UmrahCityGatewayView({
               </span>
             </Card>
 
-            <Card className="gap-1 rounded-2xl border border-border px-4 py-4 shadow-2xs ring-0">
+            <Card className="min-w-0 gap-1 rounded-2xl border border-border px-3.5 py-4 shadow-2xs ring-0 sm:px-4">
               <span className="text-xs font-semibold text-muted-foreground">
                 Closest Haram Stay
               </span>
-              <span className="text-xl font-bold text-foreground tabular-nums">
+              <span className="font-mono text-base font-bold text-foreground tabular-nums sm:text-xl">
                 {stats.closestHaramMeters !== null
                   ? `${stats.closestHaramMeters} m`
                   : "Courtyard"}
@@ -485,7 +484,7 @@ export function UmrahCityGatewayView({
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Left: Price by Departure Date */}
-            <Card className="gap-0 rounded-2xl border border-border py-0 shadow-2xs ring-0">
+            <Card className="min-w-0 gap-0 rounded-2xl border border-border py-0 shadow-2xs ring-0">
               <CardHeader className="border-b border-border px-5 py-4">
                 <h3 className="text-base font-bold text-foreground">
                   Umrah Package Price by Departure Date
@@ -497,70 +496,72 @@ export function UmrahCityGatewayView({
               </CardHeader>
 
               {priceByDate.length > 0 ? (
-                <div
-                  tabIndex={0}
-                  className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                <ResponsiveDataTable
+                  caption={`Umrah package price by departure date from ${gateway.cityName}`}
                 >
-                  <Table className="text-left text-xs sm:text-sm">
-                    <TableCaption className="sr-only">
-                      Umrah package price by departure date from{" "}
-                      {gateway.cityName}
-                    </TableCaption>
-                    <TableHeader className="bg-secondary">
-                      <TableRow className="border-border hover:bg-secondary">
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
+                  <ResponsiveTableHeader>
+                    <ResponsiveTableRow className="border-border hover:bg-secondary">
+                      <ResponsiveTableHead className="md:py-2.5">
+                        Departure Date
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead className="md:px-3 md:py-2.5">
+                        Flights / Seats
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead align="right" className="md:py-2.5">
+                        Lowest Fare
+                      </ResponsiveTableHead>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody
+                    mobileInitialRows={8}
+                    mobileItemLabel="departure dates"
+                    className="text-foreground"
+                  >
+                    {priceByDate.slice(0, 12).map((row) => (
+                      <ResponsiveTableRow
+                        key={row.date}
+                        className="border-border hover:bg-secondary/40"
+                      >
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-mono tabular-nums md:py-3"
                         >
-                          Departure Date
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-3 py-2.5 font-bold whitespace-normal text-primary"
+                          {formatCorridorDate(row.date)}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Flights / Seats"
+                          mobileLayout="inline"
+                          className="md:px-3 md:py-3"
+                          valueClassName="text-xs text-muted-foreground tabular-nums"
                         >
-                          Flights / Seats
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 text-right font-bold whitespace-normal text-primary"
+                          <span className="font-mono font-semibold text-foreground">
+                            {row.flightsCount}
+                          </span>{" "}
+                          flight{row.flightsCount === 1 ? "" : "s"} (
+                          <span className="font-mono">{row.seatsCount}</span>{" "}
+                          seats)
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Lowest Fare"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:py-3"
                         >
-                          Lowest Fare
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody className="text-foreground">
-                      {priceByDate.slice(0, 12).map((row) => (
-                        <TableRow
-                          key={row.date}
-                          className="border-border hover:bg-secondary/40"
-                        >
-                          <TableCell className="px-4 py-3 text-xs font-semibold whitespace-normal tabular-nums">
-                            {formatCorridorDate(row.date)}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground tabular-nums">
-                            <span className="font-semibold text-foreground">
-                              {row.flightsCount}
-                            </span>{" "}
-                            flight{row.flightsCount === 1 ? "" : "s"} (
-                            <span>{row.seatsCount}</span> seats)
-                          </TableCell>
-                          <TableCell className="px-4 py-3 text-right whitespace-normal">
-                            <div className="inline-flex items-center justify-end gap-2">
-                              {row.isCheapest ? (
-                                <Badge className="h-auto bg-status-success-bg px-2 py-0.5 text-xs font-bold text-status-success">
-                                  Cheapest
-                                </Badge>
-                              ) : null}
-                              <span className="font-bold text-primary tabular-nums">
-                                {formatPkr(row.lowestPackagePkr)}
-                              </span>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                            {row.isCheapest ? (
+                              <Badge className="h-auto bg-status-success-bg px-2 py-0.5 text-xs font-bold text-status-success">
+                                Cheapest
+                              </Badge>
+                            ) : null}
+                            <span className="font-mono font-bold text-primary tabular-nums">
+                              {formatPkr(row.lowestPackagePkr)}
+                            </span>
+                          </div>
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    ))}
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
               ) : (
                 <div className="p-6 text-xs text-muted-foreground">
                   Upcoming {gateway.airportCode} seasonal date tables publish
@@ -570,7 +571,7 @@ export function UmrahCityGatewayView({
             </Card>
 
             {/* Right: Packages by Airline */}
-            <Card className="gap-0 rounded-2xl border border-border py-0 shadow-2xs ring-0">
+            <Card className="min-w-0 gap-0 rounded-2xl border border-border py-0 shadow-2xs ring-0">
               <CardHeader className="border-b border-border px-5 py-4">
                 <h3 className="text-base font-bold text-foreground">
                   Umrah Packages by Airline
@@ -582,77 +583,75 @@ export function UmrahCityGatewayView({
               </CardHeader>
 
               {priceByAirline.length > 0 ? (
-                <div
-                  tabIndex={0}
-                  className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                <ResponsiveDataTable
+                  caption={`Umrah packages by airline departing ${gateway.cityName}`}
                 >
-                  <Table className="text-left text-xs sm:text-sm">
-                    <TableCaption className="sr-only">
-                      Umrah packages by airline departing {gateway.cityName}
-                    </TableCaption>
-                    <TableHeader className="bg-secondary">
-                      <TableRow className="border-border hover:bg-secondary">
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
+                  <ResponsiveTableHeader>
+                    <ResponsiveTableRow className="border-border hover:bg-secondary">
+                      <ResponsiveTableHead className="md:py-2.5">
+                        Airline
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead className="md:px-3 md:py-2.5">
+                        Durations
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead align="right" className="md:py-2.5">
+                        Starting From
+                      </ResponsiveTableHead>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody className="text-foreground">
+                    {priceByAirline.map((row) => {
+                      const shortAirline = formatAirlineShortName(
+                        row.airlineName,
+                        row.airlineIata
+                      )
+                      return (
+                        <ResponsiveTableRow
+                          key={`${row.airlineName}-${row.airlineIata ?? ""}`}
+                          className="border-border hover:bg-secondary/40"
                         >
-                          Airline
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-3 py-2.5 font-bold whitespace-normal text-primary"
-                        >
-                          Durations
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 text-right font-bold whitespace-normal text-primary"
-                        >
-                          Starting From
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody className="text-foreground">
-                      {priceByAirline.map((row) => {
-                        const shortAirline = formatAirlineShortName(
-                          row.airlineName,
-                          row.airlineIata
-                        )
-                        return (
-                          <TableRow
-                            key={`${row.airlineName}-${row.airlineIata ?? ""}`}
-                            className="border-border hover:bg-secondary/40"
-                          >
-                            <TableCell className="px-4 py-3 whitespace-normal">
-                              <div className="flex items-center gap-2.5">
-                                <AirlineLogo
-                                  iataCode={row.airlineIata}
-                                  airlineName={shortAirline}
-                                  size="sm"
-                                />
-                                <div>
-                                  <span className="block text-xs font-semibold text-foreground">
-                                    {shortAirline}
-                                  </span>
-                                  <span className="text-xs text-muted-foreground tabular-nums">
-                                    {row.flightsCount} flight
-                                    {row.flightsCount === 1 ? "" : "s"}
-                                  </span>
-                                </div>
+                          <ResponsiveDataCell isRowHeader className="md:py-3">
+                            <div className="flex items-center gap-2.5">
+                              <AirlineLogo
+                                iataCode={row.airlineIata}
+                                airlineName={shortAirline}
+                                size="sm"
+                              />
+                              <div>
+                                <span className="block text-xs font-semibold text-foreground">
+                                  {shortAirline}
+                                </span>
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                  <span className="font-mono">
+                                    {row.flightsCount}
+                                  </span>{" "}
+                                  flight{row.flightsCount === 1 ? "" : "s"}
+                                </span>
                               </div>
-                            </TableCell>
-                            <TableCell className="px-3 py-3 text-xs whitespace-normal text-muted-foreground tabular-nums">
-                              {row.durations.map((d) => `${d}D`).join(", ")}
-                            </TableCell>
-                            <TableCell className="px-4 py-3 text-right font-bold text-primary tabular-nums">
-                              {formatPkr(row.lowestPackagePkr)}
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
+                            </div>
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Durations"
+                            mobileLayout="inline"
+                            className="md:px-3 md:py-3"
+                            valueClassName="font-mono text-xs text-muted-foreground tabular-nums"
+                          >
+                            {row.durations.map((d) => `${d}D`).join(", ")}
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Starting From"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:py-3"
+                            valueClassName="font-mono font-bold text-primary tabular-nums"
+                          >
+                            {formatPkr(row.lowestPackagePkr)}
+                          </ResponsiveDataCell>
+                        </ResponsiveTableRow>
+                      )
+                    })}
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
               ) : (
                 <div className="p-6 text-xs leading-relaxed text-muted-foreground">
                   {gateway.directCarriersSummary}
@@ -709,7 +708,7 @@ export function UmrahCityGatewayView({
                     {tierOneProfile.logisticsPillars.map((pillar) => (
                       <Card
                         key={pillar.heading}
-                        className="gap-2 rounded-2xl border border-border px-5 py-5 shadow-2xs ring-0"
+                        className="min-w-0 gap-2 rounded-2xl border border-border px-5 py-5 shadow-2xs ring-0"
                       >
                         <Badge
                           variant="outline"
@@ -728,8 +727,11 @@ export function UmrahCityGatewayView({
                   </div>
 
                   <Card className="gap-3 rounded-2xl border border-border px-6 py-6 shadow-2xs ring-0">
-                    <div className="flex items-center gap-2 text-gold-text">
-                      <MapPin className="size-4 shrink-0" aria-hidden="true" />
+                    <div className="flex items-start gap-2 text-gold-text">
+                      <MapPin
+                        className="mt-1 size-4 shrink-0"
+                        aria-hidden="true"
+                      />
                       <h3 className="text-lg font-bold text-primary">
                         {tierOneProfile.catchmentHeading}
                       </h3>
@@ -785,66 +787,64 @@ export function UmrahCityGatewayView({
                   {gateway.cityName} ({gateway.airportCode}) Departure Readiness
                   Summary
                 </h2>
-                <div
-                  tabIndex={0}
-                  className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                <ResponsiveDataTable
+                  containerClassName="overflow-hidden rounded-xl border border-border"
+                  caption={`Airport check-in and carrier readiness for ${gateway.cityName} (${gateway.airportCode})`}
                 >
-                  <Table className="text-left text-xs sm:text-sm">
-                    <TableCaption className="sr-only">
-                      Airport check-in and carrier readiness for{" "}
-                      {gateway.cityName} ({gateway.airportCode})
-                    </TableCaption>
-                    <TableHeader className="bg-secondary">
-                      <TableRow className="border-border hover:bg-secondary">
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
-                        >
-                          {gateway.airportCode} Checkpoint
-                        </TableHead>
-                        <TableHead
-                          scope="col"
-                          className="h-auto px-4 py-2.5 font-bold whitespace-normal text-primary"
-                        >
-                          {gateway.cityName} Readiness Requirement
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody className="text-muted-foreground">
-                      <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="px-4 py-2.5 font-semibold whitespace-normal text-foreground">
-                          {gateway.airportName} ({gateway.airportCode}) Check-In
-                        </TableCell>
-                        <TableCell className="px-4 py-2.5 whitespace-normal">
-                          Arrive 4 hours prior to {gateway.airportCode}{" "}
-                          international departure from {gateway.province} with
-                          printed Saudi Umrah e-visa and confirmed hotel voucher
-                          (serving{" "}
-                          {gateway.catchmentCities.slice(0, 3).join(", ")}).
-                        </TableCell>
-                      </TableRow>
-                      <TableRow className="border-border hover:bg-transparent">
-                        <TableCell className="px-4 py-2.5 font-semibold whitespace-normal text-foreground">
-                          {gateway.cityName} Makkah-First Arrival &amp; Carriers
-                        </TableCell>
-                        <TableCell className="px-4 py-2.5 whitespace-normal">
-                          Makkah-first {gateway.cityName} departures enter via
-                          Jeddah (JED) for ground or rail transfer.{" "}
-                          {gateway.directCarriersSummary}
-                        </TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </div>
+                  <ResponsiveTableHeader>
+                    <ResponsiveTableRow className="border-border hover:bg-secondary">
+                      <ResponsiveTableHead className="md:py-2.5">
+                        {gateway.airportCode} Checkpoint
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead className="md:py-2.5">
+                        {gateway.cityName} Readiness Requirement
+                      </ResponsiveTableHead>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody className="text-muted-foreground">
+                    <ResponsiveTableRow className="border-border hover:bg-transparent">
+                      <ResponsiveDataCell isRowHeader className="md:py-2.5">
+                        {gateway.airportName} ({gateway.airportCode}) Check-In
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label={`${gateway.cityName} Readiness Requirement`}
+                        mobileLayout="stacked"
+                        className="md:py-2.5"
+                        valueClassName="text-xs leading-relaxed text-muted-foreground sm:text-sm"
+                      >
+                        Arrive 4 hours prior to {gateway.airportCode}{" "}
+                        international departure from {gateway.province} with
+                        printed Saudi Umrah e-visa and confirmed hotel voucher
+                        (serving{" "}
+                        {gateway.catchmentCities.slice(0, 3).join(", ")}).
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                    <ResponsiveTableRow className="border-border hover:bg-transparent">
+                      <ResponsiveDataCell isRowHeader className="md:py-2.5">
+                        {gateway.cityName} Makkah-First Arrival &amp; Carriers
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label={`${gateway.cityName} Readiness Requirement`}
+                        mobileLayout="stacked"
+                        className="md:py-2.5"
+                        valueClassName="text-xs leading-relaxed text-muted-foreground sm:text-sm"
+                      >
+                        Makkah-first {gateway.cityName} departures enter via
+                        Jeddah (JED) for ground or rail transfer.{" "}
+                        {gateway.directCarriersSummary}
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
               </Card>
             </section>
 
             {/* City-Specific FAQs (1:1 DOM-to-JSON-LD Parity) */}
             <section>
               <Card className="gap-5 rounded-2xl border border-border px-6 py-6 shadow-2xs ring-0 sm:px-8 sm:py-8">
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                   <HelpCircle
-                    className="size-5 text-gold-text"
+                    className="mt-1 size-5 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
                   <h2 className="text-2xl font-bold tracking-[-0.02em] text-foreground">

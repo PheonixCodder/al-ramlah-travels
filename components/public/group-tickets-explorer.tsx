@@ -38,6 +38,14 @@ import {
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
 import { formatPkr } from "@/components/public/public-utils"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { useTrackedWaMeUrl } from "@/components/seo/utm-tracker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -82,14 +90,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type {
   PublicGroupTicketCategory,
@@ -2452,59 +2452,50 @@ export function GroupTicketsExplorer({
             hidden={viewMode !== "matrix"}
             aria-hidden={viewMode !== "matrix" ? true : undefined}
           >
-            <div
-              tabIndex={0}
-              className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Table className="min-w-[780px] text-xs sm:text-sm">
-                <caption className="border-b border-border bg-secondary/65 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
-                  Confirmed Group Airline Departures &amp; Published PKR Fares
-                  from Pakistan
-                </caption>
-                <TableHeader className="bg-secondary text-primary">
-                  <TableRow className="hover:bg-secondary">
-                    <TableHead scope="col" className="px-4 py-3 font-bold">
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+              <div className="border-b border-border bg-secondary/65 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+                Confirmed Group Airline Departures &amp; Published PKR Fares
+                from Pakistan
+              </div>
+
+              <ResponsiveDataTable
+                caption="Confirmed Group Airline Departures & Published PKR Fares from Pakistan"
+                containerClassName="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="text-xs sm:text-sm md:min-w-[760px]"
+              >
+                <ResponsiveTableHeader>
+                  <ResponsiveTableRow className="hover:bg-secondary md:p-0">
+                    <ResponsiveTableHead className="px-4 py-3">
                       Sector &amp; Carrier
-                    </TableHead>
-                    <TableHead scope="col" className="px-3.5 py-3 font-bold">
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="px-3.5 py-3">
                       Outbound
-                    </TableHead>
-                    <TableHead scope="col" className="px-3.5 py-3 font-bold">
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="px-3.5 py-3">
                       Return
-                    </TableHead>
-                    <TableHead scope="col" className="px-3.5 py-3 font-bold">
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="px-3.5 py-3">
                       Baggage / Meal
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="px-3.5 py-3 text-right font-bold"
-                    >
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead align="right" className="px-3.5 py-3">
                       Adult (PKR)
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="px-3.5 py-3 text-right font-bold"
-                    >
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead align="right" className="px-3.5 py-3">
                       Child (PKR)
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="px-3.5 py-3 text-right font-bold"
-                    >
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead align="right" className="px-3.5 py-3">
                       Seats Left
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="px-4 py-3 text-right font-bold"
-                    >
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead align="right" className="px-4 py-3">
                       Action
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredTickets.length === 0 ? (
-                    <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={8} className="p-0">
+                    </ResponsiveTableHead>
+                  </ResponsiveTableRow>
+                </ResponsiveTableHeader>
+
+                {filteredTickets.length === 0 ? (
+                  <ResponsiveTableBody>
+                    <ResponsiveTableRow className="hover:bg-transparent">
+                      <td colSpan={8} className="block p-0 md:table-cell">
                         <Empty className="border-0 py-8">
                           <EmptyHeader>
                             <EmptyMedia variant="icon">
@@ -2533,10 +2524,15 @@ export function GroupTicketsExplorer({
                             </EmptyContent>
                           ) : null}
                         </Empty>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredTickets
+                      </td>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableBody>
+                ) : (
+                  <ResponsiveTableBody
+                    mobileInitialRows={8}
+                    mobileItemLabel="flights"
+                  >
+                    {filteredTickets
                       .slice(0, Math.max(visibleLimit, 50))
                       .map((ticket) => {
                         const carrier =
@@ -2553,11 +2549,14 @@ export function GroupTicketsExplorer({
                             ? ticket.childPricePkr
                             : ticket.adultPricePkr
                         return (
-                          <TableRow
+                          <ResponsiveTableRow
                             key={ticket.id}
-                            className="transition-colors hover:bg-secondary/50 motion-reduce:transition-none"
+                            className="hover:bg-secondary/50"
                           >
-                            <TableCell className="px-4 py-3.5 align-top whitespace-normal">
+                            <ResponsiveDataCell
+                              isRowHeader
+                              className="md:px-4 md:py-3.5"
+                            >
                               <div className="flex items-start gap-2.5">
                                 <AirlineLogo
                                   iataCode={ticket.airline?.iataCode}
@@ -2566,7 +2565,7 @@ export function GroupTicketsExplorer({
                                   size="xs"
                                   className="mt-0.5"
                                 />
-                                <div>
+                                <div className="min-w-0">
                                   <span className="block font-bold text-primary">
                                     <span className="font-mono">
                                       {ticket.originCode}
@@ -2577,7 +2576,7 @@ export function GroupTicketsExplorer({
                                     </span>{" "}
                                     ({ticket.isRoundTrip ? "RT" : "OW"})
                                   </span>
-                                  <span className="block text-xs text-muted-foreground">
+                                  <span className="block text-xs font-normal text-muted-foreground">
                                     {shortCarrier} (
                                     <span className="font-mono tabular-nums">
                                       {ticket.ticketCode}
@@ -2586,22 +2585,34 @@ export function GroupTicketsExplorer({
                                   </span>
                                 </div>
                               </div>
-                            </TableCell>
-                            <TableCell className="px-3.5 py-3.5 align-top text-xs tabular-nums">
-                              <span className="block font-mono font-semibold text-foreground">
+                            </ResponsiveDataCell>
+
+                            <ResponsiveDataCell
+                              label="Outbound"
+                              mobileLayout="inline"
+                              className="md:px-3.5 md:py-3.5 md:align-top md:text-xs"
+                              valueClassName="font-mono tabular-nums"
+                            >
+                              <span className="block font-mono font-semibold text-foreground tabular-nums">
                                 {ticket.outboundFlightNumber}
                               </span>
-                              <span className="text-muted-foreground">
+                              <span className="font-mono text-muted-foreground tabular-nums">
                                 {formatFlightDate(ticket.outboundDate)}
                               </span>
-                            </TableCell>
-                            <TableCell className="px-3.5 py-3.5 align-top text-xs tabular-nums">
+                            </ResponsiveDataCell>
+
+                            <ResponsiveDataCell
+                              label="Return"
+                              mobileLayout="inline"
+                              className="md:px-3.5 md:py-3.5 md:align-top md:text-xs"
+                              valueClassName="font-mono tabular-nums"
+                            >
                               {ticket.isRoundTrip && ticket.returnDate ? (
                                 <>
-                                  <span className="block font-mono font-semibold text-foreground">
+                                  <span className="block font-mono font-semibold text-foreground tabular-nums">
                                     {ticket.returnFlightNumber || "Return Leg"}
                                   </span>
-                                  <span className="text-muted-foreground">
+                                  <span className="font-mono text-muted-foreground tabular-nums">
                                     {formatFlightDate(ticket.returnDate)}
                                   </span>
                                 </>
@@ -2610,39 +2621,70 @@ export function GroupTicketsExplorer({
                                   One-Way
                                 </span>
                               )}
-                            </TableCell>
-                            <TableCell className="px-3.5 py-3.5 align-top text-xs whitespace-normal text-muted-foreground">
+                            </ResponsiveDataCell>
+
+                            <ResponsiveDataCell
+                              label="Baggage / Meal"
+                              mobileLayout="inline"
+                              className="md:px-3.5 md:py-3.5 md:align-top md:text-xs md:whitespace-normal md:text-muted-foreground"
+                            >
                               <span className="block text-foreground">
                                 {ticket.baggageAllowance || "Standard Baggage"}
                               </span>
-                              <span>
+                              <span className="text-muted-foreground">
                                 {ticket.mealIncluded
                                   ? "Meal Included"
                                   : "No Meal"}
                               </span>
-                            </TableCell>
-                            <TableCell className="px-3.5 py-3.5 text-right align-top font-bold text-primary tabular-nums">
-                              {ticket.adultPricePkr > 0
-                                ? formatPkr(ticket.adultPricePkr)
-                                : "On Request"}
-                            </TableCell>
-                            <TableCell className="px-3.5 py-3.5 text-right align-top font-semibold tabular-nums">
-                              {childFare > 0
-                                ? formatPkr(childFare)
-                                : "On Request"}
-                            </TableCell>
-                            <TableCell className="px-3.5 py-3.5 text-right align-top text-xs font-semibold tabular-nums">
+                            </ResponsiveDataCell>
+
+                            <ResponsiveDataCell
+                              label="Adult (PKR)"
+                              align="right"
+                              mobileLayout="inline"
+                              className="md:px-3.5 md:py-3.5 md:align-top"
+                            >
+                              <span className="font-mono font-bold text-primary tabular-nums">
+                                {ticket.adultPricePkr > 0
+                                  ? formatPkr(ticket.adultPricePkr)
+                                  : "On Request"}
+                              </span>
+                            </ResponsiveDataCell>
+
+                            <ResponsiveDataCell
+                              label="Child (PKR)"
+                              align="right"
+                              mobileLayout="inline"
+                              className="md:px-3.5 md:py-3.5 md:align-top"
+                            >
+                              <span className="font-mono font-semibold text-foreground tabular-nums">
+                                {childFare > 0
+                                  ? formatPkr(childFare)
+                                  : "On Request"}
+                              </span>
+                            </ResponsiveDataCell>
+
+                            <ResponsiveDataCell
+                              label="Seats Left"
+                              align="right"
+                              mobileLayout="inline"
+                              className="md:px-3.5 md:py-3.5 md:align-top md:text-xs"
+                            >
                               {isSoldOut ? (
-                                <span className="text-status-danger">
+                                <span className="font-semibold text-status-danger">
                                   Sold Out
                                 </span>
                               ) : (
-                                <span className="text-primary tabular-nums">
+                                <span className="font-mono font-semibold text-primary tabular-nums">
                                   {ticket.seatsRemaining}
                                 </span>
                               )}
-                            </TableCell>
-                            <TableCell className="px-4 py-3.5 text-right align-top">
+                            </ResponsiveDataCell>
+
+                            <ResponsiveDataCell
+                              align="right"
+                              className="pt-1 md:px-4 md:py-3.5 md:align-top"
+                            >
                               <Button
                                 type="button"
                                 size="sm"
@@ -2653,17 +2695,17 @@ export function GroupTicketsExplorer({
                                   setSelectedTicket(ticket)
                                   setModalOpen(true)
                                 }}
-                                className="bg-primary text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                                className="min-h-11 w-full bg-primary text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none md:min-h-8 md:w-auto"
                               >
                                 Select
                               </Button>
-                            </TableCell>
-                          </TableRow>
+                            </ResponsiveDataCell>
+                          </ResponsiveTableRow>
                         )
-                      })
-                  )}
-                </TableBody>
-              </Table>
+                      })}
+                  </ResponsiveTableBody>
+                )}
+              </ResponsiveDataTable>
             </div>
           </div>
         </div>

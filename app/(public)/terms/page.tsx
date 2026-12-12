@@ -7,14 +7,13 @@ import {
   type LegalSectionAnchor,
 } from "@/components/seo/legal-document-shell"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { toTelHref } from "@/lib/company-info"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
 import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
@@ -367,9 +366,9 @@ export default async function TermsPage() {
           id="governing-law"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <Scale
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
@@ -424,50 +423,51 @@ export default async function TermsPage() {
             of or relating to bookings with {legalEntityName}.
           </p>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <ResponsiveDataTable
+            caption="Governing law, currency, and jurisdiction summary"
+            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
           >
-            <Table className="text-left text-xs sm:text-sm">
-              <TableCaption className="sr-only">
-                Governing law, currency, and jurisdiction summary
-              </TableCaption>
-              <TableHeader className="bg-secondary/75">
-                <TableRow className="border-border hover:bg-secondary/75">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Clause
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Binding Condition
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-muted-foreground">
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Settlement Currency
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% Pakistani Rupees (PKR) via verified agency channels
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Exclusive Jurisdiction
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Competent courts at Lahore, Punjab, Pakistan
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
+            <ResponsiveTableHeader className="bg-secondary/75">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead>Clause</ResponsiveTableHead>
+                <ResponsiveTableHead>Binding Condition</ResponsiveTableHead>
+              </tr>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground tabular-nums">
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Settlement Currency
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Binding Condition"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% Pakistani Rupees (PKR) via verified agency channels
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Exclusive Jurisdiction
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Binding Condition"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Competent courts at Lahore, Punjab, Pakistan
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
 
           <div className="flex flex-col gap-3 rounded-xl border border-gold-border/70 bg-secondary/45 p-5 sm:p-6">
             <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 sm:text-sm">

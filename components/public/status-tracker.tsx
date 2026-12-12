@@ -46,15 +46,15 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
+import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
@@ -498,7 +498,7 @@ export function StatusTracker({
                         aria-describedby={
                           lookupError ? "tracker-lookup-error" : undefined
                         }
-                        className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-card focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums placeholder:text-xs focus-visible:border-ring focus-visible:bg-card focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:placeholder:text-sm"
                       />
                       <FieldError errors={[fieldState.error]} />
                     </Field>
@@ -521,14 +521,14 @@ export function StatusTracker({
                         id="tracker-phone"
                         type="tel"
                         required
-                        placeholder="e.g. 0327 4029701 or +44 7911 123456"
+                        placeholder="0327 4029701 / +44 7911…"
                         aria-invalid={
                           fieldState.invalid || Boolean(lookupError)
                         }
                         aria-describedby={
                           lookupError ? "tracker-lookup-error" : undefined
                         }
-                        className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums focus-visible:border-ring focus-visible:bg-card focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="h-11 rounded-xl bg-background px-3.5 font-mono text-sm font-medium text-foreground tabular-nums placeholder:text-xs focus-visible:border-ring focus-visible:bg-card focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:placeholder:text-sm"
                       />
                       <FieldError errors={[fieldState.error]} />
                     </Field>
@@ -1346,131 +1346,211 @@ export function StatusTracker({
                   </span>
                 </div>
 
-                <div
-                  tabIndex={0}
-                  className="mb-4 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                <ResponsiveDataTable
+                  caption={`Itemized PKR quotation breakdown for ${app.referenceNumber}`}
+                  containerClassName="mb-4 max-md:overflow-hidden rounded-lg border border-border/60"
+                  className="text-xs md:text-xs"
                 >
-                  <Table className="text-xs">
-                    <caption className="sr-only">
-                      Itemized PKR quotation breakdown for {app.referenceNumber}
-                    </caption>
-                    <TableHeader>
-                      <TableRow className="text-left text-xs font-semibold text-gold-text hover:bg-transparent">
-                        <TableHead className="px-2 py-2 text-gold-text">
-                          Service Component
-                        </TableHead>
-                        <TableHead className="px-2 py-2 text-right text-gold-text">
-                          Amount (PKR)
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {quote.visaTotalPkr > 0 && (
-                        <TableRow>
-                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                            KSA Umrah Visas &amp; Medical Insurance (
-                            {app.totalPassportCount} Passports)
-                          </TableCell>
-                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                            {formatPkr(quote.visaTotalPkr)}
-                          </TableCell>
-                        </TableRow>
+                  <ResponsiveTableHeader className="bg-secondary/60">
+                    <tr className="border-b border-border text-left text-xs font-semibold text-gold-text">
+                      <ResponsiveTableHead className="px-3 py-2 text-gold-text md:px-3 md:py-2">
+                        Service Component
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead
+                        align="right"
+                        className="px-3 py-2 text-gold-text md:px-3 md:py-2"
+                      >
+                        Amount (PKR)
+                      </ResponsiveTableHead>
+                    </tr>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody>
+                    {quote.visaTotalPkr > 0 && (
+                      <ResponsiveTableRow className="p-3 md:p-0">
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-medium text-foreground md:px-3 md:py-2.5 md:text-xs"
+                        >
+                          KSA Umrah Visas &amp; Medical Insurance (
+                          {app.totalPassportCount} Passports)
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Amount (PKR)"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-2.5 md:text-xs"
+                          valueClassName="font-mono font-semibold text-primary tabular-nums"
+                        >
+                          {formatPkr(quote.visaTotalPkr)}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )}
+                    {quote.flightsTotalPkr > 0 && (
+                      <ResponsiveTableRow className="p-3 md:p-0">
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-medium text-foreground md:px-3 md:py-2.5 md:text-xs"
+                        >
+                          {app.source === "group_ticket"
+                            ? "Group Flight Airfare Allocation"
+                            : "Return Airfare Tickets"}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Amount (PKR)"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-2.5 md:text-xs"
+                          valueClassName="font-mono font-semibold text-primary tabular-nums"
+                        >
+                          {formatPkr(quote.flightsTotalPkr)}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )}
+                    {typeof quote.consolidatedPackageTotalPkr === "number" &&
+                      quote.consolidatedPackageTotalPkr > 0 && (
+                        <ResponsiveTableRow className="p-3 md:p-0">
+                          <ResponsiveDataCell
+                            isRowHeader
+                            className="font-medium text-foreground md:px-3 md:py-2.5 md:text-xs"
+                          >
+                            {app.source === "group_booking" ||
+                            quote.presetMode === "group_package"
+                              ? app.includeFlights
+                                ? "Group Umrah Package (Hotels, Flights & Bundled Services)"
+                                : "Group Umrah Land Package (Hotels & Bundled Services)"
+                              : quote.presetMode === "hotels_only"
+                                ? "Haramain Hotel Accommodations"
+                                : quote.presetMode === "hajj_consultation"
+                                  ? "Indicative Hajj Package Allocation"
+                                  : "Consolidated Custom Umrah Package"}
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Amount (PKR)"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:px-3 md:py-2.5 md:text-xs"
+                            valueClassName="font-mono font-semibold text-primary tabular-nums"
+                          >
+                            {formatPkr(quote.consolidatedPackageTotalPkr)}
+                          </ResponsiveDataCell>
+                        </ResponsiveTableRow>
                       )}
-                      {quote.flightsTotalPkr > 0 && (
-                        <TableRow>
-                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                            {app.source === "group_ticket"
-                              ? "Group Flight Airfare Allocation"
-                              : "Return Airfare Tickets"}
-                          </TableCell>
-                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                            {formatPkr(quote.flightsTotalPkr)}
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      {typeof quote.consolidatedPackageTotalPkr === "number" &&
-                        quote.consolidatedPackageTotalPkr > 0 && (
-                          <TableRow>
-                            <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                              {app.source === "group_booking" ||
-                              quote.presetMode === "group_package"
-                                ? app.includeFlights
-                                  ? "Group Umrah Package (Hotels, Flights & Bundled Services)"
-                                  : "Group Umrah Land Package (Hotels & Bundled Services)"
-                                : quote.presetMode === "hotels_only"
-                                  ? "Haramain Hotel Accommodations"
-                                  : quote.presetMode === "hajj_consultation"
-                                    ? "Indicative Hajj Package Allocation"
-                                    : "Consolidated Custom Umrah Package"}
-                            </TableCell>
-                            <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                              {formatPkr(quote.consolidatedPackageTotalPkr)}
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      {quote.makkahHotelTotalPkr > 0 && (
-                        <TableRow>
-                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                            {app.source === "group_booking"
-                              ? "Group Package Accommodations & Bundled Services"
-                              : "Makkah Courtyard Accommodations"}
-                          </TableCell>
-                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                            {formatPkr(quote.makkahHotelTotalPkr)}
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      {quote.madinahHotelTotalPkr > 0 && (
-                        <TableRow>
-                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                            Madinah Accommodations
-                          </TableCell>
-                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                            {formatPkr(quote.madinahHotelTotalPkr)}
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      {quote.transportTotalPkr > 0 && (
-                        <TableRow>
-                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                            Ground Transport &amp; Private Transfers
-                          </TableCell>
-                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                            {formatPkr(quote.transportTotalPkr)}
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      {quote.ziyaratTotalPkr > 0 && (
-                        <TableRow>
-                          <TableCell className="px-2 py-2 whitespace-normal text-foreground">
-                            Guided Sacred Ziyarat Excursions
-                          </TableCell>
-                          <TableCell className="px-2 py-2 text-right font-mono font-semibold text-primary tabular-nums">
-                            {formatPkr(quote.ziyaratTotalPkr)}
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      {quote.discountPkr > 0 && (
-                        <TableRow className="text-status-success">
-                          <TableCell className="px-2 py-2 font-medium whitespace-normal">
-                            Promotional / Loyalty Discount
-                          </TableCell>
-                          <TableCell className="px-2 py-2 text-right font-mono font-semibold tabular-nums">
-                            {`- ${formatPkr(quote.discountPkr)}`}
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      <TableRow className="border-t-2 border-primary bg-background hover:bg-background">
-                        <TableCell className="px-2 py-3 text-sm font-bold text-primary">
-                          Grand Total (PKR)
-                        </TableCell>
-                        <TableCell className="px-2 py-3 text-right font-mono text-base font-bold text-primary tabular-nums sm:text-lg">
-                          {formatPkr(quote.grandTotalPkr)}
-                        </TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </div>
+                    {quote.makkahHotelTotalPkr > 0 && (
+                      <ResponsiveTableRow className="p-3 md:p-0">
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-medium text-foreground md:px-3 md:py-2.5 md:text-xs"
+                        >
+                          {app.source === "group_booking"
+                            ? "Group Package Accommodations & Bundled Services"
+                            : "Makkah Courtyard Accommodations"}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Amount (PKR)"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-2.5 md:text-xs"
+                          valueClassName="font-mono font-semibold text-primary tabular-nums"
+                        >
+                          {formatPkr(quote.makkahHotelTotalPkr)}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )}
+                    {quote.madinahHotelTotalPkr > 0 && (
+                      <ResponsiveTableRow className="p-3 md:p-0">
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-medium text-foreground md:px-3 md:py-2.5 md:text-xs"
+                        >
+                          Madinah Accommodations
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Amount (PKR)"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-2.5 md:text-xs"
+                          valueClassName="font-mono font-semibold text-primary tabular-nums"
+                        >
+                          {formatPkr(quote.madinahHotelTotalPkr)}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )}
+                    {quote.transportTotalPkr > 0 && (
+                      <ResponsiveTableRow className="p-3 md:p-0">
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-medium text-foreground md:px-3 md:py-2.5 md:text-xs"
+                        >
+                          Ground Transport &amp; Private Transfers
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Amount (PKR)"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-2.5 md:text-xs"
+                          valueClassName="font-mono font-semibold text-primary tabular-nums"
+                        >
+                          {formatPkr(quote.transportTotalPkr)}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )}
+                    {quote.ziyaratTotalPkr > 0 && (
+                      <ResponsiveTableRow className="p-3 md:p-0">
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-medium text-foreground md:px-3 md:py-2.5 md:text-xs"
+                        >
+                          Guided Sacred Ziyarat Excursions
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Amount (PKR)"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-2.5 md:text-xs"
+                          valueClassName="font-mono font-semibold text-primary tabular-nums"
+                        >
+                          {formatPkr(quote.ziyaratTotalPkr)}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )}
+                    {quote.discountPkr > 0 && (
+                      <ResponsiveTableRow className="p-3 text-status-success md:p-0">
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="font-medium text-status-success md:px-3 md:py-2.5 md:text-xs"
+                        >
+                          Promotional / Loyalty Discount
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Amount (PKR)"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-2.5 md:text-xs"
+                          valueClassName="font-mono font-semibold text-status-success tabular-nums"
+                        >
+                          {`- ${formatPkr(quote.discountPkr)}`}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    )}
+                    <ResponsiveTableRow className="border-t-2 border-primary bg-secondary/45 p-3 hover:bg-secondary/45 md:bg-background md:p-0 md:hover:bg-background">
+                      <ResponsiveDataCell
+                        isRowHeader
+                        className="text-sm font-bold text-primary md:px-3 md:py-3"
+                      >
+                        Grand Total (PKR)
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Amount (PKR)"
+                        mobileLayout="inline"
+                        align="right"
+                        className="md:px-3 md:py-3"
+                        valueClassName="font-mono text-base font-bold text-primary tabular-nums sm:text-lg"
+                      >
+                        {formatPkr(quote.grandTotalPkr)}
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
 
                 {quote.quoteNotesCustomer && (
                   <div className="mb-4 rounded-xl border border-border bg-background p-3 text-xs text-muted-foreground">

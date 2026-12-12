@@ -28,8 +28,7 @@ const INLINE_DISTANCE_RE =
   /\b\d+(?:\.\d+)?\s*(?:k?m|meters?|mtrs?)\b(?:\s+(?:from|to)\s+(?:haram|masjid\s+al[-\s]?haram|masjid\s+nabawi))?/gi
 const SHUTTLE_SERVICE_RE = /\b(?:free\s+|dedicated\s+)?shuttle\s+services?\b/gi
 const AL_HYPHEN_SPACING_RE = /\b(al|el|ul)\s*-\s*/gi
-const CONTROL_OR_ZW_RE =
-  /[\u0000-\u0020\u007F-\u009F\u200B-\u200D\uFEFF]+/g
+const CONTROL_OR_ZW_RE = /[\u0000-\u0020\u007F-\u009F\u200B-\u200D\uFEFF]+/g
 
 const ALLOWED_GOOGLE_MAPS_HOSTS = new Set([
   "google.com",
@@ -124,7 +123,15 @@ const CANONICAL_STOPWORDS = new Set([
 ])
 
 const ARTICLE_STOPWORDS = new Set(["al", "by", "the", "in", "and"])
-const TITLE_LOWERCASE_WORDS = new Set(["by", "in", "of", "and", "at", "on", "the"])
+const TITLE_LOWERCASE_WORDS = new Set([
+  "by",
+  "in",
+  "of",
+  "and",
+  "at",
+  "on",
+  "the",
+])
 
 export interface CanonicalHotelResult {
   rawName: string
@@ -377,15 +384,11 @@ function tokenizeCanonicalName(name: string): string[] {
   const rawTokens = normalizedAl.toLowerCase().match(/[a-z0-9]+/g) ?? []
   if (rawTokens.length === 0) return []
 
-  const transliterated = rawTokens.map(
-    (tok) => TRANSLITERATION_MAP[tok] ?? tok
-  )
+  const transliterated = rawTokens.map((tok) => TRANSLITERATION_MAP[tok] ?? tok)
   const filtered = transliterated.filter((tok) => !CANONICAL_STOPWORDS.has(tok))
   if (filtered.length > 0) return filtered
 
-  const nonArticle = transliterated.filter(
-    (tok) => !ARTICLE_STOPWORDS.has(tok)
-  )
+  const nonArticle = transliterated.filter((tok) => !ARTICLE_STOPWORDS.has(tok))
   return nonArticle.length > 0 ? nonArticle : transliterated
 }
 
@@ -592,7 +595,27 @@ export function findBestCanonicalHotelMatch(
     : null
 }
 
-function sanitizeSafeHotelPhotoUrl(
+const PLACEHOLDER_STOCK_PHOTO_HOSTS = new Set([
+  "images.unsplash.com",
+  "plus.unsplash.com",
+  "source.unsplash.com",
+])
+
+export function isPlaceholderStockHotelPhotoUrl(
+  raw: string | null | undefined
+): boolean {
+  if (typeof raw !== "string") return false
+  const trimmed = raw.trim()
+  if (!trimmed) return false
+  try {
+    const parsed = new URL(trimmed)
+    return PLACEHOLDER_STOCK_PHOTO_HOSTS.has(parsed.hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
+export function sanitizeSafeHotelPhotoUrl(
   raw: string | null | undefined
 ): string | null {
   if (typeof raw !== "string") return null
@@ -603,7 +626,11 @@ function sanitizeSafeHotelPhotoUrl(
   }
   try {
     const parsed = new URL(trimmed)
-    return parsed.protocol === "https:" ? trimmed : null
+    if (parsed.protocol !== "https:") return null
+    if (PLACEHOLDER_STOCK_PHOTO_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return null
+    }
+    return trimmed
   } catch {
     return null
   }

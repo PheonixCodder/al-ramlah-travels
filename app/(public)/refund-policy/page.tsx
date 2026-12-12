@@ -8,14 +8,13 @@ import {
   type LegalSectionAnchor,
 } from "@/components/seo/legal-document-shell"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { toTelHref } from "@/lib/company-info"
 import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
@@ -135,9 +134,9 @@ export default async function RefundPolicyPage() {
           id="visa-fees"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <ShieldAlert
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
@@ -238,91 +237,128 @@ export default async function RefundPolicyPage() {
             prior to KSA arrival or hotel check-in:
           </p>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <ResponsiveDataTable
+            caption="Haramain hotels and ground transport cancellation notice schedule in standard and peak Ramadan or Hajj seasons"
+            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
           >
-            <Table className="text-left text-xs sm:text-sm">
-              <TableCaption className="sr-only">
-                Haramain hotels and ground transport cancellation notice
-                schedule in standard and peak Ramadan or Hajj seasons
-              </TableCaption>
-              <TableHeader className="bg-secondary/75">
-                <TableRow className="border-border hover:bg-secondary/75">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Notice Prior to KSA Arrival / Check-In
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Standard Season Land Refund
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Peak Season (Ramadan, Zil-Hajj, Hajj, Dec/Jan)
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-muted-foreground tabular-nums">
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    30 or more days prior
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Up to 90% of unremitted hotel &amp; transport balance
-                    refundable
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Subject to Saudi hotel supplier recovery; non-refundable if
-                    guaranteed room block issued
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    15 to 29 days prior
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    50% cancellation retention on hotel stays; 80% refundable on
-                    undispatched private transport
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% non-refundable per Makkah &amp; Madinah peak blackout
-                    contracts
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    7 to 14 days prior
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Hotels non-refundable; undispatched private road transfers
-                    50% refundable
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% non-refundable
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Under 7 days / No-Show / Early Checkout
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% non-refundable (zero credit for unused nights or missed
-                    transfers)
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% non-refundable
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
+            <ResponsiveTableHeader className="bg-secondary/75">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead>
+                  Notice Prior to KSA Arrival / Check-In
+                </ResponsiveTableHead>
+                <ResponsiveTableHead>
+                  Standard Season Land Refund
+                </ResponsiveTableHead>
+                <ResponsiveTableHead>
+                  Peak Season (Ramadan, Zil-Hajj, Hajj, Dec/Jan)
+                </ResponsiveTableHead>
+              </tr>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground tabular-nums">
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  30 or more days prior
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Standard Season Land Refund"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Up to 90% of unremitted hotel &amp; transport balance
+                  refundable
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Peak Season (Ramadan, Zil-Hajj, Hajj, Dec/Jan)"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Subject to Saudi hotel supplier recovery; non-refundable if
+                  guaranteed room block issued
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  15 to 29 days prior
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Standard Season Land Refund"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  50% cancellation retention on hotel stays; 80% refundable on
+                  undispatched private transport
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Peak Season (Ramadan, Zil-Hajj, Hajj, Dec/Jan)"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% non-refundable per Makkah &amp; Madinah peak blackout
+                  contracts
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  7 to 14 days prior
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Standard Season Land Refund"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Hotels non-refundable; undispatched private road transfers 50%
+                  refundable
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Peak Season (Ramadan, Zil-Hajj, Hajj, Dec/Jan)"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% non-refundable
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Under 7 days / No-Show / Early Checkout
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Standard Season Land Refund"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% non-refundable (zero credit for unused nights or missed
+                  transfers)
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Peak Season (Ramadan, Zil-Hajj, Hajj, Dec/Jan)"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% non-refundable
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
         </section>
 
         {/* 5. Hajj 2027 Pre-Registration & Regulatory Force Majeure */}
@@ -386,9 +422,9 @@ export default async function RefundPolicyPage() {
           id="governing-law"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <Scale
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">

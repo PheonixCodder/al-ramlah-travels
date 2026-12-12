@@ -1,17 +1,16 @@
 import * as React from "react"
 import Link from "next/link"
 import { ArrowRight, Building2, Plane } from "lucide-react"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import type { PublicGroupPackageDto } from "@/lib/seo/public-queries"
 import {
   formatTierPriceOrOnRequest,
@@ -32,79 +31,56 @@ export function UmrahPackageComparisonTable({
   caption = "2026–2027 Fixed-Departure Group Umrah Packages in Pakistani Rupees (PKR) — Adult Occupancy & Infant Tariffs",
 }: UmrahPackageComparisonTableProps): React.ReactElement {
   return (
-    <Card className="gap-0 rounded-2xl border border-border py-0 ring-0 shadow-xs">
+    <Card className="gap-0 overflow-hidden rounded-2xl border border-border py-0 shadow-xs ring-0">
       <div
         tabIndex={0}
-        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:overflow-hidden md:overflow-x-auto"
       >
-        <Table className="min-w-[920px] caption-top text-left text-xs sm:text-sm">
-          <TableCaption className="mt-0 border-b border-border bg-secondary/65 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+        <ResponsiveDataTable className="caption-top md:min-w-[920px]">
+          <caption className="mt-0 block border-b border-border bg-secondary/65 px-4 py-3 text-left text-xs font-medium text-muted-foreground md:table-caption">
             {caption}
-          </TableCaption>
-          <TableHeader className="bg-secondary">
-            <TableRow className="border-border hover:bg-secondary">
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
-              >
+          </caption>
+          <ResponsiveTableHeader className="bg-secondary">
+            <tr className="border-b border-border">
+              <ResponsiveTableHead className="md:px-4 md:py-3.5">
                 Package &amp; Duration
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-4 py-3.5 font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead className="md:px-4 md:py-3.5">
                 Haramain Hotels &amp; Airline
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-3.5 py-3.5 font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead className="md:px-3.5 md:py-3.5">
                 Sharing
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-3.5 py-3.5 font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead className="md:px-3.5 md:py-3.5">
                 Quint (5-Bed)
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-3.5 py-3.5 font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead className="md:px-3.5 md:py-3.5">
                 Quad (4-Bed)
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-3.5 py-3.5 font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead className="md:px-3.5 md:py-3.5">
                 Triple (3-Bed)
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-3.5 py-3.5 font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead className="md:px-3.5 md:py-3.5">
                 Double (2-Bed)
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-3.5 py-3.5 font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead className="md:px-3.5 md:py-3.5">
                 Infant (&lt;2 yrs)
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-4 py-3.5 text-right font-bold text-primary"
-              >
+              </ResponsiveTableHead>
+              <ResponsiveTableHead align="right" className="md:px-4 md:py-3.5">
                 Next Departure
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="text-foreground">
+              </ResponsiveTableHead>
+            </tr>
+          </ResponsiveTableHeader>
+          <ResponsiveTableBody
+            mobileInitialRows={8}
+            mobileItemLabel="packages"
+            className="text-foreground"
+          >
             {packages.length === 0 ? (
-              <TableRow className="border-border hover:bg-transparent">
-                <TableCell
+              <ResponsiveTableRow className="hover:bg-transparent">
+                <td
                   colSpan={9}
-                  className="whitespace-normal px-4 py-8 text-center text-sm text-muted-foreground"
+                  className="block px-4 py-8 text-center text-sm whitespace-normal text-muted-foreground md:table-cell"
                 >
                   Seasonal fixed-departure group seat blocks are currently
                   refreshing.{" "}
@@ -115,8 +91,8 @@ export function UmrahPackageComparisonTable({
                     Configure a custom flexible-date Umrah itinerary
                   </Link>{" "}
                   for a live PKR quotation.
-                </TableCell>
-              </TableRow>
+                </td>
+              </ResponsiveTableRow>
             ) : (
               packages.map((pkg) => {
                 const sharing = formatTierPriceOrOnRequest(pkg.sharingPricePkr)
@@ -146,16 +122,17 @@ export function UmrahPackageComparisonTable({
                 const nextBatch =
                   pkg.departures.find(
                     (dep) =>
-                      (dep.status === "open" || dep.status === "filling_fast") &&
+                      (dep.status === "open" ||
+                        dep.status === "filling_fast") &&
                       dep.seatsRemaining > 0
                   ) ?? pkg.departures[0]
 
                 return (
-                  <TableRow
+                  <ResponsiveTableRow
                     key={pkg.id}
-                    className="border-border hover:bg-secondary/50"
+                    className="hover:bg-secondary/50"
                   >
-                    <TableCell className="whitespace-normal px-4 py-4 align-top">
+                    <ResponsiveDataCell isRowHeader className="md:px-4 md:py-4">
                       <div className="flex flex-col gap-1">
                         <span className="text-xs font-semibold text-gold-text">
                           {TIER_DISPLAY_LABELS[pkg.tier]}
@@ -166,15 +143,15 @@ export function UmrahPackageComparisonTable({
                         >
                           {pkg.title}
                         </Link>
-                        <span className="text-xs text-muted-foreground tabular-nums">
+                        <span className="text-xs font-normal text-muted-foreground tabular-nums">
                           <span className="font-mono font-semibold text-foreground">
                             {pkg.durationDays}
                           </span>{" "}
                           Days (
                           <span className="font-mono">{pkg.makkahNights}</span>N
                           Makkah,{" "}
-                          <span className="font-mono">{pkg.madinahNights}</span>N
-                          Madinah)
+                          <span className="font-mono">{pkg.madinahNights}</span>
+                          N Madinah)
                         </span>
                         {pkg.packageMode === "land_only" ? (
                           <Badge
@@ -185,9 +162,14 @@ export function UmrahPackageComparisonTable({
                           </Badge>
                         ) : null}
                       </div>
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-4 py-4 align-top text-xs text-muted-foreground">
+                    <ResponsiveDataCell
+                      label="Haramain Hotels & Airline"
+                      mobileLayout="stacked"
+                      className="md:px-4 md:py-4 md:text-xs"
+                      valueClassName="text-muted-foreground"
+                    >
                       <div className="flex flex-col gap-1.5">
                         <span className="inline-flex items-start gap-1.5">
                           <Building2
@@ -209,7 +191,9 @@ export function UmrahPackageComparisonTable({
                             aria-hidden="true"
                           />
                           <span>
-                            <strong className="text-foreground">Madinah:</strong>{" "}
+                            <strong className="text-foreground">
+                              Madinah:
+                            </strong>{" "}
                             {madinahName
                               ? madinahDist
                                 ? `${madinahName} (${madinahDist})`
@@ -237,9 +221,13 @@ export function UmrahPackageComparisonTable({
                           </span>
                         ) : null}
                       </div>
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-3.5 py-4 align-top font-semibold">
+                    <ResponsiveDataCell
+                      label="Sharing"
+                      mobileLayout="inline"
+                      className="font-semibold md:px-3.5 md:py-4 md:align-top"
+                    >
                       {sharing.isBookable ? (
                         <span className="font-mono text-primary tabular-nums">
                           {sharing.label}
@@ -247,9 +235,13 @@ export function UmrahPackageComparisonTable({
                       ) : (
                         <span className="text-gold-text">On Request</span>
                       )}
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-3.5 py-4 align-top font-semibold">
+                    <ResponsiveDataCell
+                      label="Quint (5-Bed)"
+                      mobileLayout="inline"
+                      className="font-semibold md:px-3.5 md:py-4 md:align-top"
+                    >
                       {quint.isBookable ? (
                         <span className="font-mono text-primary tabular-nums">
                           {quint.label}
@@ -257,9 +249,13 @@ export function UmrahPackageComparisonTable({
                       ) : (
                         <span className="text-gold-text">On Request</span>
                       )}
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-3.5 py-4 align-top font-bold">
+                    <ResponsiveDataCell
+                      label="Quad (4-Bed)"
+                      mobileLayout="inline"
+                      className="font-bold md:px-3.5 md:py-4 md:align-top"
+                    >
                       {quad.isBookable ? (
                         <span className="font-mono text-primary tabular-nums">
                           {quad.label}
@@ -269,9 +265,13 @@ export function UmrahPackageComparisonTable({
                           On Request
                         </span>
                       )}
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-3.5 py-4 align-top font-semibold">
+                    <ResponsiveDataCell
+                      label="Triple (3-Bed)"
+                      mobileLayout="inline"
+                      className="font-semibold md:px-3.5 md:py-4 md:align-top"
+                    >
                       {triple.isBookable ? (
                         <span className="font-mono text-primary tabular-nums">
                           {triple.label}
@@ -279,9 +279,13 @@ export function UmrahPackageComparisonTable({
                       ) : (
                         <span className="text-gold-text">On Request</span>
                       )}
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-3.5 py-4 align-top font-semibold">
+                    <ResponsiveDataCell
+                      label="Double (2-Bed)"
+                      mobileLayout="inline"
+                      className="font-semibold md:px-3.5 md:py-4 md:align-top"
+                    >
                       {double.isBookable ? (
                         <span className="font-mono text-primary tabular-nums">
                           {double.label}
@@ -289,10 +293,14 @@ export function UmrahPackageComparisonTable({
                       ) : (
                         <span className="text-gold-text">On Request</span>
                       )}
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-3.5 py-4 align-top">
-                      <div className="flex flex-col gap-0.5">
+                    <ResponsiveDataCell
+                      label="Infant (<2 yrs)"
+                      mobileLayout="inline"
+                      className="md:px-3.5 md:py-4 md:align-top"
+                    >
+                      <div className="flex flex-col items-end gap-0.5 md:items-start">
                         {infant.isBookable ? (
                           <span className="font-mono font-semibold text-foreground tabular-nums">
                             {infant.label}
@@ -306,9 +314,14 @@ export function UmrahPackageComparisonTable({
                           0 bed · 0 seat
                         </span>
                       </div>
-                    </TableCell>
+                    </ResponsiveDataCell>
 
-                    <TableCell className="whitespace-normal px-4 py-4 text-right align-top">
+                    <ResponsiveDataCell
+                      label="Next Departure"
+                      mobileLayout="inline"
+                      align="right"
+                      className="md:px-4 md:py-4 md:align-top"
+                    >
                       <div className="flex flex-col items-end gap-1.5">
                         {nextBatch ? (
                           <>
@@ -333,19 +346,19 @@ export function UmrahPackageComparisonTable({
                         )}
                         <Link
                           href={`/umrah-packages/${pkg.slug}`}
-                          className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-primary/25 bg-secondary px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-primary/25 bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none md:min-h-7 md:px-2.5 md:py-1"
                         >
                           <span>Details</span>
                           <ArrowRight className="size-3.5" aria-hidden="true" />
                         </Link>
                       </div>
-                    </TableCell>
-                  </TableRow>
+                    </ResponsiveDataCell>
+                  </ResponsiveTableRow>
                 )
               })
             )}
-          </TableBody>
-        </Table>
+          </ResponsiveTableBody>
+        </ResponsiveDataTable>
       </div>
     </Card>
   )

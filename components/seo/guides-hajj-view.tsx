@@ -14,16 +14,15 @@ import { ArabicText } from "@/components/public/arabic-text"
 import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
 import { HajjInquirySection } from "@/components/public/hajj-inquiry-section"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
-import { Card } from "@/components/ui/card"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
+import { Card } from "@/components/ui/card"
 import {
   coerceMaktabCode,
   FALLBACK_INDICATIVE_HAJJ_PACKAGES,
@@ -154,104 +153,102 @@ export function GuidesHajjSpokeView({
           </div>
 
           <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
-            <div
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <ResponsiveDataTable
+              className="md:text-sm lg:min-w-[840px]"
+              caption="Comparison of Maktab A+, A, B, and C Mina camp standards, Jamarat distances, shifting architecture, and Mashair transport"
             >
-              <Table className="min-w-[840px] text-left text-sm">
-                <TableCaption className="sr-only">
-                  Comparison of Maktab A+, A, B, and C Mina camp standards,
-                  Jamarat distances, shifting architecture, and Mashair
-                  transport
-                </TableCaption>
-                <TableHeader className="bg-secondary/70">
-                  <TableRow className="border-border hover:bg-secondary/70">
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+              <ResponsiveTableHeader className="bg-secondary/70">
+                <ResponsiveTableRow className="border-border hover:bg-secondary/70">
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Maktab Category
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Mina Camp Standard
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Jamarat Proximity
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Aziziya vs Non-Shifting Hotel Plan
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Mashair Transit &amp; Best Fit
+                  </ResponsiveTableHead>
+                </ResponsiveTableRow>
+              </ResponsiveTableHeader>
+              <ResponsiveTableBody>
+                {MAKTAB_ZONE_COMPARISON_ROWS.map((row) => {
+                  const zoneCode = coerceMaktabCode(row.zone)
+                  const matchedPkg = displayPackages.find(
+                    (pkg) => coerceMaktabCode(pkg.maktabTier) === zoneCode
+                  )
+                  return (
+                    <ResponsiveTableRow
+                      key={row.zone}
+                      className="border-border align-top hover:bg-secondary/35"
                     >
-                      Maktab Category
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Mina Camp Standard
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Jamarat Proximity
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Aziziya vs Non-Shifting Hotel Plan
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Mashair Transit &amp; Best Fit
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {MAKTAB_ZONE_COMPARISON_ROWS.map((row) => {
-                    const zoneCode = coerceMaktabCode(row.zone)
-                    const matchedPkg = displayPackages.find(
-                      (pkg) => coerceMaktabCode(pkg.maktabTier) === zoneCode
-                    )
-                    return (
-                      <TableRow
-                        key={row.zone}
-                        className="border-border align-top hover:bg-secondary/35"
-                      >
-                        <TableCell className="px-4 py-4 align-top whitespace-normal">
-                          <span className="block text-sm font-bold text-primary">
-                            {row.zone}
-                          </span>
-                          {matchedPkg && matchedPkg.indicativeSharingPkr > 0 ? (
-                            <span className="mt-1 block text-xs text-muted-foreground">
-                              From{" "}
-                              <span className="font-mono font-semibold text-gold-text tabular-nums">
-                                {formatPkr(matchedPkg.indicativeSharingPkr)}
-                              </span>
+                      <ResponsiveDataCell isRowHeader className="md:py-4">
+                        <span className="block text-sm font-bold text-primary">
+                          {row.zone}
+                        </span>
+                        {matchedPkg && matchedPkg.indicativeSharingPkr > 0 ? (
+                          <span className="mt-1 block text-xs font-medium text-muted-foreground">
+                            From{" "}
+                            <span className="font-mono font-semibold text-gold-text tabular-nums">
+                              {formatPkr(matchedPkg.indicativeSharingPkr)}
                             </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                          {row.minaCampStandard}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground tabular-nums">
-                          {row.jamaratProximity}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                          {row.stayArchitecture}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
-                          <p className="font-semibold text-primary">
-                            {row.mashairTransit}
-                          </p>
-                          <p className="mt-1">{row.idealPilgrimProfile}</p>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                          </span>
+                        ) : null}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Mina Camp Standard"
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-foreground"
+                      >
+                        {row.minaCampStandard}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Jamarat Proximity"
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-foreground tabular-nums"
+                      >
+                        {row.jamaratProximity}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Aziziya vs Non-Shifting Hotel Plan"
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-foreground"
+                      >
+                        {row.stayArchitecture}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Mashair Transit & Best Fit"
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-muted-foreground"
+                      >
+                        <p className="font-semibold text-primary">
+                          {row.mashairTransit}
+                        </p>
+                        <p className="mt-1">{row.idealPilgrimProfile}</p>
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  )
+                })}
+              </ResponsiveTableBody>
+            </ResponsiveDataTable>
           </Card>
         </div>
 
         {/* Matrix 2: Pakistan Govt / Private HGO vs Overseas Diaspora (Nusuk Hajj) */}
         <div className="flex flex-col gap-5">
           <div className="flex max-w-3xl flex-col gap-2">
-            <div className="flex items-center gap-2 text-primary">
+            <div className="flex items-start gap-2 text-primary">
               <Globe2
-                className="size-5 shrink-0 text-gold-text"
+                className="mt-1 size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
               <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
@@ -267,67 +264,63 @@ export function GuidesHajjSpokeView({
           </div>
 
           <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
-            <div
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <ResponsiveDataTable
+              className="md:text-sm lg:min-w-[820px]"
+              caption="Comparison of Hajj 2027 regulatory channels across Pakistan Government Scheme, Private HGO quota, and Overseas Diaspora Nusuk Hajj"
             >
-              <Table className="min-w-[820px] text-left text-sm">
-                <TableCaption className="sr-only">
-                  Comparison of Hajj 2027 regulatory channels across Pakistan
-                  Government Scheme, Private HGO quota, and Overseas Diaspora
-                  Nusuk Hajj
-                </TableCaption>
-                <TableHeader className="bg-secondary/70">
-                  <TableRow className="border-border hover:bg-secondary/70">
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+              <ResponsiveTableHeader className="bg-secondary/70">
+                <ResponsiveTableRow className="border-border hover:bg-secondary/70">
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Regulatory Dimension
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Pakistan Government Scheme (MoRA)
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    Pakistan Private HGO Quota
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold md:py-3.5">
+                    {HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL}
+                  </ResponsiveTableHead>
+                </ResponsiveTableRow>
+              </ResponsiveTableHeader>
+              <ResponsiveTableBody>
+                {HAJJ_PATHWAY_MATRIX_ROWS.map((row) => (
+                  <ResponsiveTableRow
+                    key={row.criterion}
+                    className="border-border align-top hover:bg-secondary/35"
+                  >
+                    <ResponsiveDataCell isRowHeader className="md:py-4">
+                      {row.criterion}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Pakistan Government Scheme (MoRA)"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-foreground"
                     >
-                      Regulatory Dimension
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+                      {row.pakistanGovernmentScheme}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Pakistan Private HGO Quota"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-foreground"
                     >
-                      Pakistan Government Scheme (MoRA)
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+                      {row.pakistanPrivateHgo}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label={HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL}
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-foreground"
                     >
-                      Pakistan Private HGO Quota
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      {HAJJ_PATHWAY_DIASPORA_COLUMN_LABEL}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {HAJJ_PATHWAY_MATRIX_ROWS.map((row) => (
-                    <TableRow
-                      key={row.criterion}
-                      className="border-border align-top hover:bg-secondary/35"
-                    >
-                      <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
-                        {row.criterion}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                        {row.pakistanGovernmentScheme}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                        {row.pakistanPrivateHgo}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                        {row.overseasDiasporaNusuk}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      {row.overseasDiasporaNusuk}
+                    </ResponsiveDataCell>
+                  </ResponsiveTableRow>
+                ))}
+              </ResponsiveTableBody>
+            </ResponsiveDataTable>
           </Card>
         </div>
       </HaramainSectionReveal>
@@ -339,9 +332,9 @@ export function GuidesHajjSpokeView({
       >
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
           <div className="flex max-w-3xl flex-col gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-start gap-2">
               <ShieldCheck
-                className="size-5 shrink-0 text-gold-text"
+                className="mt-1 size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
               <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
@@ -354,7 +347,7 @@ export function GuidesHajjSpokeView({
           </div>
 
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0 lg:col-span-7">
+            <Card className="min-w-0 gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0 lg:col-span-7">
               <div className="border-b border-border bg-secondary/70 px-5 py-3.5">
                 <h3 className="text-sm font-bold text-primary">
                   {HAJJ_MORA_CHECKLIST_HEADING}
@@ -387,64 +380,56 @@ export function GuidesHajjSpokeView({
               </ol>
             </Card>
 
-            <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0 lg:col-span-5">
+            <Card className="min-w-0 gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0 lg:col-span-5">
               <div className="border-b border-border bg-secondary/70 px-5 py-3.5">
                 <h3 className="text-sm font-bold text-primary">
                   {HAJJ_MAKTAB_CLARITY_HEADING}
                 </h3>
               </div>
-              <div
-                tabIndex={0}
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <ResponsiveDataTable
+                className="md:min-w-[440px] md:text-xs"
+                caption="Comparison between Maktab Category A VIP and Category B and C Mina camp standards, Jamarat walking proximity, bedding, and catering tiers"
               >
-                <Table className="min-w-[440px] text-left text-xs">
-                  <TableCaption className="sr-only">
-                    Comparison between Maktab Category A VIP and Category B and
-                    C Mina camp standards, Jamarat walking proximity, bedding,
-                    and catering tiers
-                  </TableCaption>
-                  <TableHeader className="bg-secondary/45">
-                    <TableRow className="border-border hover:bg-secondary/45">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                <ResponsiveTableHeader className="bg-secondary/45">
+                  <ResponsiveTableRow className="border-border hover:bg-secondary/45">
+                    <ResponsiveTableHead className="text-xs font-semibold">
+                      Camp Standard
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="text-xs font-semibold">
+                      Category A / VIP
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="text-xs font-semibold">
+                      Category B &amp; C
+                    </ResponsiveTableHead>
+                  </ResponsiveTableRow>
+                </ResponsiveTableHeader>
+                <ResponsiveTableBody>
+                  {HAJJ_MAKTAB_CLARITY_ROWS.map((row) => (
+                    <ResponsiveTableRow
+                      key={row.dimension}
+                      className="border-border align-top hover:bg-secondary/35"
+                    >
+                      <ResponsiveDataCell isRowHeader className="md:text-xs">
+                        {row.dimension}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Category A / VIP"
+                        mobileLayout="stacked"
+                        valueClassName="text-xs leading-relaxed text-foreground tabular-nums"
                       >
-                        Camp Standard
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                        {row.categoryAVip}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Category B & C"
+                        mobileLayout="stacked"
+                        valueClassName="text-xs leading-relaxed text-muted-foreground tabular-nums"
                       >
-                        Category A / VIP
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
-                      >
-                        Category B &amp; C
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {HAJJ_MAKTAB_CLARITY_ROWS.map((row) => (
-                      <TableRow
-                        key={row.dimension}
-                        className="border-border align-top hover:bg-secondary/35"
-                      >
-                        <TableCell className="px-4 py-3.5 align-top font-semibold whitespace-normal text-primary">
-                          {row.dimension}
-                        </TableCell>
-                        <TableCell className="px-4 py-3.5 align-top leading-relaxed whitespace-normal text-foreground tabular-nums">
-                          {row.categoryAVip}
-                        </TableCell>
-                        <TableCell className="px-4 py-3.5 align-top leading-relaxed whitespace-normal text-muted-foreground tabular-nums">
-                          {row.categoryBC}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                        {row.categoryBC}
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  ))}
+                </ResponsiveTableBody>
+              </ResponsiveDataTable>
             </Card>
           </div>
         </div>

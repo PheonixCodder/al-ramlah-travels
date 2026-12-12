@@ -7,14 +7,13 @@ import { ArabicText } from "@/components/public/arabic-text"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
 import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import {
@@ -347,71 +346,67 @@ export default async function AboutPage() {
             </p>
           </div>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <ResponsiveDataTable
+            caption="Al Ramlah Travels operational service standards across visas, group packages, Haramain hotels, transport, and Hajj 2027"
+            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
           >
-            <Table className="text-left text-xs sm:text-sm">
-              <TableCaption className="sr-only">
-                Al Ramlah Travels operational service standards across visas,
-                group packages, Haramain hotels, transport, and Hajj 2027
-              </TableCaption>
-              <TableHeader className="bg-secondary/75">
-                <TableRow className="border-border hover:bg-secondary/75">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-semibold whitespace-normal text-primary"
+            <ResponsiveTableHeader className="bg-secondary/75">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead className="font-semibold">
+                  Service Pillar
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="font-semibold">
+                  Enforced Operational Standard
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="font-semibold">
+                  Pilgrim Protection
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="font-semibold">
+                  Reference
+                </ResponsiveTableHead>
+              </tr>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground tabular-nums">
+              {SERVICE_STANDARDS.map((row) => (
+                <ResponsiveTableRow key={row.pillar}>
+                  <ResponsiveDataCell
+                    isRowHeader
+                    className="font-semibold text-foreground md:py-3"
                   >
-                    Service Pillar
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-semibold whitespace-normal text-primary"
+                    {row.pillar}
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Enforced Operational Standard"
+                    mobileLayout="stacked"
+                    className="md:py-3"
+                    valueClassName="text-muted-foreground"
                   >
-                    Enforced Operational Standard
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-semibold whitespace-normal text-primary"
+                    {row.standard}
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Pilgrim Protection"
+                    mobileLayout="stacked"
+                    className="md:py-3"
+                    valueClassName="text-muted-foreground"
                   >
-                    Pilgrim Protection
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-semibold whitespace-normal text-primary"
+                    {row.benefit}
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Reference"
+                    mobileLayout="inline"
+                    className="md:py-3"
                   >
-                    Reference
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-muted-foreground tabular-nums">
-                {SERVICE_STANDARDS.map((row) => (
-                  <TableRow
-                    key={row.pillar}
-                    className="border-border align-top hover:bg-secondary/35"
-                  >
-                    <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                      {row.pillar}
-                    </TableCell>
-                    <TableCell className="px-4 py-3 leading-relaxed whitespace-normal">
-                      {row.standard}
-                    </TableCell>
-                    <TableCell className="px-4 py-3 leading-relaxed whitespace-normal">
-                      {row.benefit}
-                    </TableCell>
-                    <TableCell className="px-4 py-3 whitespace-normal">
-                      <Link
-                        href={row.href}
-                        className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                      >
-                        {row.linkText}
-                      </Link>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                    <Link
+                      href={row.href}
+                      className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                    >
+                      {row.linkText}
+                    </Link>
+                  </ResponsiveDataCell>
+                </ResponsiveTableRow>
+              ))}
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
         </section>
 
         {/* Truthful E-E-A-T Credentials & Pilgrim Verification Checklist (`OD-10`) */}

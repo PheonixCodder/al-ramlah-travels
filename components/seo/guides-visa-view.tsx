@@ -18,17 +18,16 @@ import { ArabicText } from "@/components/public/arabic-text"
 import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { VisaEstimatorCard } from "@/components/public/visa-estimator-card"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   buildUmrahVisaFaqs,
   normalizePublicVisaTierRows,
@@ -146,7 +145,7 @@ export function GuidesVisaSpokeView({
               {tierRows.map((row) => (
                 <Card
                   key={row.tier}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0"
+                  className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0"
                 >
                   <div className="flex flex-col gap-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -190,9 +189,9 @@ export function GuidesVisaSpokeView({
             <Card className="gap-0 rounded-2xl border border-border bg-card p-0 py-0 shadow-2xs ring-0">
               <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 <div className="flex flex-col gap-2 p-5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-start gap-2">
                     <CalendarClock
-                      className="size-4 shrink-0 text-primary"
+                      className="mt-0.5 size-4 shrink-0 text-primary"
                       aria-hidden="true"
                     />
                     <h2 className="text-sm font-bold text-primary">
@@ -212,9 +211,9 @@ export function GuidesVisaSpokeView({
                 </div>
 
                 <div className="flex flex-col gap-2 p-5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-start gap-2">
                     <Users
-                      className="size-4 shrink-0 text-gold-text"
+                      className="mt-0.5 size-4 shrink-0 text-gold-text"
                       aria-hidden="true"
                     />
                     <h2 className="text-sm font-bold text-primary">
@@ -257,9 +256,9 @@ export function GuidesVisaSpokeView({
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-6 flex max-w-3xl flex-col gap-1.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-start gap-2">
               <ShieldCheck
-                className="size-5 shrink-0 text-gold-text"
+                className="mt-1 size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
               <h2 className="text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl">
@@ -273,12 +272,12 @@ export function GuidesVisaSpokeView({
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6">
-            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+            <Card className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <Building2
-                      className="size-4 shrink-0 text-gold-text"
+                      className="mt-1 size-4 shrink-0 text-gold-text"
                       aria-hidden="true"
                     />
                     <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
@@ -308,12 +307,12 @@ export function GuidesVisaSpokeView({
               </p>
             </Card>
 
-            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+            <Card className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <Fingerprint
-                      className="size-4 shrink-0 text-gold-text"
+                      className="mt-1 size-4 shrink-0 text-gold-text"
                       aria-hidden="true"
                     />
                     <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
@@ -352,12 +351,12 @@ export function GuidesVisaSpokeView({
               </div>
             </Card>
 
-            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+            <Card className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <FileCheck2
-                      className="size-4 shrink-0 text-gold-text"
+                      className="mt-1 size-4 shrink-0 text-gold-text"
                       aria-hidden="true"
                     />
                     <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
@@ -387,12 +386,12 @@ export function GuidesVisaSpokeView({
               </p>
             </Card>
 
-            <Card className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
+            <Card className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <Users
-                      className="size-4 shrink-0 text-gold-text"
+                      className="mt-1 size-4 shrink-0 text-gold-text"
                       aria-hidden="true"
                     />
                     <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
@@ -430,9 +429,9 @@ export function GuidesVisaSpokeView({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
             <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                   <Fingerprint
-                    className="size-5 shrink-0 text-gold-text"
+                    className="mt-1 size-5 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
                   <h2 className="text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl">
@@ -471,9 +470,9 @@ export function GuidesVisaSpokeView({
 
             <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                   <HeartPulse
-                    className="size-5 shrink-0 text-gold-text"
+                    className="mt-1 size-5 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
                   <h2 className="text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl">
@@ -520,9 +519,9 @@ export function GuidesVisaSpokeView({
       <section className="border-y border-border bg-surface py-10 lg:py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-6 flex max-w-3xl flex-col gap-1.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-start gap-2">
               <Globe2
-                className="size-5 shrink-0 text-gold-text"
+                className="mt-1 size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
               <h2 className="text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl">
@@ -536,66 +535,63 @@ export function GuidesVisaSpokeView({
           </div>
 
           <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
-            <div
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <ResponsiveDataTable
+              className="md:text-sm lg:min-w-[780px]"
+              caption="Comparison of Saudi Umrah visa eligibility across Pakistani, GCC, UK, US, Canadian, and EU passport and residency profiles"
             >
-              <Table className="min-w-[780px] text-left text-sm">
-                <TableCaption className="sr-only">
-                  Comparison of Saudi Umrah visa eligibility across Pakistani,
-                  GCC, UK, US, Canadian, and EU passport and residency profiles
-                </TableCaption>
-                <TableHeader className="bg-secondary/70">
-                  <TableRow className="border-border hover:bg-secondary/70">
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+              <ResponsiveTableHeader className="bg-secondary/70">
+                <ResponsiveTableRow className="border-border hover:bg-secondary/70">
+                  <ResponsiveTableHead className="text-xs font-semibold">
+                    Traveler Passport / Residency Profile
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold">
+                    Applicable Saudi Permit
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold">
+                    Hotel &amp; Nusuk Masar Coupling
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="text-xs font-semibold">
+                    Biometrics &amp; Health Clearance
+                  </ResponsiveTableHead>
+                </ResponsiveTableRow>
+              </ResponsiveTableHeader>
+              <ResponsiveTableBody>
+                {VISA_ELIGIBILITY_MATRIX_ROWS.map((row) => (
+                  <ResponsiveTableRow
+                    key={row.travelerCategory}
+                    className="border-border align-top hover:bg-secondary/35"
+                  >
+                    <ResponsiveDataCell isRowHeader className="md:py-4">
+                      {row.travelerCategory}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Applicable Saudi Permit"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-foreground"
                     >
-                      Traveler Passport / Residency Profile
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                      {row.recommendedPermit}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Hotel & Nusuk Masar Coupling"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-foreground"
                     >
-                      Applicable Saudi Permit
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
+                      {row.hotelMasarRule}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Biometrics & Health Clearance"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-muted-foreground"
                     >
-                      Hotel &amp; Nusuk Masar Coupling
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Biometrics &amp; Health Clearance
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {VISA_ELIGIBILITY_MATRIX_ROWS.map((row) => (
-                    <TableRow
-                      key={row.travelerCategory}
-                      className="border-border align-top hover:bg-secondary/35"
-                    >
-                      <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
-                        {row.travelerCategory}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                        {row.recommendedPermit}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                        {row.hotelMasarRule}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
-                        {row.biometricsAndHealth}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      {row.biometricsAndHealth}
+                    </ResponsiveDataCell>
+                  </ResponsiveTableRow>
+                ))}
+              </ResponsiveTableBody>
+            </ResponsiveDataTable>
           </Card>
         </div>
       </section>
@@ -629,12 +625,12 @@ export function GuidesVisaSpokeView({
                 <h3 className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
                   Askari 10, Lahore Cantt Visa Desk
                 </h3>
-                <p className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
+                <p className="flex items-start gap-1.5 text-xs text-muted-foreground sm:text-sm">
                   <CheckCircle2
-                    className="size-4 shrink-0 text-gold-text"
+                    className="mt-0.5 size-4 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
-                  <span>
+                  <span className="min-w-0">
                     In-person passport review and Saudi Bio support (
                     <ArabicText>{BRAND_ARABIC_NAME}</ArabicText>)
                   </span>

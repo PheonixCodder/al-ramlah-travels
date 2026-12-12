@@ -12,17 +12,16 @@ import {
   MAKKAH_DECISION_HELPER,
   type HotelSpokeCity,
 } from "@/components/seo/guides-hotels-data"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -215,56 +214,52 @@ export function GuidesHotelsSpokeView({
             </div>
 
             <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
-              <div
-                tabIndex={0}
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <ResponsiveDataTable
+                className="md:text-sm lg:min-w-[740px]"
+                caption={MAKKAH_DECISION_HELPER.tableCaption}
               >
-                <Table className="min-w-[740px] text-left text-sm">
-                  <TableCaption className="sr-only">
-                    {MAKKAH_DECISION_HELPER.tableCaption}
-                  </TableCaption>
-                  <TableHeader className="bg-surface">
-                    <TableRow className="border-border bg-surface text-xs font-semibold text-primary hover:bg-surface">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                <ResponsiveTableHeader className="bg-surface">
+                  <ResponsiveTableRow className="border-border bg-surface text-xs font-semibold text-primary hover:bg-surface">
+                    <ResponsiveTableHead className="md:py-3.5">
+                      {MAKKAH_DECISION_HELPER.factorColumnTitle}
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="tabular-nums md:py-3.5">
+                      {MAKKAH_DECISION_HELPER.walkingColumnTitle}
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="tabular-nums md:py-3.5">
+                      {MAKKAH_DECISION_HELPER.shuttleColumnTitle}
+                    </ResponsiveTableHead>
+                  </ResponsiveTableRow>
+                </ResponsiveTableHeader>
+                <ResponsiveTableBody>
+                  {MAKKAH_DECISION_HELPER.rows.map((row) => (
+                    <ResponsiveTableRow
+                      key={row.factor}
+                      className="border-border align-top hover:bg-surface/60"
+                    >
+                      <ResponsiveDataCell isRowHeader className="md:py-4">
+                        {row.factor}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label={MAKKAH_DECISION_HELPER.walkingColumnTitle}
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-foreground tabular-nums sm:text-sm"
                       >
-                        {MAKKAH_DECISION_HELPER.factorColumnTitle}
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary tabular-nums"
+                        {row.walkingDistance}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label={MAKKAH_DECISION_HELPER.shuttleColumnTitle}
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-muted-foreground tabular-nums sm:text-sm"
                       >
-                        {MAKKAH_DECISION_HELPER.walkingColumnTitle}
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary tabular-nums"
-                      >
-                        {MAKKAH_DECISION_HELPER.shuttleColumnTitle}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {MAKKAH_DECISION_HELPER.rows.map((row) => (
-                      <TableRow
-                        key={row.factor}
-                        className="border-border align-top hover:bg-surface/60"
-                      >
-                        <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
-                          {row.factor}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground tabular-nums sm:text-sm">
-                          {row.walkingDistance}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground tabular-nums sm:text-sm">
-                          {row.shuttleService}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                        {row.shuttleService}
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  ))}
+                </ResponsiveTableBody>
+              </ResponsiveDataTable>
             </Card>
 
             <Card className="mt-6 gap-0 rounded-2xl border border-border bg-card p-0 py-0 shadow-2xs ring-0">
@@ -357,56 +352,52 @@ export function GuidesHotelsSpokeView({
             </div>
 
             <Card className="mt-6 gap-0 rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
-              <div
-                tabIndex={0}
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <ResponsiveDataTable
+                className="md:text-sm lg:min-w-[740px]"
+                caption={MADINAH_GATE_PROXIMITY_GUIDE.tableCaption}
               >
-                <Table className="min-w-[740px] text-left text-sm">
-                  <TableCaption className="sr-only">
-                    {MADINAH_GATE_PROXIMITY_GUIDE.tableCaption}
-                  </TableCaption>
-                  <TableHeader className="bg-surface">
-                    <TableRow className="border-border bg-surface text-xs font-semibold text-primary hover:bg-surface">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                <ResponsiveTableHeader className="bg-surface">
+                  <ResponsiveTableRow className="border-border bg-surface text-xs font-semibold text-primary hover:bg-surface">
+                    <ResponsiveTableHead className="md:py-3.5">
+                      {MADINAH_GATE_PROXIMITY_GUIDE.milestoneColumnTitle}
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="tabular-nums md:py-3.5">
+                      {MADINAH_GATE_PROXIMITY_GUIDE.corridorColumnTitle}
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:py-3.5">
+                      {MADINAH_GATE_PROXIMITY_GUIDE.guidanceColumnTitle}
+                    </ResponsiveTableHead>
+                  </ResponsiveTableRow>
+                </ResponsiveTableHeader>
+                <ResponsiveTableBody>
+                  {MADINAH_GATE_PROXIMITY_GUIDE.rawdahRows.map((row) => (
+                    <ResponsiveTableRow
+                      key={row.milestone}
+                      className="border-border align-top hover:bg-surface/60"
+                    >
+                      <ResponsiveDataCell isRowHeader className="md:py-4">
+                        {row.milestone}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label={MADINAH_GATE_PROXIMITY_GUIDE.corridorColumnTitle}
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-foreground tabular-nums sm:text-sm"
                       >
-                        {MADINAH_GATE_PROXIMITY_GUIDE.milestoneColumnTitle}
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary tabular-nums"
+                        {row.corridor}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label={MADINAH_GATE_PROXIMITY_GUIDE.guidanceColumnTitle}
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-muted-foreground tabular-nums sm:text-sm"
                       >
-                        {MADINAH_GATE_PROXIMITY_GUIDE.corridorColumnTitle}
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
-                      >
-                        {MADINAH_GATE_PROXIMITY_GUIDE.guidanceColumnTitle}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {MADINAH_GATE_PROXIMITY_GUIDE.rawdahRows.map((row) => (
-                      <TableRow
-                        key={row.milestone}
-                        className="border-border align-top hover:bg-surface/60"
-                      >
-                        <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
-                          {row.milestone}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground tabular-nums sm:text-sm">
-                          {row.corridor}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground tabular-nums sm:text-sm">
-                          {row.timingGuidance}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                        {row.timingGuidance}
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  ))}
+                </ResponsiveTableBody>
+              </ResponsiveDataTable>
             </Card>
           </div>
         </section>
@@ -428,75 +419,74 @@ export function GuidesHotelsSpokeView({
           </div>
 
           <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
-            <div
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            <ResponsiveDataTable
+              className="md:text-sm lg:min-w-[820px]"
+              caption={`${config.cityLabel} Haram precinct zones, walking distance bands, primary mosque gates, and wheelchair accessibility`}
             >
-              <Table className="min-w-[820px] text-left text-sm">
-                <TableCaption className="sr-only">
-                  {config.cityLabel} Haram precinct zones, walking distance
-                  bands, primary mosque gates, and wheelchair accessibility
-                </TableCaption>
-                <TableHeader className="bg-surface">
-                  <TableRow className="border-border bg-surface text-xs font-semibold text-primary hover:bg-surface">
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+              <ResponsiveTableHeader className="bg-surface">
+                <ResponsiveTableRow className="border-border bg-surface text-xs font-semibold text-primary hover:bg-surface">
+                  <ResponsiveTableHead className="md:py-3.5">
+                    {config.cityLabel} Precinct / Zone
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="md:py-3.5">
+                    Distance Band
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="md:py-3.5">
+                    Primary Mosque Gates
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="md:py-3.5">
+                    Wheelchair &amp; Senior Ease
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="md:py-3.5">
+                    Best Suited For
+                  </ResponsiveTableHead>
+                </ResponsiveTableRow>
+              </ResponsiveTableHeader>
+              <ResponsiveTableBody>
+                {config.zones.map((zone) => (
+                  <ResponsiveTableRow
+                    key={zone.zoneName}
+                    className="border-border align-top hover:bg-secondary/40"
+                  >
+                    <ResponsiveDataCell isRowHeader className="md:py-4">
+                      {zone.zoneName}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Distance Band"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="font-mono text-xs font-bold text-gold-text tabular-nums"
                     >
-                      {config.cityLabel} Precinct / Zone
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                      {zone.distanceBand}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Primary Mosque Gates"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-foreground"
                     >
-                      Distance Band
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                      {zone.haramGateFocus}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Wheelchair & Senior Ease"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-foreground"
                     >
-                      Primary Mosque Gates
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                      {zone.elderlyAccessibility}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Best Suited For"
+                      mobileLayout="stacked"
+                      className="md:py-4"
+                      valueClassName="text-xs leading-relaxed text-muted-foreground"
                     >
-                      Wheelchair &amp; Senior Ease
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 whitespace-normal text-primary"
-                    >
-                      Best Suited For
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {config.zones.map((zone) => (
-                    <TableRow
-                      key={zone.zoneName}
-                      className="border-border align-top hover:bg-secondary/40"
-                    >
-                      <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
-                        {zone.zoneName}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs font-bold whitespace-normal text-gold-text tabular-nums">
-                        {zone.distanceBand}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                        {zone.haramGateFocus}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                        {zone.elderlyAccessibility}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
-                        {zone.pilgrimRecommendation}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      {zone.pilgrimRecommendation}
+                    </ResponsiveDataCell>
+                  </ResponsiveTableRow>
+                ))}
+              </ResponsiveTableBody>
+            </ResponsiveDataTable>
           </Card>
 
           {/* 3 City-Specific Operational Rule Cards */}
@@ -577,20 +567,20 @@ export function GuidesHotelsSpokeView({
               >
                 <Link
                   href={config.siblingHref}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:whitespace-nowrap"
                 >
                   <Building2
-                    className="size-3.5 text-gold"
+                    className="size-3.5 shrink-0 text-gold"
                     aria-hidden="true"
                   />
                   <span>{config.siblingLabel}</span>
                 </Link>
                 <Link
                   href={config.ziyaratSpokeHref}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:whitespace-nowrap"
                 >
                   <Compass
-                    className="size-3.5 text-gold-text"
+                    className="size-3.5 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
                   <span>{config.ziyaratSpokeLabel}</span>

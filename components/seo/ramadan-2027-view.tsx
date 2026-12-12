@@ -19,6 +19,14 @@ import { HaramainSectionReveal } from "@/components/motion"
 import { ArabicText } from "@/components/public/arabic-text"
 import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
 import { PublicPageHero } from "@/components/public/public-page-hero"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { getTodayPktIso } from "@/components/public/public-utils"
 import {
   CONFIRMED_HOTEL_PLEDGE_ITEMS,
@@ -34,15 +42,6 @@ import {
 } from "@/components/seo/umrah-pricing-helpers"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -93,7 +92,8 @@ function resolveHotelSummary(
   fallbackName: string
 ): {
   name: string
-  distanceText: string
+  compactDistancePill: string
+  distanceDetailText: string | null
   isShuttle: boolean
 } {
   const rawName = hotel?.name?.trim() || snapshotName?.trim() || fallbackName
@@ -111,19 +111,25 @@ function resolveHotelSummary(
     /shuttle/i.test(label) ||
     (meters !== null && meters > 900)
 
-  const distanceText =
-    label ||
-    (meters !== null && meters >= 0
+  const compactDistancePill =
+    meters !== null && meters >= 0
       ? meters === 0
         ? "0m Courtyard"
         : isShuttle
           ? `${meters}m Shuttle`
           : `${meters}m Walk`
-      : isShuttle
-        ? "24/7 Haram Shuttle"
-        : "Haramain Vicinity")
+      : label && label.length <= 22
+        ? label
+        : isShuttle
+          ? "24/7 Shuttle"
+          : "Haramain Stay"
 
-  return { name, distanceText, isShuttle }
+  const distanceDetailText =
+    label && label.toLowerCase() !== compactDistancePill.toLowerCase()
+      ? label
+      : null
+
+  return { name, compactDistancePill, distanceDetailText, isShuttle }
 }
 
 function renderPledgeIcon(key: ConfirmedHotelPledgeItem["key"]) {
@@ -239,7 +245,7 @@ export function Ramadan2027View({
         }
         aside={
           <Card className="gap-3 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <MoonStar
                   className="size-4 shrink-0 text-gold-text"
@@ -472,8 +478,8 @@ export function Ramadan2027View({
 
                         {/* Dual-Sanctuary Hotel Summary */}
                         <div className="grid grid-cols-1 divide-y divide-border rounded-xl bg-secondary/55 text-xs">
-                          <div className="flex items-start justify-between gap-3 p-3">
-                            <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex flex-col gap-1 p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
                               <span className="font-semibold text-primary">
                                 Makkah (
                                 <span className="font-mono tabular-nums">
@@ -481,25 +487,35 @@ export function Ramadan2027View({
                                 </span>
                                 N)
                               </span>
-                              <span className="line-clamp-1 font-medium text-foreground">
-                                {makkah.name}
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-background px-2 py-0.5 font-mono text-xs font-semibold text-gold-text tabular-nums">
+                                {makkah.isShuttle ? (
+                                  <Bus
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Footprints
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="truncate">
+                                  {makkah.compactDistancePill}
+                                </span>
                               </span>
                             </div>
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-gold-text tabular-nums">
-                              {makkah.isShuttle ? (
-                                <Bus className="size-3" aria-hidden="true" />
-                              ) : (
-                                <Footprints
-                                  className="size-3"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>{makkah.distanceText}</span>
+                            <span className="line-clamp-2 font-semibold text-foreground">
+                              {makkah.name}
                             </span>
+                            {makkah.distanceDetailText ? (
+                              <span className="text-xs leading-snug text-muted-foreground">
+                                {makkah.distanceDetailText}
+                              </span>
+                            ) : null}
                           </div>
 
-                          <div className="flex items-start justify-between gap-3 p-3">
-                            <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex flex-col gap-1 p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
                               <span className="font-semibold text-gold-text">
                                 Madinah (
                                 <span className="font-mono tabular-nums">
@@ -507,27 +523,37 @@ export function Ramadan2027View({
                                 </span>
                                 N)
                               </span>
-                              <span className="line-clamp-1 font-medium text-foreground">
-                                {madinah.name}
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-background px-2 py-0.5 font-mono text-xs font-semibold text-primary tabular-nums">
+                                {madinah.isShuttle ? (
+                                  <Bus
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Footprints
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="truncate">
+                                  {madinah.compactDistancePill}
+                                </span>
                               </span>
                             </div>
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
-                              {madinah.isShuttle ? (
-                                <Bus className="size-3" aria-hidden="true" />
-                              ) : (
-                                <Footprints
-                                  className="size-3"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>{madinah.distanceText}</span>
+                            <span className="line-clamp-2 font-semibold text-foreground">
+                              {madinah.name}
                             </span>
+                            {madinah.distanceDetailText ? (
+                              <span className="text-xs leading-snug text-muted-foreground">
+                                {madinah.distanceDetailText}
+                              </span>
+                            ) : null}
                           </div>
                         </div>
 
                         {/* PKR Quad / Triple / Double Occupancy Matrix */}
-                        <div className="mt-auto grid grid-cols-3 gap-2 text-center">
-                          <div className="rounded-lg border border-border bg-background px-2 py-2">
+                        <div className="mt-auto grid grid-cols-1 gap-2 text-center min-[360px]:grid-cols-3">
+                          <div className="flex items-center justify-between rounded-lg border border-border bg-background px-2.5 py-2 min-[360px]:block min-[360px]:px-1.5 sm:px-2">
                             <span className="block text-xs font-medium text-muted-foreground">
                               Quad
                             </span>
@@ -542,7 +568,7 @@ export function Ramadan2027View({
                             </span>
                           </div>
 
-                          <div className="rounded-lg border border-border bg-background px-2 py-2">
+                          <div className="flex items-center justify-between rounded-lg border border-border bg-background px-2.5 py-2 min-[360px]:block min-[360px]:px-1.5 sm:px-2">
                             <span className="block text-xs font-medium text-muted-foreground">
                               Triple
                             </span>
@@ -557,7 +583,7 @@ export function Ramadan2027View({
                             </span>
                           </div>
 
-                          <div className="rounded-lg border border-border bg-background px-2 py-2">
+                          <div className="flex items-center justify-between rounded-lg border border-border bg-background px-2.5 py-2 min-[360px]:block min-[360px]:px-1.5 sm:px-2">
                             <span className="block text-xs font-medium text-muted-foreground">
                               Double
                             </span>
@@ -647,77 +673,78 @@ export function Ramadan2027View({
             </p>
           </div>
 
-          <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
-            <div
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <Card className="gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 shadow-2xs ring-0">
+            <ResponsiveDataTable
+              caption="Comparison of Ramadan 2027 1st Ashra, 2nd Ashra, and Last 10 Days I’tikaf Hijri timing, crowd profile, booking window, and pilgrim fit"
+              className="text-left text-sm md:min-w-[740px]"
             >
-              <Table className="min-w-[860px] text-left text-sm">
-                <TableCaption className="sr-only">
-                  Comparison of Ramadan 2027 1st Ashra, 2nd Ashra, and Last 10
-                  Days I&rsquo;tikaf Hijri timing, crowd profile, booking
-                  window, and pilgrim fit
-                </TableCaption>
-                <TableHeader className="bg-secondary/70">
-                  <TableRow className="border-border hover:bg-secondary/70">
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+              <ResponsiveTableHeader className="bg-secondary/70">
+                <ResponsiveTableRow className="border-border hover:bg-secondary/70 md:p-0">
+                  <ResponsiveTableHead className="px-4 py-3.5 text-xs font-semibold">
+                    Window
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="px-4 py-3.5 text-xs font-semibold">
+                    Indicative Hijri Timing (Subject to Moon Sighting)
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="px-4 py-3.5 text-xs font-semibold">
+                    Crowd &amp; Permit Profile
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="px-4 py-3.5 text-xs font-semibold">
+                    Recommended Booking Window
+                  </ResponsiveTableHead>
+                  <ResponsiveTableHead className="px-4 py-3.5 text-xs font-semibold">
+                    Best Fit
+                  </ResponsiveTableHead>
+                </ResponsiveTableRow>
+              </ResponsiveTableHeader>
+              <ResponsiveTableBody>
+                {RAMADAN_2027_ASHRA_ROWS.map((row) => (
+                  <ResponsiveTableRow
+                    key={row.window}
+                    className="border-border hover:bg-secondary/35 md:align-top"
+                  >
+                    <ResponsiveDataCell
+                      isRowHeader
+                      className="md:px-4 md:py-4 md:whitespace-normal"
                     >
-                      Window
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
+                      {row.window}
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Indicative Hijri Timing"
+                      className="md:px-4 md:py-4 md:text-xs md:leading-relaxed md:whitespace-normal"
                     >
-                      Indicative Hijri Timing (Subject to Moon Sighting)
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Crowd &amp; Permit Profile
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Recommended Booking Window
-                    </TableHead>
-                    <TableHead
-                      scope="col"
-                      className="h-auto px-4 py-3.5 text-xs font-semibold whitespace-normal text-primary"
-                    >
-                      Best Fit
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {RAMADAN_2027_ASHRA_ROWS.map((row) => (
-                    <TableRow
-                      key={row.window}
-                      className="border-border align-top hover:bg-secondary/35"
-                    >
-                      <TableCell className="px-4 py-4 align-top text-sm font-bold whitespace-normal text-primary">
-                        {row.window}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground tabular-nums">
+                      <span className="font-mono text-foreground tabular-nums">
                         {row.indicativeHijriTiming}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
+                      </span>
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Crowd & Permit Profile"
+                      className="md:px-4 md:py-4 md:text-xs md:leading-relaxed md:whitespace-normal"
+                    >
+                      <span className="text-foreground">
                         {row.crowdAndPermitProfile}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed font-semibold whitespace-normal text-gold-text tabular-nums">
+                      </span>
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Recommended Booking Window"
+                      className="md:px-4 md:py-4 md:text-xs md:leading-relaxed md:whitespace-normal"
+                    >
+                      <span className="font-mono font-semibold text-gold-text tabular-nums">
                         {row.recommendedBookingWindow}
-                      </TableCell>
-                      <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-muted-foreground">
+                      </span>
+                    </ResponsiveDataCell>
+                    <ResponsiveDataCell
+                      label="Best Fit"
+                      className="md:px-4 md:py-4 md:text-xs md:leading-relaxed md:whitespace-normal"
+                    >
+                      <span className="text-muted-foreground">
                         {row.bestFit}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      </span>
+                    </ResponsiveDataCell>
+                  </ResponsiveTableRow>
+                ))}
+              </ResponsiveTableBody>
+            </ResponsiveDataTable>
           </Card>
         </div>
       </HaramainSectionReveal>
@@ -728,9 +755,9 @@ export function Ramadan2027View({
         className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-12 lg:px-8"
       >
         <div className="flex max-w-3xl flex-col gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-start gap-2">
             <ShieldCheck
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2

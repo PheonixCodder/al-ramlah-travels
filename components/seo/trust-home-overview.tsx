@@ -2,6 +2,14 @@ import * as React from "react"
 import Link from "next/link"
 import type * as schema from "@/db/schema"
 import type { CustomJourneyBuilderProps } from "@/components/planner/custom-journey-builder"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import type {
   PublicHotelDto,
   PublicVehicleDto,
@@ -339,54 +347,62 @@ export function TrustHomeOverview(): React.ReactElement {
         {/* Left (7 cols): Compact Scannable Haramain Service & Tariff Ledger */}
         <div
           tabIndex={0}
-          className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:col-span-7"
+          className="min-w-0 rounded-2xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:overflow-hidden md:overflow-x-auto lg:col-span-7"
         >
-          <table className="w-full border-collapse text-left text-xs sm:text-sm">
-            <caption className="sr-only">
-              Overview of Al Ramlah Travels Umrah packages, city gateways, Saudi
-              visa pricing modes, Haramain hotels, Ziyarat tours, and Hajj 2027
-              pre-registration
-            </caption>
-            <thead className="border-b border-border bg-secondary text-primary">
-              <tr>
-                <th scope="col" className="px-3.5 py-3 font-semibold">
+          <ResponsiveDataTable caption="Overview of Al Ramlah Travels Umrah packages, city gateways, Saudi visa pricing modes, Haramain hotels, Ziyarat tours, and Hajj 2027 pre-registration">
+            <ResponsiveTableHeader className="bg-secondary text-primary">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead className="font-semibold md:px-3.5 md:py-3">
                   Pilgrimage Vertical &amp; Guide
-                </th>
-                <th scope="col" className="px-3.5 py-3 font-semibold">
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="font-semibold md:px-3.5 md:py-3">
                   PKR Pricing Mode
-                </th>
-                <th scope="col" className="px-3.5 py-3 font-semibold">
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="font-semibold md:px-3.5 md:py-3">
                   Operational Standard
-                </th>
+                </ResponsiveTableHead>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-muted-foreground">
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground tabular-nums">
               {SERVICE_OVERVIEW_ROWS.map((row) => (
-                <tr
+                <ResponsiveTableRow
                   key={row.href}
-                  className="transition-colors hover:bg-background/70"
+                  className="hover:bg-background/70"
                 >
-                  <td className="px-3.5 py-2.5 align-top">
+                  <ResponsiveDataCell
+                    isRowHeader
+                    className="md:px-3.5 md:py-2.5"
+                  >
                     <div className="font-semibold text-foreground">
                       {row.service}
                     </div>
                     <Link
                       href={row.href}
-                      className="mt-0.5 inline-flex min-h-6 items-center text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80"
+                      className="mt-0.5 inline-flex min-h-6 items-center text-xs font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
                     >
                       {row.linkLabel}
                     </Link>
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top font-medium text-primary">
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="PKR Pricing Mode"
+                    mobileLayout="stacked"
+                    className="md:px-3.5 md:py-2.5"
+                    valueClassName="font-medium text-primary"
+                  >
                     {row.pricingModel}
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top leading-relaxed">
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Operational Standard"
+                    mobileLayout="stacked"
+                    className="md:px-3.5 md:py-2.5"
+                    valueClassName="text-muted-foreground"
+                  >
                     {row.ruleSummary}
-                  </td>
-                </tr>
+                  </ResponsiveDataCell>
+                </ResponsiveTableRow>
               ))}
-            </tbody>
-          </table>
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
         </div>
 
         {/* Right (5 cols): Deep Haramain Emerald 4 Core Booking Guarantees */}

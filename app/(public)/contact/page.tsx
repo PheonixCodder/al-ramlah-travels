@@ -19,14 +19,13 @@ import { GoogleReviewQrCard } from "@/components/public/google-review-qr-card"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -268,9 +267,9 @@ export default async function ContactPage() {
 
             {/* Lahore Office Hours (PKT) */}
             <div className="flex flex-col gap-3 border-t border-border pt-5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2">
                 <Clock
-                  className="size-4 shrink-0 text-gold-text"
+                  className="mt-1 size-4 shrink-0 text-gold-text"
                   aria-hidden="true"
                 />
                 <h2 className="text-lg font-bold tracking-tight text-primary">
@@ -278,57 +277,53 @@ export default async function ContactPage() {
                 </h2>
               </div>
 
-              <div
-                tabIndex={0}
-                className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <ResponsiveDataTable
+                caption="Al Ramlah Travels Askari 10 Lahore Cantt operating hours in Pakistan Standard Time"
+                containerClassName="max-md:overflow-hidden rounded-xl border border-border"
+                className="text-left text-xs md:text-xs"
               >
-                <Table className="text-left text-xs">
-                  <TableCaption className="sr-only">
-                    Al Ramlah Travels Askari 10 Lahore Cantt operating hours in
-                    Pakistan Standard Time
-                  </TableCaption>
-                  <TableHeader className="bg-secondary/75">
-                    <TableRow className="border-border hover:bg-secondary/75">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-2.5 font-semibold whitespace-normal text-primary"
+                <ResponsiveTableHeader className="bg-secondary/75">
+                  <tr className="border-b border-border">
+                    <ResponsiveTableHead className="font-semibold md:px-3 md:py-2.5">
+                      Days
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="font-semibold md:px-3 md:py-2.5">
+                      PKT Hours
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="font-semibold md:px-3 md:py-2.5">
+                      Available Concierge Services
+                    </ResponsiveTableHead>
+                  </tr>
+                </ResponsiveTableHeader>
+                <ResponsiveTableBody className="text-muted-foreground tabular-nums">
+                  {OFFICE_SCHEDULE_ROWS.map((row) => (
+                    <ResponsiveTableRow key={row.days}>
+                      <ResponsiveDataCell
+                        isRowHeader
+                        className="font-semibold text-foreground md:px-3 md:py-2.5 md:text-xs"
                       >
-                        Days
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-2.5 font-semibold whitespace-normal text-primary"
+                        {row.days}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="PKT Hours"
+                        mobileLayout="stacked"
+                        className="md:px-3 md:py-2.5 md:text-xs"
+                        valueClassName="font-mono font-semibold text-primary tabular-nums"
                       >
-                        PKT Hours
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-3 py-2.5 font-semibold whitespace-normal text-primary"
+                        {row.hoursPkt}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Available Concierge Services"
+                        mobileLayout="stacked"
+                        className="md:px-3 md:py-2.5 md:text-xs"
+                        valueClassName="text-muted-foreground"
                       >
-                        Available Concierge Services
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className="text-muted-foreground tabular-nums">
-                    {OFFICE_SCHEDULE_ROWS.map((row) => (
-                      <TableRow
-                        key={row.days}
-                        className="border-border align-top hover:bg-secondary/35"
-                      >
-                        <TableCell className="px-3 py-2.5 font-semibold whitespace-normal text-foreground">
-                          {row.days}
-                        </TableCell>
-                        <TableCell className="px-3 py-2.5 font-semibold whitespace-normal text-primary tabular-nums">
-                          {row.hoursPkt}
-                        </TableCell>
-                        <TableCell className="px-3 py-2.5 leading-relaxed whitespace-normal">
-                          {row.services}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                        {row.services}
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  ))}
+                </ResponsiveTableBody>
+              </ResponsiveDataTable>
             </div>
           </div>
 
@@ -344,9 +339,9 @@ export default async function ContactPage() {
           className="flex flex-col gap-8 border-t border-border pt-10"
         >
           <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-start gap-2.5">
               <Navigation
-                className="size-5 shrink-0 text-gold-text"
+                className="mt-1 size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
               <h2 className="font-display text-xl font-bold tracking-tight text-primary sm:text-2xl">

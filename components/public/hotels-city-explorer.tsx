@@ -18,7 +18,11 @@ import {
   Star,
   X,
 } from "lucide-react"
-import { collectSafeHotelGalleryUrls } from "@/lib/domain/hotel-canonical"
+import {
+  collectSafeHotelGalleryUrls,
+  sanitizeGoogleMapsUrl,
+  sanitizeSafeHotelPhotoUrl,
+} from "@/lib/domain/hotel-canonical"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import {
   formatMealPlansSummary,
@@ -46,7 +50,6 @@ import {
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
-import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import type { PublicHotelDto } from "@/lib/seo/public-queries"
 import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
@@ -84,11 +87,7 @@ function starSortKey(starRating: number | null): number {
 function hasCustomHotelPhoto(
   imageUrl: string | null | undefined
 ): string | null {
-  const trimmed = typeof imageUrl === "string" ? imageUrl.trim() : ""
-  if (!trimmed || trimmed.includes("images.unsplash.com")) {
-    return null
-  }
-  return trimmed
+  return sanitizeSafeHotelPhotoUrl(imageUrl)
 }
 
 export interface HotelsCityExplorerProps {
@@ -344,7 +343,7 @@ export function HotelsCityExplorer({
         <div className="flex flex-wrap items-center gap-3">
           <nav
             aria-label="Switch Haramain hotel city"
-            className="inline-flex w-fit items-center gap-1 rounded-xl border border-border bg-secondary p-1"
+            className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-border bg-secondary p-1"
           >
             <Link
               href="/hotels/makkah"
@@ -630,9 +629,7 @@ export function HotelsCityExplorer({
                 const realPhotoUrl = hasCustomHotelPhoto(hotel.imageUrl)
                 const sanitizedGallery = collectSafeHotelGalleryUrls(
                   realPhotoUrl,
-                  hotel.galleryUrls.filter(
-                    (url) => !url.includes("images.unsplash.com")
-                  )
+                  hotel.galleryUrls
                 )
                 const cardPhotoUrl = realPhotoUrl ?? sanitizedGallery[0] ?? null
                 const photoCount = sanitizedGallery.length
@@ -673,7 +670,7 @@ export function HotelsCityExplorer({
                             )}
                           />
                           {showPhotoBadge ? (
-                            <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-primary/90 px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow-sm tabular-nums">
+                            <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-primary/90 px-2 py-0.5 text-[11px] font-semibold text-primary-foreground tabular-nums shadow-sm">
                               <Images className="size-3" aria-hidden="true" />
                               <span>{photoCount} photos</span>
                             </span>

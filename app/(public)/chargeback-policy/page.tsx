@@ -8,14 +8,13 @@ import {
   type LegalSectionAnchor,
 } from "@/components/seo/legal-document-shell"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { toTelHref } from "@/lib/company-info"
 import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
@@ -106,9 +105,9 @@ export default async function ChargebackPolicyPage() {
           id="contact-desk-first"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <ShieldCheck
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
@@ -184,131 +183,201 @@ export default async function ChargebackPolicyPage() {
             ticketed PNRs, or non-refundable supplier commitments:
           </p>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <ResponsiveDataTable
+            caption="Classification of justified versus contested payment disputes and agency resolution actions"
+            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
           >
-            <Table className="text-left text-xs sm:text-sm">
-              <TableCaption className="sr-only">
-                Classification of justified versus contested payment disputes
-                and agency resolution actions
-              </TableCaption>
-              <TableHeader className="bg-secondary/75">
-                <TableRow className="border-border hover:bg-secondary/75">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Scenario
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Classification
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Al Ramlah Travels Action
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-muted-foreground">
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Unauthorized payment made without account or cardholder
-                    permission
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-primary">
-                    Justified
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Cooperate with bank investigation &amp; reverse unissued
-                    funds
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Accidental duplicate PKR transfer for the same{" "}
-                    <code className="font-mono text-xs text-primary">
-                      ART-...
-                    </code>{" "}
-                    dossier
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-primary">
-                    Justified
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% immediate refund of duplicate transfer (zero deduction)
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Payment verified, no visa, ticket, or voucher issued, and
-                    refund request ignored
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-primary">
-                    Justified
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    100% full refund honored
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Approved PKR refund delayed past the stated post-credit
-                    window
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-primary">
-                    Justified
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Priority escalation &amp; immediate bank transfer
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Transmitted Saudi MOFA or Nusuk e-visa or issued
-                    non-refundable Group Block PNR
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-gold-text">
-                    Contested
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Disputed with MOFA visa number, PNR ticket record &amp;
-                    accepted Terms
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Flight no-show, early hotel checkout, or Peak Ramadan
-                    non-refundable stay
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-gold-text">
-                    Contested
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Disputed with supplier blackout contract &amp; Cancellation
-                    Charges schedule
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Sovereign KSA immigration refusal or passenger passport or
-                    health document omission
-                  </TableCell>
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-gold-text">
-                    Contested
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Disputed under Clause 5 of Terms of Service
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
+            <ResponsiveTableHeader className="bg-secondary/75">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead>Scenario</ResponsiveTableHead>
+                <ResponsiveTableHead>Classification</ResponsiveTableHead>
+                <ResponsiveTableHead>
+                  Al Ramlah Travels Action
+                </ResponsiveTableHead>
+              </tr>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground">
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Unauthorized payment made without account or cardholder
+                  permission
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Classification"
+                  mobileLayout="inline"
+                  className="md:py-3"
+                  valueClassName="font-semibold text-primary"
+                >
+                  Justified
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Al Ramlah Travels Action"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Cooperate with bank investigation &amp; reverse unissued funds
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Accidental duplicate PKR transfer for the same{" "}
+                  <code className="font-mono text-xs text-primary">
+                    ART-...
+                  </code>{" "}
+                  dossier
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Classification"
+                  mobileLayout="inline"
+                  className="md:py-3"
+                  valueClassName="font-semibold text-primary"
+                >
+                  Justified
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Al Ramlah Travels Action"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% immediate refund of duplicate transfer (zero deduction)
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Payment verified, no visa, ticket, or voucher issued, and
+                  refund request ignored
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Classification"
+                  mobileLayout="inline"
+                  className="md:py-3"
+                  valueClassName="font-semibold text-primary"
+                >
+                  Justified
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Al Ramlah Travels Action"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  100% full refund honored
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Approved PKR refund delayed past the stated post-credit window
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Classification"
+                  mobileLayout="inline"
+                  className="md:py-3"
+                  valueClassName="font-semibold text-primary"
+                >
+                  Justified
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Al Ramlah Travels Action"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Priority escalation &amp; immediate bank transfer
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Transmitted Saudi MOFA or Nusuk e-visa or issued
+                  non-refundable Group Block PNR
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Classification"
+                  mobileLayout="inline"
+                  className="md:py-3"
+                  valueClassName="font-semibold text-gold-text"
+                >
+                  Contested
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Al Ramlah Travels Action"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Disputed with MOFA visa number, PNR ticket record &amp;
+                  accepted Terms
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Flight no-show, early hotel checkout, or Peak Ramadan
+                  non-refundable stay
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Classification"
+                  mobileLayout="inline"
+                  className="md:py-3"
+                  valueClassName="font-semibold text-gold-text"
+                >
+                  Contested
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Al Ramlah Travels Action"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Disputed with supplier blackout contract &amp; Cancellation
+                  Charges schedule
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Sovereign KSA immigration refusal or passenger passport or
+                  health document omission
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Classification"
+                  mobileLayout="inline"
+                  className="md:py-3"
+                  valueClassName="font-semibold text-gold-text"
+                >
+                  Contested
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Al Ramlah Travels Action"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Disputed under Clause 5 of Terms of Service
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
         </section>
 
         {/* 3. Verification Evidence Submitted to Financial Institutions */}
@@ -383,9 +452,9 @@ export default async function ChargebackPolicyPage() {
           id="settlements-contact"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <Scale
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">

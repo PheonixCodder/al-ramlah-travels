@@ -8,14 +8,13 @@ import {
   type LegalSectionAnchor,
 } from "@/components/seo/legal-document-shell"
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { toTelHref } from "@/lib/company-info"
 import { JsonLd, ORGANIZATION_JSONLD_ID } from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
@@ -223,9 +222,9 @@ export default async function PrivacyPolicyPage() {
           id="sub-processors"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <Database
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
@@ -238,119 +237,176 @@ export default async function PrivacyPolicyPage() {
             infrastructure providers under strict security controls:
           </p>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <ResponsiveDataTable
+            caption="Authorized cloud infrastructure and sub-processor safeguards"
+            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
           >
-            <Table className="text-left text-xs sm:text-sm">
-              <TableCaption className="sr-only">
-                Authorized cloud infrastructure and sub-processor safeguards
-              </TableCaption>
-              <TableHeader className="bg-secondary/75">
-                <TableRow className="border-border hover:bg-secondary/75">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Sub-Processor
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Operational Role
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Safeguards
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-muted-foreground">
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Neon Serverless PostgreSQL
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Primary relational database for dossiers, quotations, and
-                    immutable audit logs
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    TLS in transit, AES-256 encryption at rest, role-scoped
-                    access
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Cloudflare R2 Object Storage
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Storage for pilgrim travel documents, social studio media
-                    assets, and booking attachments
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Private bucket isolation; sensitive keys served exclusively
-                    via authenticated, short-lived signed proxy URLs
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Direct WhatsApp Concierge (wa.me Links)
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Customer-initiated itinerary consultations and manual
-                    booking follow-ups
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    No automated bulk bots or third-party inbox scraping;
-                    strictly pilgrim-initiated HTTPS links
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Google Gemini / OpenRouter AI
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Internal staff itinerary copywriting and customer service
-                    assistance
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Zero-Data-Retention (
-                    <code className="font-mono text-xs text-primary">
-                      data_collection: &quot;deny&quot;
-                    </code>
-                    ); sanitized prompts; zero model training on pilgrim PII
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Trigger.dev Cloud v4
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Durable background job execution, scheduled social
-                    publishing, and automated PII retention sweeps
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Authenticated worker queues, HKDF token vault, and
-                    private-IP SSRF protection
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 font-semibold whitespace-normal text-foreground">
-                    Resend &amp; Vercel Inc.
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Transactional email dispatch and global HTTPS edge hosting
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    TLS 1.2+, strict HSTS &amp; Content-Security-Policy headers
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
+            <ResponsiveTableHeader className="bg-secondary/75">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead>Sub-Processor</ResponsiveTableHead>
+                <ResponsiveTableHead>Operational Role</ResponsiveTableHead>
+                <ResponsiveTableHead>Safeguards</ResponsiveTableHead>
+              </tr>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground">
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Neon Serverless PostgreSQL
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Operational Role"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Primary relational database for dossiers, quotations, and
+                  immutable audit logs
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Safeguards"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  TLS in transit, AES-256 encryption at rest, role-scoped access
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Cloudflare R2 Object Storage
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Operational Role"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Storage for pilgrim travel documents, social studio media
+                  assets, and booking attachments
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Safeguards"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Private bucket isolation; sensitive keys served exclusively
+                  via authenticated, short-lived signed proxy URLs
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Direct WhatsApp Concierge (wa.me Links)
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Operational Role"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Customer-initiated itinerary consultations and manual booking
+                  follow-ups
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Safeguards"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  No automated bulk bots or third-party inbox scraping; strictly
+                  pilgrim-initiated HTTPS links
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Google Gemini / OpenRouter AI
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Operational Role"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Internal staff itinerary copywriting and customer service
+                  assistance
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Safeguards"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Zero-Data-Retention (
+                  <code className="font-mono text-xs text-primary">
+                    data_collection: &quot;deny&quot;
+                  </code>
+                  ); sanitized prompts; zero model training on pilgrim PII
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Trigger.dev Cloud v4
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Operational Role"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Durable background job execution, scheduled social publishing,
+                  and automated PII retention sweeps
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Safeguards"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Authenticated worker queues, HKDF token vault, and private-IP
+                  SSRF protection
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell
+                  isRowHeader
+                  className="font-semibold text-foreground md:py-3"
+                >
+                  Resend &amp; Vercel Inc.
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Operational Role"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Transactional email dispatch and global HTTPS edge hosting
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Safeguards"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  TLS 1.2+, strict HSTS &amp; Content-Security-Policy headers
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
           <p className="max-w-[68ch] text-xs leading-relaxed text-muted-foreground">
             Confirmed bookings are transmitted to official Kingdom of Saudi
             Arabia visa platforms (MOFA, Nusuk, or Masar), IATA airlines, and
@@ -364,9 +420,9 @@ export default async function PrivacyPolicyPage() {
           id="cookies-storage"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <Lock
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
@@ -383,116 +439,138 @@ export default async function PrivacyPolicyPage() {
             cross-site tracking pixels on public pilgrimage pages:
           </p>
 
-          <div
-            tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <ResponsiveDataTable
+            caption="Cookies and first-party browser sessionStorage disclosure"
+            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
           >
-            <Table className="text-left text-xs sm:text-sm">
-              <TableCaption className="sr-only">
-                Cookies and first-party browser sessionStorage disclosure
-              </TableCaption>
-              <TableHeader className="bg-secondary/75">
-                <TableRow className="border-border hover:bg-secondary/75">
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Key / Cookie Name
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Mechanism &amp; Lifetime
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="h-auto px-4 py-3 font-bold whitespace-normal text-primary"
-                  >
-                    Purpose &amp; Stored Fields
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-muted-foreground">
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    <code className="font-mono text-xs font-semibold text-foreground">
-                      better-auth.session_token
-                    </code>
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    <code className="font-mono text-xs">HttpOnly</code>,{" "}
-                    <code className="font-mono text-xs">Secure</code>,{" "}
-                    <code className="font-mono text-xs">SameSite=Lax</code>{" "}
-                    cookie (Staff only)
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Strictly necessary authentication and CSRF protection for
-                    signed-in administrative staff.
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    <code className="font-mono text-xs font-semibold text-foreground">
-                      social_oauth_state_*
-                    </code>
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    10-minute{" "}
-                    <code className="font-mono text-xs">HttpOnly</code> cookie
-                    (Staff only)
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    CSRF state verification during administrative social account
-                    OAuth linking.
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    <code className="font-mono text-xs font-semibold text-foreground">
-                      alramlah_planner_draft_v1
-                    </code>
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    First-party{" "}
-                    <code className="font-mono text-xs">sessionStorage</code>{" "}
-                    (Cleared when tab closes)
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Preserves non-PII Umrah planner selections (dates, hotel
-                    IDs, passenger counts; never passport numbers or contact
-                    PII) across page refreshes.
-                  </TableCell>
-                </TableRow>
-                <TableRow className="border-border hover:bg-secondary/35">
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    <code className="font-mono text-xs font-semibold text-foreground">
-                      alramlah_attribution_v1
-                    </code>
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    First-party{" "}
-                    <code className="font-mono text-xs">sessionStorage</code>{" "}
-                    (Cleared when tab closes)
-                  </TableCell>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    Stores non-PII first-touch campaign parameters (
-                    <code className="font-mono text-xs">utm_source</code>,{" "}
-                    <code className="font-mono text-xs">utm_medium</code>,{" "}
-                    <code className="font-mono text-xs">utm_campaign</code>,{" "}
-                    <code className="font-mono text-xs">utm_content</code>,{" "}
-                    <code className="font-mono text-xs">utm_term</code>),
-                    relative{" "}
-                    <code className="font-mono text-xs">landing_page</code>, and
-                    sanitized external{" "}
-                    <code className="font-mono text-xs">http_referrer</code> so
-                    our concierge desk knows which pilgrimage guide or campaign
-                    assisted your inquiry.
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
+            <ResponsiveTableHeader className="bg-secondary/75">
+              <tr className="border-b border-border">
+                <ResponsiveTableHead>Key / Cookie Name</ResponsiveTableHead>
+                <ResponsiveTableHead>
+                  Mechanism &amp; Lifetime
+                </ResponsiveTableHead>
+                <ResponsiveTableHead>
+                  Purpose &amp; Stored Fields
+                </ResponsiveTableHead>
+              </tr>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody className="text-muted-foreground">
+              <ResponsiveTableRow>
+                <ResponsiveDataCell isRowHeader className="min-w-0 md:py-3">
+                  <code className="font-mono text-xs font-semibold break-all text-foreground tabular-nums sm:break-normal">
+                    better-auth.session_token
+                  </code>
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Mechanism & Lifetime"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  <code className="font-mono text-xs">HttpOnly</code>,{" "}
+                  <code className="font-mono text-xs">Secure</code>,{" "}
+                  <code className="font-mono text-xs">SameSite=Lax</code> cookie
+                  (Staff only)
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Purpose & Stored Fields"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Strictly necessary authentication and CSRF protection for
+                  signed-in administrative staff.
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell isRowHeader className="min-w-0 md:py-3">
+                  <code className="font-mono text-xs font-semibold break-all text-foreground tabular-nums sm:break-normal">
+                    social_oauth_state_*
+                  </code>
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Mechanism & Lifetime"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  10-minute <code className="font-mono text-xs">HttpOnly</code>{" "}
+                  cookie (Staff only)
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Purpose & Stored Fields"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  CSRF state verification during administrative social account
+                  OAuth linking.
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell isRowHeader className="min-w-0 md:py-3">
+                  <code className="font-mono text-xs font-semibold break-all text-foreground tabular-nums sm:break-normal">
+                    alramlah_planner_draft_v1
+                  </code>
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Mechanism & Lifetime"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  First-party{" "}
+                  <code className="font-mono text-xs">sessionStorage</code>{" "}
+                  (Cleared when tab closes)
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Purpose & Stored Fields"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Preserves non-PII Umrah planner selections (dates, hotel IDs,
+                  passenger counts; never passport numbers or contact PII)
+                  across page refreshes.
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+              <ResponsiveTableRow>
+                <ResponsiveDataCell isRowHeader className="min-w-0 md:py-3">
+                  <code className="font-mono text-xs font-semibold break-all text-foreground tabular-nums sm:break-normal">
+                    alramlah_attribution_v1
+                  </code>
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Mechanism & Lifetime"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  First-party{" "}
+                  <code className="font-mono text-xs">sessionStorage</code>{" "}
+                  (Cleared when tab closes)
+                </ResponsiveDataCell>
+                <ResponsiveDataCell
+                  label="Purpose & Stored Fields"
+                  mobileLayout="stacked"
+                  className="md:py-3"
+                  valueClassName="text-muted-foreground"
+                >
+                  Stores non-PII first-touch campaign parameters (
+                  <code className="font-mono text-xs">utm_source</code>,{" "}
+                  <code className="font-mono text-xs">utm_medium</code>,{" "}
+                  <code className="font-mono text-xs">utm_campaign</code>,{" "}
+                  <code className="font-mono text-xs">utm_content</code>,{" "}
+                  <code className="font-mono text-xs">utm_term</code>), relative{" "}
+                  <code className="font-mono text-xs">landing_page</code>, and
+                  sanitized external{" "}
+                  <code className="font-mono text-xs">http_referrer</code> so
+                  our concierge desk knows which pilgrimage guide or campaign
+                  assisted your inquiry.
+                </ResponsiveDataCell>
+              </ResponsiveTableRow>
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
         </section>
 
         {/* 5. Minors & Family Pilgrim Privacy */}
@@ -523,9 +601,9 @@ export default async function PrivacyPolicyPage() {
           id="retention-schedule"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start gap-2.5">
             <FileCheck2
-              className="size-5 shrink-0 text-gold-text"
+              className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
             <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">

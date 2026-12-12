@@ -16,18 +16,17 @@ import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
 import { PublicPageHero } from "@/components/public/public-page-hero"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   formatPkPhoneDisplay,
   toTelHref,
@@ -143,7 +142,7 @@ export function UmrahFacetSpokeView({
                   : customBuilderHref
               }
               rel={stats.matchingFlightsCount > 0 ? undefined : "nofollow"}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-gold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
+              className="hover:bg-gold-light inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
             >
               <span>
                 {stats.matchingFlightsCount > 0
@@ -195,7 +194,7 @@ export function UmrahFacetSpokeView({
             </div>
 
             <dl className="grid grid-cols-2 gap-3 text-xs">
-              <div className="flex flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
+              <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
                 <dt className="font-semibold text-muted-foreground">
                   Starting Quad Fare
                 </dt>
@@ -205,7 +204,7 @@ export function UmrahFacetSpokeView({
                     : "Live PKR Quote"}
                 </dd>
               </div>
-              <div className="flex flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
+              <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
                 <dt className="font-semibold text-muted-foreground">
                   Closest Haram Stay
                 </dt>
@@ -268,8 +267,8 @@ export function UmrahFacetSpokeView({
                   right now. Use our prefilled Custom Umrah Builder locked to{" "}
                   {gateway.airportName} ({gateway.airportCode}) for{" "}
                   {facet.plannerNights} nights to request exact flight dates,
-                  Makkah &amp; Madinah courtyard hotels, and Saudi Umrah
-                  e-visas at live PKR rates.
+                  Makkah &amp; Madinah courtyard hotels, and Saudi Umrah e-visas
+                  at live PKR rates.
                 </p>
               </div>
 
@@ -339,69 +338,64 @@ export function UmrahFacetSpokeView({
                     </p>
                   </div>
 
-                  <div
-                    tabIndex={0}
-                    className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  <ResponsiveDataTable
+                    className="md:min-w-[540px]"
+                    caption={`Airlines operating ${facet.label} Umrah packages from ${gateway.cityName} (${gateway.airportCode})`}
                   >
-                    <Table className="min-w-[540px] text-left text-xs sm:text-sm">
-                      <TableCaption className="sr-only">
-                        Airlines operating {facet.label} Umrah packages from{" "}
-                        {gateway.cityName} ({gateway.airportCode})
-                      </TableCaption>
-                      <TableHeader className="bg-secondary">
-                        <TableRow className="border-border hover:bg-secondary">
-                          <TableHead
-                            scope="col"
-                            className="h-auto px-5 py-3 font-bold text-primary"
+                    <ResponsiveTableHeader>
+                      <ResponsiveTableRow className="border-border hover:bg-secondary">
+                        <ResponsiveTableHead className="md:px-5">
+                          Airline Carrier
+                        </ResponsiveTableHead>
+                        <ResponsiveTableHead>
+                          Matching Departures
+                        </ResponsiveTableHead>
+                        <ResponsiveTableHead align="right" className="md:px-5">
+                          Starting Quad Fare
+                        </ResponsiveTableHead>
+                      </ResponsiveTableRow>
+                    </ResponsiveTableHeader>
+                    <ResponsiveTableBody>
+                      {data.airlineBreakdown.map((row) => (
+                        <ResponsiveTableRow
+                          key={`${row.airlineName}-${row.airlineIata ?? ""}`}
+                          className="border-border hover:bg-secondary/40"
+                        >
+                          <ResponsiveDataCell isRowHeader className="md:px-5">
+                            <div className="flex items-center gap-2.5">
+                              <AirlineLogo
+                                iataCode={row.airlineIata}
+                                airlineName={row.airlineName}
+                                size="sm"
+                              />
+                              <span className="font-semibold text-foreground">
+                                {row.airlineName}
+                              </span>
+                            </div>
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Matching Departures"
+                            mobileLayout="inline"
+                            valueClassName="font-mono text-muted-foreground tabular-nums"
                           >
-                            Airline Carrier
-                          </TableHead>
-                          <TableHead
-                            scope="col"
-                            className="h-auto px-4 py-3 font-bold text-primary"
+                            {row.flightsCount} batch
+                            {row.flightsCount === 1 ? "" : "es"}
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Starting Quad Fare"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:px-5"
+                            valueClassName="font-mono font-bold text-primary tabular-nums"
                           >
-                            Matching Departures
-                          </TableHead>
-                          <TableHead
-                            scope="col"
-                            className="h-auto px-5 py-3 text-right font-bold text-primary"
-                          >
-                            Starting Quad Fare
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {data.airlineBreakdown.map((row) => (
-                          <TableRow
-                            key={`${row.airlineName}-${row.airlineIata ?? ""}`}
-                            className="border-border hover:bg-secondary/40"
-                          >
-                            <TableCell className="px-5 py-3.5">
-                              <div className="flex items-center gap-2.5">
-                                <AirlineLogo
-                                  iataCode={row.airlineIata}
-                                  airlineName={row.airlineName}
-                                  size="sm"
-                                />
-                                <span className="font-semibold text-foreground">
-                                  {row.airlineName}
-                                </span>
-                              </div>
-                            </TableCell>
-                            <TableCell className="px-4 py-3.5 font-mono text-muted-foreground tabular-nums">
-                              {row.flightsCount} batch
-                              {row.flightsCount === 1 ? "" : "es"}
-                            </TableCell>
-                            <TableCell className="px-5 py-3.5 text-right font-mono font-bold text-primary tabular-nums">
-                              {row.lowestPkr !== null && row.lowestPkr > 0
-                                ? formatPkr(row.lowestPkr)
-                                : "On Request"}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                            {row.lowestPkr !== null && row.lowestPkr > 0
+                              ? formatPkr(row.lowestPkr)
+                              : "On Request"}
+                          </ResponsiveDataCell>
+                        </ResponsiveTableRow>
+                      ))}
+                    </ResponsiveTableBody>
+                  </ResponsiveDataTable>
                 </Card>
               </section>
             ) : null}
@@ -428,7 +422,7 @@ export function UmrahFacetSpokeView({
                 {data.editorialSections.map((section) => (
                   <Card
                     key={section.heading}
-                    className="gap-2.5 rounded-2xl border border-border p-5 shadow-2xs ring-0"
+                    className="min-w-0 gap-2.5 rounded-2xl border border-border p-5 shadow-2xs ring-0"
                   >
                     <h3 className="text-base font-bold text-primary">
                       {section.heading}
@@ -450,9 +444,9 @@ export function UmrahFacetSpokeView({
             {/* 1:1 Visible FAQs matching FAQPage JSON-LD */}
             <section aria-labelledby="facet-faqs-heading">
               <Card className="gap-5 rounded-2xl border border-border px-6 py-6 shadow-2xs ring-0 sm:px-8 sm:py-8">
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                   <HelpCircle
-                    className="size-5 shrink-0 text-gold-text"
+                    className="mt-1 size-5 shrink-0 text-gold-text"
                     aria-hidden="true"
                   />
                   <h2
@@ -491,12 +485,12 @@ export function UmrahFacetSpokeView({
                       Explore Other {gateway.cityName} ({gateway.airportCode}){" "}
                       Umrah Durations, Months &amp; Hotel Tiers
                     </h2>
-                    <p className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
                       <ShieldCheck
-                        className="size-3.5 text-gold-text"
+                        className="mt-0.5 size-3.5 shrink-0 text-gold-text"
                         aria-hidden="true"
                       />
-                      <span>
+                      <span className="min-w-0">
                         Al Ramlah Travels (
                         <ArabicText>{BRAND_ARABIC_NAME}</ArabicText>
                         ), canonical reference:{" "}

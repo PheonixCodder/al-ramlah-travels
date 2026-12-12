@@ -1285,7 +1285,7 @@ export function HajjInquirySection({
                     {...restProps}
                   />
                 )}
-                className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-border bg-secondary p-1"
+                className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-border bg-secondary p-1 group-data-horizontal/tabs:h-auto"
               >
                 {READINESS_TABS.map((tab) => {
                   const isActive = activeGuideTab === tab.key
@@ -1295,7 +1295,7 @@ export function HajjInquirySection({
                       value={tab.key}
                       id={`hajj-guide-tab-${tab.key}`}
                       className={cn(
-                        "relative min-h-9 rounded-lg border-0 bg-transparent px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none data-active:bg-transparent data-active:shadow-none",
+                        "relative h-full min-h-10 rounded-lg border-0 bg-transparent px-1.5 py-2 text-center text-xs leading-tight font-semibold whitespace-normal transition-colors focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none sm:px-3 data-active:bg-transparent data-active:shadow-none",
                         isActive
                           ? "text-primary-foreground focus-visible:outline-gold data-active:font-bold data-active:text-primary-foreground"
                           : "text-muted-foreground hover:text-primary focus-visible:outline-primary"
@@ -1307,7 +1307,7 @@ export function HajjInquirySection({
                           className="absolute inset-0 rounded-lg bg-primary"
                         />
                       )}
-                      <span className="relative z-10 block truncate">
+                      <span className="relative z-10 block whitespace-normal">
                         {tab.label}
                       </span>
                     </TabsTrigger>

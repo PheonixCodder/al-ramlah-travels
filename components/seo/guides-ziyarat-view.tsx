@@ -15,18 +15,17 @@ import {
 import { ArabicText } from "@/components/public/arabic-text"
 import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
 import { toWaMeUrl } from "@/components/public/public-utils"
+import {
+  ResponsiveDataCell,
+  ResponsiveDataTable,
+  ResponsiveTableBody,
+  ResponsiveTableHead,
+  ResponsiveTableHeader,
+  ResponsiveTableRow,
+} from "@/components/public/responsive-data-table"
 import { ZiyaratFleetHubClient } from "@/components/public/ziyarat-fleet-hub-client"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   buildZiyaratCollectionPageJsonLd,
   describeLiveVehiclesSummary,
@@ -248,9 +247,9 @@ export function GuidesZiyaratHubView({
           {/* Fleet Capacity Reference Table */}
           <div className="flex flex-col gap-6">
             <div className="flex max-w-3xl flex-col gap-2">
-              <div className="flex items-center gap-2 text-primary">
+              <div className="flex items-start gap-2 text-primary">
                 <Car
-                  className="size-5 shrink-0 text-gold-text"
+                  className="mt-1 size-5 shrink-0 text-gold-text"
                   aria-hidden="true"
                 />
                 <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
@@ -274,86 +273,86 @@ export function GuidesZiyaratHubView({
             </div>
 
             <Card className="gap-0 rounded-2xl border border-border py-0 shadow-2xs ring-0">
-              <div
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                tabIndex={0}
+              <ResponsiveDataTable
+                className="md:text-sm lg:min-w-[860px]"
+                caption="Private Ziyarat vehicle seating capacity bands, representative models, booking mode rules, and Haramain High-Speed Rail scope"
               >
-                <Table className="min-w-[860px] text-left text-sm">
-                  <TableCaption className="sr-only">
-                    Private Ziyarat vehicle seating capacity bands,
-                    representative models, booking mode rules, and Haramain
-                    High-Speed Rail scope
-                  </TableCaption>
-                  <TableHeader className="bg-secondary/70">
-                    <TableRow className="border-border bg-secondary/70 text-xs font-semibold text-primary hover:bg-secondary/70">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                <ResponsiveTableHeader className="bg-secondary/70">
+                  <ResponsiveTableRow className="border-border bg-secondary/70 text-xs font-semibold text-primary hover:bg-secondary/70">
+                    <ResponsiveTableHead className="md:py-3.5">
+                      Passenger Capacity Band
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:py-3.5">
+                      Fleet Category
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:py-3.5">
+                      Representative Models
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:py-3.5">
+                      Booking Mode &amp; Rail Rule
+                    </ResponsiveTableHead>
+                    <ResponsiveTableHead className="md:py-3.5">
+                      Rate Policy
+                    </ResponsiveTableHead>
+                  </ResponsiveTableRow>
+                </ResponsiveTableHeader>
+                <ResponsiveTableBody>
+                  {ZIYARAT_FLEET_CAPACITY_BANDS.map((band) => (
+                    <ResponsiveTableRow
+                      key={band.passengerBand}
+                      className="border-border align-top hover:bg-secondary/40"
+                    >
+                      <ResponsiveDataCell
+                        isRowHeader
+                        className="font-mono text-xs font-bold text-primary tabular-nums md:py-4 md:text-sm"
                       >
-                        Passenger Capacity Band
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                        {band.passengerBand}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Fleet Category"
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs font-semibold text-primary sm:text-sm"
                       >
-                        Fleet Category
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                        {band.vehicleClass}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Representative Models"
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-foreground"
                       >
-                        Representative Models
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                        <p className="font-medium text-primary">
+                          {band.representativeModels}
+                        </p>
+                        <p className="mt-1 text-muted-foreground">
+                          {band.luggageAndAccess}
+                        </p>
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Booking Mode & Rail Rule"
+                        mobileLayout="stacked"
+                        className="md:py-4"
+                        valueClassName="text-xs leading-relaxed text-foreground"
                       >
-                        Booking Mode &amp; Rail Rule
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-4 py-3.5 whitespace-normal text-primary"
+                        {band.bookingModeNote}
+                      </ResponsiveDataCell>
+                      <ResponsiveDataCell
+                        label="Rate Policy"
+                        mobileLayout="stacked"
+                        className="md:py-4"
                       >
-                        Rate Policy
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {ZIYARAT_FLEET_CAPACITY_BANDS.map((band) => (
-                      <TableRow
-                        key={band.passengerBand}
-                        className="border-border align-top hover:bg-secondary/40"
-                      >
-                        <TableCell className="px-4 py-4 align-top text-xs font-bold whitespace-normal text-primary tabular-nums">
-                          {band.passengerBand}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top font-semibold whitespace-normal text-primary">
-                          {band.vehicleClass}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                          <p className="font-medium text-primary">
-                            {band.representativeModels}
-                          </p>
-                          <p className="mt-1 text-muted-foreground">
-                            {band.luggageAndAccess}
-                          </p>
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top text-xs leading-relaxed whitespace-normal text-foreground">
-                          {band.bookingModeNote}
-                        </TableCell>
-                        <TableCell className="px-4 py-4 align-top whitespace-normal">
-                          <Badge
-                            variant="outline"
-                            className="h-auto rounded-md border-gold-border bg-background px-2.5 py-1 text-xs font-semibold text-gold-text"
-                          >
-                            {LIVE_RATE_CONFIRMATION_LABEL}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                        <Badge
+                          variant="outline"
+                          className="h-auto rounded-md border-gold-border bg-background px-2.5 py-1 text-xs font-semibold text-gold-text"
+                        >
+                          {LIVE_RATE_CONFIRMATION_LABEL}
+                        </Badge>
+                      </ResponsiveDataCell>
+                    </ResponsiveTableRow>
+                  ))}
+                </ResponsiveTableBody>
+              </ResponsiveDataTable>
             </Card>
 
             {sortedVehicles.length > 0 ? (
@@ -364,7 +363,7 @@ export function GuidesZiyaratHubView({
                   </h3>
                   <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                     <TrainFront
-                      className="size-3.5 text-primary"
+                      className="size-3.5 shrink-0 text-primary"
                       aria-hidden="true"
                     />
                     <span>Train = Shared-Seat Intercity Rail Only</span>
@@ -381,7 +380,7 @@ export function GuidesZiyaratHubView({
                     return (
                       <span
                         key={v.id}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-medium text-primary"
+                        className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-medium text-primary"
                       >
                         <span>{v.name}</span>
                         <span className="text-xs text-gold-text tabular-nums">
@@ -885,10 +884,10 @@ export function GuidesZiyaratCitySpokeView({
                     ? "nofollow"
                     : undefined
                 }
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:whitespace-nowrap"
               >
                 <span>{config.builderCtaLabel}</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
+                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
               </Link>
               <Link
                 href="/ziyarat"
@@ -898,20 +897,20 @@ export function GuidesZiyaratCitySpokeView({
               </Link>
               <Link
                 href={config.siblingHref}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:whitespace-nowrap"
               >
                 <Compass
-                  className="size-3.5 text-gold-text"
+                  className="size-3.5 shrink-0 text-gold-text"
                   aria-hidden="true"
                 />
                 <span>{config.siblingLabel}</span>
               </Link>
               <Link
                 href={config.hotelSpokeHref}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:whitespace-nowrap"
               >
                 <Building2
-                  className="size-3.5 text-gold-text"
+                  className="size-3.5 shrink-0 text-gold-text"
                   aria-hidden="true"
                 />
                 <span>{config.hotelSpokeLabel}</span>

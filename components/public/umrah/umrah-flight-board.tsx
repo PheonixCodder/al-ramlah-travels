@@ -191,7 +191,9 @@ function formatArrivalTimeDisplay(
   const cleanTime = trimmed.replace(/\s*\(?\s*\+1\s*\)?/g, "").trim() || "TBA"
   return {
     timeText: cleanTime,
-    isNextDay: Boolean((arrivesNextDay || hasPlusOneText) && cleanTime !== "TBA"),
+    isNextDay: Boolean(
+      (arrivesNextDay || hasPlusOneText) && cleanTime !== "TBA"
+    ),
   }
 }
 
@@ -278,10 +280,10 @@ function HotelCellSummary({
 
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
           <span className="font-semibold text-primary tabular-nums">
-            {nights}N
+            <span className="font-mono">{nights}</span>N
           </span>
           {stars ? (
-            <span className="inline-flex items-center gap-0.5 text-gold-text tabular-nums">
+            <span className="inline-flex items-center gap-0.5 font-mono text-gold-text tabular-nums">
               <Star className="size-3 fill-current" aria-hidden="true" />
               {stars}
             </span>
@@ -305,6 +307,185 @@ function HotelCellSummary({
         </div>
       </div>
     </div>
+  )
+}
+
+interface MobileFlightOptionCardProps {
+  flight: PublicFlightGroupCardDto
+  option: PublicFlightHotelOptionDto
+  focusRoom: UmrahRoomTypeFilter
+  agencyWhatsapp: string
+  isPinned?: boolean
+  shareHref?: string
+  onSelectRoom: (
+    option: PublicFlightHotelOptionDto,
+    room: UmrahRoomOccupancyKey
+  ) => void
+}
+
+function MobileFlightOptionCard({
+  flight,
+  option,
+  focusRoom,
+  agencyWhatsapp,
+  isPinned = false,
+  shareHref,
+  onSelectRoom,
+}: MobileFlightOptionCardProps): React.ReactElement {
+  const cheapestTier = option.lowestPositiveRoomType
+  const makkahDisplay = formatHotelDisplayName(option.makkahHotelName)
+  const displayTitle = formatPublicUmrahTitle({
+    title: flight.title,
+    durationDays: flight.durationDays,
+    gatewayCityName: flight.gatewayCityName,
+    packageMode: flight.packageMode,
+  })
+
+  return (
+    <article
+      className={cn(
+        "flex flex-col gap-3.5 rounded-2xl border p-4 shadow-2xs transition-colors motion-reduce:transition-none",
+        isPinned ? "border-gold-border bg-accent/35" : "border-border bg-card"
+      )}
+    >
+      <div className="flex flex-col gap-3 border-b border-border pb-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs font-semibold text-primary">
+            Makkah Hotel
+          </span>
+          <HotelCellSummary
+            city="makkah"
+            hotelName={option.makkahHotelName}
+            nights={option.makkahNights}
+            stars={option.makkahStars}
+            distanceLabel={option.makkahDistanceLabel}
+            hotelSlug={option.makkahHotelSlug}
+            hotelImageUrl={option.makkahHotelImageUrl}
+            googleMapsUrl={option.makkahGoogleMapsUrl}
+            orSimilar={option.orSimilar}
+            isPinned={isPinned}
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-1 border-t border-dashed border-border pt-2.5">
+          <span className="text-xs font-semibold text-gold-text">
+            Madinah Hotel
+          </span>
+          {option.madinahHotelName ? (
+            <HotelCellSummary
+              city="madinah"
+              hotelName={option.madinahHotelName}
+              nights={option.madinahNights}
+              stars={option.madinahStars}
+              distanceLabel={option.madinahDistanceLabel}
+              hotelSlug={option.madinahHotelSlug}
+              hotelImageUrl={option.madinahHotelImageUrl}
+              googleMapsUrl={option.madinahGoogleMapsUrl}
+            />
+          ) : (
+            <span className="text-xs text-muted-foreground">Makkah Only</span>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        {ROOM_OCCUPANCY_COLUMNS.map((col, idx) => {
+          const val = getRoomPrice(option, col.key)
+          const isPositive = val > 0
+          const isHighlighted =
+            focusRoom === col.key ||
+            (focusRoom === "any" && cheapestTier === col.key)
+          const isLastOdd = idx === ROOM_OCCUPANCY_COLUMNS.length - 1
+
+          if (isPositive) {
+            return (
+              <button
+                key={col.key}
+                type="button"
+                onClick={() => onSelectRoom(option, col.key)}
+                className={cn(
+                  "flex min-h-12 flex-col items-start justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                  isHighlighted
+                    ? "border-primary bg-primary/8 text-primary"
+                    : "border-border bg-background text-foreground",
+                  isLastOdd && "col-span-2"
+                )}
+              >
+                <span className="flex w-full items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
+                  <span>{col.label}</span>
+                  {cheapestTier === col.key ? (
+                    <span className="rounded bg-accent px-1.5 py-0.5 text-[11px] leading-none font-bold text-gold-text">
+                      Lowest
+                    </span>
+                  ) : null}
+                </span>
+                <span className="font-mono text-xs font-bold tabular-nums sm:text-sm">
+                  {formatPkr(val)}
+                </span>
+              </button>
+            )
+          }
+
+          return (
+            <div
+              key={col.key}
+              className={cn(
+                "flex min-h-12 flex-col items-start justify-between gap-0.5 rounded-xl border border-border/70 bg-secondary/45 px-3 py-2 text-left",
+                isLastOdd && "col-span-2"
+              )}
+            >
+              <span className="text-xs font-medium text-muted-foreground">
+                {col.label}
+              </span>
+              <span className="text-xs font-semibold text-gold-text">
+                On Request
+              </span>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        {option.lowestPositiveRoomType ? (
+          <Button
+            type="button"
+            onClick={() =>
+              onSelectRoom(option, option.lowestPositiveRoomType ?? "quad")
+            }
+            className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
+          >
+            Reserve
+          </Button>
+        ) : (
+          <a
+            href={toWaMeUrl(
+              agencyWhatsapp,
+              `Assalam-o-Alaikum, please quote ${displayTitle} (${makkahDisplay}).`
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+          >
+            <MessageCircle
+              className="size-3.5 shrink-0 text-gold-text"
+              aria-hidden="true"
+            />
+            <span>WhatsApp</span>
+          </a>
+        )}
+
+        {shareHref ? (
+          <Link
+            href={shareHref}
+            aria-label={`Share ${option.title}`}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+          >
+            <span>Share Combination</span>
+            <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+          </Link>
+        ) : null}
+      </div>
+    </article>
   )
 }
 
@@ -1069,20 +1250,42 @@ function ExpandedFlightMatrixPanel({
         </Empty>
       ) : (
         <>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+            {options.map((opt) => (
+              <MobileFlightOptionCard
+                key={opt.optionCode}
+                flight={flight}
+                option={opt}
+                focusRoom={filters.roomType}
+                agencyWhatsapp={agencyWhatsapp}
+                shareHref={buildShareOptionHref(flight, opt)}
+                onSelectRoom={(selectedOpt, room) =>
+                  onOpenBookingDrawer(flight, selectedOpt, room)
+                }
+              />
+            ))}
+          </div>
+
           <div
             tabIndex={0}
-            className="overflow-x-auto rounded-xl border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="hidden overflow-x-auto rounded-xl border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:block"
           >
-            <Table className="min-w-[840px] text-xs">
+            <Table className="min-w-[820px] text-xs">
               <caption className="sr-only">
                 Hotel room combination matrix for {flight.title}
               </caption>
               <TableHeader className="bg-secondary text-primary">
                 <TableRow className="hover:bg-secondary">
-                  <TableHead scope="col" className="px-3.5 py-2.5 font-bold">
+                  <TableHead
+                    scope="col"
+                    className="px-2.5 py-2.5 font-bold lg:px-3.5"
+                  >
                     Makkah Hotel
                   </TableHead>
-                  <TableHead scope="col" className="px-3.5 py-2.5 font-bold">
+                  <TableHead
+                    scope="col"
+                    className="px-2.5 py-2.5 font-bold lg:px-3.5"
+                  >
                     Madinah Hotel
                   </TableHead>
                   {ROOM_OCCUPANCY_COLUMNS.map((col) => (
@@ -1090,7 +1293,7 @@ function ExpandedFlightMatrixPanel({
                       key={col.key}
                       scope="col"
                       className={cn(
-                        "px-2.5 py-2.5 text-right font-bold",
+                        "px-1.5 py-2.5 text-right font-bold lg:px-2.5",
                         filters.roomType === col.key &&
                           "bg-primary/10 text-primary"
                       )}
@@ -1100,7 +1303,7 @@ function ExpandedFlightMatrixPanel({
                   ))}
                   <TableHead
                     scope="col"
-                    className="px-3 py-2.5 text-right font-bold"
+                    className="px-2.5 py-2.5 text-right font-bold lg:px-3"
                   >
                     Action
                   </TableHead>
@@ -1114,7 +1317,7 @@ function ExpandedFlightMatrixPanel({
                       key={opt.optionCode}
                       className="transition-colors hover:bg-secondary/35 motion-reduce:transition-none"
                     >
-                      <TableCell className="px-3.5 py-2.5 align-top whitespace-normal">
+                      <TableCell className="px-2.5 py-2.5 align-top whitespace-normal lg:px-3.5">
                         <HotelCellSummary
                           city="makkah"
                           hotelName={opt.makkahHotelName}
@@ -1128,7 +1331,7 @@ function ExpandedFlightMatrixPanel({
                         />
                       </TableCell>
 
-                      <TableCell className="px-3.5 py-2.5 align-top whitespace-normal">
+                      <TableCell className="px-2.5 py-2.5 align-top whitespace-normal lg:px-3.5">
                         {opt.madinahHotelName ? (
                           <HotelCellSummary
                             city="madinah"
@@ -1158,7 +1361,7 @@ function ExpandedFlightMatrixPanel({
                           <TableCell
                             key={col.key}
                             className={cn(
-                              "px-2 py-2 text-right align-middle",
+                              "px-1.5 py-2 text-right align-middle lg:px-2",
                               filters.roomType === col.key && "bg-primary/5"
                             )}
                           >
@@ -1169,7 +1372,7 @@ function ExpandedFlightMatrixPanel({
                                   onOpenBookingDrawer(flight, opt, col.key)
                                 }
                                 className={cn(
-                                  "inline-flex min-h-8 items-center justify-end rounded-lg border px-2 py-1 text-xs font-bold tabular-nums transition-colors hover:border-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                                  "inline-flex min-h-8 items-center justify-end rounded-lg border px-1.5 py-1 font-mono text-xs font-bold tabular-nums transition-colors hover:border-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none lg:px-2",
                                   isHighlighted
                                     ? "border-primary/40 bg-primary/5 text-primary"
                                     : "border-transparent text-foreground"
@@ -1186,7 +1389,7 @@ function ExpandedFlightMatrixPanel({
                         )
                       })}
 
-                      <TableCell className="px-3 py-2 text-right align-middle">
+                      <TableCell className="px-2.5 py-2 text-right align-middle lg:px-3">
                         <div className="flex items-center justify-end gap-1.5">
                           {opt.lowestPositiveRoomType ? (
                             <Button
@@ -1263,8 +1466,7 @@ function ExpandedFlightMatrixPanel({
                   <Spinner data-icon="inline-start" aria-hidden="true" />
                 ) : null}
                 <span className="tabular-nums">
-                  Load More Options ({totalMatching - options.length}{" "}
-                  remaining)
+                  Load More Options ({totalMatching - options.length} remaining)
                 </span>
               </Button>
             </div>
@@ -2826,9 +3028,9 @@ export function UmrahFlightBoard({
                       {!isLandOnly ? (
                         <>
                           {/* Outbound Row */}
-                          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-                            <div className="flex min-w-[90px] flex-col">
-                              <span className="text-base font-bold text-foreground tabular-nums">
+                          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-3">
+                            <div className="flex min-w-[72px] flex-col sm:min-w-[90px]">
+                              <span className="font-mono text-base font-bold text-foreground tabular-nums">
                                 {flight.outboundDepartureTime ?? "TBA"}
                               </span>
                               <span className="text-xs font-medium text-foreground">
@@ -2838,12 +3040,12 @@ export function UmrahFlightBoard({
                                 </span>
                                 )
                               </span>
-                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                                 {formatShortFlightDate(flight.outboundDate)}
                               </span>
                             </div>
 
-                            <div className="flex flex-col items-center gap-1 px-1 text-center">
+                            <div className="flex min-w-0 flex-col items-center gap-1 px-1 text-center">
                               <span className="text-[11px] font-medium text-muted-foreground">
                                 {flight.isDirect ? "Non-stop" : "Connecting"}
                               </span>
@@ -2856,18 +3058,20 @@ export function UmrahFlightBoard({
                                 <span className="h-px flex-1 bg-border" />
                               </div>
                               {flight.baggageAllowance ? (
-                                <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                <span className="inline-flex max-w-full items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                                   <Luggage
-                                    className="size-3"
+                                    className="size-3 shrink-0"
                                     aria-hidden="true"
                                   />
-                                  <span>{flight.baggageAllowance}</span>
+                                  <span className="truncate">
+                                    {flight.baggageAllowance}
+                                  </span>
                                 </span>
                               ) : null}
                             </div>
 
-                            <div className="flex min-w-[90px] flex-col items-end text-right">
-                              <span className="text-base font-bold text-foreground tabular-nums">
+                            <div className="flex min-w-[72px] flex-col items-end text-right sm:min-w-[90px]">
+                              <span className="font-mono text-base font-bold text-foreground tabular-nums">
                                 {outboundArrival.timeText}
                                 {outboundArrival.isNextDay ? (
                                   <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-[10px] font-bold text-gold-text tabular-nums">
@@ -2878,7 +3082,7 @@ export function UmrahFlightBoard({
                               <span className="text-xs font-medium text-foreground">
                                 {formatAirportLabel(flight.arrivalAirportCode)}
                               </span>
-                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                                 {formatShortFlightDate(flight.outboundDate)}
                               </span>
                             </div>
@@ -2886,9 +3090,9 @@ export function UmrahFlightBoard({
 
                           {/* Return Row */}
                           {flight.returnDate ? (
-                            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-t border-dashed border-border pt-2.5">
-                              <div className="flex min-w-[90px] flex-col">
-                                <span className="text-base font-bold text-foreground tabular-nums">
+                            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 border-t border-dashed border-border pt-2.5 sm:gap-3">
+                              <div className="flex min-w-[72px] flex-col sm:min-w-[90px]">
+                                <span className="font-mono text-base font-bold text-foreground tabular-nums">
                                   {flight.returnDepartureTime ?? "TBA"}
                                 </span>
                                 <span className="text-xs font-medium text-foreground">
@@ -2897,12 +3101,12 @@ export function UmrahFlightBoard({
                                       flight.arrivalAirportCode
                                   )}
                                 </span>
-                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                                   {formatShortFlightDate(flight.returnDate)}
                                 </span>
                               </div>
 
-                              <div className="flex flex-col items-center gap-1 px-1 text-center">
+                              <div className="flex min-w-0 flex-col items-center gap-1 px-1 text-center">
                                 <span className="text-[11px] font-medium text-muted-foreground">
                                   Return
                                 </span>
@@ -2916,8 +3120,8 @@ export function UmrahFlightBoard({
                                 </div>
                               </div>
 
-                              <div className="flex min-w-[90px] flex-col items-end text-right">
-                                <span className="text-base font-bold text-foreground tabular-nums">
+                              <div className="flex min-w-[72px] flex-col items-end text-right sm:min-w-[90px]">
+                                <span className="font-mono text-base font-bold text-foreground tabular-nums">
                                   {returnArrival.timeText}
                                   {returnArrival.isNextDay ? (
                                     <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-[10px] font-bold text-gold-text tabular-nums">
@@ -2932,7 +3136,7 @@ export function UmrahFlightBoard({
                                   </span>
                                   )
                                 </span>
-                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                                   {formatShortFlightDate(flight.returnDate)}
                                 </span>
                               </div>
@@ -3512,7 +3716,9 @@ export function UmrahFlightOptionsMatrix({
       }))
     } catch (err) {
       setLoadMoreServerError(
-        err instanceof Error ? err.message : "Unable to load more hotel options."
+        err instanceof Error
+          ? err.message
+          : "Unable to load more hotel options."
       )
     } finally {
       setIsLoadingMoreServer(false)
@@ -3699,22 +3905,76 @@ export function UmrahFlightOptionsMatrix({
         </div>
       </div>
 
-      {/* Matrix Table */}
+      {/* Mobile & Tablet Combination Cards (<lg) */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+        {filteredAndSorted.length === 0 ? (
+          <div className="rounded-2xl border border-border bg-card shadow-2xs md:col-span-2">
+            <Empty className="border-0 py-8">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Building2 aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle>No Matching Hotel Combinations</EmptyTitle>
+                <EmptyDescription>
+                  No hotel combinations match your filter. Clear the search box
+                  or switch room tier to view all available stays.
+                </EmptyDescription>
+              </EmptyHeader>
+              {searchQuery || focusRoom !== "any" ? (
+                <EmptyContent>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery("")
+                      setFocusRoom("any")
+                    }}
+                  >
+                    <RotateCcw data-icon="inline-start" aria-hidden="true" />
+                    <span>Reset filters</span>
+                  </Button>
+                </EmptyContent>
+              ) : null}
+            </Empty>
+          </div>
+        ) : (
+          pagedOptions.map((opt) => {
+            const isPinned = Boolean(
+              effectiveHighlightedOptionCode &&
+              opt.optionCode === effectiveHighlightedOptionCode
+            )
+            return (
+              <MobileFlightOptionCard
+                key={opt.optionCode}
+                flight={activeFlight}
+                option={opt}
+                focusRoom={focusRoom}
+                agencyWhatsapp={agencyWhatsapp}
+                isPinned={isPinned}
+                onSelectRoom={openDrawer}
+              />
+            )
+          })
+        )}
+      </div>
+
+      {/* Desktop Matrix Table (lg+) */}
       <div
         tabIndex={0}
-        className="overflow-x-auto rounded-2xl border border-border bg-card shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="hidden overflow-x-auto rounded-2xl border border-border bg-card shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:block"
       >
-        <Table className="min-w-[880px] text-xs sm:text-sm">
+        <Table className="min-w-[860px] text-sm">
           <caption className="sr-only">
             Makkah and Madinah hotel combinations and PKR room prices for{" "}
             {activeFlight.title}
           </caption>
           <TableHeader className="bg-secondary text-primary">
             <TableRow className="hover:bg-secondary">
-              <TableHead scope="col" className="px-4 py-3 font-bold">
+              <TableHead scope="col" className="px-2.5 py-3 font-bold lg:px-4">
                 Makkah Hotel
               </TableHead>
-              <TableHead scope="col" className="px-4 py-3 font-bold">
+              <TableHead scope="col" className="px-2.5 py-3 font-bold lg:px-4">
                 Madinah Hotel
               </TableHead>
               {ROOM_OCCUPANCY_COLUMNS.map((col) => (
@@ -3722,14 +3982,17 @@ export function UmrahFlightOptionsMatrix({
                   key={col.key}
                   scope="col"
                   className={cn(
-                    "px-3 py-3 text-right font-bold",
+                    "px-1.5 py-3 text-right font-bold lg:px-3",
                     focusRoom === col.key && "bg-primary/10 text-primary"
                   )}
                 >
                   {col.label}
                 </TableHead>
               ))}
-              <TableHead scope="col" className="px-4 py-3 text-right font-bold">
+              <TableHead
+                scope="col"
+                className="px-2.5 py-3 text-right font-bold lg:px-4"
+              >
                 Reserve
               </TableHead>
             </TableRow>
@@ -3798,7 +4061,7 @@ export function UmrahFlightOptionsMatrix({
                         : "hover:bg-secondary/40"
                     )}
                   >
-                    <TableCell className="px-4 py-3 align-top whitespace-normal">
+                    <TableCell className="px-2.5 py-3 align-top whitespace-normal lg:px-4">
                       <HotelCellSummary
                         city="makkah"
                         hotelName={opt.makkahHotelName}
@@ -3813,7 +4076,7 @@ export function UmrahFlightOptionsMatrix({
                       />
                     </TableCell>
 
-                    <TableCell className="px-4 py-3 align-top whitespace-normal">
+                    <TableCell className="px-2.5 py-3 align-top whitespace-normal lg:px-4">
                       {opt.madinahHotelName ? (
                         <HotelCellSummary
                           city="madinah"
@@ -3842,7 +4105,7 @@ export function UmrahFlightOptionsMatrix({
                         <TableCell
                           key={col.key}
                           className={cn(
-                            "px-2.5 py-2.5 text-right align-middle",
+                            "px-1.5 py-2.5 text-right align-middle lg:px-2.5",
                             focusRoom === col.key && "bg-primary/5"
                           )}
                         >
@@ -3851,7 +4114,7 @@ export function UmrahFlightOptionsMatrix({
                               type="button"
                               onClick={() => openDrawer(opt, col.key)}
                               className={cn(
-                                "inline-flex min-h-9 items-center justify-end rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums transition-colors hover:border-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                                "inline-flex min-h-9 items-center justify-end rounded-lg border px-1.5 py-1 font-mono text-xs font-bold tabular-nums transition-colors hover:border-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none lg:px-2.5",
                                 isHighlighted
                                   ? "border-primary/40 bg-primary/5 text-primary"
                                   : "border-transparent text-foreground"
@@ -3868,7 +4131,7 @@ export function UmrahFlightOptionsMatrix({
                       )
                     })}
 
-                    <TableCell className="px-4 py-2.5 text-right align-middle">
+                    <TableCell className="px-2.5 py-2.5 text-right align-middle lg:px-4">
                       {opt.lowestPositiveRoomType ? (
                         <Button
                           type="button"
@@ -3905,12 +4168,12 @@ export function UmrahFlightOptionsMatrix({
         </Table>
       </div>
 
-      {totalMatrixPages > 1 ||
-      combinedOptions.length < activeTotalMatching ? (
+      {totalMatrixPages > 1 || combinedOptions.length < activeTotalMatching ? (
         <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs sm:flex-row">
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            Showing {pageStartIndex + 1} to {pageStartIndex + pagedOptions.length}{" "}
-            of {filteredAndSorted.length} combinations
+            Showing {pageStartIndex + 1} to{" "}
+            {pageStartIndex + pagedOptions.length} of {filteredAndSorted.length}{" "}
+            combinations
           </span>
 
           <div className="flex flex-wrap items-center gap-2">

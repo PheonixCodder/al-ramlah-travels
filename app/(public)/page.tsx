@@ -6,9 +6,11 @@ import Link from "next/link"
 import {
   ArrowRight,
   Building2,
+  Bus,
   CalendarDays,
   Compass,
   FileCheck2,
+  Footprints,
   Landmark,
   MapPin,
   MessageCircle,
@@ -31,6 +33,7 @@ import {
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
+import { sanitizeSafeHotelPhotoUrl } from "@/lib/domain/hotel-canonical"
 import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
 import {
   buildFaqPageJsonLd,
@@ -536,12 +539,12 @@ export default async function HomePage(): Promise<React.ReactElement> {
 
                       {previewMakkah ? (
                         <div className="flex flex-col gap-1 rounded-xl bg-surface p-3 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate font-semibold text-foreground">
+                          <div className="flex min-w-0 items-center justify-between gap-2">
+                            <span className="min-w-0 flex-1 truncate font-semibold text-foreground">
                               {previewMakkah}
                             </span>
                             {previewDistance ? (
-                              <span className="shrink-0 text-xs font-semibold text-gold-text">
+                              <span className="max-w-[45%] shrink-0 truncate font-mono text-xs font-semibold text-gold-text tabular-nums">
                                 {previewDistance}
                               </span>
                             ) : null}
@@ -555,14 +558,14 @@ export default async function HomePage(): Promise<React.ReactElement> {
                       ) : null}
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 border-t border-border pt-3.5">
+                    <div className="flex flex-col gap-3 border-t border-border pt-3.5 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex flex-col">
                         <span className="text-xs text-muted-foreground">
                           {flight.lowestMatchingPkr
                             ? "Starting from"
                             : "Tariff"}
                         </span>
-                        <span className="text-lg font-bold text-primary tabular-nums">
+                        <span className="font-mono text-lg font-bold text-primary tabular-nums">
                           {flight.lowestMatchingPkr
                             ? formatPkr(flight.lowestMatchingPkr)
                             : "On Request"}
@@ -571,7 +574,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
 
                       <Link
                         href={`/umrah-packages/${flight.slug}`}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:min-h-10 sm:w-auto"
                       >
                         <span>Compare Hotel Options</span>
                         <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -881,7 +884,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               return (
                 <div
                   key={airline.id}
-                  className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-white p-4 text-center shadow-2xs"
+                  className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-white p-3 text-center shadow-2xs sm:p-4"
                 >
                   <AirlineLogo
                     iataCode={airline.iataCode}
@@ -889,7 +892,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                     logoUrl={airline.logoUrl}
                     size="lg"
                   />
-                  <span className="truncate text-xs font-semibold text-foreground">
+                  <span className="w-full truncate text-xs font-semibold text-foreground">
                     {shortName}
                   </span>
                 </div>
@@ -962,11 +965,29 @@ export default async function HomePage(): Promise<React.ReactElement> {
                   const displayHotelName = formatHotelDisplayName(hotel.name)
                   const cityLabel =
                     hotel.city === "makkah" ? "Makkah" : "Madinah"
-                  const fallbackImg =
+                  const mosqueTarget =
                     hotel.city === "makkah"
-                      ? BENTO_MEDIA.makkah
-                      : BENTO_MEDIA.madinah
-                  const photoUrl = hotel.imageUrl?.trim() || fallbackImg
+                      ? "Masjid al-Haram"
+                      : "Masjid an-Nabawi"
+                  const customPhotoUrl = sanitizeSafeHotelPhotoUrl(
+                    hotel.imageUrl
+                  )
+                  const isShuttle =
+                    ("accessType" in hotel && hotel.accessType === "shuttle") ||
+                    (typeof hotel.distanceMeters === "number" &&
+                      hotel.distanceMeters > 900)
+                  const proximityChipLabel =
+                    hotel.distanceMeters === 0
+                      ? "0 m Courtyard"
+                      : typeof hotel.distanceMeters === "number"
+                        ? `${hotel.distanceMeters} m ${isShuttle ? "Shuttle" : "Walk"}`
+                        : "Haramain Stay"
+                  const hasVerifiedStars =
+                    typeof hotel.starRating === "number" && hotel.starRating > 0
+                  const distanceFooterText =
+                    typeof hotel.distanceMeters === "number"
+                      ? `${hotel.distanceMeters} m to Haram`
+                      : hotel.distanceLabel || "Haramain Stay"
 
                   return (
                     <Link
@@ -974,49 +995,110 @@ export default async function HomePage(): Promise<React.ReactElement> {
                       href={`/hotels/${hotel.city}`}
                       className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xs transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                     >
-                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface">
-                        <Image
-                          src={photoUrl}
-                          alt={`${displayHotelName} in ${cityLabel}`}
-                          width={640}
-                          height={400}
-                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                          unoptimized={shouldBypassNextImageOptimization(
-                            photoUrl
-                          )}
-                          className="h-full w-full object-cover"
-                        />
-                        <span className="absolute top-3 left-3 rounded-full bg-sidebar/85 px-2.5 py-1 text-xs font-semibold text-white">
-                          {hotel.distanceLabel || `${hotel.distanceMeters} m`}
-                        </span>
-                        <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground tabular-nums">
-                          <Star
-                            className="size-3 fill-current"
-                            aria-hidden="true"
+                      {customPhotoUrl ? (
+                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface">
+                          <Image
+                            src={customPhotoUrl}
+                            alt={`${displayHotelName} in ${cityLabel}`}
+                            width={640}
+                            height={400}
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                            unoptimized={shouldBypassNextImageOptimization(
+                              customPhotoUrl
+                            )}
+                            className="h-full w-full object-cover"
                           />
-                          <span>{hotel.starRating}-Star</span>
-                        </span>
-                      </div>
+                          <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+                            <span className="min-w-0 truncate rounded-full bg-sidebar/85 px-2.5 py-1 font-mono text-xs font-semibold text-white tabular-nums">
+                              {proximityChipLabel}
+                            </span>
+                            {hasVerifiedStars ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground tabular-nums">
+                                <Star
+                                  className="size-3 fill-current"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  <span className="font-mono">
+                                    {hotel.starRating}
+                                  </span>
+                                  -Star
+                                </span>
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col justify-between gap-3 border-b border-border bg-secondary/65 p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-1 text-xs font-semibold text-primary">
+                              {isShuttle ? (
+                                <Bus
+                                  className="size-3.5 shrink-0 text-gold-text"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Footprints
+                                  className="size-3.5 shrink-0 text-primary"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="truncate font-mono tabular-nums">
+                                {proximityChipLabel}
+                              </span>
+                            </span>
+                            {hasVerifiedStars ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground tabular-nums">
+                                <Star
+                                  className="size-3 fill-current"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  <span className="font-mono">
+                                    {hotel.starRating}
+                                  </span>
+                                  -Star
+                                </span>
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-mono text-2xl leading-none font-bold tracking-tight text-primary tabular-nums">
+                              {hotel.distanceMeters === 0
+                                ? "Courtyard"
+                                : typeof hotel.distanceMeters === "number"
+                                  ? `${hotel.distanceMeters} m`
+                                  : "Haramain"}
+                            </span>
+                            <span className="text-xs font-medium text-muted-foreground">
+                              {mosqueTarget}
+                            </span>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="flex flex-1 flex-col justify-between gap-2 p-4">
-                        <div className="flex flex-col gap-1">
+                        <div className="flex min-w-0 flex-col gap-1">
                           <span className="text-xs font-semibold text-primary">
                             {cityLabel}
                           </span>
-                          <h3 className="line-clamp-1 text-base font-bold text-foreground">
+                          <h3 className="line-clamp-2 text-base font-bold text-foreground sm:line-clamp-1">
                             {displayHotelName}
                           </h3>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground tabular-nums">
-                          <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                        <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground tabular-nums">
+                          <span className="inline-flex min-w-0 items-center gap-1 font-semibold text-primary">
                             <MapPin
-                              className="size-3.5 text-gold-text"
+                              className="size-3.5 shrink-0 text-gold-text"
                               aria-hidden="true"
                             />
-                            <span>{hotel.distanceMeters} m to Haram</span>
+                            <span className="truncate font-mono tabular-nums">
+                              {distanceFooterText}
+                            </span>
                           </span>
-                          <span className="text-xs font-medium text-primary">
+                          <span className="shrink-0 text-xs font-medium text-primary">
                             View Stays
                           </span>
                         </div>

@@ -87,6 +87,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 71  | Spec 0047 · 4-Vendor MCPs & Centralized Drip Sync Runner Hardening                                                                                                                          | Slice 67   | done   |
 | 72  | Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene                                                                                        | Slice 68   | done   |
 | 73  | Spec 0049 · Live GSC MCP (`mcp-gsc`), Shared Google SEO Auth & `robots.txt` Hygiene                                                                                                         | Slice 69   | done   |
+| 74  | Spec 0050 · Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook (`RB-13`)                                                                                         | Slice 70   | done   |
 
 ## Foundations
 
@@ -1177,6 +1178,23 @@ spec [0049](docs/specs/0049-gsc-mcp-integration-and-robots-hygiene.md) · code i
   - [x] Milestone 4 (`Component 3B`: Budget-Safe `AGENTS.md` Rollup & Drift Reconciliation)
 - [x] Verify it: `/check verify Live GSC MCP (mcp-gsc), Shared Google SEO Auth & robots.txt Hygiene`
 - [x] Test it: `/test Live GSC MCP (mcp-gsc), Shared Google SEO Auth & robots.txt Hygiene` ([gate-b-seo-invariants.test.ts](tests/seo/gate-b-seo-invariants.test.ts))
+
+## Slice 70: Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook
+
+### 74. Slice 70 · Spec 0050 · Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook (`RB-13`) · done · Beta
+
+Eliminate commercial Umrah keyword cannibalization between expiring vendor date-hash flight URLs and permanent city/duration spokes (`/umrah-packages/from-<city>/<duration>`): export zero-DB `isEphemeralDateHashPackageSlug` from `lib/seo/slugs.ts`; resolve active upcoming priced ephemeral flights to `noIndex: true`, `followLinks: true`, self-canonical `canonicalPath`, and `evergreenHubPath` while keeping manual/curated packages indexed in `sitemap.xml` and expired flights on clean `308` permanent redirects with zero `noindex` header; exclude ephemeral slugs from `generateStaticParams()`; emit `noindex, follow` in `app/(public)/umrah-packages/[slug]/page.tsx` `generateMetadata()` and render 5-level followed breadcrumbs (`Home -> Umrah Packages -> From <City> -> <Duration> Packages -> <Flight Title>`) plus an evergreen hub CTA; attach `rel="nofollow"` on ephemeral flight links across public board/card components; author permanent Askari 10 Lahore GBP, `0 -> 50` Google reviews, 20-directory NAP, and white-hat backlinks runbook `RB-13`; and expand `PAKISTAN_NAP_CITATION_DIRECTORIES` (`12 -> 20`) plus `AL_RAMLAH_LOCAL_SEO_GROWTH_CHECKLIST` with 1-click UTM copy chips in `/admin/settings`.
+**Done when:** active priced ephemeral flights serve `200 OK` with `noindex, follow`, self-canonical, and 5-level evergreen breadcrumbs; expired flights stay `308` with zero `noindex` header; public cards emit `rel="nofollow"` on ephemeral slugs only; `RB-13` and `/admin/settings` expose the 20-directory NAP kit and 4-phase UTM growth checklist with zero `OD-10` violations; and `cdd:check` (`9/9`), `ui:lint`, `eslint`, `typecheck`, and Vitest pass cleanly.
+spec [0050](docs/specs/0050-ephemeral-flight-canonical-consolidation-and-local-authority-playbook.md) · code in `lib/seo/{slugs,package-redirects,public-queries,google-review-qr}.ts`, `app/(public)/umrah-packages/[slug]/page.tsx`, `components/public/umrah/umrah-flight-board.tsx`, `components/seo/{hotel-detail-spoke-view,ramadan-2027-view,umrah-package-comparison-table}.tsx`, `components/admin/settings/local-authority-kit-card.tsx`, `docs/audit/runbooks/RB-13-gbp-citations-and-backlinks-playbook.md`
+
+- [x] Design it (spec): `/architect Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook` ([0050](docs/specs/0050-ephemeral-flight-canonical-consolidation-and-local-authority-playbook.md))
+- [x] Build it: `/develop Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook`
+  - [x] Milestone 1 (`RB-13`: Permanent Askari 10 GBP, `0 -> 50` Reviews, 20-Directory Citations & White-Hat Backlinks Playbook)
+  - [x] Milestone 2 (`Part A`: Ephemeral Flight Self-Canonical `noindex, follow`, `generateStaticParams` Exclusion, 5-Level Evergreen Breadcrumbs & `rel="nofollow"` Board Links)
+  - [x] Milestone 3 (`Part B`: 20-Directory Pakistan NAP Expansion & 4-Phase UTM Growth Checklist in `/admin/settings`)
+  - [x] Milestone 4 (`QA & Governance`: Spec `0050` Regression Tests, `scope.md` `#74`, `INDEX.md`, `AGENTS.md` & Live Verification)
+- [x] Verify it: `/check verify Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook`
+- [x] Test it: `/test Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook` ([slice-70-ephemeral-flight-consolidation-and-local-playbook.test.tsx](tests/unit/slice-70-ephemeral-flight-consolidation-and-local-playbook.test.tsx))
 
 ## Deferred
 

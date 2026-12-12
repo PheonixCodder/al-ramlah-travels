@@ -12,6 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import type { PublicGroupPackageDto } from "@/lib/seo/public-queries"
+import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 import {
   formatTierPriceOrOnRequest,
   TIER_DISPLAY_LABELS,
@@ -139,6 +140,11 @@ export function UmrahPackageComparisonTable({
                         </span>
                         <Link
                           href={`/umrah-packages/${pkg.slug}`}
+                          rel={
+                            isEphemeralDateHashPackageSlug(pkg.slug)
+                              ? "nofollow"
+                              : undefined
+                          }
                           className="inline-flex min-h-6 items-center rounded-sm font-display text-sm font-bold text-primary transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-base"
                         >
                           {pkg.title}
@@ -346,6 +352,11 @@ export function UmrahPackageComparisonTable({
                         )}
                         <Link
                           href={`/umrah-packages/${pkg.slug}`}
+                          rel={
+                            isEphemeralDateHashPackageSlug(pkg.slug)
+                              ? "nofollow"
+                              : undefined
+                          }
                           className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-primary/25 bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none md:min-h-7 md:px-2.5 md:py-1"
                         >
                           <span>Details</span>

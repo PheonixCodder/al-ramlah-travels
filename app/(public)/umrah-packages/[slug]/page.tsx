@@ -35,11 +35,13 @@ import {
   getInactiveUmrahPackageRedirectBySlug,
   getPublicGroupPackageBySlug,
   getPublicGroupPackageSlugs,
+  resolveEvergreenSpokeWithMatrixCheck,
   resolveUmrahPackageSeoIndexing,
   type PublicGroupPackageDto,
 } from "@/lib/seo/public-queries"
 import {
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
+  isEphemeralDateHashPackageSlug,
   resolveAnyPakistanGatewayCity,
   type PakistanGatewayCityInfo,
 } from "@/lib/seo/slugs"
@@ -70,7 +72,11 @@ export async function generateStaticParams(): Promise<Array<{ slug: string }>> {
     return [
       ...citySegments,
       ...packages
-        .filter((pkg) => pkg.slug.trim().length > 0)
+        .filter(
+          (pkg) =>
+            pkg.slug.trim().length > 0 &&
+            !isEphemeralDateHashPackageSlug(pkg.slug)
+        )
         .map((pkg) => ({ slug: pkg.slug })),
     ]
   } catch {
@@ -204,19 +210,30 @@ export async function generateMetadata({
         }
       : {}),
     ...(seoResolution.noIndex
-      ? {
-          robots: {
-            index: false,
-            follow: false,
-            noarchive: true,
-            nosnippet: true,
-            googleBot: {
+      ? seoResolution.followLinks
+        ? {
+            robots: {
+              index: false,
+              follow: true,
+              googleBot: {
+                index: false,
+                follow: true,
+              },
+            },
+          }
+        : {
+            robots: {
               index: false,
               follow: false,
-              noimageindex: true,
+              noarchive: true,
+              nosnippet: true,
+              googleBot: {
+                index: false,
+                follow: false,
+                noimageindex: true,
+              },
             },
-          },
-        }
+          }
       : {}),
   }
 }
@@ -573,6 +590,46 @@ export default async function UmrahPackageDetailPage({
     `Assalam-o-Alaikum Al Ramlah Travels, I am viewing ${pkg.title} (${pkg.durationDays} days) and would like booking guidance.`
   )
 
+  const primaryGatewayInfo =
+    resolveAnyPakistanGatewayCity(
+      flight.gatewayCode ||
+        pkg.departures[0]?.departureCity?.airportCode ||
+        seoResolution.primaryGatewayCitySlug ||
+        ""
+    ) ?? null
+  const resolvedEvergreenHubPath = primaryGatewayInfo
+    ? await resolveEvergreenSpokeWithMatrixCheck(
+        primaryGatewayInfo.slug,
+        pkg.durationDays
+      )
+    : null
+  const durationFacetMatch = resolvedEvergreenHubPath
+    ? /\/(\d+)-days$/i.exec(resolvedEvergreenHubPath)
+    : null
+  const durationFacetDays = durationFacetMatch?.[1] ?? null
+
+  const breadcrumbItems: Array<{ label: string; href: string }> = [
+    { label: "Home", href: "/" },
+    { label: "Umrah Packages", href: "/umrah-packages" },
+    ...(primaryGatewayInfo
+      ? [
+          {
+            label: `From ${primaryGatewayInfo.cityName}`,
+            href: `/umrah-packages/${primaryGatewayInfo.routeSegment}`,
+          },
+        ]
+      : []),
+    ...(primaryGatewayInfo && resolvedEvergreenHubPath && durationFacetDays
+      ? [
+          {
+            label: `${durationFacetDays} Days Packages`,
+            href: resolvedEvergreenHubPath,
+          },
+        ]
+      : []),
+    { label: pkg.title, href: `/umrah-packages/${pkg.slug}` },
+  ]
+
   return (
     <div className="min-h-screen bg-background">
       <JsonLd data={packageJsonLd} />
@@ -585,14 +642,7 @@ export default async function UmrahPackageDetailPage({
         />
 
         <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <PublicBreadcrumbs
-            items={[
-              { label: "Home", href: "/" },
-              { label: "Umrah Packages", href: "/umrah-packages" },
-              { label: pkg.title, href: `/umrah-packages/${pkg.slug}` },
-            ]}
-            tone="dark"
-          />
+          <PublicBreadcrumbs items={breadcrumbItems} tone="dark" />
 
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
             <div className="flex min-w-0 flex-col gap-2.5 lg:col-span-7">
@@ -997,6 +1047,20 @@ export default async function UmrahPackageDetailPage({
                   <span>All Umrah Packages</span>
                   <ArrowRight className="size-3" aria-hidden="true" />
                 </Link>
+                {primaryGatewayInfo &&
+                resolvedEvergreenHubPath &&
+                durationFacetDays ? (
+                  <Link
+                    href={resolvedEvergreenHubPath}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-primary/30 bg-accent px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                  >
+                    <span>
+                      All {durationFacetDays} Days from{" "}
+                      {primaryGatewayInfo.cityName}
+                    </span>
+                    <ArrowRight className="size-3" aria-hidden="true" />
+                  </Link>
+                ) : null}
                 <Link
                   href="/umrah-packages/from-lahore"
                   className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"

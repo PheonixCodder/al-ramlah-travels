@@ -12,7 +12,7 @@ Public pilgrim-facing Hub-and-Spoke pages (`20` indexable route patterns covered
 | [page.tsx](./page.tsx) | `/` hub (`revalidate = 300`), builder showcase, status tracker |
 | [public-page-hero.tsx](../../components/public/public-page-hero.tsx) | Shared editorial `PublicPageHero` (`persuade-emerald`, `persuade-ivory`, `read`) |
 | [umrah-packages/from-city](./umrah-packages/from-%5Bcity%5D/page.tsx) | Locked Tier-1/diaspora gateway spokes (`lahore`, `karachi`, `islamabad`, etc.) + [slug/facet](./umrah-packages/%5Bslug%5D/%5Bfacet%5D/page.tsx) (`7-days`, `10-days`, `15-days`, `21-days`, `28-days`, rolling PKT months, `economy`..`5-star`) |
-| [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail (date-clone canonical dedup + past-departure `noindex`) + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
+| [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail (active ephemeral `noindex, follow` + self-canonical + 5-level hub breadcrumbs; expired `308`) + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
 | [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`, Google Maps pill) + [hotels/city/hotelSlug](./hotels/%5Bcity%5D/%5BhotelSlug%5D/page.tsx) verified hotel spokes (`isVerified`-only + [hotel-gallery-lightbox.tsx](../../components/public/hotel-gallery-lightbox.tsx)) |
 | [flight-matrix-engine.ts](../../lib/umrah/flight-matrix-engine.ts) | Cross-vendor canonical flight dedup (`E-016`), `Math.max` seats, cheapest active supplier failover, `maxPricePkr`/`unknown` band filters, #2..#512 photo/map hydration & `getPublicUmrahMatrixSnapshot()` |
 | [guides](./guides/page.tsx) | Pilgrim Authority Guides hub + [guides/slug](./guides/%5Bslug%5D/page.tsx) (`15` seeded articles, `Article` + `FAQPage` JSON-LD, live DB PKR sidebar) |
@@ -65,5 +65,6 @@ Public pilgrim-facing Hub-and-Spoke pages (`20` indexable route patterns covered
 - [Spec 0043 · GSC Indexing Hygiene, Crawl Budget & Package Redirects](../../docs/specs/0043-gsc-indexing-hygiene-and-canonical-consolidation.md)
 - [Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene](../../docs/specs/0048-storefront-ux-hotel-maps-dedup-studio-scale-and-seo.md)
 - [Spec 0049 · Live GSC MCP, Shared Google SEO Auth & RFC 9309 robots.txt Hygiene](../../docs/specs/0049-gsc-mcp-integration-and-robots-hygiene.md)
+- [Spec 0050 · Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook](../../docs/specs/0050-ephemeral-flight-canonical-consolidation-and-local-authority-playbook.md) ([RB-13](../../docs/audit/runbooks/RB-13-gbp-citations-and-backlinks-playbook.md))
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

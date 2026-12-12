@@ -44,6 +44,7 @@ import {
   BRAND_ARABIC_NAME,
   LIVE_RATE_CONFIRMATION_LABEL,
 } from "@/lib/constants/brand"
+import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 import {
   collectSafeHotelGalleryUrls,
   sanitizeGoogleMapsUrl,
@@ -548,6 +549,11 @@ export function HotelDetailSpokeView({
                           <div className="flex flex-col gap-1">
                             <Link
                               href={`/umrah-packages/${pkg.slug}`}
+                              rel={
+                                isEphemeralDateHashPackageSlug(pkg.slug)
+                                  ? "nofollow"
+                                  : undefined
+                              }
                               className="font-bold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
                               {pkg.title}
@@ -607,6 +613,11 @@ export function HotelDetailSpokeView({
                         >
                           <Link
                             href={`/umrah-packages/${pkg.slug}`}
+                            rel={
+                              isEphemeralDateHashPackageSlug(pkg.slug)
+                                ? "nofollow"
+                                : undefined
+                            }
                             className="inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none md:min-h-8 md:w-auto md:rounded-lg md:py-1"
                           >
                             <span>View Package</span>

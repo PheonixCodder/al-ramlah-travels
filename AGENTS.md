@@ -61,8 +61,8 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - **Constitution & Invariants (`CONST-*`, `OD-01`–`OD-14`)**: [docs/CONSTITUTION.md](docs/CONSTITUTION.md)
 - **Capability-to-Code-to-Test Atlas**: [docs/INDEX.md](docs/INDEX.md)
 - **Product & Visual System Truth**: [PRODUCT.md](PRODUCT.md) & [DESIGN.md](DESIGN.md)
-- **Living Scope, Spec Template & Test Config**: [docs/scope/scope.md](docs/scope/scope.md), [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md) (`0001`–`0049` in [docs/specs/](docs/specs/)), [test-preferences.json](test-preferences.json)
-- **Certifications & Runbooks (`RB-01`–`RB-12`)**: [docs/audit/PRODUCTION_READINESS.md](docs/audit/PRODUCTION_READINESS.md), [docs/audit/SEO_READINESS.md](docs/audit/SEO_READINESS.md), [docs/audit/FINAL_REPORT.md](docs/audit/FINAL_REPORT.md), [docs/audit/runbooks/](docs/audit/runbooks/)
+- **Living Scope, Spec Template & Test Config**: [docs/scope/scope.md](docs/scope/scope.md), [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md) (`0001`–`0050` in [docs/specs/](docs/specs/)), [test-preferences.json](test-preferences.json)
+- **Certifications & Runbooks (`RB-01`–`RB-13`)**: [docs/audit/PRODUCTION_READINESS.md](docs/audit/PRODUCTION_READINESS.md), [docs/audit/SEO_READINESS.md](docs/audit/SEO_READINESS.md), [docs/audit/FINAL_REPORT.md](docs/audit/FINAL_REPORT.md), [docs/audit/runbooks/](docs/audit/runbooks/)
 
 ## Core Rules (Summary — Full Registry in `docs/CONSTITUTION.md`)
 
@@ -100,4 +100,4 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - [lib/social/AGENTS.md](lib/social/AGENTS.md): Core 5 Social OAuth, PKCE/HKDF state, `OD-11` vendor audit gates & live-only analytics
 - [trigger/AGENTS.md](trigger/AGENTS.md): Trigger.dev Cloud v4 (`1` `schemaTask`, `2` bounded queues, `5` PKT crons & realtime hooks)
 
-_Synchronized with Specs 0038–0049 (`Accepted` — Slices 58–69 Entity Graph, Programmatic Umrah Facets & Hotels, 15 Authority Guides, SEO Social/GBP Spotlight, Post-Trip Google Reviews/NAP Kit, GSC Indexing Hygiene, Centralized Drip Vendor Sync, Jinnah Travels MCP, Platform Core Hardening, 4-Vendor MCPs / Drip Sync Runner Hardening & Storefront UX, Hotel Maps/Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene, Live GSC MCP `mcp-gsc`, Shared Google SEO Auth, `RB-12` & RFC 9309 `robots.ts`)._
+_Synchronized with Specs 0038–0050 (`Accepted` — Slices 58–70 Entity Graph, Facets/Hotels, 15 Guides, GBP Spotlight, Reviews/NAP Kit, GSC Hygiene, Drip Vendor Sync, Jinnah MCP, Platform/MCP/Storefront Hardening, Live GSC MCP `mcp-gsc`/`RB-12`, Ephemeral Flight Consolidation & Local Authority Playbook `RB-13`)._

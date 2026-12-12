@@ -9,6 +9,7 @@ import {
   BRAND_PRIMARY_WHATSAPP_E164,
 } from "@/lib/constants/brand"
 import {
+  AL_RAMLAH_LOCAL_SEO_GROWTH_CHECKLIST,
   buildPostTripGoogleReviewWaMeHref,
   buildPostTripGoogleReviewWhatsappMessage,
   evaluatePostTripReviewEligibility,
@@ -86,9 +87,10 @@ describe("Slice 62 (Spec 0042): Post-Trip Google Review Engine & Local Authority
     expect(flexible.isEligibleForAutoCron).toBe(false)
   })
 
-  it("Spec 0042 AC-1 & AC-4: exposes character-accurate Askari 10 NAP profile and 12 authoritative Pakistan & global citation directories", () => {
-    // covers: Spec 0042 AC-1, AC-4
-    expect(PAKISTAN_NAP_CITATION_DIRECTORIES).toHaveLength(12)
+  it("Spec 0042 AC-1 & AC-4 + Spec 0050 AC-5: exposes character-accurate Askari 10 NAP profile, 20 authoritative Pakistan & global citation directories, and 4-phase local SEO growth checklist", () => {
+    // covers: Spec 0042 AC-1, AC-4, Spec 0050 AC-5
+    expect(PAKISTAN_NAP_CITATION_DIRECTORIES).toHaveLength(20)
+    expect(AL_RAMLAH_LOCAL_SEO_GROWTH_CHECKLIST).toHaveLength(6)
     expect(STANDARDIZED_ASKARI_10_NAP_PROFILE.postalCode).toBe("54810")
     expect(STANDARDIZED_ASKARI_10_NAP_PROFILE.primaryPhoneE164).toBe(
       BRAND_PRIMARY_WHATSAPP_E164
@@ -136,5 +138,10 @@ describe("Slice 62 (Spec 0042): Post-Trip Google Review Engine & Local Authority
     expect(adminKitHtml).toContain("1234567-8")
     expect(adminKitHtml).toContain("Bing Places")
     expect(adminKitHtml).toContain("Lahore Chamber of Commerce")
+    expect(adminKitHtml).toContain("Runbook RB-13")
+    expect(adminKitHtml).toContain("20-Directory")
+    expect(adminKitHtml.toLowerCase()).not.toMatch(
+      /aggregaterating|4\.9\s*\/?\s*5|5\.0\s*★/
+    )
   })
 })

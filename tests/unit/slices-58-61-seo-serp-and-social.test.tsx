@@ -279,7 +279,9 @@ describe("Slices 58–61 (Specs 0038–0041): SERP Footprint, Facets, Authority 
 
     const indexedSlugs = resolution.indexable.map((item) => item.slug)
     expect(indexedSlugs).toContain("royal-ramadan-15-day-luxury-umrah")
-    expect(indexedSlugs).toContain("15-day-umrah-lahore-sv-2026-12-24-bbbb22")
+    expect(indexedSlugs).not.toContain(
+      "15-day-umrah-lahore-sv-2026-12-24-bbbb22"
+    )
     expect(indexedSlugs).not.toContain(
       "15-day-umrah-lahore-sv-2026-12-20-aaaa11"
     )
@@ -287,13 +289,30 @@ describe("Slices 58–61 (Specs 0038–0041): SERP Footprint, Facets, Authority 
       "15-day-umrah-lahore-sv-2026-11-10-cccc33"
     )
 
+    const cheapestEphemeralMeta = resolution.bySlug.get(
+      "15-day-umrah-lahore-sv-2026-12-24-bbbb22"
+    )
+    expect(cheapestEphemeralMeta?.canonicalPath).toBe(
+      "/umrah-packages/15-day-umrah-lahore-sv-2026-12-24-bbbb22"
+    )
+    expect(cheapestEphemeralMeta?.noIndex).toBe(true)
+    expect(cheapestEphemeralMeta?.followLinks).toBe(true)
+    expect(cheapestEphemeralMeta?.isCanonicalRepresentative).toBe(false)
+    expect(cheapestEphemeralMeta?.evergreenHubPath).toBe(
+      "/umrah-packages/from-lahore/15-days"
+    )
+
     const siblingMeta = resolution.bySlug.get(
       "15-day-umrah-lahore-sv-2026-12-20-aaaa11"
     )
     expect(siblingMeta?.canonicalPath).toBe(
-      "/umrah-packages/15-day-umrah-lahore-sv-2026-12-24-bbbb22"
+      "/umrah-packages/15-day-umrah-lahore-sv-2026-12-20-aaaa11"
     )
-    expect(siblingMeta?.noIndex).toBe(false)
+    expect(siblingMeta?.noIndex).toBe(true)
+    expect(siblingMeta?.followLinks).toBe(true)
+    expect(siblingMeta?.evergreenHubPath).toBe(
+      "/umrah-packages/from-lahore/15-days"
+    )
 
     const expiredMeta = resolution.bySlug.get(
       "15-day-umrah-lahore-sv-2026-11-10-cccc33"

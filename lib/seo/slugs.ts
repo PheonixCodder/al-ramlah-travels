@@ -698,3 +698,14 @@ export function buildSemanticPackageSlug(
 
   return normalizeRouteSlug(parts.join("-"), 120) || "umrah-package"
 }
+
+const EPHEMERAL_DATE_HASH_SLUG_RE =
+  /(?:-(?:20\d{2}-\d{2}-\d{2}|flexible|scheduled)-[0-9a-f]{4,}(?:-\d+)?)$/i
+
+/**
+ * Pure zero-DB predicate detecting ephemeral vendor-synced date/hash package slugs
+ * (e.g. `15-day-umrah-lahore-sv-733-2026-12-25-2a0f91`). Safe to import in client components.
+ */
+export function isEphemeralDateHashPackageSlug(slug: string): boolean {
+  return EPHEMERAL_DATE_HASH_SLUG_RE.test(slug.trim())
+}

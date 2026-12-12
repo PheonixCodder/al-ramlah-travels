@@ -6,12 +6,12 @@ import { createPublicCachedLoader } from "@/lib/cache/safe-unstable-cache"
 import { PUBLIC_CACHE_TAGS } from "@/lib/seo/cache-tags"
 import {
   ALL_PAKISTAN_GATEWAY_CITY_SLUGS,
+  isEphemeralDateHashPackageSlug,
   resolveAnyPakistanGatewayCity,
   type PakistanGatewayCitySlug,
 } from "@/lib/seo/slugs"
 
-const EPHEMERAL_DATE_HASH_SLUG_RE =
-  /(?:-(?:20\d{2}-\d{2}-\d{2}|flexible|scheduled)-[0-9a-f]{4,}(?:-\d+)?)$/i
+export { isEphemeralDateHashPackageSlug }
 
 const DURATION_BUCKET_TO_FACET_SLUG: Readonly<Record<string, string>> = {
   "7d": "7-days",
@@ -43,10 +43,6 @@ function toSafeDate(value: Date | string | null | undefined): Date {
     return Number.isNaN(parsed.getTime()) ? new Date(0) : parsed
   }
   return new Date(0)
-}
-
-export function isEphemeralDateHashPackageSlug(slug: string): boolean {
-  return EPHEMERAL_DATE_HASH_SLUG_RE.test(slug.trim())
 }
 
 export function bucketUmrahDurationDays(durationDays: number): string {

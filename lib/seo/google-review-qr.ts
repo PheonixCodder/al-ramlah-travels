@@ -330,6 +330,163 @@ export const PAKISTAN_NAP_CITATION_DIRECTORIES: readonly NapCitationDirectoryEnt
       seoImpactNote:
         "High-authority `.pk` corporate profile confirming Lahore headquarters and NTN-verified business identity.",
     },
+    {
+      id: "dts_pakistan",
+      name: "Department of Tourist Services (DTS) Licensed Operator Registry",
+      tier: "tier_1_pakistan",
+      regionLabel: "Pakistan Official (.gov.pk)",
+      submissionUrl: "https://tourism.gov.pk/",
+      seoImpactNote:
+        "Government regulatory directory listing confirming active DTS travel agency licensing in Pakistan.",
+    },
+    {
+      id: "mora_pakistan",
+      name: "Ministry of Religious Affairs (MORA) Approved Operator Portal",
+      tier: "tier_1_pakistan",
+      regionLabel: "Pakistan Official (.gov.pk)",
+      submissionUrl: "https://mora.gov.pk/",
+      seoImpactNote:
+        "Authoritative religious pilgrimage ministry registry for enlisted Umrah and Hajj organizers.",
+    },
+    {
+      id: "crunchbase_org",
+      name: "Crunchbase Organization Profile",
+      tier: "tier_1_global",
+      regionLabel: "Global Knowledge Graph",
+      submissionUrl: "https://www.crunchbase.com/",
+      seoImpactNote:
+        "High-DR global business entity graph profile reinforcing Al Ramlah Travels brand, website, and Lahore HQ.",
+    },
+    {
+      id: "foursquare_places",
+      name: "Foursquare City Guide Venue Listing",
+      tier: "tier_1_global",
+      regionLabel: "Global Geo-Syndication",
+      submissionUrl: "https://foursquare.com/",
+      seoImpactNote:
+        "Feeds location coordinates and Lahore Cantt business metadata into third-party mapping and ride-hailing apps.",
+    },
+    {
+      id: "cylex_pakistan",
+      name: "Cylex Pakistan Business Directory",
+      tier: "tier_1_pakistan",
+      regionLabel: "Lahore / Pakistan",
+      submissionUrl: "https://www.cylex.pk/",
+      seoImpactNote:
+        "Structured local Pakistani travel agency directory reinforcing Askari 10 address and phone consistency.",
+    },
+    {
+      id: "yp_pakistan",
+      name: "YP.pk / Pakistan Trade Directory",
+      tier: "tier_1_pakistan",
+      regionLabel: "Pakistan (.pk)",
+      submissionUrl: "https://www.yp.pk/",
+      seoImpactNote:
+        "Country-code `.pk` commercial citation strengthening local Lahore Cantt travel keyword relevance.",
+    },
+    {
+      id: "hamariweb_business",
+      name: "Hamariweb Pakistan Business Directory",
+      tier: "tier_1_pakistan",
+      regionLabel: "Pakistan Consumer Portal",
+      submissionUrl: "https://hamariweb.com/directories/",
+      seoImpactNote:
+        "High-traffic Pakistani consumer portal corroborating local travel agency contact details and website link.",
+    },
+    {
+      id: "social_entity_nap_sync",
+      name: "YouTube, Facebook, Instagram & TikTok Exact NAP Bio Sync",
+      tier: "industry_trust",
+      regionLabel: "Core Social SameAs",
+      submissionUrl: BRAND_SOCIAL_URLS.youtube,
+      seoImpactNote:
+        "Matches exact Askari 10 address, +92 327 4029701, and alramlahtravels.com across all 4 official social channels.",
+    },
+  ] as const
+
+export interface LocalSeoGrowthChecklistItem {
+  id: string
+  phase:
+    | "phase_1_gbp_lock"
+    | "phase_2_reviews_0_to_50"
+    | "phase_3_citations_20"
+    | "phase_4_backlinks_sprints"
+  phaseLabel: string
+  cadenceLabel: string
+  title: string
+  actionSummary: string
+  utmCopyLabel?: string
+  utmCopyUrl?: string
+}
+
+export const AL_RAMLAH_LOCAL_SEO_GROWTH_CHECKLIST: readonly LocalSeoGrowthChecklistItem[] =
+  [
+    {
+      id: "gbp_credentials_and_categories",
+      phase: "phase_1_gbp_lock",
+      phaseLabel: "Phase 1: GBP & Licenses",
+      cadenceLabel: "Week 1",
+      title: "Save verified NTN/DTS/MORA numbers & lock GBP categories",
+      actionSummary:
+        "Enter active licenses above, set Primary Category to Travel Agency + Secondary Tour Operator & Visa Consulting Service, and seed 8 real pilgrim Q&As on GBP.",
+      utmCopyLabel: "Copy GBP Profile URL",
+      utmCopyUrl: `${BRAND_WEBSITE_URL}/?utm_source=gbp&utm_medium=organic&utm_campaign=gbp_profile`,
+    },
+    {
+      id: "gbp_services_evergreen_spokes",
+      phase: "phase_1_gbp_lock",
+      phaseLabel: "Phase 1: GBP & Licenses",
+      cadenceLabel: "Week 1",
+      title: "Add 6 GBP Services linking straight to evergreen money spokes",
+      actionSummary:
+        "Link GBP Products/Services to Lahore 15-Day, Islamabad 21-Day, Karachi 15-Day, Group Tickets, Saudi Umrah Visa, and Custom Builder with UTM tags.",
+      utmCopyLabel: "Copy Lahore 15-Day GBP URL",
+      utmCopyUrl: `${BRAND_WEBSITE_URL}/umrah-packages/from-lahore/15-days?utm_source=gbp&utm_medium=organic&utm_campaign=gbp_services`,
+    },
+    {
+      id: "reviews_zero_to_fifty_ramp",
+      phase: "phase_2_reviews_0_to_50",
+      phaseLabel: "Phase 2: 0 to 50 Reviews",
+      cadenceLabel: "Weekly (Weeks 1 to 8)",
+      title: "Run desk QR placard + 1-click post-trip WhatsApp outreach",
+      actionSummary:
+        "Place printed Askari 10 QR placard at passport handover, send neutral post-return WhatsApp/email invitations (no incentives/gating), and reply within 24h.",
+      utmCopyLabel: "Copy Islamabad 21-Day GBP URL",
+      utmCopyUrl: `${BRAND_WEBSITE_URL}/umrah-packages/from-islamabad/21-days?utm_source=gbp&utm_medium=organic&utm_campaign=gbp_services`,
+    },
+    {
+      id: "gbp_weekly_photos_and_posts",
+      phase: "phase_2_reviews_0_to_50",
+      phaseLabel: "Phase 2: 0 to 50 Reviews",
+      cadenceLabel: "Weekly",
+      title: "Upload 2 original Askari 10 / Haramain photos + 1 GBP Offer Post",
+      actionSummary:
+        "Post authentic office and Haramain photos (zero watermarked stock) and publish 1 weekly update linking to active group tickets or seasonal Umrah spokes.",
+      utmCopyLabel: "Copy Group Tickets GBP URL",
+      utmCopyUrl: `${BRAND_WEBSITE_URL}/group-tickets?utm_source=gbp&utm_medium=organic&utm_campaign=gbp_posts`,
+    },
+    {
+      id: "citations_20_rollout",
+      phase: "phase_3_citations_20",
+      phaseLabel: "Phase 3: 20 Citations",
+      cadenceLabel: "5 Directories / Week",
+      title: "Submit 5 directories per week using exact Askari 10 NAP lock",
+      actionSummary:
+        "Start with Bing Places (1-click GBP import), Apple Business Connect, LinkedIn, LCCI, and TAAP before rolling through all 20 directories below.",
+      utmCopyLabel: "Copy Karachi 15-Day GBP URL",
+      utmCopyUrl: `${BRAND_WEBSITE_URL}/umrah-packages/from-karachi/15-days?utm_source=gbp&utm_medium=organic&utm_campaign=gbp_services`,
+    },
+    {
+      id: "white_hat_backlinks_and_branded_search",
+      phase: "phase_4_backlinks_sprints",
+      phaseLabel: "Phase 4: Backlinks & Brand",
+      cadenceLabel: "Months 1 to 4",
+      title: "Deep-link YouTube/Reels guides + earn Lahore & diaspora mentions",
+      actionSummary:
+        "Link YouTube descriptions and pinned comments to /guides/* and /umrah-packages/from-<city>/<duration>, host Askari 10 Umrah orientation clinics, and pitch seasonal data guides (see RB-13).",
+      utmCopyLabel: "Copy YouTube 15-Day Lahore URL",
+      utmCopyUrl: `${BRAND_WEBSITE_URL}/umrah-packages/from-lahore/15-days?utm_source=youtube&utm_medium=organic_social&utm_campaign=lahore_15d`,
+    },
   ] as const
 
 export function formatPlainTextNapCitationBlock(

@@ -42,6 +42,7 @@ import {
 } from "@/components/seo/umrah-pricing-helpers"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
+import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -409,6 +410,11 @@ export function Ramadan2027View({
                           <h3 className="text-lg leading-snug font-bold tracking-[-0.015em] text-primary">
                             <Link
                               href={`/umrah-packages/${pkg.slug}`}
+                              rel={
+                                isEphemeralDateHashPackageSlug(pkg.slug)
+                                  ? "nofollow"
+                                  : undefined
+                              }
                               className="rounded-sm transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
                               {pkg.title}
@@ -604,6 +610,11 @@ export function Ramadan2027View({
                     <div className="border-t border-border bg-secondary/35 px-5 py-3.5">
                       <Link
                         href={`/umrah-packages/${pkg.slug}`}
+                        rel={
+                          isEphemeralDateHashPackageSlug(pkg.slug)
+                            ? "nofollow"
+                            : undefined
+                        }
                         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                       >
                         <span>View Package &amp; Dates</span>

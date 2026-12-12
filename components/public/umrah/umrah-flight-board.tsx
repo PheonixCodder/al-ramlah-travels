@@ -42,6 +42,7 @@ import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import { trackPublicEvent } from "@/lib/observability/analytics-events"
+import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -3277,6 +3278,11 @@ export function UmrahFlightBoard({
 
                         <Link
                           href={`/umrah-packages/${flight.slug}`}
+                          rel={
+                            isEphemeralDateHashPackageSlug(flight.slug)
+                              ? "nofollow"
+                              : undefined
+                          }
                           className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
                         >
                           <span>Details</span>

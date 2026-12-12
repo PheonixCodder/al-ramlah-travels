@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
 import {
+  AL_RAMLAH_LOCAL_SEO_GROWTH_CHECKLIST,
   formatPlainTextNapCitationBlock,
   generateGoogleReviewQrSvg,
   PAKISTAN_NAP_CITATION_DIRECTORIES,
@@ -499,19 +500,20 @@ export function LocalAuthorityKitCard({
         </div>
       </div>
 
-      {/* 3. 12-Directory Pakistan & Global NAP Citation Kit */}
+      {/* 3. 20-Directory Pakistan & Global NAP Citation Kit */}
       <div className="flex flex-col gap-4 rounded-xl border border-border bg-background p-4">
         <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center gap-2">
               <Globe className="size-4 text-primary" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-foreground">
-                12-Directory Pakistan &amp; Global NAP Citation Kit
+                {PAKISTAN_NAP_CITATION_DIRECTORIES.length}-Directory Pakistan
+                &amp; Global NAP Citation Kit
               </h3>
             </div>
             <p className="text-xs text-muted-foreground">
               Copy exact character-matched Askari 10 Lahore Cantt details for
-              business directory submissions.
+              business directory submissions (5 directories per week per RB-13).
             </p>
           </div>
 
@@ -566,7 +568,7 @@ export function LocalAuthorityKitCard({
           })}
         </div>
 
-        {/* 12 Directories Grid */}
+        {/* 20 Directories Grid */}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {PAKISTAN_NAP_CITATION_DIRECTORIES.map((dir) => (
             <div
@@ -613,7 +615,98 @@ export function LocalAuthorityKitCard({
         </div>
       </div>
 
-      {/* 4. Local Media Drop & Campaign Studio Pointer */}
+      {/* 4. GBP 0-to-50 Reviews & Backlink Sprint Checklist (RB-13) */}
+      <div className="flex flex-col gap-4 rounded-xl border border-border bg-background p-4">
+        <div className="flex flex-col gap-1 border-b border-border pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircle2
+                className="size-4 text-primary"
+                aria-hidden="true"
+              />
+              <h3 className="text-sm font-semibold text-foreground">
+                GBP, 0 to 50 Reviews &amp; White-Hat Backlinks Sprint Checklist
+              </h3>
+            </div>
+            <Badge
+              variant="outline"
+              className="border-gold-border bg-secondary text-xs font-semibold text-gold-text"
+            >
+              Runbook RB-13
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Step-by-step off-page local authority workflow tailored for Askari 10
+            HQ and evergreen city/duration spokes (zero paid links, zero review
+            incentives).
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {AL_RAMLAH_LOCAL_SEO_GROWTH_CHECKLIST.map((step) => {
+            const isCopied = copiedKey === `utm-${step.id}`
+            return (
+              <div
+                key={step.id}
+                className="flex flex-col justify-between gap-2.5 rounded-lg border border-border bg-secondary/25 p-3"
+              >
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-gold-text">
+                      {step.phaseLabel}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className="shrink-0 border-border bg-background font-mono text-[11px] font-medium text-muted-foreground tabular-nums"
+                    >
+                      {step.cadenceLabel}
+                    </Badge>
+                  </div>
+                  <p className="text-xs font-semibold text-foreground">
+                    {step.title}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {step.actionSummary}
+                  </p>
+                </div>
+
+                {step.utmCopyUrl && step.utmCopyLabel ? (
+                  <div className="flex items-center justify-end pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() =>
+                        copyToClipboard(
+                          `utm-${step.id}`,
+                          step.utmCopyUrl!,
+                          step.utmCopyLabel!
+                        )
+                      }
+                      className="cursor-pointer gap-1.5 border-border bg-background text-xs font-semibold text-primary hover:border-gold-border hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
+                    >
+                      {isCopied ? (
+                        <Check
+                          className="size-3 text-status-success"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Copy
+                          className="size-3 text-gold-text"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{isCopied ? "Copied UTM URL" : step.utmCopyLabel}</span>
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* 5. Local Media Drop & Campaign Studio Pointer */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-secondary/35 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-2.5">
           <FolderOpen

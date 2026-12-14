@@ -24,7 +24,7 @@ describe("Slice 63 (Spec 0043): Google Search Console Indexing Hygiene & Canonic
       )
     )
     expect(parameterizedBuilderRes.headers.get("X-Robots-Tag")).toBe(
-      "noindex, nofollow"
+      "noindex, follow"
     )
 
     const cleanBuilderRes = proxy(

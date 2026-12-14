@@ -153,7 +153,7 @@ function applySecurityHeaders(
       "noindex, nofollow, noarchive, nosnippet"
     )
   } else if (searchParams && hasNonAttributionQueryParams(searchParams)) {
-    response.headers.set("X-Robots-Tag", "noindex, nofollow")
+    response.headers.set("X-Robots-Tag", "noindex, follow")
   }
 
   return response

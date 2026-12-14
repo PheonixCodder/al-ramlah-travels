@@ -595,9 +595,67 @@ export const getHotelDetailSpokeData = cache(
   }
 )
 
+interface VerifiedHotelAliasMatcher {
+  hotel: PublicHotelDto
+  aliasSlug: string
+  rawAliasSlug: string
+  normAliasSlug: string
+  rawNormalizedAlias: string
+  aliasCanonicalKey: string
+}
+
+const COMPOUND_ARTICLE_STOPWORDS = new Set([
+  "al",
+  "el",
+  "ul",
+  "by",
+  "the",
+  "in",
+  "and",
+  "of",
+  "at",
+  "on",
+  "for",
+  "an",
+])
+
+const COMPOUND_MODIFIER_HEADS = new Set([
+  "maqam",
+  "courtyard",
+  "wing",
+  "phase",
+  "block",
+  "north",
+  "south",
+  "east",
+  "west",
+])
+
+function isValidCompoundTailSlug(
+  city: HotelSpokeCity,
+  tailSlug: string
+): boolean {
+  const cleanTail = tailSlug.trim().toLowerCase()
+  if (!cleanTail) return false
+  if (canonicalizeHotelName(city, cleanTail.replace(/-/g, " ")).isPlaceholder) {
+    return true
+  }
+  const tokens = cleanTail.split("-").filter(Boolean)
+  if (tokens.length < 2 || cleanTail.length < 6) {
+    return false
+  }
+  if (/^\d+$/.test(tokens[0]!)) {
+    return false
+  }
+  if (/^(?:phase|wing|tower|block|building)-\d+$/i.test(cleanTail)) {
+    return false
+  }
+  return tokens.some((tok) => !/^\d+$/.test(tok))
+}
+
 /**
- * Resolves a legacy, alias, or shuttle/noise-suffixed hotel spoke URL to its canonical
- * verified `/hotels/{city}/{canonicalSlug}` path for a clean `308 Permanent Redirect`.
+ * Resolves a legacy, alias, compound, or shuttle/noise-suffixed hotel spoke URL to its
+ * canonical verified `/hotels/{city}/{canonicalSlug}` path for a clean `308 Permanent Redirect`.
  * Rejects placeholder slugs (e.g., `that-hotel`, `any-hotel-in-markazia`) with `null` so
  * they stay `404 Not Found`.
  */
@@ -613,10 +671,8 @@ export const resolveHotelSpokeRedirectPath = cache(
       return null
     }
 
-    const parsedSlug = canonicalizeHotelName(
-      cleanedCity,
-      normalizedSlug.replace(/-/g, " ")
-    )
+    const rawSpaceSlug = normalizedSlug.replace(/-/g, " ")
+    const parsedSlug = canonicalizeHotelName(cleanedCity, rawSpaceSlug)
     if (parsedSlug.isPlaceholder) {
       return null
     }
@@ -635,13 +691,25 @@ export const resolveHotelSpokeRedirectPath = cache(
       return null
     }
 
+    const verifiedHotels = effectiveHotels.filter((h) => h.isVerified === true)
     const verifiedById = new Map<string, PublicHotelDto>(
-      effectiveHotels.map((h) => [h.id, h])
+      verifiedHotels.map((h) => [h.id, h])
     )
+    const hotelByCanonicalKey = new Map<string, PublicHotelDto>()
+    for (const hotel of verifiedHotels) {
+      const key = canonicalizeHotelName(cleanedCity, hotel.name).canonicalKey
+      if (key && !hotelByCanonicalKey.has(key)) {
+        hotelByCanonicalKey.set(key, hotel)
+      }
+    }
+
     const parsedAliasSlug =
       parsedSlug.normalizedAlias.length >= 4
         ? normalizeRouteSlug(parsedSlug.normalizedAlias, 120)
         : ""
+
+    const verifiedAliases: VerifiedHotelAliasMatcher[] = []
+    const aliasByCanonicalKey = new Map<string, PublicHotelDto>()
 
     // Tier 1: Explicit hotel_aliases lookup (preserves equity for merged names, road/shuttle suffixes, transliterations)
     try {
@@ -656,19 +724,51 @@ export const resolveHotelSpokeRedirectPath = cache(
 
       for (const row of aliasRows) {
         const targetHotel = verifiedById.get(row.hotelId)
-        if (!targetHotel || targetHotel.isVerified !== true) continue
+        if (!targetHotel) continue
 
         const aliasSlug = slugifyHotelName(row.aliasName)
         const rawAliasSlug = normalizeRouteSlug(row.aliasName, 120)
         const normAliasSlug = normalizeRouteSlug(row.normalizedAlias, 120)
+        const rawNormalizedAlias = row.normalizedAlias.trim().toLowerCase()
+        const aliasCanonicalKey = canonicalizeHotelName(
+          cleanedCity,
+          row.aliasName
+        ).canonicalKey
+
+        verifiedAliases.push({
+          hotel: targetHotel,
+          aliasSlug,
+          rawAliasSlug,
+          normAliasSlug,
+          rawNormalizedAlias,
+          aliasCanonicalKey,
+        })
+        if (aliasCanonicalKey && !aliasByCanonicalKey.has(aliasCanonicalKey)) {
+          aliasByCanonicalKey.set(aliasCanonicalKey, targetHotel)
+        }
+        if (
+          rawNormalizedAlias &&
+          !rawNormalizedAlias.includes(" ") &&
+          !aliasByCanonicalKey.has(rawNormalizedAlias)
+        ) {
+          aliasByCanonicalKey.set(rawNormalizedAlias, targetHotel)
+        }
+
         const matchesDirect =
           aliasSlug === normalizedSlug ||
           rawAliasSlug === normalizedSlug ||
-          normAliasSlug === normalizedSlug
+          normAliasSlug === normalizedSlug ||
+          (rawNormalizedAlias.length >= 4 && rawNormalizedAlias === rawSpaceSlug)
         const matchesParsedAlias =
-          parsedAliasSlug.length >= 4 &&
-          (normAliasSlug === parsedAliasSlug ||
-            row.normalizedAlias === parsedSlug.normalizedAlias)
+          (parsedAliasSlug.length >= 4 &&
+            (normAliasSlug === parsedAliasSlug ||
+              aliasSlug === parsedAliasSlug ||
+              rawAliasSlug === parsedAliasSlug ||
+              rawNormalizedAlias === parsedSlug.normalizedAlias)) ||
+          (Boolean(parsedSlug.canonicalKey) &&
+            (rawNormalizedAlias === parsedSlug.canonicalKey ||
+              (Boolean(aliasCanonicalKey) &&
+                aliasCanonicalKey === parsedSlug.canonicalKey)))
 
         if (matchesDirect || matchesParsedAlias) {
           const targetPath = buildHotelDetailPath(cleanedCity, targetHotel.name)
@@ -681,15 +781,158 @@ export const resolveHotelSpokeRedirectPath = cache(
 
     // Tier 2: Canonical key match across verified hotels in the same city
     if (parsedSlug.canonicalKey) {
-      for (const hotel of effectiveHotels) {
-        if (hotel.isVerified !== true) continue
-        const candidateKey = canonicalizeHotelName(
-          cleanedCity,
-          hotel.name
-        ).canonicalKey
-        if (candidateKey && candidateKey === parsedSlug.canonicalKey) {
+      const matchedHotel = hotelByCanonicalKey.get(parsedSlug.canonicalKey)
+      if (matchedHotel) {
+        const targetPath = buildHotelDetailPath(cleanedCity, matchedHotel.name)
+        return targetPath !== selfPath ? targetPath : null
+      }
+    }
+
+    // Tier 3: Multi-hotel compound slug resolution against verified hotels & aliases
+    const resolveSingleSegmentToPath = (segmentSlug: string): string | null => {
+      const cleanSeg = normalizeRouteSlug(segmentSlug, 120)
+      if (cleanSeg.length < 4) return null
+
+      const segSpace = cleanSeg.replace(/-/g, " ")
+      const segCanonical = canonicalizeHotelName(cleanedCity, segSpace)
+      if (segCanonical.isPlaceholder) return null
+
+      const segAliasSlug =
+        segCanonical.normalizedAlias.length >= 4
+          ? normalizeRouteSlug(segCanonical.normalizedAlias, 120)
+          : ""
+
+      for (const alias of verifiedAliases) {
+        if (
+          alias.aliasSlug === cleanSeg ||
+          alias.rawAliasSlug === cleanSeg ||
+          alias.normAliasSlug === cleanSeg ||
+          alias.rawNormalizedAlias === segSpace ||
+          (segAliasSlug.length >= 4 &&
+            (alias.normAliasSlug === segAliasSlug ||
+              alias.aliasSlug === segAliasSlug ||
+              alias.rawAliasSlug === segAliasSlug ||
+              alias.rawNormalizedAlias === segCanonical.normalizedAlias)) ||
+          (segCanonical.canonicalKey &&
+            (alias.rawNormalizedAlias === segCanonical.canonicalKey ||
+              alias.aliasCanonicalKey === segCanonical.canonicalKey))
+        ) {
+          const targetPath = buildHotelDetailPath(cleanedCity, alias.hotel.name)
+          if (targetPath !== selfPath) return targetPath
+        }
+      }
+
+      for (const hotel of verifiedHotels) {
+        const hSlug = slugifyHotelName(hotel.name)
+        if (hSlug === cleanSeg || (segAliasSlug && hSlug === segAliasSlug)) {
           const targetPath = buildHotelDetailPath(cleanedCity, hotel.name)
-          return targetPath !== selfPath ? targetPath : null
+          if (targetPath !== selfPath) return targetPath
+        }
+      }
+
+      if (segCanonical.canonicalKey) {
+        const matched = hotelByCanonicalKey.get(segCanonical.canonicalKey)
+        if (matched) {
+          const targetPath = buildHotelDetailPath(cleanedCity, matched.name)
+          if (targetPath !== selfPath) return targetPath
+        }
+      }
+
+      return null
+    }
+
+    const candidateSources = Array.from(
+      new Set([parsedAliasSlug, normalizedSlug].filter((s) => s.length >= 4))
+    )
+
+    // 3a: Explicit compound separators (`-or-`, `-x-`, `-and-`)
+    for (const sourceSlug of candidateSources) {
+      const parts = sourceSlug.split(/-(?:or|x|and)-/).filter(Boolean)
+      if (parts.length < 2) continue
+      for (const part of parts) {
+        const hit = resolveSingleSegmentToPath(part)
+        if (hit) return hit
+      }
+    }
+
+    // 3b: Slash-flattened compound slugs (hyphen-boundary prefix / suffix against verified hotels & aliases)
+    const slugMatchers: Array<{ slug: string; hotel: PublicHotelDto }> = []
+    const seenMatchers = new Set<string>()
+    const addMatcher = (slug: string, hotel: PublicHotelDto) => {
+      if (slug.length < 6) return
+      if (canonicalizeHotelName(cleanedCity, slug.replace(/-/g, " ")).isPlaceholder) {
+        return
+      }
+      const dedupKey = `${hotel.id}:${slug}`
+      if (seenMatchers.has(dedupKey)) return
+      seenMatchers.add(dedupKey)
+      slugMatchers.push({ slug, hotel })
+    }
+
+    for (const hotel of verifiedHotels) {
+      addMatcher(slugifyHotelName(hotel.name), hotel)
+    }
+    for (const alias of verifiedAliases) {
+      addMatcher(alias.aliasSlug, alias.hotel)
+      addMatcher(alias.rawAliasSlug, alias.hotel)
+      addMatcher(alias.normAliasSlug, alias.hotel)
+    }
+    slugMatchers.sort((a, b) => b.slug.length - a.slug.length)
+
+    for (const sourceSlug of candidateSources) {
+      for (const matcher of slugMatchers) {
+        if (!sourceSlug.startsWith(`${matcher.slug}-`)) continue
+        const remainder = sourceSlug.slice(matcher.slug.length + 1)
+        if (!isValidCompoundTailSlug(cleanedCity, remainder)) continue
+        const targetPath = buildHotelDetailPath(cleanedCity, matcher.hotel.name)
+        if (targetPath !== selfPath) return targetPath
+      }
+
+      for (const matcher of slugMatchers) {
+        if (!sourceSlug.endsWith(`-${matcher.slug}`)) continue
+        const prefix = sourceSlug.slice(
+          0,
+          sourceSlug.length - matcher.slug.length - 1
+        )
+        if (!isValidCompoundTailSlug(cleanedCity, prefix)) continue
+        const targetPath = buildHotelDetailPath(cleanedCity, matcher.hotel.name)
+        if (targetPath !== selfPath) return targetPath
+      }
+    }
+
+    // 3c: Token-slice canonicalKey fallback for transliterated slash-flattened compounds
+    for (const sourceSlug of candidateSources) {
+      const slugTokens = sourceSlug.split("-").filter(Boolean)
+      if (slugTokens.length < 4) continue
+      for (let splitIdx = slugTokens.length - 2; splitIdx >= 2; splitIdx -= 1) {
+        const prefixTokens = slugTokens.slice(0, splitIdx)
+        const remainderTokens = slugTokens.slice(splitIdx)
+        const lastPrefixTok = prefixTokens[prefixTokens.length - 1]!
+        if (COMPOUND_ARTICLE_STOPWORDS.has(lastPrefixTok)) continue
+        if (COMPOUND_MODIFIER_HEADS.has(remainderTokens[0]!)) continue
+        const remainderSlug = remainderTokens.join("-")
+        if (!isValidCompoundTailSlug(cleanedCity, remainderSlug)) continue
+
+        const prefixCanonical = canonicalizeHotelName(
+          cleanedCity,
+          prefixTokens.join(" ")
+        )
+        if (prefixCanonical.isPlaceholder || !prefixCanonical.canonicalKey) {
+          continue
+        }
+        if (
+          prefixCanonical.tokens.length < 2 &&
+          prefixTokens.length < 3
+        ) {
+          continue
+        }
+
+        const matchedHotel =
+          hotelByCanonicalKey.get(prefixCanonical.canonicalKey) ??
+          aliasByCanonicalKey.get(prefixCanonical.canonicalKey)
+        if (matchedHotel) {
+          const targetPath = buildHotelDetailPath(cleanedCity, matchedHotel.name)
+          if (targetPath !== selfPath) return targetPath
         }
       }
     }

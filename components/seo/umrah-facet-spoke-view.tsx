@@ -46,7 +46,9 @@ export interface UmrahFacetSpokeViewProps {
   company: ResolvedCompanyInfo
 }
 
-function buildProductJsonLd(data: UmrahFacetPageData): Record<string, unknown> {
+export function buildProductJsonLd(
+  data: UmrahFacetPageData
+): Record<string, unknown> {
   const lowPrice =
     data.stats.lowestQuadPkr !== null && data.stats.lowestQuadPkr > 0
       ? Math.round(data.stats.lowestQuadPkr)
@@ -55,41 +57,54 @@ function buildProductJsonLd(data: UmrahFacetPageData): Record<string, unknown> {
   const hasValidOffer =
     data.stats.matchingFlightsCount > 0 && lowPrice !== null && lowPrice > 0
 
-  const highCandidate =
-    hasValidOffer &&
-    data.stats.highestPkr !== null &&
-    data.stats.highestPkr >= lowPrice
-      ? Math.round(data.stats.highestPkr)
-      : lowPrice
+  if (hasValidOffer) {
+    const highCandidate =
+      data.stats.highestPkr !== null && data.stats.highestPkr >= lowPrice
+        ? Math.round(data.stats.highestPkr)
+        : lowPrice
+
+    return {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      "@id": `${data.canonicalUrl}#product`,
+      name: data.h1,
+      description: data.heroLead,
+      url: data.canonicalUrl,
+      brand: {
+        "@type": "Brand",
+        name: "Al Ramlah Travels",
+      },
+      manufacturer: {
+        "@id": ORGANIZATION_JSONLD_ID,
+      },
+      category: "Umrah Travel Packages",
+      offers: {
+        "@type": "AggregateOffer",
+        priceCurrency: "PKR",
+        lowPrice,
+        highPrice: highCandidate,
+        offerCount: data.stats.matchingFlightsCount,
+        availability: "https://schema.org/InStock",
+        url: data.canonicalUrl,
+      },
+    }
+  }
 
   return {
     "@context": "https://schema.org",
-    "@type": "Product",
-    "@id": `${data.canonicalUrl}#product`,
+    "@type": "Service",
+    "@id": `${data.canonicalUrl}#service`,
     name: data.h1,
     description: data.heroLead,
     url: data.canonicalUrl,
-    brand: {
-      "@type": "Brand",
-      name: "Al Ramlah Travels",
-    },
-    manufacturer: {
+    serviceType: "Umrah Travel Packages",
+    provider: {
       "@id": ORGANIZATION_JSONLD_ID,
     },
-    category: "Umrah Travel Packages",
-    ...(hasValidOffer
-      ? {
-          offers: {
-            "@type": "AggregateOffer",
-            priceCurrency: "PKR",
-            lowPrice,
-            highPrice: highCandidate,
-            offerCount: data.stats.matchingFlightsCount,
-            availability: "https://schema.org/InStock",
-            url: data.canonicalUrl,
-          },
-        }
-      : {}),
+    areaServed: {
+      "@type": "City",
+      name: data.gateway.cityName,
+    },
   }
 }
 

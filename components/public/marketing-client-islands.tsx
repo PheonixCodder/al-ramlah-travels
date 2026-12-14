@@ -82,60 +82,92 @@ export function QuotingTimelineClient(): React.ReactElement {
   useGSAP(
     () => {
       const container = sectionRef.current
-      if (!container || !ensureGsapPlugins()) {
+      if (
+        !container ||
+        container.isConnected === false ||
+        !ensureGsapPlugins()
+      ) {
         return
       }
 
-      const mm = gsap.matchMedia()
+      try {
+        const mm = gsap.matchMedia()
 
-      mm.add(
-        "(prefers-reduced-motion: no-preference) and (min-width: 1024px)",
-        () => {
-          const line = desktopLineRef.current
-          if (!line) return
-
-          gsap.fromTo(
-            line,
-            { scaleX: 0 },
-            {
-              scaleX: 1,
-              ease: "none",
-              scrollTrigger: {
-                trigger: container,
-                start: "top 82%",
-                end: "bottom 55%",
-                scrub: 0.4,
-              },
+        mm.add(
+          "(prefers-reduced-motion: no-preference) and (min-width: 1024px)",
+          () => {
+            const line = desktopLineRef.current
+            if (
+              !line ||
+              line.isConnected === false ||
+              container.isConnected === false
+            ) {
+              return
             }
-          )
-        }
-      )
 
-      mm.add(
-        "(prefers-reduced-motion: no-preference) and (max-width: 1023px)",
-        () => {
-          const line = mobileLineRef.current
-          if (!line) return
-
-          gsap.fromTo(
-            line,
-            { scaleY: 0 },
-            {
-              scaleY: 1,
-              ease: "none",
-              scrollTrigger: {
-                trigger: container,
-                start: "top 82%",
-                end: "bottom 58%",
-                scrub: 0.4,
-              },
+            try {
+              gsap.fromTo(
+                line,
+                { scaleX: 0 },
+                {
+                  scaleX: 1,
+                  ease: "none",
+                  scrollTrigger: {
+                    trigger: container,
+                    start: "top 82%",
+                    end: "bottom 55%",
+                    scrub: 0.4,
+                  },
+                }
+              )
+            } catch {
+              // Guard against null computed style or detached DOM mutations
             }
-          )
-        }
-      )
+          }
+        )
 
-      return () => {
-        mm.revert()
+        mm.add(
+          "(prefers-reduced-motion: no-preference) and (max-width: 1023px)",
+          () => {
+            const line = mobileLineRef.current
+            if (
+              !line ||
+              line.isConnected === false ||
+              container.isConnected === false
+            ) {
+              return
+            }
+
+            try {
+              gsap.fromTo(
+                line,
+                { scaleY: 0 },
+                {
+                  scaleY: 1,
+                  ease: "none",
+                  scrollTrigger: {
+                    trigger: container,
+                    start: "top 82%",
+                    end: "bottom 58%",
+                    scrub: 0.4,
+                  },
+                }
+              )
+            } catch {
+              // Guard against null computed style or detached DOM mutations
+            }
+          }
+        )
+
+        return () => {
+          try {
+            mm.revert()
+          } catch {
+            // Guard against GSAP revert errors on externally detached nodes
+          }
+        }
+      } catch {
+        return () => {}
       }
     },
     { scope: sectionRef }

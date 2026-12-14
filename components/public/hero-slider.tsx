@@ -387,34 +387,59 @@ export function HeroSlider({ slides = [] }: HeroSliderProps) {
   useGSAP(
     () => {
       const root = heroRef.current
-      if (!root || !ensureGsapPlugins()) return
+      if (!root || !root.isConnected || !ensureGsapPlugins()) return
 
-      const mm = gsap.matchMedia()
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.fromTo(
-          "[data-hero-copy]",
-          { y: 14 },
-          {
-            y: 0,
-            duration: 0.55,
-            ease: HARAMAIN_GSAP_EASE,
-            clearProps: "transform",
-          }
-        )
-        gsap.fromTo(
-          "[data-hero-active-media]",
-          { scale: 1.035 },
-          {
-            scale: 1,
-            duration: 0.85,
-            ease: HARAMAIN_GSAP_EASE,
-            clearProps: "transform",
-          }
-        )
-      })
+      try {
+        const mm = gsap.matchMedia()
+        mm.add("(prefers-reduced-motion: no-preference)", () => {
+          try {
+            if (!root.isConnected) return
 
-      return () => {
-        mm.revert()
+            const copyTargets = Array.from(
+              root.querySelectorAll<HTMLElement>("[data-hero-copy]")
+            ).filter((el) => el.isConnected)
+            const mediaTargets = Array.from(
+              root.querySelectorAll<HTMLElement>("[data-hero-active-media]")
+            ).filter((el) => el.isConnected)
+
+            if (copyTargets.length > 0) {
+              gsap.fromTo(
+                copyTargets,
+                { y: 14 },
+                {
+                  y: 0,
+                  duration: 0.55,
+                  ease: HARAMAIN_GSAP_EASE,
+                  clearProps: "transform",
+                }
+              )
+            }
+            if (mediaTargets.length > 0) {
+              gsap.fromTo(
+                mediaTargets,
+                { scale: 1.035 },
+                {
+                  scale: 1,
+                  duration: 0.85,
+                  ease: HARAMAIN_GSAP_EASE,
+                  clearProps: "transform",
+                }
+              )
+            }
+          } catch {
+            // Guard against null computed style or headless/extension DOM mutations
+          }
+        })
+
+        return () => {
+          try {
+            mm.revert()
+          } catch {
+            // Guard against GSAP revert errors on externally detached nodes
+          }
+        }
+      } catch {
+        return () => {}
       }
     },
     { scope: heroRef, dependencies: [safeCurrent] }

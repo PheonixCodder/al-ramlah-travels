@@ -146,12 +146,75 @@ export function inferGatewayCitySlugFromPackage(
   for (const citySlug of ALL_PAKISTAN_GATEWAY_CITY_SLUGS) {
     if (
       lowerSlug.includes(`-${citySlug}-`) ||
-      lowerSlug.endsWith(`-${citySlug}`)
+      lowerSlug.endsWith(`-${citySlug}`) ||
+      lowerSlug.startsWith(`${citySlug}-`)
     ) {
       return citySlug
     }
   }
   return null
+}
+
+export interface UnmatchedPackageRedirectMatch {
+  targetPath?: string
+  gatewayCitySlug: string | null
+  durationDays: number | null
+}
+
+const RETIRED_LEGACY_PACKAGE_REDIRECTS: Readonly<Record<string, string>> = {
+  "classic-silver-14-day-family-umrah": "/umrah-packages",
+  "economy-bronze-21-day-long-stay": "/umrah-packages",
+}
+
+const LEADING_PACKAGE_DURATION_RE = /^(\d{1,2})-days?-/i
+
+/**
+ * Resolves a fallback `308` redirect descriptor from an unmatched or purged package slug
+ * (`Spec 0051` `AC-1`). Maps retired demo slugs to `/umrah-packages`, extracts city and
+ * duration from purged ephemeral date-hash / flexible / scheduled slugs, and returns `null`
+ * for unknown non-ephemeral slugs so genuine 404s remain `404 Not Found`.
+ */
+export function resolveRedirectFromUnmatchedPackageSlug(
+  slug: string
+): UnmatchedPackageRedirectMatch | null {
+  const cleanSlug = (slug || "").trim().toLowerCase()
+  if (!cleanSlug) return null
+
+  const retiredTarget = RETIRED_LEGACY_PACKAGE_REDIRECTS[cleanSlug]
+  if (retiredTarget) {
+    return {
+      targetPath: retiredTarget,
+      gatewayCitySlug: null,
+      durationDays: null,
+    }
+  }
+
+  if (!isEphemeralDateHashPackageSlug(cleanSlug)) {
+    return null
+  }
+
+  const durationMatch = LEADING_PACKAGE_DURATION_RE.exec(cleanSlug)
+  const parsedDuration = durationMatch ? Number(durationMatch[1]) : NaN
+  const durationDays =
+    Number.isFinite(parsedDuration) &&
+    parsedDuration >= 4 &&
+    parsedDuration <= 35
+      ? parsedDuration
+      : null
+
+  const gatewayCitySlug = inferGatewayCitySlugFromPackage(null, cleanSlug)
+  if (gatewayCitySlug === null && durationDays === null) {
+    return {
+      targetPath: "/umrah-packages",
+      gatewayCitySlug: null,
+      durationDays: null,
+    }
+  }
+
+  return {
+    gatewayCitySlug,
+    durationDays,
+  }
 }
 
 export interface CanonicalSitemapPackageEntry {
@@ -275,6 +338,18 @@ export const getInactiveUmrahPackageRedirectBySlug = cache(
     const cleanSlug = (slug || "").trim().toLowerCase()
     if (!cleanSlug) return null
 
+    const resolveFallbackRedirect = async (): Promise<string | null> => {
+      const fallback = resolveRedirectFromUnmatchedPackageSlug(cleanSlug)
+      if (!fallback) return null
+      if (fallback.targetPath) {
+        return fallback.targetPath
+      }
+      return await resolveEvergreenSpokeWithMatrixCheck(
+        fallback.gatewayCitySlug,
+        fallback.durationDays
+      )
+    }
+
     try {
       const [pkgRow] = await db
         .select({
@@ -293,7 +368,12 @@ export const getInactiveUmrahPackageRedirectBySlug = cache(
         .limit(1)
 
       if (!pkgRow) {
-        return null
+        return await resolveFallbackRedirect()
+      }
+
+      const retiredTarget = RETIRED_LEGACY_PACKAGE_REDIRECTS[cleanSlug]
+      if (retiredTarget) {
+        return retiredTarget
       }
 
       const isVendorOrEphemeral =
@@ -326,7 +406,10 @@ export const getInactiveUmrahPackageRedirectBySlug = cache(
         pkgRow.durationDays
       )
     } catch {
-      return null
+      if (!isEphemeralDateHashPackageSlug(cleanSlug)) {
+        return null
+      }
+      return await resolveFallbackRedirect()
     }
   }
 )

@@ -23,10 +23,17 @@ const OR_SIMILAR_RE =
   /(?:\bor\s+similar(?:\s*(?:\\n|n\b))?|\bsimilar\s+hotel\b|(?:^|[\s(/,-])similar(?:\s*(?:\\n|n\b))?(?=$|[\s)/,-]))/gi
 
 const PAREN_OR_BRACKET_METADATA_RE = /\([^)]*\)|\[[^\]]*\]/g
+const EX_OR_OLD_NAME_RE =
+  /(?:\s+[-–—,:]?\s*|\s*[-–—,:]\s*)\b(?:ex\.?|old\s+name(?:\s+(?:is|was))?)\b[:\s-]*[^/]*(?=\s*\/|$)/gi
 const STAR_RATING_RE = /(?:^|\s)[1-7]\s*(?:[*★☆]|-?\s*stars?\b)/gi
 const INLINE_DISTANCE_RE =
   /\b\d+(?:\.\d+)?\s*(?:k?m|meters?|mtrs?)\b(?:\s+(?:from|to)\s+(?:haram|masjid\s+al[-\s]?haram|masjid\s+nabawi))?/gi
-const SHUTTLE_SERVICE_RE = /\b(?:free\s+|dedicated\s+)?shuttle\s+services?\b/gi
+const SHUTTLE_NOISE_RE =
+  /\b(?:free\s+|dedicated\s+)?shuttle\s+(?:services?|bus(?:es)?|\d+(?:\.\d+)?\s*(?:k?m|meters?|mtrs?)?)\b/gi
+const TRAILING_SHUTTLE_RE =
+  /(?:\s+[-–—,:]?\s*|\s*[-–—,:]\s*)\b(?:free\s+|dedicated\s+)?shuttle\b(?=\s*\/|$)/gi
+const TRAILING_IBRAHIM_KHALIL_ROAD_RE =
+  /(?:\s+[-–—,:]?\s*|\s*[-–—,:]\s*)\bibrahim\s+khalil\s+(?:road|rd\.?|st\.?|street)\b(?=\s*\/|$)/gi
 const AL_HYPHEN_SPACING_RE = /\b(al|el|ul)\s*-\s*/gi
 const CONTROL_OR_ZW_RE = /[\u0000-\u0020\u007F-\u009F\u200B-\u200D\uFEFF]+/g
 
@@ -282,12 +289,24 @@ function stripParentheticalMetadata(raw: string): string {
 }
 
 function cleanHotelPhrase(raw: string): string {
-  const withoutOrSimilar = raw.replace(OR_SIMILAR_RE, " ")
-  const withoutStars = withoutOrSimilar.replace(STAR_RATING_RE, " ")
-  const withoutDistance = withoutStars.replace(INLINE_DISTANCE_RE, " ")
-  const withoutShuttle = withoutDistance.replace(SHUTTLE_SERVICE_RE, " ")
-  const normalizedAl = withoutShuttle.replace(AL_HYPHEN_SPACING_RE, "$1 ")
-  return trimEdgePunctuation(collapseWhitespace(normalizedAl))
+  let current = raw.replace(OR_SIMILAR_RE, " ")
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = trimEdgePunctuation(
+      collapseWhitespace(
+        current
+          .replace(EX_OR_OLD_NAME_RE, " ")
+          .replace(STAR_RATING_RE, " ")
+          .replace(SHUTTLE_NOISE_RE, " ")
+          .replace(INLINE_DISTANCE_RE, " ")
+          .replace(TRAILING_SHUTTLE_RE, " ")
+          .replace(TRAILING_IBRAHIM_KHALIL_ROAD_RE, " ")
+          .replace(AL_HYPHEN_SPACING_RE, "$1 ")
+      )
+    )
+    if (next === current) break
+    current = next
+  }
+  return current
 }
 
 function isPlaceholderSegment(rawSegment: string): boolean {
@@ -303,7 +322,7 @@ function isPlaceholderSegment(rawSegment: string): boolean {
   }
 
   if (
-    /^(?:n\/?a|nil|none|null|tba|tbd|tbc|to\s+be\s+(?:advised|announced|confirmed|decided)|unknown|not\s+specified|same|similar)$/i.test(
+    /^(?:n(?:\s*\/\s*|\s+)?a|nil|none|null|tba|tbd|tbc|to\s+be\s+(?:advised|announced|confirmed|decided)|unknown|not\s+specified|same|similar)$/i.test(
       normalized
     )
   ) {

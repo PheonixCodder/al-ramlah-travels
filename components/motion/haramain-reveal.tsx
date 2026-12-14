@@ -67,6 +67,12 @@ export interface HaramainRevealGsapDeps {
   > | null
 }
 
+function isRevealNodeConnected(
+  node: HTMLElement | null | undefined
+): node is HTMLElement {
+  return node != null && node.isConnected !== false
+}
+
 /**
  * Configures GSAP ScrollTrigger + `prefers-reduced-motion` + `beforeprint`
  * visibility safeguards on a mounted reveal container node.
@@ -77,7 +83,7 @@ export function runHaramainSectionRevealEffect(
   gsapDeps: HaramainRevealGsapDeps = {}
 ): () => void {
   const ensure = gsapDeps.ensurePlugins ?? ensureGsapPlugins
-  if (!node || !ensure()) {
+  if (!isRevealNodeConnected(node) || !ensure()) {
     return () => {}
   }
 
@@ -94,64 +100,92 @@ export function runHaramainSectionRevealEffect(
   const delay = options.delay ?? 0
   const once = options.once ?? true
 
-  const mm = gsapApi.matchMedia()
+  try {
+    const mm = gsapApi.matchMedia()
 
-  mm.add("(prefers-reduced-motion: no-preference)", () => {
-    const handleBeforePrint = () => {
-      gsapApi.set(node, { clearProps: "opacity,transform" })
-    }
-    if (win && typeof win.addEventListener === "function") {
-      win.addEventListener("beforeprint", handleBeforePrint)
-    }
-
-    const rect = node.getBoundingClientRect()
-    const viewportH = win ? win.innerHeight : 900
-
-    if (rect.top < viewportH * 0.96) {
-      gsapApi.fromTo(
-        node,
-        { y: Math.min(yOffset, 12) },
-        {
-          y: 0,
-          duration: Math.min(duration, 0.36),
-          delay,
-          ease: HARAMAIN_GSAP_EASE,
-          clearProps: "transform",
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const handleBeforePrint = () => {
+        if (!isRevealNodeConnected(node)) return
+        try {
+          gsapApi.set(node, { clearProps: "opacity,transform" })
+        } catch {
+          // Ignore GSAP print cleanup errors on detached nodes
         }
-      )
-    } else {
-      gsapApi.fromTo(
-        node,
-        { opacity: 0, y: yOffset },
-        {
-          opacity: 1,
-          y: 0,
-          duration,
-          delay,
-          ease: HARAMAIN_GSAP_EASE,
-          clearProps: "opacity,transform",
-          scrollTrigger: {
-            trigger: node,
-            start: "top 96%",
-            once,
-          },
+      }
+      if (win && typeof win.addEventListener === "function") {
+        win.addEventListener("beforeprint", handleBeforePrint)
+      }
+
+      try {
+        if (isRevealNodeConnected(node)) {
+          const rect = node.getBoundingClientRect()
+          const viewportH = win ? win.innerHeight : 900
+
+          if (rect.top < viewportH * 0.96) {
+            gsapApi.fromTo(
+              node,
+              { y: Math.min(yOffset, 12) },
+              {
+                y: 0,
+                duration: Math.min(duration, 0.36),
+                delay,
+                ease: HARAMAIN_GSAP_EASE,
+                clearProps: "transform",
+              }
+            )
+          } else {
+            gsapApi.fromTo(
+              node,
+              { opacity: 0, y: yOffset },
+              {
+                opacity: 1,
+                y: 0,
+                duration,
+                delay,
+                ease: HARAMAIN_GSAP_EASE,
+                clearProps: "opacity,transform",
+                scrollTrigger: {
+                  trigger: node,
+                  start: "top 96%",
+                  once,
+                },
+              }
+            )
+          }
         }
-      )
-    }
+      } catch {
+        try {
+          gsapApi.set(node, { clearProps: "opacity,transform" })
+        } catch {
+          // Ignore GSAP errors when computed styles or DOM nodes are unavailable
+        }
+      }
+
+      return () => {
+        if (win && typeof win.removeEventListener === "function") {
+          win.removeEventListener("beforeprint", handleBeforePrint)
+        }
+      }
+    })
+
+    mm.add("(prefers-reduced-motion: reduce)", () => {
+      if (!isRevealNodeConnected(node)) return
+      try {
+        gsapApi.set(node, { clearProps: "opacity,transform" })
+      } catch {
+        // Ignore GSAP clearing errors on detached nodes
+      }
+    })
 
     return () => {
-      if (win && typeof win.removeEventListener === "function") {
-        win.removeEventListener("beforeprint", handleBeforePrint)
+      try {
+        mm.revert()
+      } catch {
+        // Ignore GSAP revert errors on externally detached nodes
       }
     }
-  })
-
-  mm.add("(prefers-reduced-motion: reduce)", () => {
-    gsapApi.set(node, { clearProps: "opacity,transform" })
-  })
-
-  return () => {
-    mm.revert()
+  } catch {
+    return () => {}
   }
 }
 

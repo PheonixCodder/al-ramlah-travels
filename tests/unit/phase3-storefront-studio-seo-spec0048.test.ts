@@ -1420,9 +1420,8 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
     const flightBoardSource = readWebFile(
       "components/public/umrah/umrah-flight-board.tsx"
     )
-    expect(slugPageSource).toMatch(/searchParams\s*\?:\s*Promise</)
-    expect(slugPageSource).toContain("await searchParams")
-    expect(slugPageSource).toContain("parseUmrahBoardSearchParams(rawSearchParams)")
+    expect(slugPageSource).not.toContain("searchParams")
+    expect(slugPageSource).toContain("export const revalidate = 3600")
     expect(hubPageSource).not.toContain("searchParams")
     expect(hubPageSource).toContain("export const revalidate = 1800")
     expect(fromCityPageSource).not.toContain("searchParams")
@@ -1454,24 +1453,27 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
 
     const gatewayEl = (await UmrahPackageDetailPage({
       params: Promise.resolve({ slug: "from-lahore" }),
-      searchParams: Promise.resolve({
-        roomType: "triple",
-        sort: "price_asc",
-        maxPricePkr: "400000",
-        page: "2",
-      }),
     })) as React.ReactElement<{
       activeFilters: ReturnType<typeof parseUmrahBoardSearchParams>
       boardData: { page: number; flights: unknown[]; totalFlights: number }
     }>
 
     expect(gatewayEl.props.activeFilters.departureCities).toEqual(["LHE"])
-    expect(gatewayEl.props.activeFilters.roomType).toBe("triple")
-    expect(gatewayEl.props.activeFilters.sort).toBe("price_asc")
-    expect(gatewayEl.props.activeFilters.maxPricePkr).toBe(400_000)
-    expect(gatewayEl.props.activeFilters.page).toBe(2)
-    expect(gatewayEl.props.boardData.page).toBe(2)
-    expect(gatewayEl.props.boardData.flights.length).toBe(4)
+    expect(gatewayEl.props.boardData.page).toBe(1)
+    expect(gatewayEl.props.boardData.flights.length).toBe(20)
+    expect(gatewayEl.props.boardData.totalFlights).toBe(24)
+
+    const hydratedGatewayBoard = await queryPublicUmrahFlightBoard({
+      ...parseUmrahBoardSearchParams({
+        roomType: "triple",
+        sort: "price_asc",
+        maxPricePkr: "400000",
+        page: "2",
+      }),
+      departureCities: ["LHE"],
+    })
+    expect(hydratedGatewayBoard.page).toBe(2)
+    expect(hydratedGatewayBoard.flights.length).toBe(4)
 
     const facetEl = (await UmrahPackagesSlugFacetPage({
       params: Promise.resolve({ slug: "from-lahore", facet: "15-days" }),

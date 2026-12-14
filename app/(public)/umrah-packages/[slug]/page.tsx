@@ -86,13 +86,9 @@ export async function generateStaticParams(): Promise<Array<{ slug: string }>> {
 
 export interface UmrahPackageDetailPageProps {
   params: Promise<{ slug: string }>
-  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
 export type UmrahPackagePageProps = UmrahPackageDetailPageProps
-
-const UUID_PARAM_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function sanitizeAirlineIataBadge(
   iataCode: string | null | undefined,
@@ -401,21 +397,20 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
 
 export default async function UmrahPackageDetailPage({
   params,
-  searchParams,
 }: UmrahPackageDetailPageProps) {
   const { slug } = await params
   const normalizedSlug = (slug ?? "").trim().toLowerCase()
-  const rawSearchParams = searchParams ? await searchParams : {}
 
   // Route `/umrah-packages/from-*` across all 8 gateways identically to `from-[city]/page.tsx`
+  // Keep server render free of request query params so Vercel serves Edge ISR `HIT`; client
+  // `<UmrahFlightBoard>` hydrates query filters inside `<Suspense>` (`Spec 0052`).
   if (normalizedSlug.startsWith("from-")) {
     const gateway = resolveAnyPakistanGatewayCity(normalizedSlug)
     if (!gateway) {
       notFound()
     }
-    const parsedFilters = parseUmrahBoardSearchParams(rawSearchParams)
     const lockedFilters: UmrahBoardFilterInput = {
-      ...parsedFilters,
+      ...parseUmrahBoardSearchParams({}),
       departureCities: [gateway.airportCode],
     }
 
@@ -439,18 +434,9 @@ export default async function UmrahPackageDetailPage({
     )
   }
 
-  const rawDepartureParam =
-    typeof rawSearchParams.departureId === "string"
-      ? rawSearchParams.departureId.trim()
-      : ""
-  const requestedDepartureId = UUID_PARAM_RE.test(rawDepartureParam)
-    ? rawDepartureParam
-    : undefined
-
   const [pkg, optionsResult, company] = await Promise.all([
     getPublicGroupPackageBySlug(normalizedSlug),
     queryPublicFlightHotelOptions(normalizedSlug, {
-      ...(requestedDepartureId ? { departureId: requestedDepartureId } : {}),
       limit: 600,
     }),
     getCachedCompanyInfo(),

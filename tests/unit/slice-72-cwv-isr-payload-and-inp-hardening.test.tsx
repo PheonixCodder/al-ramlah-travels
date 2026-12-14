@@ -48,6 +48,7 @@ describe("Slice 72 (Spec 0052): Core Web Vitals, Singapore (sin1) Co-Location, E
     // covers: AC-2, AC-3
     const isrPages = [
       "app/(public)/umrah-packages/page.tsx",
+      "app/(public)/umrah-packages/[slug]/page.tsx",
       "app/(public)/umrah-packages/from-[city]/page.tsx",
       "app/(public)/umrah-packages/[slug]/[facet]/page.tsx",
     ]

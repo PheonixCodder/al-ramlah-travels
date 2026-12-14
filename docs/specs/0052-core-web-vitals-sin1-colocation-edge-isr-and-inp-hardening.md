@@ -9,7 +9,7 @@
 
 - `web/vercel.json`
 - `web/db/index.ts`
-- `web/app/(public)/{page,umrah-packages/page,umrah-packages/from-[city]/page,umrah-packages/[slug]/[facet]/page,group-tickets/page}.tsx`
+- `web/app/(public)/{page,umrah-packages/page,umrah-packages/[slug]/page,umrah-packages/from-[city]/page,umrah-packages/[slug]/[facet]/page,group-tickets/page}.tsx`
 - `web/lib/seo/{json-ld,umrah-facets}.ts`
 - `web/lib/umrah/flight-matrix-engine.ts`
 - `web/components/public/umrah/umrah-flight-board.tsx`
@@ -37,7 +37,7 @@ Real-user PostHog Core Web Vitals (`141` samples) and live Vercel edge probes ex
 **Acceptance criteria**:
 
 - **AC-1**: `web/vercel.json` shall pin serverless function execution to Singapore (`"regions": ["sin1"]`), and `web/db/index.ts` shall bound Aiven cloud connection pools on Vercel (`isAiven && process.env.VERCEL`) to `max: 1` and `idleTimeoutMillis: 2_000` (unless `PG_POOL_MAX` or `overrides.max` is explicitly set) to prevent `53300` slot exhaustion.
-- **AC-2**: `app/(public)/umrah-packages/page.tsx`, `app/(public)/umrah-packages/from-[city]/page.tsx`, and `app/(public)/umrah-packages/[slug]/[facet]/page.tsx` shall NOT call `await searchParams` on the Server Component render path (preserving Next.js 16 Edge ISR caching), while `UmrahFlightBoard` hydrates optional URL query filters client-side inside a `<Suspense fallback={null}>` hydrator so shared filtered URLs still apply smoothly on mount.
+- **AC-2**: `app/(public)/umrah-packages/page.tsx`, `app/(public)/umrah-packages/[slug]/page.tsx`, `app/(public)/umrah-packages/from-[city]/page.tsx`, and `app/(public)/umrah-packages/[slug]/[facet]/page.tsx` shall NOT call `await searchParams` on the Server Component render path (preserving Next.js 16 Edge ISR caching), while `UmrahFlightBoard` and `UmrahFlightOptionsMatrix` hydrate optional URL query filters / `departureId` client-side inside `<Suspense fallback={null}>` hydrators so shared filtered URLs still apply smoothly on mount.
 - **AC-3**: `getPublicUmrahMatrixSnapshot()` (`web/lib/umrah/flight-matrix-engine.ts`) shall expose `isDegradedFallback: boolean` when a transient DB error triggers fallback, and `getUmrahFacetPageData()` (`web/lib/seo/umrah-facets.ts`) shall preserve `shouldIndex: true` for active rolling-window month facets and Tier-1/active gateways whenever `isDegradedFallback === true`, preventing transient `noindex` poisoning under Googlebot bursts.
 - **AC-4**: `buildGroupTicketsHubJsonLd()` (`web/lib/seo/json-ld.ts`) shall cap `itemListElement` at `<= 40` representative/cheapest-per-corridor tickets while keeping `numberOfItems` truthful (`validTickets.length`); `GroupTicketsExplorer` shall render a bounded initial card slice (`<= 24` cards initially with instant `"Show more"` / pagination), wrap sort/filter updates in `React.startTransition` / `useDeferredValue`, and provide clear active-state / smooth-scroll feedback when tapping `"Earliest Departure"` so it never induces rage clicks.
 - **AC-5**: `UmrahFlightBoard` (`web/components/public/umrah/umrah-flight-board.tsx`) shall wrap interactive filter/sort/search state updates in `startTransition` / `useDeferredValue` to eliminate synchronous multi-second INP freezes; `/` (`app/(public)/page.tsx` + `home-search-hero.tsx`) shall slim redundant serialized RSC props and reserve explicit hero height/aspect ratio (`CLS < 0.05` on mobile) while passing `npm run ui:lint` (`0` violations).

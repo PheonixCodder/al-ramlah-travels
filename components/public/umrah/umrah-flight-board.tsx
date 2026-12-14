@@ -4201,17 +4201,30 @@ export interface UmrahFlightOptionsMatrixProps {
   agencyWhatsapp: string
 }
 
+const DEPARTURE_ID_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 function OptionCodeQueryHydrator({
   onResolveOpt,
+  onResolveDepartureId,
 }: {
   onResolveOpt: (optCode: string | null) => void
+  onResolveDepartureId: (departureId: string | null) => void
 }): null {
   const searchParams = useSearchParams()
   const optCode = searchParams?.get("opt")?.trim() || null
+  const rawDepId = searchParams?.get("departureId")?.trim() || ""
+  const departureId = DEPARTURE_ID_UUID_RE.test(rawDepId) ? rawDepId : null
 
   useEffect(() => {
     onResolveOpt(optCode)
   }, [onResolveOpt, optCode])
+
+  useEffect(() => {
+    if (departureId) {
+      onResolveDepartureId(departureId)
+    }
+  }, [onResolveDepartureId, departureId])
 
   return null
 }
@@ -4273,61 +4286,67 @@ export function UmrahFlightOptionsMatrix({
     propsBaseKeyRef.current = propsBaseKey
   }, [activeFlight.slug, activeFlight.departureId, propsBaseKey])
 
+  const loadBatchById = useCallback((batchId: string | null) => {
+    if (!batchId || batchId === currentDepartureIdRef.current) {
+      return
+    }
+
+    batchAbortRef.current?.abort()
+    const controller = new AbortController()
+    batchAbortRef.current = controller
+    setIsBatchLoading(true)
+    setBatchSwitchError(null)
+
+    const url = `/api/public/umrah-flights/${encodeURIComponent(
+      currentSlugRef.current
+    )}/options?departureId=${encodeURIComponent(batchId)}&limit=600`
+
+    void fetch(url, { method: "GET", signal: controller.signal })
+      .then(async (res) => {
+        const json = (await res.json()) as {
+          success?: boolean
+          flight?: PublicFlightGroupCardDto
+          totalMatching?: number
+          options?: PublicFlightHotelOptionDto[]
+          error?: string
+        }
+        if (!res.ok || !json.success || !json.flight || !json.options) {
+          throw new Error(
+            json.error ?? "Unable to load selected departure batch."
+          )
+        }
+        setBatchState({
+          baseKey: propsBaseKeyRef.current,
+          flight: json.flight,
+          options: json.options,
+          totalMatching: json.totalMatching ?? json.options.length,
+        })
+        setIsBatchLoading(false)
+        window.dispatchEvent(
+          new CustomEvent("art:batch-changed", {
+            detail: { batchId: json.flight.departureId ?? batchId },
+          })
+        )
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return
+        }
+        setIsBatchLoading(false)
+        setBatchSwitchError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load selected departure batch."
+        )
+      })
+  }, [])
+
   useEffect(() => {
     const handleSelectBatch = (ev: Event) => {
       const batchId = (ev as CustomEvent<{ batchId?: string }>).detail?.batchId
-      if (!batchId || batchId === currentDepartureIdRef.current) {
-        return
+      if (batchId) {
+        loadBatchById(batchId)
       }
-
-      batchAbortRef.current?.abort()
-      const controller = new AbortController()
-      batchAbortRef.current = controller
-      setIsBatchLoading(true)
-      setBatchSwitchError(null)
-
-      const url = `/api/public/umrah-flights/${encodeURIComponent(
-        currentSlugRef.current
-      )}/options?departureId=${encodeURIComponent(batchId)}&limit=600`
-
-      void fetch(url, { method: "GET", signal: controller.signal })
-        .then(async (res) => {
-          const json = (await res.json()) as {
-            success?: boolean
-            flight?: PublicFlightGroupCardDto
-            totalMatching?: number
-            options?: PublicFlightHotelOptionDto[]
-            error?: string
-          }
-          if (!res.ok || !json.success || !json.flight || !json.options) {
-            throw new Error(
-              json.error ?? "Unable to load selected departure batch."
-            )
-          }
-          setBatchState({
-            baseKey: propsBaseKeyRef.current,
-            flight: json.flight,
-            options: json.options,
-            totalMatching: json.totalMatching ?? json.options.length,
-          })
-          setIsBatchLoading(false)
-          window.dispatchEvent(
-            new CustomEvent("art:batch-changed", {
-              detail: { batchId: json.flight.departureId ?? batchId },
-            })
-          )
-        })
-        .catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === "AbortError") {
-            return
-          }
-          setIsBatchLoading(false)
-          setBatchSwitchError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load selected departure batch."
-          )
-        })
     }
 
     window.addEventListener("art:select-batch", handleSelectBatch)
@@ -4335,7 +4354,7 @@ export function UmrahFlightOptionsMatrix({
       window.removeEventListener("art:select-batch", handleSelectBatch)
       batchAbortRef.current?.abort()
     }
-  }, [])
+  }, [loadBatchById])
 
   const [, startMatrixTransition] = useTransition()
   const [searchQuery, setSearchQuery] = useState("")
@@ -4587,7 +4606,10 @@ export function UmrahFlightOptionsMatrix({
       className="flex scroll-mt-20 flex-col gap-4"
     >
       <Suspense fallback={null}>
-        <OptionCodeQueryHydrator onResolveOpt={handleResolveOpt} />
+        <OptionCodeQueryHydrator
+          onResolveOpt={handleResolveOpt}
+          onResolveDepartureId={loadBatchById}
+        />
       </Suspense>
 
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">

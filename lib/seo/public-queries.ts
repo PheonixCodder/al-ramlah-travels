@@ -1675,30 +1675,42 @@ function isGroupTicketOpenWithSeats(t: PublicGroupTicketDto): boolean {
   )
 }
 
+function canonicalizeTicketFlightToken(
+  raw: string | null | undefined
+): string {
+  return normalizeFlightNumberKey((raw ?? "").replace(/[:/._]+/g, "-"))
+}
+
 function buildCanonicalTicketFlightKey(
   t: Pick<
     PublicGroupTicketDto,
+    | "isRoundTrip"
     | "originCode"
     | "destinationCode"
     | "outboundDate"
     | "returnDate"
     | "outboundFlightNumber"
+    | "returnFlightNumber"
   >
 ): string | null {
   const origin = t.originCode.trim().toUpperCase()
   const dest = t.destinationCode.trim().toUpperCase()
   const outboundDate = t.outboundDate.trim()
-  const flightKey = normalizeFlightNumberKey(t.outboundFlightNumber)
+  const flightKey = canonicalizeTicketFlightToken(t.outboundFlightNumber)
   if (!origin || !dest || !outboundDate || !flightKey) {
     return null
   }
   const returnDate = t.returnDate?.trim() || "ow"
-  return `${origin}:${dest}:${outboundDate}:${returnDate}:${flightKey}`
+  const returnFlightKey =
+    t.isRoundTrip && t.returnFlightNumber
+      ? canonicalizeTicketFlightToken(t.returnFlightNumber) || "ow"
+      : "ow"
+  return `${origin}:${dest}:${outboundDate}:${returnDate}:${flightKey}:${returnFlightKey}`
 }
 
 /**
  * Deduplicates active public `group_tickets` sharing the exact same canonical physical flight
- * (`origin:dest:outboundDate:returnDate|ow:normalizedFlightNumber`), preferring non-sold-out
+ * (`origin:dest:outboundDate:returnDate|ow:normalizedOutboundFlight:normalizedReturnFlight|ow`), preferring non-sold-out
  * listings, then lowest positive adult PKR price, then featured status, and aggregating seat
  * counts via `Math.max` so shared allotments are never summed 2-4x (`E-016`).
  */
@@ -2140,7 +2152,7 @@ export function buildCanonicalPackageIndexResolution(input: {
     }
 
     // Past-departure ephemeral date-hash package -> consolidate 308 into evergreen spoke (`Spec 0043` AC-3)
-    if (upcomingOpenDeps.length === 0) {
+    if (!hasUpcomingDepartures) {
       bySlug.set(cleanSlug.toLowerCase(), {
         slug: cleanSlug,
         canonicalPath: evergreenHubPath,
@@ -2400,9 +2412,15 @@ export const resolveUmrahPackageSeoIndexing = cache(
 
     if (fallbackPkg) {
       const todayPkt = getTodayPktIso()
-      const hasUpcoming = fallbackPkg.departures.some(
-        (d) => d.departureDate >= todayPkt && d.status !== "closed"
-      )
+      const hasUpcomingDepartures =
+        fallbackPkg.packageMode === "land_only"
+          ? fallbackPkg.departures.length === 0 ||
+            fallbackPkg.departures.some(
+              (d) => d.departureDate >= todayPkt && d.status !== "closed"
+            )
+          : fallbackPkg.departures.some(
+              (d) => d.departureDate >= todayPkt && d.status !== "closed"
+            )
       const primaryAirportCode =
         fallbackPkg.departures[0]?.departureCity?.airportCode ?? null
       const primaryGatewayCitySlug = inferGatewayCitySlugFromPackage(
@@ -2413,7 +2431,7 @@ export const resolveUmrahPackageSeoIndexing = cache(
         primaryGatewayCitySlug,
         fallbackPkg.durationDays
       )
-      if (!hasUpcoming) {
+      if (!hasUpcomingDepartures) {
         return {
           slug: cleanSlug,
           canonicalPath: evergreenTarget,

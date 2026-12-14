@@ -364,6 +364,7 @@ interface FlightMatrixIndex {
   builtAtMs: number
   builtAtIso: string
   isSlimFallback?: boolean
+  isDegradedFallback?: boolean
   hotelsByKey: Map<string, HotelEntry>
   flights: BoardFlightEntry[]
   contributingPkgIdsByPkgAndKey: Map<string, string[]>
@@ -647,6 +648,7 @@ interface RawReturnFlightShape {
 
 interface RawSyncPackagePayloadShape {
   vendorExternalRef?: unknown
+  upstreamSource?: unknown
   gatewayCode?: unknown
   arrivalAirportCode?: unknown
   returnAirportCode?: unknown
@@ -909,23 +911,32 @@ function sanitizeCardGiftedInclusions(
   return out
 }
 
+function canonicalizePackageFlightToken(
+  raw: string | null | undefined
+): string {
+  return normalizeFlightNumberKey((raw ?? "").replace(/[:/._]+/g, "-"))
+}
+
 function computeCanonicalFlightKey(card: {
   packageMode: "with_flight" | "land_only"
   gatewayCode: string
   outboundDate: string | null
   returnDate: string | null
   outboundFlightNumber: string | null
+  returnFlightNumber?: string | null
   durationDays: number
 }): string | undefined {
   if (card.packageMode !== "with_flight") return undefined
   const cityCode = card.gatewayCode.trim().toUpperCase()
   const depDate = card.outboundDate?.trim()
-  const flightKey = normalizeFlightNumberKey(card.outboundFlightNumber)
+  const flightKey = canonicalizePackageFlightToken(card.outboundFlightNumber)
   if (!cityCode || cityCode === "KSA" || !depDate || !flightKey) {
     return undefined
   }
   const retDate = card.returnDate?.trim() || "ow"
-  return `${cityCode}:${depDate}:${retDate}:${flightKey}:${card.durationDays}`
+  const retFlightKey =
+    canonicalizePackageFlightToken(card.returnFlightNumber ?? null) || "ret"
+  return `${cityCode}:${depDate}:${retDate}:${flightKey}:${retFlightKey}:${card.durationDays}`
 }
 
 function buildCanonicalOptionPairKey(input: {
@@ -1226,6 +1237,14 @@ export function computeMatrixOptionCommissionDeltaPkr(
     0,
     Math.round(supplier.commissionDeductionPkr)
   )
+
+  const rawUpstreamSource =
+    typeof syncPayload?.upstreamSource === "string"
+      ? syncPayload.upstreamSource.trim().toLowerCase()
+      : ""
+  if (rawUpstreamSource === "non_commission") {
+    return 0
+  }
 
   const rawNormalized = syncPayload?.commissionNormalizedPkr
   if (typeof rawNormalized === "number" && Number.isFinite(rawNormalized)) {
@@ -2269,6 +2288,7 @@ function buildPackageFlightEntries(params: {
       outboundDate,
       returnDate,
       outboundFlightNumber,
+      returnFlightNumber,
       durationDays: pkg.durationDays,
     })
 
@@ -3319,6 +3339,7 @@ function buildBoardPackageFlightEntries(params: {
       outboundDate,
       returnDate,
       outboundFlightNumber,
+      returnFlightNumber,
       durationDays: pkg.durationDays,
     })
 
@@ -3902,6 +3923,7 @@ async function buildFlightMatrixIndex(): Promise<FlightMatrixIndex> {
     builtAtMs: Date.now(),
     builtAtIso: new Date().toISOString(),
     isSlimFallback: budgetExceeded,
+    isDegradedFallback: false,
     hotelsByKey,
     flights: deduped.flights,
     contributingPkgIdsByPkgAndKey: deduped.contributingPkgIdsByPkgAndKey,
@@ -4010,6 +4032,7 @@ async function buildSlimFallbackFlightMatrixIndex(): Promise<FlightMatrixIndex> 
     builtAtMs: Date.now(),
     builtAtIso: new Date().toISOString(),
     isSlimFallback: true,
+    isDegradedFallback: true,
     hotelsByKey,
     flights: deduped.flights,
     contributingPkgIdsByPkgAndKey: deduped.contributingPkgIdsByPkgAndKey,
@@ -4689,6 +4712,7 @@ async function fetchPublicHomeFeaturedFlightsTop(
       outboundDate: dep?.departureDate ?? null,
       returnDate: dep?.returnDate ?? null,
       outboundFlightNumber: dep?.outboundFlightNumber ?? null,
+      returnFlightNumber: dep?.returnFlightNumber ?? null,
       durationDays: pkg.durationDays,
     })
 
@@ -4803,7 +4827,10 @@ async function getFlightMatrixIndex(): Promise<FlightMatrixIndex> {
       }
       if (cached) {
         globalForMatrix.__alRamlahFlightMatrixBuildPromise = undefined
-        return cached
+        return {
+          ...cached,
+          isDegradedFallback: true,
+        }
       }
       try {
         const slimFallback = await buildSlimFallbackFlightMatrixIndex()
@@ -4826,6 +4853,7 @@ async function getFlightMatrixIndex(): Promise<FlightMatrixIndex> {
           builtAtMs: 0,
           builtAtIso: "1970-01-01T00:00:00.000Z",
           isSlimFallback: true,
+          isDegradedFallback: true,
           hotelsByKey: new Map<string, HotelEntry>(),
           flights: [],
           contributingPkgIdsByPkgAndKey: new Map<string, string[]>(),
@@ -5926,6 +5954,7 @@ export interface PublicUmrahMatrixSnapshot {
   totalFlights: number
   generatedAtIso: string
   isSlimFallback: boolean
+  isDegradedFallback?: boolean
 }
 
 /**
@@ -5941,6 +5970,7 @@ export async function getPublicUmrahMatrixSnapshot(): Promise<PublicUmrahMatrixS
     totalFlights: flights.length,
     generatedAtIso: index.builtAtIso,
     isSlimFallback: Boolean(index.isSlimFallback),
+    isDegradedFallback: Boolean(index.isDegradedFallback),
   }
 }
 
@@ -6083,9 +6113,12 @@ async function findCanonicalSiblingPackageIds(
 
   const baseReturnDate = baseEntry.cardBase.returnDate || "ow"
   const baseGatewayCode = baseEntry.cardBase.gatewayCode.trim().toUpperCase()
-  const baseFlightKey = normalizeFlightNumberKey(
+  const baseFlightKey = canonicalizePackageFlightToken(
     baseEntry.cardBase.outboundFlightNumber
   )
+  const baseReturnFlightKey =
+    canonicalizePackageFlightToken(baseEntry.cardBase.returnFlightNumber) ||
+    "ret"
   const baseDurationDays = baseEntry.cardBase.durationDays
 
   try {
@@ -6097,6 +6130,7 @@ async function findCanonicalSiblingPackageIds(
           departureDate: schema.groupDepartures.departureDate,
           returnDate: schema.groupDepartures.returnDate,
           outboundFlightNumber: schema.groupDepartures.outboundFlightNumber,
+          returnFlightNumber: schema.groupDepartures.returnFlightNumber,
           status: schema.groupDepartures.status,
         })
         .from(schema.groupDepartures)
@@ -6124,7 +6158,16 @@ async function findCanonicalSiblingPackageIds(
         .toUpperCase()
       if (depCityCode && depCityCode !== baseGatewayCode) continue
       if (dep.outboundFlightNumber) {
-        if (normalizeFlightNumberKey(dep.outboundFlightNumber) !== baseFlightKey) {
+        if (
+          canonicalizePackageFlightToken(dep.outboundFlightNumber) !==
+          baseFlightKey
+        ) {
+          continue
+        }
+      }
+      if (dep.returnFlightNumber && baseReturnFlightKey !== "ret") {
+        const depRetKey = canonicalizePackageFlightToken(dep.returnFlightNumber)
+        if (depRetKey && depRetKey !== baseReturnFlightKey) {
           continue
         }
       }

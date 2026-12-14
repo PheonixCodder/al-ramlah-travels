@@ -334,18 +334,17 @@ export default async function HomePage(): Promise<React.ReactElement> {
     getPublicTestimonials().then((items) => items.slice(0, 3)),
   ])
 
-  const activeSlides: PublicHeroSlide[] = rawHeroSlides.map((slide) => ({
-    id: slide.id,
-    badge: slide.badge,
-    title: slide.title,
-    subtitle: slide.subtitle,
-    imageUrl: slide.imageUrl,
-    videoUrl: slide.videoUrl,
-    primaryCtaLabel: slide.primaryCtaLabel,
-    primaryCtaUrl: slide.primaryCtaUrl,
-    secondaryCtaLabel: slide.secondaryCtaLabel,
-    secondaryCtaUrl: slide.secondaryCtaUrl,
-  }))
+  const activeSlides: PublicHeroSlide[] = rawHeroSlides
+    .slice(0, 6)
+    .map((slide) => ({
+      id: slide.id,
+      title: slide.title,
+      subtitle: slide.subtitle,
+      imageUrl: slide.imageUrl,
+      videoUrl: slide.videoUrl,
+      primaryCtaLabel: "",
+      primaryCtaUrl: "",
+    }))
 
   const rawFaqsData: FaqPreviewItem[] = publicFaqs.map((f) => ({
     id: f.id,
@@ -354,6 +353,11 @@ export default async function HomePage(): Promise<React.ReactElement> {
     answer: f.answer,
   }))
   const homeFaqs = resolveHomeFaqs(rawFaqsData)
+  const homeFaqClientItems = homeFaqs.map(({ id, question, answer }) => ({
+    id,
+    question,
+    answer,
+  }))
   const homeFaqJsonLd = buildFaqPageJsonLd(homeFaqs)
 
   const homeJsonLdGraph = [
@@ -391,7 +395,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               <Link
                 key={service.href}
                 href={service.href}
-                className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:px-5"
+                className="group flex min-h-[68px] items-center gap-3 px-4 py-4 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:px-5"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground motion-reduce:transition-none">
                   <Icon className="size-4" aria-hidden="true" />
@@ -1293,7 +1297,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
           </div>
 
           <div className="min-w-0 lg:col-span-8">
-            <FaqAccordionClient faqs={homeFaqs} />
+            <FaqAccordionClient faqs={homeFaqClientItems} />
           </div>
         </div>
       </section>

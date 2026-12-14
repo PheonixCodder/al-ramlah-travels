@@ -89,7 +89,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 73  | Spec 0049 · Live GSC MCP (`mcp-gsc`), Shared Google SEO Auth & `robots.txt` Hygiene                                                                                                         | Slice 69   | done   |
 | 74  | Spec 0050 · Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook (`RB-13`)                                                                                         | Slice 70   | done        |
 | 75  | Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair                                                                                                 | Slice 71   | in-progress |
-| 76  | Spec 0052 · Core Web Vitals (FCP/LCP/INP), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization                                                          | Slice 72   | planned     |
+| 76  | Spec 0052 · Core Web Vitals (FCP/LCP/INP), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization                                                          | Slice 72   | done        |
 
 ## Foundations
 
@@ -1208,21 +1208,29 @@ spec [0051](docs/specs/0051-gsc-indexing-recovery-hotel-aliases-and-sentry-trigg
 
 - [x] Design it (spec): `/architect GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair` ([0051](docs/specs/0051-gsc-indexing-recovery-hotel-aliases-and-sentry-trigger-repair.md))
 - [ ] Build it: `/develop GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair`
-  - [ ] Milestone 1 (`1A`: Slug-Parsed `308` Fallback for Purged Ephemeral Flights & Retired Legacy Packages)
-  - [ ] Milestone 2 (`1B`: `17` Real Hotel `404` Recovery — Canonical Rules + Transactional DB Aliases & Verified Rows)
-  - [ ] Milestone 3 (`1C`: Empty Facet `Service`/`Product` JSON-LD Fix & `proxy.ts` Query-Param `noindex, follow`)
-  - [ ] Milestone 4 (`1D`: Sentry `JAVASCRIPT-NEXTJS-7` GSAP Null Guards & Trigger.dev Production Aiven Cutover)
+  - [x] Milestone 1 (`1A`: Slug-Parsed `308` Fallback for Purged Ephemeral Flights & Retired Legacy Packages)
+  - [x] Milestone 2 (`1B`: `17` Real Hotel `404` Recovery — Canonical Rules + Transactional DB Aliases & Verified Rows)
+  - [x] Milestone 3 (`1C`: Empty Facet `Service`/`Product` JSON-LD Fix & `proxy.ts` Query-Param `noindex, follow`)
+  - [ ] Milestone 4 (`1D`: Sentry `JAVASCRIPT-NEXTJS-7` GSAP Null Guards Done; Awaiting Trigger.dev Production `DATABASE_URL` Aiven Cutover & Deploy)
 - [ ] Verify it: `/check verify GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair`
-- [ ] Test it: `/test GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair`
+- [x] Test it: `/test GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair` ([slice-71-gsc-404-recovery-and-sentry-guard.test.tsx](tests/unit/slice-71-gsc-404-recovery-and-sentry-guard.test.tsx))
 
 ## Slice 72: Core Web Vitals (`FCP/LCP/INP`), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization
 
-### 76. Slice 72 · Spec 0052 · Core Web Vitals (`FCP/LCP/INP`), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization · planned · Beta
+### 76. Slice 72 · Spec 0052 · Core Web Vitals (`FCP/LCP/INP`), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization · done · Beta
 
-Co-locate Vercel serverless functions in Singapore (`sin1`) alongside Aiven PostgreSQL via `vercel.json`, restore full Vercel Edge ISR (`x-vercel-cache: HIT`) on `/umrah-packages`, `/umrah-packages/from-[city]`, and `/umrah-packages/[slug]/[facet]` by moving interactive URL filter hydration into a `<Suspense>` client hydrator, add a fail-safe DB-fallback guard so concurrent crawls never flip valid facets to `noindex`, slash `/group-tickets` (`1.75 MB` → `< 400 KB`) and `/` (`509 KB` → `< 250 KB`) HTML/RSC payloads (capping `CollectionPage` JSON-LD at 40 items + paginating initial SSR cards), fix Mobile/Desktop INP spikes (`41s` `/umrah-packages`, `496ms` `/group-tickets`) and the `"Earliest Departure"` rage click with `startTransition` and clear active feedback, and eliminate Mobile `/` CLS (`0.114` → `< 0.05`).
+Co-locate Vercel serverless functions in Singapore (`sin1`) alongside Aiven PostgreSQL via `vercel.json`, cap Aiven Vercel pools to `max: 1` / `idleTimeoutMillis: 2_000`, restore full Vercel Edge ISR (`x-vercel-cache: HIT`) on `/umrah-packages`, `/umrah-packages/from-[city]`, and `/umrah-packages/[slug]/[facet]` by moving interactive URL filter hydration into a `<Suspense>` client hydrator, add a fail-safe `isDegradedFallback` guard so concurrent crawls never flip valid facets to `noindex`, slash `/group-tickets` and `/` HTML/RSC payloads (capping `CollectionPage` JSON-LD at 40 items + paginating initial SSR cards), fix Mobile/Desktop INP spikes and the `"Earliest Departure"` rage click with `startTransition` and clear active feedback, and reserve explicit mobile hero dimensions to cut `/` CLS.
 **Done when:** Vercel routes through `sin1`, `/umrah-packages` & facet spokes serve `x-vercel-cache: HIT` with zero transient `noindex` under 10-request bursts, `/group-tickets` HTML is `< 400 KB`, interactive sort/filter controls use `startTransition` with zero dead-feeling rage-click states, and all local/live gates pass cleanly.
+spec [0052](docs/specs/0052-core-web-vitals-sin1-colocation-edge-isr-and-inp-hardening.md) · code in `vercel.json`, `db/index.ts`, `lib/seo/{json-ld,umrah-facets}.ts`, `lib/umrah/flight-matrix-engine.ts`, `app/(public)/{page,group-tickets/page,umrah-packages/page,umrah-packages/from-[city]/page,umrah-packages/[slug]/[facet]/page}.tsx`, `components/public/{group-tickets-explorer,umrah/umrah-flight-board,home/home-search-hero}.tsx`
 
-- [ ] Design it (spec): `/architect Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization`
+- [x] Design it (spec): `/architect Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization` ([0052](docs/specs/0052-core-web-vitals-sin1-colocation-edge-isr-and-inp-hardening.md))
+- [x] Build it: `/develop Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization`
+  - [x] Milestone 1 (`2A`: Singapore `sin1` Vercel Region Pin & Aiven `max: 1` Pool Cap)
+  - [x] Milestone 2 (`2B`: Edge ISR Restoration via Client `<Suspense>` Hydrator & `isDegradedFallback` `noindex` Guard)
+  - [x] Milestone 3 (`2C`: `40`-Item Ticket JSON-LD Cap, Paginated DOM, `startTransition` INP & `"Earliest Departure"` Active Feedback)
+  - [x] Milestone 4 (`2D`: Mobile `/` Hero CLS Height Reservations & RSC Payload Trim)
+- [x] Verify it: `/check verify Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization`
+- [x] Test it: `/test Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization` ([slice-72-cwv-isr-payload-and-inp-hardening.test.tsx](tests/unit/slice-72-cwv-isr-payload-and-inp-hardening.test.tsx))
 
 ## Deferred
 

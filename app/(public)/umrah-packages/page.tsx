@@ -29,15 +29,8 @@ export const revalidate = 1800
 
 export const metadata: Metadata = buildUmrahHubMetadata()
 
-export interface UmrahPackagesHubPageProps {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>
-}
-
-export default async function UmrahPackagesHubPage(
-  props?: UmrahPackagesHubPageProps
-) {
-  const rawSearchParams = props?.searchParams ? await props.searchParams : {}
-  const filters = parseUmrahBoardSearchParams(rawSearchParams)
+export default async function UmrahPackagesHubPage() {
+  const filters = parseUmrahBoardSearchParams({})
 
   const [board, company, packages] = await Promise.all([
     queryPublicUmrahFlightBoard(filters),

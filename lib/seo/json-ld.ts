@@ -842,8 +842,58 @@ export interface GroupTicketJsonLdInput {
   adultPricePkr: number
 }
 
+const GROUP_TICKETS_JSON_LD_CAP = 40
+
+function selectRepresentativeTicketsForJsonLd(
+  validTickets: ReadonlyArray<GroupTicketJsonLdInput>
+): GroupTicketJsonLdInput[] {
+  if (validTickets.length <= GROUP_TICKETS_JSON_LD_CAP) {
+    return [...validTickets]
+  }
+
+  const sortedByPrice = [...validTickets].sort(
+    (a, b) =>
+      a.adultPricePkr - b.adultPricePkr ||
+      (a.outboundDate < b.outboundDate
+        ? -1
+        : a.outboundDate > b.outboundDate
+          ? 1
+          : 0) ||
+      (a.ticketCode < b.ticketCode ? -1 : a.ticketCode > b.ticketCode ? 1 : 0)
+  )
+
+  const selected: GroupTicketJsonLdInput[] = []
+  const selectedRefs = new Set<GroupTicketJsonLdInput>()
+  const seenCorridors = new Set<string>()
+
+  // Prioritize the cheapest ticket per distinct originCode->destCode corridor first
+  for (const ticket of sortedByPrice) {
+    if (selected.length >= GROUP_TICKETS_JSON_LD_CAP) break
+    const corridorKey = `${ticket.originCode.trim().toUpperCase()}->${ticket.destinationCode.trim().toUpperCase()}`
+    if (!seenCorridors.has(corridorKey)) {
+      seenCorridors.add(corridorKey)
+      selected.push(ticket)
+      selectedRefs.add(ticket)
+    }
+  }
+
+  // Fill remaining slots up to 40 sorted by lowest adultPricePkr
+  if (selected.length < GROUP_TICKETS_JSON_LD_CAP) {
+    for (const ticket of sortedByPrice) {
+      if (selected.length >= GROUP_TICKETS_JSON_LD_CAP) break
+      if (!selectedRefs.has(ticket)) {
+        selected.push(ticket)
+        selectedRefs.add(ticket)
+      }
+    }
+  }
+
+  return selected
+}
+
 /**
- * Builds `CollectionPage` + `ItemList` of fixed-PKR group air ticket `Offer`s for `/group-tickets` (`Spec 0032`, `CONST-SEO-03`).
+ * Builds `CollectionPage` + `ItemList` of fixed-PKR group air ticket `Offer`s for `/group-tickets` (`Spec 0032`, `CONST-SEO-03`, `Spec 0052`).
+ * Caps `itemListElement` at `<= 40` representative/cheapest-per-corridor tickets while keeping `numberOfItems` truthful.
  * Strictly omits wholesale net tariffs, vendor identifiers, and fabricated `AggregateRating` / `Review`.
  */
 export function buildGroupTicketsHubJsonLd(
@@ -861,6 +911,8 @@ export function buildGroupTicketsHubJsonLd(
   const validTickets = tickets.filter(
     (t) => Number.isFinite(t.adultPricePkr) && t.adultPricePkr > 0
   )
+  const representativeTickets =
+    selectRepresentativeTicketsForJsonLd(validTickets)
 
   const collectionPage = stripUndefinedDeep({
     "@context": "https://schema.org",
@@ -889,7 +941,7 @@ export function buildGroupTicketsHubJsonLd(
     name: "Confirmed Group Air Tickets Inventory in PKR",
     url: hubUrl,
     numberOfItems: validTickets.length,
-    itemListElement: validTickets.map((ticket, index) => {
+    itemListElement: representativeTickets.map((ticket, index) => {
       const remaining =
         typeof ticket.seatsRemaining === "number"
           ? ticket.seatsRemaining

@@ -37,6 +37,11 @@ export default async function GroupTicketsHubPage() {
     { label: "Group Air Tickets", href: "/group-tickets" },
   ])
 
+  const compactTickets = tickets.map((ticket) => ({
+    ...ticket,
+    departureCity: null,
+  }))
+
   return (
     <div className="min-h-screen bg-background">
       <JsonLd data={buildGroupTicketsHubJsonLd(tickets, company)} />
@@ -95,7 +100,7 @@ export default async function GroupTicketsHubPage() {
         ) : null}
 
         <GroupTicketsExplorer
-          tickets={tickets}
+          tickets={compactTickets}
           agencyWhatsapp={company.primaryWhatsapp}
         />
 

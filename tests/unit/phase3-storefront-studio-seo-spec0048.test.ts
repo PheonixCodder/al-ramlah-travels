@@ -847,12 +847,19 @@ import {
 } from "@/lib/seo/hotel-spokes"
 import { isEphemeralDateHashPackageSlug } from "@/lib/seo/package-redirects"
 import {
+  buildCanonicalPackageIndexResolution,
   deduplicatePublicGroupTickets,
+  resolveUmrahPackageSeoIndexing,
   type PublicGroupPackageDto,
   type PublicGroupTicketDto,
   type PublicHotelDto,
 } from "@/lib/seo/public-queries"
 import { revalidateInventorySeoPaths } from "@/lib/seo/revalidate-public"
+import {
+  doesFlightMatchTierFacet,
+  getAllIndexableUmrahFacetSitemapEntries,
+  getUmrahFacetPageData,
+} from "@/lib/seo/umrah-facets"
 import {
   formatHotelDisplayName,
   maskPublicVendorCode,
@@ -860,6 +867,7 @@ import {
 } from "@/lib/umrah/display-formatters"
 import {
   classifyUmrahDistanceBand,
+  computeMatrixOptionCommissionDeltaPkr,
   getPublicUmrahMatrixSnapshot,
   invalidateFlightMatrixCache,
   loadSinglePackageEntries,
@@ -1293,7 +1301,9 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
     expect(board.flights).toHaveLength(1)
 
     const card = board.flights[0]!
-    expect(card.canonicalFlightKey).toBe("LHE:2027-01-15:2027-01-30:SV701:15")
+    expect(card.canonicalFlightKey).toBe(
+      "LHE:2027-01-15:2027-01-30:SV701:SV702:15"
+    )
     expect(card.contributingPackageIds).toHaveLength(3)
     expect(card.contributingPackageIds).toEqual(
       expect.arrayContaining([pkgSaerId, pkgUpskyId, pkgJinnahId])
@@ -1395,20 +1405,32 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
   })
 
   // ---------------------------------------------------------------------------
-  // 2. E-044 Gateway & Facet searchParams Wiring
+  // 2. E-044 Gateway & Facet Edge ISR + Client URL Hydration Wiring (Spec 0052)
   // ---------------------------------------------------------------------------
-  it("AC-3 (E-044): awaits searchParams in both /umrah-packages/[slug] and /[slug]/[facet] while locking gateway & facet filters", async () => {
+  it("AC-3 (E-044 / Spec 0052): preserves Edge ISR without server searchParams on /umrah-packages, /from-[city], and /[slug]/[facet] while locking gateway & facet filters", async () => {
     // covers: AC-3
     const slugPageSource = readWebFile("app/(public)/umrah-packages/[slug]/page.tsx")
+    const hubPageSource = readWebFile("app/(public)/umrah-packages/page.tsx")
+    const fromCityPageSource = readWebFile(
+      "app/(public)/umrah-packages/from-[city]/page.tsx"
+    )
     const facetPageSource = readWebFile(
       "app/(public)/umrah-packages/[slug]/[facet]/page.tsx"
+    )
+    const flightBoardSource = readWebFile(
+      "components/public/umrah/umrah-flight-board.tsx"
     )
     expect(slugPageSource).toMatch(/searchParams\s*\?:\s*Promise</)
     expect(slugPageSource).toContain("await searchParams")
     expect(slugPageSource).toContain("parseUmrahBoardSearchParams(rawSearchParams)")
-    expect(facetPageSource).toMatch(/searchParams\s*\?:\s*Promise</)
-    expect(facetPageSource).toContain("await searchParams")
-    expect(facetPageSource).toContain("parseUmrahBoardSearchParams(rawSearchParams)")
+    expect(hubPageSource).not.toContain("searchParams")
+    expect(hubPageSource).toContain("export const revalidate = 1800")
+    expect(fromCityPageSource).not.toContain("searchParams")
+    expect(fromCityPageSource).toContain("export const revalidate = 3600")
+    expect(facetPageSource).not.toContain("searchParams")
+    expect(facetPageSource).toContain("export const revalidate = 3600")
+    expect(flightBoardSource).toContain("<Suspense")
+    expect(flightBoardSource).toContain("useSearchParams")
 
     seedBaseReferences()
     const pkgs = Array.from({ length: 24 }, (_, idx) =>
@@ -1453,11 +1475,6 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
 
     const facetEl = (await UmrahPackagesSlugFacetPage({
       params: Promise.resolve({ slug: "from-lahore", facet: "15-days" }),
-      searchParams: Promise.resolve({
-        roomType: "double",
-        maxPricePkr: "500000",
-        page: "2",
-      }),
     })) as React.ReactElement<{
       data: {
         boardFilters: ReturnType<typeof parseUmrahBoardSearchParams>
@@ -1467,10 +1484,26 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
 
     expect(facetEl.props.data.boardFilters.departureCities).toEqual(["LHE"])
     expect(facetEl.props.data.boardFilters.durations).toEqual([13, 14, 15, 16])
-    expect(facetEl.props.data.boardFilters.roomType).toBe("double")
-    expect(facetEl.props.data.boardFilters.maxPricePkr).toBe(500_000)
-    expect(facetEl.props.data.boardFilters.page).toBe(2)
-    expect(facetEl.props.data.boardData.page).toBe(2)
+    expect(facetEl.props.data.boardFilters.roomType).toBe("any")
+    expect(facetEl.props.data.boardFilters.page).toBe(1)
+    expect(facetEl.props.data.boardData.page).toBe(1)
+
+    const hydratedFacetData = await getUmrahFacetPageData(
+      "lahore",
+      "15-days",
+      parseUmrahBoardSearchParams({
+        roomType: "double",
+        maxPricePkr: "500000",
+        page: "2",
+      })
+    )
+    expect(hydratedFacetData).not.toBeNull()
+    expect(hydratedFacetData!.boardFilters.departureCities).toEqual(["LHE"])
+    expect(hydratedFacetData!.boardFilters.durations).toEqual([13, 14, 15, 16])
+    expect(hydratedFacetData!.boardFilters.roomType).toBe("double")
+    expect(hydratedFacetData!.boardFilters.maxPricePkr).toBe(500_000)
+    expect(hydratedFacetData!.boardFilters.page).toBe(2)
+    expect(hydratedFacetData!.boardData.page).toBe(2)
   })
 
   // ---------------------------------------------------------------------------
@@ -2472,5 +2505,548 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
     expect(inboxHtml).toContain("Overwrite custom package markups")
     expect(inboxHtml).toContain("Staged Review Queue")
     expect(inboxHtml).toContain("Jinnah Commission Deduction (PKR)")
+  })
+
+  // ---------------------------------------------------------------------------
+  // 8. Stage 1 Audit Regression Suite: Return-Flight Dedup, Star-Tier Facet Hydration,
+  //    UpSky Non-Commission Delta Guard & Synced Land-Only Detail Page Resolution
+  // ---------------------------------------------------------------------------
+  it("preserves distinct same-day morning vs afternoon return flights in both /group-tickets and Umrah flight packages while still deduping identical return flights", async () => {
+    seedBaseReferences()
+
+    // A. Group tickets: SV 739 outbound on 2026-12-26..2027-01-15 with SV:732 (09:50) vs SV:738 (17:15) return
+    const morningReturnTicket: PublicGroupTicketDto = {
+      id: "tkt-ret-732",
+      slug: "lhe-jed-sv739-ret732",
+      ticketCode: "ART-TK-732",
+      category: "umrah",
+      isRoundTrip: true,
+      originCode: "LHE",
+      destinationCode: "JED",
+      sector: "LHE-JED-LHE",
+      airlineNameSnapshot: "Saudia",
+      airline: { id: AIRLINE_SV_ID, name: "Saudia", iataCode: "SV", logoUrl: null },
+      departureCity: { id: CITY_LHE_ID, cityName: "Lahore", airportCode: "LHE" },
+      outboundFlightNumber: "SV:739",
+      outboundDate: "2026-12-26",
+      outboundTime: "01:35",
+      returnFlightNumber: "SV:732",
+      returnDate: "2027-01-15",
+      returnTime: "09:50",
+      baggageAllowance: "46 Kg",
+      mealIncluded: true,
+      totalSeats: 7,
+      bookedSeats: 0,
+      seatsRemaining: 7,
+      status: "open",
+      adultPricePkr: 191_000,
+      childPricePkr: 191_000,
+      infantPricePkr: 39_000,
+      isFeatured: false,
+      updatedAt: new Date("2026-12-11T10:00:00.000Z"),
+    }
+    const afternoonReturnTicket: PublicGroupTicketDto = {
+      ...morningReturnTicket,
+      id: "tkt-ret-738-a",
+      slug: "lhe-jed-sv739-ret738-a",
+      ticketCode: "ART-TK-738A",
+      returnFlightNumber: "SV:738",
+      returnTime: "17:15",
+      totalSeats: 15,
+      seatsRemaining: 15,
+    }
+    const afternoonReturnDuplicate: PublicGroupTicketDto = {
+      ...afternoonReturnTicket,
+      id: "tkt-ret-738-b",
+      slug: "lhe-jed-sv739-ret738-b",
+      outboundFlightNumber: "SV 0739",
+      returnFlightNumber: "SV-0738",
+      adultPricePkr: 189_000,
+      totalSeats: 10,
+      seatsRemaining: 10,
+    }
+
+    const dedupedTickets = deduplicatePublicGroupTickets([
+      morningReturnTicket,
+      afternoonReturnTicket,
+      afternoonReturnDuplicate,
+    ])
+    expect(dedupedTickets).toHaveLength(2)
+    expect(dedupedTickets.map((t) => t.returnFlightNumber)).toEqual([
+      "SV:732",
+      "SV-0738",
+    ])
+    expect(dedupedTickets[0]?.seatsRemaining).toBe(7)
+    expect(dedupedTickets[1]?.seatsRemaining).toBe(15)
+    expect(dedupedTickets[1]?.adultPricePkr).toBe(189_000)
+
+    // B. Umrah packages: SV-735 outbound on 2027-01-06..2027-01-26 with SV-738 vs SV-734 return
+    const pkgRet738 = "56000000-0000-4000-8000-000000000001"
+    const pkgRet734 = "56000000-0000-4000-8000-000000000002"
+    mockState.packages = [
+      makePackageRow({
+        id: pkgRet738,
+        slug: "21-day-umrah-lahore-2027-01-06-aa1111",
+        title: "21 Days Saudia Umrah",
+        durationDays: 21,
+        supplierId: SUPPLIER_JINNAH_ID,
+      }),
+      makePackageRow({
+        id: pkgRet734,
+        slug: "21-day-umrah-lahore-2027-01-06-bb2222",
+        title: "21 Days Saudia Umrah",
+        durationDays: 21,
+        supplierId: SUPPLIER_JINNAH_ID,
+      }),
+    ]
+    mockState.departures = [
+      makeDepartureRow({
+        id: "66000000-0000-4000-8000-000000000001",
+        packageId: pkgRet738,
+        departureDate: "2027-01-06",
+        returnDate: "2027-01-26",
+        outboundFlightNumber: "SV-735",
+        returnFlightNumber: "SV-738",
+      }),
+      makeDepartureRow({
+        id: "66000000-0000-4000-8000-000000000002",
+        packageId: pkgRet734,
+        departureDate: "2027-01-06",
+        returnDate: "2027-01-26",
+        outboundFlightNumber: "SV 735",
+        returnFlightNumber: "SV-734",
+      }),
+    ]
+
+    const board = await queryPublicUmrahFlightBoard()
+    expect(board.totalAllFlights).toBe(2)
+    expect(board.flights.map((f) => f.canonicalFlightKey).sort()).toEqual([
+      "LHE:2027-01-06:2027-01-26:SV735:SV734:21",
+      "LHE:2027-01-06:2027-01-26:SV735:SV738:21",
+    ])
+  })
+
+  it("matches non-lead 3-star and 4-star hydrated compactOptions on gateway tier facet pages and sitemap", async () => {
+    seedBaseReferences()
+    const hotelShuttleId = "47000000-0000-4000-8000-000000000001"
+    const hotel3StarId = "47000000-0000-4000-8000-000000000002"
+    const hotel4StarId = "47000000-0000-4000-8000-000000000003"
+    const hotelMdId = "47000000-0000-4000-8000-000000000004"
+    const pkgMultiTierId = "57000000-0000-4000-8000-000000000001"
+    const depMultiTierId = "67000000-0000-4000-8000-000000000001"
+
+    mockState.hotels = [
+      makeHotelRow({
+        id: hotelShuttleId,
+        name: "Kiswah Shuttle Residence",
+        canonicalKey: "kiswah-shuttle-residence",
+        city: "makkah",
+        starRating: null,
+        distanceMeters: 1600,
+        accessType: "shuttle",
+      }),
+      makeHotelRow({
+        id: hotel3StarId,
+        name: "Dar Al Eiman Al Khalil",
+        canonicalKey: "dar-al-eiman-al-khalil",
+        city: "makkah",
+        starRating: 3,
+        distanceMeters: 480,
+        accessType: "walking",
+      }),
+      makeHotelRow({
+        id: hotel4StarId,
+        name: "Emaar Grand Makkah",
+        canonicalKey: "emaar-grand-makkah",
+        city: "makkah",
+        starRating: 4,
+        distanceMeters: 380,
+        accessType: "walking",
+      }),
+      makeHotelRow({
+        id: hotelMdId,
+        name: "Karam Al Khair Madinah",
+        canonicalKey: "karam-al-khair-madinah",
+        city: "madinah",
+        starRating: null,
+        distanceMeters: 300,
+        accessType: "walking",
+      }),
+    ]
+
+    // Lead package row is economy/shuttle (null stars) because option #1 is cheapest
+    mockState.packages = [
+      makePackageRow({
+        id: pkgMultiTierId,
+        slug: "21-day-umrah-from-lahore-2027-01-18-cc3333",
+        title: "21 Days Multi-Tier Umrah from Lahore",
+        tier: "economy",
+        durationDays: 21,
+        makkahHotelId: hotelShuttleId,
+        madinahHotelId: hotelMdId,
+        makkahHotelNameSnapshot: "Kiswah Shuttle Residence",
+        makkahStars: null,
+        makkahDistanceMeters: 1600,
+        makkahIsShuttle: true,
+        madinahHotelNameSnapshot: "Karam Al Khair Madinah",
+        madinahStars: null,
+        madinahDistanceMeters: 300,
+        sharingPricePkr: 235_000,
+        quadPricePkr: 250_000,
+        supplierId: SUPPLIER_JINNAH_ID,
+        markupValue: 0,
+      }),
+    ]
+    mockState.departures = [
+      makeDepartureRow({
+        id: depMultiTierId,
+        packageId: pkgMultiTierId,
+        departureCityId: CITY_LHE_ID,
+        departureDate: "2027-01-18",
+        returnDate: "2027-02-07",
+        outboundFlightNumber: "SV-735",
+        returnFlightNumber: "SV-738",
+      }),
+    ]
+    mockState.syncRows = [
+      {
+        id: "77000000-0000-4000-8000-000000000001",
+        supplierId: SUPPLIER_JINNAH_ID,
+        itemKind: "umrah_package",
+        vendorExternalRef: "UG-101900",
+        flightGroupKey: "LHE:2027-01-18:SV735",
+        upstreamSource: "jinnah-api-v1",
+        status: "published",
+        publishedPackageId: pkgMultiTierId,
+        publishedDepartureId: depMultiTierId,
+        publishedTicketId: null,
+        lastSyncedAt: new Date("2026-12-11T09:00:00.000Z"),
+        payloadJson: compactVendorPackagePayloadForStorage({
+          vendorExternalRef: "UG-101900",
+          packageMode: "with_flight",
+          title: "21 Days Multi-Tier Umrah from Lahore",
+          durationDays: 21,
+          makkahNights: 12,
+          madinahNights: 8,
+          gatewayCode: "LHE",
+          airlineIataCode: "SV",
+          outboundFlight: { flightNumber: "SV-735", departureDate: "2027-01-18" },
+          returnFlight: { flightNumber: "SV-738", departureDate: "2027-02-07" },
+          makkahHotel: {
+            name: "Kiswah Shuttle Residence",
+            stars: null,
+            distanceMeters: 1600,
+            isShuttle: true,
+          },
+          madinahHotel: {
+            name: "Karam Al Khair Madinah",
+            stars: null,
+            distanceMeters: 300,
+            isShuttle: false,
+          },
+          trueNetPkr: {
+            sharing: 235_000,
+            quint: null,
+            quad: 250_000,
+            triple: 270_000,
+            double: 300_000,
+            childWithoutBed: null,
+            infant: 55_000,
+          },
+          hotelOptions: [
+            {
+              optionRef: "opt-shuttle",
+              title: "Kiswah Shuttle Residence & Karam Al Khair",
+              makkahNights: 12,
+              madinahNights: 8,
+              makkahHotel: {
+                name: "Kiswah Shuttle Residence",
+                stars: null,
+                distanceMeters: 1600,
+                isShuttle: true,
+              },
+              madinahHotel: {
+                name: "Karam Al Khair Madinah",
+                stars: null,
+                distanceMeters: 300,
+                isShuttle: false,
+              },
+              trueNetPkr: {
+                sharing: 235_000,
+                quint: null,
+                quad: 250_000,
+                triple: 270_000,
+                double: 300_000,
+                childWithoutBed: null,
+                infant: 55_000,
+              },
+            },
+            {
+              optionRef: "opt-3star",
+              title: "Dar Al Eiman Al Khalil & Karam Al Khair",
+              makkahNights: 12,
+              madinahNights: 8,
+              makkahHotel: {
+                name: "Dar Al Eiman Al Khalil",
+                stars: null,
+                distanceMeters: 480,
+                isShuttle: false,
+              },
+              madinahHotel: {
+                name: "Karam Al Khair Madinah",
+                stars: null,
+                distanceMeters: 300,
+                isShuttle: false,
+              },
+              trueNetPkr: {
+                sharing: 275_000,
+                quint: null,
+                quad: 295_000,
+                triple: 320_000,
+                double: 360_000,
+                childWithoutBed: null,
+                infant: 55_000,
+              },
+            },
+            {
+              optionRef: "opt-4star",
+              title: "Emaar Grand Makkah & Karam Al Khair",
+              makkahNights: 12,
+              madinahNights: 8,
+              makkahHotel: {
+                name: "Emaar Grand Makkah",
+                stars: null,
+                distanceMeters: 380,
+                isShuttle: false,
+              },
+              madinahHotel: {
+                name: "Karam Al Khair Madinah",
+                stars: null,
+                distanceMeters: 300,
+                isShuttle: false,
+              },
+              trueNetPkr: {
+                sharing: 325_000,
+                quint: null,
+                quad: 350_000,
+                triple: 385_000,
+                double: 435_000,
+                childWithoutBed: null,
+                infant: 55_000,
+              },
+            },
+          ],
+        }),
+      },
+    ]
+
+    const threeStarFacet = await getUmrahFacetPageData("lahore", "3-star")
+    expect(threeStarFacet).not.toBeNull()
+    expect(threeStarFacet!.stats.matchingFlightsCount).toBe(1)
+    expect(threeStarFacet!.boardData.flights).toHaveLength(1)
+    expect(
+      threeStarFacet!.boardData.flights[0]?.previewOption?.makkahHotelName
+    ).toBe("Dar Al Eiman Al Khalil")
+    expect(threeStarFacet!.boardData.flights[0]?.previewOption?.makkahStars).toBe(
+      3
+    )
+
+    const fourStarFacet = await getUmrahFacetPageData("lahore", "4-star")
+    expect(fourStarFacet).not.toBeNull()
+    expect(fourStarFacet!.stats.matchingFlightsCount).toBe(1)
+    expect(
+      fourStarFacet!.boardData.flights[0]?.previewOption?.makkahHotelName
+    ).toBe("Emaar Grand Makkah")
+
+    const fiveStarFacet = await getUmrahFacetPageData("lahore", "5-star")
+    expect(fiveStarFacet).not.toBeNull()
+    expect(fiveStarFacet!.stats.matchingFlightsCount).toBe(0)
+
+    const snapshot = await getPublicUmrahMatrixSnapshot()
+    expect(
+      doesFlightMatchTierFacet(snapshot.flights[0]!, "3-star", undefined, [])
+    ).toBe(false)
+
+    // Verify regional gateway tier facet sitemap inclusion when non-lead 3-star option exists
+    const cityMuxId = "10000000-0000-4000-8000-000000000009"
+    mockState.cities.push({
+      id: cityMuxId,
+      cityName: "Multan",
+      airportCode: "MUX",
+      isActive: true,
+    })
+    mockState.departures[0]!.departureCityId = cityMuxId
+    invalidateFlightMatrixCache()
+
+    const sitemapEntries = await getAllIndexableUmrahFacetSitemapEntries()
+    expect(
+      sitemapEntries.some((e) =>
+        e.url.endsWith("/umrah-packages/from-multan/3-star")
+      )
+    ).toBe(true)
+    expect(
+      sitemapEntries.some((e) =>
+        e.url.endsWith("/umrah-packages/from-multan/5-star")
+      )
+    ).toBe(false)
+  })
+
+  it("guards UpSky non_commission matrix options from commission deltas and prevents active land_only detail pages from 308 redirecting", async () => {
+    // 1. computeMatrixOptionCommissionDeltaPkr never shifts UpSky non_commission payloads
+    expect(
+      computeMatrixOptionCommissionDeltaPkr(
+        {
+          vendorAdapter: "upsky_mcp",
+          slug: "upsky",
+          commissionDeductionPkr: 30_000,
+        },
+        {
+          upstreamSource: "non_commission",
+          commissionNormalizedPkr: 22_000,
+        }
+      )
+    ).toBe(0)
+    expect(
+      computeMatrixOptionCommissionDeltaPkr(
+        {
+          vendorAdapter: "upsky_mcp",
+          slug: "upsky",
+          commissionDeductionPkr: 30_000,
+        },
+        {
+          upstreamSource: "commission",
+          commissionNormalizedPkr: 22_000,
+        }
+      )
+    ).toBe(8_000)
+
+    // 2. Active synced land_only package with ephemeral -flexible-<hash6> slug and 0 departures stays 200 OK (expiredRedirectPath: null)
+    const landOnlySlug = "10-day-umrah-land-only-flexible-a1b2c3"
+    const expiredFlightSlug = "15-day-umrah-from-lahore-2026-11-01-d4e5f6"
+
+    const indexRes = buildCanonicalPackageIndexResolution({
+      todayPktIso: "2026-12-14",
+      packages: [
+        {
+          id: "58000000-0000-4000-8000-000000000001",
+          slug: landOnlySlug,
+          packageMode: "land_only",
+          durationDays: 10,
+          airlineId: null,
+          makkahHotelId: HOTEL_MK_ID,
+          makkahHotelNameSnapshot: "Swissotel Makkah",
+          makkahHotelName: "Swissotel Makkah",
+          madinahHotelId: HOTEL_MD_ID,
+          madinahHotelNameSnapshot: "Anwar Al Madinah",
+          madinahHotelName: "Anwar Al Madinah",
+          sharingPricePkr: 0,
+          quintPricePkr: 0,
+          quadPricePkr: 145_000,
+          triplePricePkr: 165_000,
+          doublePricePkr: 195_000,
+          isFeatured: false,
+          sortOrder: 0,
+          updatedAt: new Date("2026-12-14T00:00:00.000Z"),
+        },
+        {
+          id: "58000000-0000-4000-8000-000000000002",
+          slug: expiredFlightSlug,
+          packageMode: "with_flight",
+          durationDays: 15,
+          airlineId: AIRLINE_SV_ID,
+          makkahHotelId: HOTEL_MK_ID,
+          makkahHotelNameSnapshot: "Swissotel Makkah",
+          makkahHotelName: "Swissotel Makkah",
+          madinahHotelId: HOTEL_MD_ID,
+          madinahHotelNameSnapshot: "Anwar Al Madinah",
+          madinahHotelName: "Anwar Al Madinah",
+          sharingPricePkr: 250_000,
+          quintPricePkr: 0,
+          quadPricePkr: 270_000,
+          triplePricePkr: 295_000,
+          doublePricePkr: 340_000,
+          isFeatured: false,
+          sortOrder: 0,
+          updatedAt: new Date("2026-11-01T00:00:00.000Z"),
+        },
+      ],
+      departures: [
+        {
+          packageId: "58000000-0000-4000-8000-000000000002",
+          departureDate: "2026-11-01",
+          status: "closed",
+          airportCode: "LHE",
+          sharingPriceOverridePkr: null,
+          quintPriceOverridePkr: null,
+          quadPriceOverridePkr: null,
+          triplePriceOverridePkr: null,
+          doublePriceOverridePkr: null,
+          updatedAt: new Date("2026-11-01T00:00:00.000Z"),
+        },
+      ],
+    })
+
+    const landOnlyHit = indexRes.bySlug.get(landOnlySlug)
+    expect(landOnlyHit).toBeDefined()
+    expect(landOnlyHit?.hasUpcomingDepartures).toBe(true)
+    expect(landOnlyHit?.expiredRedirectPath).toBeNull()
+    expect(landOnlyHit?.canonicalPath).toBe(`/umrah-packages/${landOnlySlug}`)
+    expect(landOnlyHit?.noIndex).toBe(true)
+    expect(landOnlyHit?.followLinks).toBe(true)
+
+    const expiredFlightHit = indexRes.bySlug.get(expiredFlightSlug)
+    expect(expiredFlightHit?.hasUpcomingDepartures).toBe(false)
+    expect(expiredFlightHit?.expiredRedirectPath).toBe(
+      "/umrah-packages/from-lahore/15-days"
+    )
+
+    // Fallback branch in resolveUmrahPackageSeoIndexing when snapshot misses slug
+    seedBaseReferences()
+    const fallbackLandOnlyDto: PublicGroupPackageDto = {
+      id: "58000000-0000-4000-8000-000000000099",
+      slug: "14-day-umrah-land-only-flexible-f9e8d7",
+      title: "14 Days Land-Only Umrah",
+      tier: "gold",
+      packageMode: "land_only",
+      durationDays: 14,
+      makkahNights: 7,
+      madinahNights: 7,
+      includesVisa: true,
+      includesTransport: true,
+      includesZiyarat: false,
+      quadPricePkr: 155_000,
+      triplePricePkr: 175_000,
+      doublePricePkr: 205_000,
+      sharingPricePkr: 0,
+      quintPricePkr: 0,
+      childWithoutBedPricePkr: 0,
+      infantPricePkr: 45_000,
+      makkahHotelNameSnapshot: "Swissotel Makkah",
+      makkahDistanceMeters: 150,
+      makkahStars: 5,
+      makkahIsShuttle: false,
+      madinahHotelNameSnapshot: "Anwar Al Madinah",
+      madinahDistanceMeters: 120,
+      madinahStars: 5,
+      madinahIsShuttle: false,
+      makkahHotel: null,
+      madinahHotel: null,
+      airline: null,
+      giftedInclusions: [],
+      multiHotelOptions: [],
+      highlights: [],
+      isFeatured: false,
+      isActive: true,
+      departures: [],
+    }
+    const fallbackResolved = await resolveUmrahPackageSeoIndexing(
+      fallbackLandOnlyDto.slug,
+      fallbackLandOnlyDto
+    )
+    expect(fallbackResolved.hasUpcomingDepartures).toBe(true)
+    expect(fallbackResolved.expiredRedirectPath).toBeNull()
+    expect(fallbackResolved.canonicalPath).toBe(
+      `/umrah-packages/${fallbackLandOnlyDto.slug}`
+    )
   })
 })

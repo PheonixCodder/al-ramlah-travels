@@ -40,7 +40,9 @@ export function buildNodePgPoolConfig(
 ): pg.PoolConfig {
   let normalizedUrl = connectionString
   let sslConfig: pg.PoolConfig["ssl"] = undefined
-  let isConstrainedPool = Boolean(process.env.VERCEL)
+  const isVercel = Boolean(process.env.VERCEL)
+  let isConstrainedPool = isVercel
+  let isAivenOnVercel = false
 
   try {
     const parsed = new URL(connectionString)
@@ -58,6 +60,9 @@ export function buildNodePgPoolConfig(
 
     if (isAiven) {
       isConstrainedPool = true
+      if (isVercel) {
+        isAivenOnVercel = true
+      }
     }
 
     const rawSslMode = parsed.searchParams.get("sslmode")?.trim().toLowerCase()
@@ -93,9 +98,11 @@ export function buildNodePgPoolConfig(
     overrides?.max ??
     (Number.isFinite(envPoolMax) && envPoolMax >= 1
       ? envPoolMax
-      : isConstrainedPool
-        ? 2
-        : 10)
+      : isAivenOnVercel
+        ? 1
+        : isConstrainedPool
+          ? 2
+          : 10)
 
   const resolvedSsl =
     overrides?.ssl !== undefined ? overrides.ssl : sslConfig
@@ -106,7 +113,8 @@ export function buildNodePgPoolConfig(
     ...(resolvedSsl !== undefined ? { ssl: resolvedSsl } : {}),
     max: resolvedMax,
     idleTimeoutMillis:
-      overrides?.idleTimeoutMillis ?? (isConstrainedPool ? 5_000 : 30_000),
+      overrides?.idleTimeoutMillis ??
+      (isAivenOnVercel ? 2_000 : isConstrainedPool ? 5_000 : 30_000),
     connectionTimeoutMillis: overrides?.connectionTimeoutMillis ?? 15_000,
     allowExitOnIdle: overrides?.allowExitOnIdle ?? isConstrainedPool,
   }

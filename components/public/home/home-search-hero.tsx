@@ -1521,7 +1521,7 @@ export function HomeSearchHero({
           setIsPausedByInteraction(false)
         }
       }}
-      className="relative flex min-h-[620px] w-full flex-col justify-between overflow-hidden bg-sidebar text-white lg:min-h-[660px]"
+      className="relative flex min-h-[680px] w-full flex-col justify-between overflow-hidden bg-sidebar text-white sm:min-h-[640px] lg:min-h-[660px]"
     >
       {/* Full-Bleed CMS Photo & Lazy Ambient Video Layer */}
       {activeSlides.map((s, idx) => {
@@ -1611,7 +1611,10 @@ export function HomeSearchHero({
 
       {/* Foreground Content & Single-Row Floating Search Dock */}
       <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end gap-8 px-4 pt-30 pb-12 sm:px-6 sm:pt-36 sm:pb-16 lg:px-8 lg:pt-40 lg:pb-18">
-        <div data-hero-copy className="max-w-3xl">
+        <div
+          data-hero-copy
+          className="min-h-[124px] max-w-3xl sm:min-h-[140px]"
+        >
           <h1
             id="home-hero-heading"
             className="min-w-0 text-3xl leading-[1.08] font-bold tracking-[-0.025em] text-balance break-words text-white sm:text-5xl lg:text-[3.35rem]"
@@ -1642,38 +1645,47 @@ export function HomeSearchHero({
             {/* Floating Mode Pill Switcher */}
             <TabsList
               aria-label="Choose pilgrimage or flight search mode"
-              className="mb-2.5 flex !h-auto w-full flex-wrap items-center justify-start gap-1 rounded-xl border border-white/15 bg-sidebar/75 p-1 backdrop-blur-md sm:w-fit"
+              className="mb-2.5 grid !h-auto min-h-11 w-full grid-cols-3 items-center gap-1 rounded-xl border border-white/15 bg-sidebar/75 p-1 backdrop-blur-md sm:flex sm:w-fit"
             >
               <TabsTrigger
                 id="hero-tab-packages"
                 value="packages"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
+                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
-                <Compass className="size-4 shrink-0" aria-hidden="true" />
-                <span>Umrah Packages</span>
+                <Compass
+                  className="size-3.5 shrink-0 sm:size-4"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Umrah Packages</span>
               </TabsTrigger>
 
               <TabsTrigger
                 id="hero-tab-tickets"
                 value="tickets"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
+                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
-                <Plane className="size-4 shrink-0" aria-hidden="true" />
-                <span>Group Flights</span>
+                <Plane
+                  className="size-3.5 shrink-0 sm:size-4"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Group Flights</span>
               </TabsTrigger>
 
               <TabsTrigger
                 id="hero-tab-custom"
                 value="custom"
-                className="min-h-9 flex-1 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
+                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
-                <Sparkles className="size-4 shrink-0" aria-hidden="true" />
-                <span>Custom Umrah</span>
+                <Sparkles
+                  className="size-3.5 shrink-0 sm:size-4"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Custom Umrah</span>
               </TabsTrigger>
             </TabsList>
 
             {/* ONE Unified White Floating Search Bar (Inset Pill Hover + Active Open State + Flush CTA Cap) */}
-            <div className="w-full rounded-2xl bg-card text-card-foreground shadow-2xl shadow-sidebar/40">
+            <div className="min-h-[252px] w-full rounded-2xl bg-card text-card-foreground shadow-2xl shadow-sidebar/40 lg:min-h-[68px]">
               {/* Tab 1: Umrah Packages */}
               <TabsContent value="packages" className="mt-0">
                 <form
@@ -2309,7 +2321,7 @@ export function HomeSearchHero({
           </Tabs>
 
           {/* Quiet Translucent Quick Links + Subtle Slide/Video Controls */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 pr-14 sm:pr-16 2xl:pr-0">
+          <div className="mt-4 flex min-h-14 flex-wrap items-center justify-between gap-4 pr-14 sm:min-h-8 sm:pr-16 2xl:pr-0">
             <nav
               aria-label="Popular flight routes and booking lookup"
               className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/80"

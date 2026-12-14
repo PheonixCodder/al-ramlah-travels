@@ -66,5 +66,7 @@ Public pilgrim-facing Hub-and-Spoke pages (`20` indexable route patterns covered
 - [Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene](../../docs/specs/0048-storefront-ux-hotel-maps-dedup-studio-scale-and-seo.md)
 - [Spec 0049 · Live GSC MCP, Shared Google SEO Auth & RFC 9309 robots.txt Hygiene](../../docs/specs/0049-gsc-mcp-integration-and-robots-hygiene.md)
 - [Spec 0050 · Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook](../../docs/specs/0050-ephemeral-flight-canonical-consolidation-and-local-authority-playbook.md) ([RB-13](../../docs/audit/runbooks/RB-13-gbp-citations-and-backlinks-playbook.md))
+- [Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair](../../docs/specs/0051-gsc-indexing-recovery-hotel-aliases-and-sentry-trigger-repair.md)
+- [Spec 0052 · Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization](../../docs/specs/0052-core-web-vitals-sin1-colocation-edge-isr-and-inp-hardening.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

@@ -4,6 +4,7 @@ import * as React from "react"
 import {
   Suspense,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -12,7 +13,7 @@ import {
 } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import {
   AlertCircle,
@@ -42,7 +43,10 @@ import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import { trackPublicEvent } from "@/lib/observability/analytics-events"
-import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
+import {
+  isEphemeralDateHashPackageSlug,
+  resolveAnyPakistanGatewayCity,
+} from "@/lib/seo/slugs"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -144,7 +148,33 @@ const SHORT_BAND_LABELS: Readonly<Record<UmrahDistanceBand, string>> = {
 }
 
 const EXPANDED_MATRIX_BATCH_SIZE = 100
+const EXPANDED_PANEL_VISIBLE_STEP = 20
 const DETAIL_MATRIX_PAGE_SIZE = 25
+
+const GB_SHORT_FLIGHT_DATE_FMT = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+})
+const GB_MONTH_LABEL_FMT = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+})
+const GB_WEEKDAY_SHORT_FMT = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  timeZone: "UTC",
+})
+const GB_DAY_MONTH_FMT = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+})
+
+function compareAsciiAsc(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
 
 function sanitizeOptionThumbnailUrl(
   rawUrl: string | null | undefined
@@ -223,7 +253,7 @@ interface HotelCellSummaryProps {
   isPinned?: boolean
 }
 
-function HotelCellSummary({
+const HotelCellSummary = React.memo(function HotelCellSummary({
   city,
   hotelName,
   nights,
@@ -309,8 +339,7 @@ function HotelCellSummary({
       </div>
     </div>
   )
-}
-
+})
 interface MobileFlightOptionCardProps {
   flight: PublicFlightGroupCardDto
   option: PublicFlightHotelOptionDto
@@ -324,7 +353,7 @@ interface MobileFlightOptionCardProps {
   ) => void
 }
 
-function MobileFlightOptionCard({
+const MobileFlightOptionCard = React.memo(function MobileFlightOptionCard({
   flight,
   option,
   focusRoom,
@@ -488,8 +517,7 @@ function MobileFlightOptionCard({
       </div>
     </article>
   )
-}
-
+})
 const TIME_WINDOW_TILES: ReadonlyArray<{
   key: UmrahDepartureTimeWindow
   title: string
@@ -546,12 +574,7 @@ function formatShortFlightDate(isoDate: string | null | undefined): string {
   const dt = new Date(
     Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
   )
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(dt)
+  return GB_SHORT_FLIGHT_DATE_FMT.format(dt)
 }
 
 function parseUtcIsoMiddayMs(isoDate: string): number | null {
@@ -666,25 +689,14 @@ function groupDateStripByDeparture(
   }
 
   return Array.from(buckets.values())
-    .sort((a, b) => a.departureDate.localeCompare(b.departureDate))
+    .sort((a, b) => compareAsciiAsc(a.departureDate, b.departureDate))
     .map((bucket) => {
       const dtMs = parseUtcIsoMiddayMs(bucket.departureDate) ?? 0
       const dt = new Date(dtMs)
       const monthKey = bucket.departureDate.slice(0, 7)
-      const monthLabel = new Intl.DateTimeFormat("en-GB", {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(dt)
-      const weekdayShort = new Intl.DateTimeFormat("en-GB", {
-        weekday: "short",
-        timeZone: "UTC",
-      }).format(dt)
-      const dayMonthLabel = new Intl.DateTimeFormat("en-GB", {
-        day: "numeric",
-        month: "short",
-        timeZone: "UTC",
-      }).format(dt)
+      const monthLabel = GB_MONTH_LABEL_FMT.format(dt)
+      const weekdayShort = GB_WEEKDAY_SHORT_FMT.format(dt)
+      const dayMonthLabel = GB_DAY_MONTH_FMT.format(dt)
       const durationRangeLabel =
         bucket.minNights !== null && bucket.maxNights !== null
           ? bucket.minNights === bucket.maxNights
@@ -955,8 +967,12 @@ function ExpandedFlightMatrixPanel({
   onOpenBookingDrawer,
 }: ExpandedFlightMatrixPanelProps): React.ReactElement {
   const queryClient = useSafeQueryClient()
+  const [, startPanelTransition] = useTransition()
   const [localSearch, setLocalSearch] = useState("")
   const [localSort, setLocalSort] = useState<MatrixSortKey>("price_asc")
+  const [visibleLimit, setVisibleLimit] = useState(EXPANDED_PANEL_VISIBLE_STEP)
+  const deferredLocalSearch = useDeferredValue(localSearch)
+  const deferredLocalSort = useDeferredValue(localSort)
   const [extraPagesState, setExtraPagesState] = useState<{
     baseKey: string
     options: PublicFlightHotelOptionDto[]
@@ -968,13 +984,13 @@ function ExpandedFlightMatrixPanel({
     () =>
       buildOptionsApiQueryString(
         filters,
-        localSearch,
-        localSort,
+        deferredLocalSearch,
+        deferredLocalSort,
         0,
         EXPANDED_MATRIX_BATCH_SIZE,
         flight.departureId
       ),
-    [filters, localSearch, localSort, flight.departureId]
+    [filters, deferredLocalSearch, deferredLocalSort, flight.departureId]
   )
 
   const matrixQuery = useQuery<FlightOptionsApiResponse, Error>(
@@ -1033,6 +1049,10 @@ function ExpandedFlightMatrixPanel({
   }, [matrixQuery.data?.options, extraPagesState, optionsQueryString])
 
   const totalMatching = matrixQuery.data?.totalMatching ?? 0
+  const visibleOptions = useMemo(
+    () => options.slice(0, visibleLimit),
+    [options, visibleLimit]
+  )
 
   const handleLoadMoreOptions = useCallback(async () => {
     if (isLoadingMore || options.length >= totalMatching) return
@@ -1100,8 +1120,12 @@ function ExpandedFlightMatrixPanel({
             aria-label="Filter hotels in this flight"
             value={localSearch}
             onChange={(e) => {
-              setLocalSearch(e.target.value)
-              setLoadMoreError(null)
+              const nextVal = e.target.value
+              setLocalSearch(nextVal)
+              startPanelTransition(() => {
+                setVisibleLimit(EXPANDED_PANEL_VISIBLE_STEP)
+                setLoadMoreError(null)
+              })
             }}
             placeholder="Filter hotels in this flight…"
             className="text-xs"
@@ -1112,7 +1136,10 @@ function ExpandedFlightMatrixPanel({
                 aria-label="Clear flight hotel filter"
                 onClick={() => {
                   setLocalSearch("")
-                  setLoadMoreError(null)
+                  startPanelTransition(() => {
+                    setVisibleLimit(EXPANDED_PANEL_VISIBLE_STEP)
+                    setLoadMoreError(null)
+                  })
                 }}
               >
                 <X aria-hidden="true" />
@@ -1143,8 +1170,11 @@ function ExpandedFlightMatrixPanel({
                 nextVal === "makkah_distance_asc" ||
                 nextVal === "stars_desc"
               ) {
-                setLocalSort(nextVal)
-                setLoadMoreError(null)
+                startPanelTransition(() => {
+                  setLocalSort(nextVal)
+                  setVisibleLimit(EXPANDED_PANEL_VISIBLE_STEP)
+                  setLoadMoreError(null)
+                })
               }
             }}
           >
@@ -1252,7 +1282,7 @@ function ExpandedFlightMatrixPanel({
       ) : (
         <>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
-            {options.map((opt) => (
+            {visibleOptions.map((opt) => (
               <MobileFlightOptionCard
                 key={opt.optionCode}
                 flight={flight}
@@ -1311,7 +1341,7 @@ function ExpandedFlightMatrixPanel({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {options.map((opt) => {
+                {visibleOptions.map((opt) => {
                   const cheapestTier = opt.lowestPositiveRoomType
                   return (
                     <TableRow
@@ -1454,7 +1484,32 @@ function ExpandedFlightMatrixPanel({
             </p>
           ) : null}
 
-          {options.length < totalMatching ? (
+          {visibleOptions.length < options.length ? (
+            <div className="mt-3 flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  startPanelTransition(() =>
+                    setVisibleLimit(
+                      (prev) => prev + EXPANDED_PANEL_VISIBLE_STEP
+                    )
+                  )
+                }
+                className="min-h-9 border-border bg-background px-4 text-xs font-semibold text-primary"
+              >
+                <span className="tabular-nums">
+                  Show{" "}
+                  {Math.min(
+                    EXPANDED_PANEL_VISIBLE_STEP,
+                    options.length - visibleOptions.length
+                  )}{" "}
+                  more combinations ({options.length - visibleOptions.length}{" "}
+                  loaded)
+                </span>
+              </Button>
+            </div>
+          ) : options.length < totalMatching ? (
             <div className="mt-3 flex justify-center">
               <Button
                 type="button"
@@ -1478,6 +1533,676 @@ function ExpandedFlightMatrixPanel({
   )
 }
 
+const VALID_UMRAH_BANDS = new Set<UmrahDistanceBand>([
+  "up_to_300m",
+  "300_to_600m",
+  "600m_to_1km",
+  "1_to_2km",
+  "over_2km",
+  "shuttle",
+  "unknown",
+])
+const VALID_UMRAH_TIMES = new Set<UmrahDepartureTimeWindow>([
+  "night",
+  "morning",
+  "afternoon",
+  "evening",
+])
+const VALID_UMRAH_ROOMS = new Set<UmrahRoomTypeFilter>([
+  "any",
+  "sharing",
+  "quad",
+  "triple",
+  "double",
+  "quint",
+])
+const VALID_UMRAH_SORTS = new Set<UmrahBoardSort>([
+  "date_asc",
+  "price_asc",
+  "distance_asc",
+  "duration_asc",
+])
+
+const BOARD_URL_PARAM_KEYS = [
+  "departureCities",
+  "city",
+  "cities",
+  "dateWindow",
+  "date",
+  "departureDateFrom",
+  "from",
+  "departureDateTo",
+  "to",
+  "roomType",
+  "room",
+  "makkahDistanceBands",
+  "makkahBand",
+  "makkahRoads",
+  "makkahRoad",
+  "makkahHotels",
+  "makkahHotel",
+  "madinahDistanceBands",
+  "madinahBand",
+  "madinahRoads",
+  "madinahRoad",
+  "madinahHotels",
+  "madinahHotel",
+  "airlines",
+  "airline",
+  "arrivalAirports",
+  "arrival",
+  "departureTimes",
+  "time",
+  "durations",
+  "duration",
+  "packageMode",
+  "mode",
+  "hotelSearch",
+  "q",
+  "maxPricePkr",
+  "maxPrice",
+  "sort",
+  "page",
+  "pageSize",
+] as const
+
+function readClientParamArray(
+  raw: Record<string, string | string[] | undefined>,
+  keys: readonly string[]
+): string[] {
+  const values: string[] = []
+  for (const key of keys) {
+    const val = raw[key]
+    if (!val) continue
+    const arr = Array.isArray(val) ? val : [val]
+    for (const item of arr) {
+      for (const part of item.split(",")) {
+        const trimmed = part.trim()
+        if (trimmed) values.push(trimmed)
+      }
+    }
+  }
+  return Array.from(new Set(values))
+}
+
+function readClientSingleParam(
+  raw: Record<string, string | string[] | undefined>,
+  keys: readonly string[]
+): string | null {
+  for (const key of keys) {
+    const val = raw[key]
+    if (!val) continue
+    const str = Array.isArray(val) ? val[0] : val
+    if (str && str.trim()) {
+      return str.trim()
+    }
+  }
+  return null
+}
+
+function parseUmrahBoardSearchParams(
+  rawParams: Record<string, string | string[] | undefined>
+): UmrahBoardFilterInput {
+  const roomRaw = (
+    readClientSingleParam(rawParams, ["roomType", "room"]) ?? "any"
+  ).toLowerCase() as UmrahRoomTypeFilter
+  const sortRaw = (
+    readClientSingleParam(rawParams, ["sort"]) ?? "date_asc"
+  ).toLowerCase() as UmrahBoardSort
+  const modeRaw = (
+    readClientSingleParam(rawParams, ["packageMode", "mode"]) ?? "all"
+  ).toLowerCase()
+
+  const makkahBands = readClientParamArray(rawParams, [
+    "makkahDistanceBands",
+    "makkahBand",
+  ]).filter((b): b is UmrahDistanceBand =>
+    VALID_UMRAH_BANDS.has(b as UmrahDistanceBand)
+  )
+  const madinahBands = readClientParamArray(rawParams, [
+    "madinahDistanceBands",
+    "madinahBand",
+  ]).filter((b): b is UmrahDistanceBand =>
+    VALID_UMRAH_BANDS.has(b as UmrahDistanceBand)
+  )
+  const depTimes = readClientParamArray(rawParams, [
+    "departureTimes",
+    "time",
+  ]).filter((t): t is UmrahDepartureTimeWindow =>
+    VALID_UMRAH_TIMES.has(t as UmrahDepartureTimeWindow)
+  )
+  const durations = readClientParamArray(rawParams, ["durations", "duration"])
+    .map((d) => Number.parseInt(d, 10))
+    .filter((n) => Number.isFinite(n) && n > 0 && n <= 90)
+
+  const maxPriceRaw = readClientSingleParam(rawParams, [
+    "maxPricePkr",
+    "maxPrice",
+  ])
+  const maxPriceNum = maxPriceRaw ? Number.parseInt(maxPriceRaw, 10) : NaN
+  const pageNum = Number.parseInt(
+    readClientSingleParam(rawParams, ["page"]) ?? "1",
+    10
+  )
+  const pageSizeNum = Number.parseInt(
+    readClientSingleParam(rawParams, ["pageSize"]) ?? "20",
+    10
+  )
+
+  return {
+    departureCities: readClientParamArray(rawParams, [
+      "departureCities",
+      "city",
+      "cities",
+    ]).map((c) => {
+      const gw = resolveAnyPakistanGatewayCity(c)
+      return gw ? gw.airportCode : c.toUpperCase()
+    }),
+    dateWindow: readClientSingleParam(rawParams, ["dateWindow", "date"]),
+    departureDateFrom: readClientSingleParam(rawParams, [
+      "departureDateFrom",
+      "from",
+    ]),
+    departureDateTo: readClientSingleParam(rawParams, [
+      "departureDateTo",
+      "to",
+    ]),
+    roomType: VALID_UMRAH_ROOMS.has(roomRaw) ? roomRaw : "any",
+    makkahDistanceBands: makkahBands,
+    makkahRoads: readClientParamArray(rawParams, ["makkahRoads", "makkahRoad"]),
+    makkahHotels: readClientParamArray(rawParams, [
+      "makkahHotels",
+      "makkahHotel",
+    ]),
+    madinahDistanceBands: madinahBands,
+    madinahRoads: readClientParamArray(rawParams, [
+      "madinahRoads",
+      "madinahRoad",
+    ]),
+    madinahHotels: readClientParamArray(rawParams, [
+      "madinahHotels",
+      "madinahHotel",
+    ]),
+    airlines: readClientParamArray(rawParams, ["airlines", "airline"]).map(
+      (a) => a.toUpperCase()
+    ),
+    arrivalAirports: readClientParamArray(rawParams, [
+      "arrivalAirports",
+      "arrival",
+    ]).map((a) => a.toUpperCase()),
+    departureTimes: depTimes,
+    durations,
+    packageMode:
+      modeRaw === "with_flight" || modeRaw === "land_only" ? modeRaw : "all",
+    hotelSearch: readClientSingleParam(rawParams, ["hotelSearch", "q"]) ?? "",
+    maxPricePkr:
+      Number.isFinite(maxPriceNum) && maxPriceNum > 0 ? maxPriceNum : null,
+    sort: VALID_UMRAH_SORTS.has(sortRaw) ? sortRaw : "date_asc",
+    page: Number.isFinite(pageNum) && pageNum >= 1 ? pageNum : 1,
+    pageSize:
+      Number.isFinite(pageSizeNum) && pageSizeNum >= 1
+        ? Math.min(200, pageSizeNum)
+        : 20,
+  }
+}
+
+function searchParamsToRecord(
+  sp: Pick<URLSearchParams, "forEach">
+): Record<string, string | string[] | undefined> {
+  const record: Record<string, string | string[] | undefined> = {}
+  sp.forEach((value, key) => {
+    const existing = record[key]
+    if (existing === undefined) {
+      record[key] = value
+    } else if (Array.isArray(existing)) {
+      existing.push(value)
+    } else {
+      record[key] = [existing, value]
+    }
+  })
+  return record
+}
+
+function hasAnyParamKey(
+  raw: Record<string, string | string[] | undefined>,
+  keys: readonly string[]
+): boolean {
+  return keys.some((k) => raw[k] !== undefined)
+}
+
+function areStringArraysEqual(
+  a: ReadonlyArray<string>,
+  b: ReadonlyArray<string>
+): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function areNumberArraysEqual(
+  a: ReadonlyArray<number>,
+  b: ReadonlyArray<number>
+): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function areBoardFiltersEqual(
+  a: UmrahBoardFilterInput,
+  b: UmrahBoardFilterInput
+): boolean {
+  return (
+    a.dateWindow === b.dateWindow &&
+    a.departureDateFrom === b.departureDateFrom &&
+    a.departureDateTo === b.departureDateTo &&
+    a.roomType === b.roomType &&
+    a.packageMode === b.packageMode &&
+    a.hotelSearch === b.hotelSearch &&
+    a.maxPricePkr === b.maxPricePkr &&
+    a.sort === b.sort &&
+    a.page === b.page &&
+    a.pageSize === b.pageSize &&
+    areStringArraysEqual(a.departureCities, b.departureCities) &&
+    areStringArraysEqual(a.makkahDistanceBands, b.makkahDistanceBands) &&
+    areStringArraysEqual(a.makkahRoads, b.makkahRoads) &&
+    areStringArraysEqual(a.makkahHotels, b.makkahHotels) &&
+    areStringArraysEqual(a.madinahDistanceBands, b.madinahDistanceBands) &&
+    areStringArraysEqual(a.madinahRoads, b.madinahRoads) &&
+    areStringArraysEqual(a.madinahHotels, b.madinahHotels) &&
+    areStringArraysEqual(a.airlines, b.airlines) &&
+    areStringArraysEqual(a.arrivalAirports, b.arrivalAirports) &&
+    areStringArraysEqual(a.departureTimes, b.departureTimes) &&
+    areNumberArraysEqual(a.durations, b.durations)
+  )
+}
+
+function filterAndSortBoardFlights(
+  initialBoard: UmrahBoardResultDto,
+  initialFilters: UmrahBoardFilterInput,
+  activeFilters: UmrahBoardFilterInput
+): {
+  flights: PublicFlightGroupCardDto[]
+  totalFlights: number
+  totalPages: number
+  hasMore: boolean
+} {
+  if (areBoardFiltersEqual(activeFilters, initialFilters)) {
+    return {
+      flights: initialBoard.flights,
+      totalFlights: initialBoard.totalFlights,
+      totalPages: Math.max(
+        1,
+        Math.ceil(
+          initialBoard.totalFlights / Math.max(1, initialBoard.pageSize)
+        )
+      ),
+      hasMore: initialBoard.hasMore,
+    }
+  }
+
+  const normalizedQuery = activeFilters.hotelSearch.trim().toLowerCase()
+  const makkahRoadsLower = new Set(
+    activeFilters.makkahRoads.map((r) => r.trim().toLowerCase())
+  )
+  const makkahHotelsLower = new Set(
+    activeFilters.makkahHotels.map((h) => h.trim().toLowerCase())
+  )
+  const madinahRoadsLower = new Set(
+    activeFilters.madinahRoads.map((r) => r.trim().toLowerCase())
+  )
+  const madinahHotelsLower = new Set(
+    activeFilters.madinahHotels.map((h) => h.trim().toLowerCase())
+  )
+
+  const matched: PublicFlightGroupCardDto[] = []
+  for (const flight of initialBoard.flights) {
+    if (
+      activeFilters.departureCities.length > 0 &&
+      !activeFilters.departureCities.includes(flight.gatewayCode.toUpperCase())
+    ) {
+      continue
+    }
+    if (
+      activeFilters.packageMode !== "all" &&
+      flight.packageMode !== activeFilters.packageMode
+    ) {
+      continue
+    }
+    if (activeFilters.dateWindow) {
+      const win = activeFilters.dateWindow.trim()
+      const depDate = flight.outboundDate ?? ""
+      const keyPipe = `${depDate}|${flight.returnDate ?? ""}`
+      const keyColons = `${depDate}::${flight.returnDate ?? ""}`
+      const dateMatch =
+        depDate === win ||
+        keyPipe === win ||
+        keyColons === win ||
+        (/^\d{4}-\d{2}-\d{2}/.test(win) && depDate === win.slice(0, 10))
+      if (!dateMatch) continue
+    }
+    if (
+      activeFilters.departureDateFrom &&
+      flight.outboundDate &&
+      flight.outboundDate < activeFilters.departureDateFrom
+    ) {
+      continue
+    }
+    if (
+      activeFilters.departureDateTo &&
+      flight.outboundDate &&
+      flight.outboundDate > activeFilters.departureDateTo
+    ) {
+      continue
+    }
+    if (activeFilters.airlines.length > 0) {
+      const iata = (flight.airlineIataCode ?? "").toUpperCase()
+      const name = (flight.airlineName ?? "").toUpperCase()
+      if (
+        !activeFilters.airlines.includes(iata) &&
+        !activeFilters.airlines.includes(name)
+      ) {
+        continue
+      }
+    }
+    if (
+      activeFilters.arrivalAirports.length > 0 &&
+      !activeFilters.arrivalAirports.includes(
+        (flight.arrivalAirportCode ?? "").toUpperCase()
+      )
+    ) {
+      continue
+    }
+    if (
+      activeFilters.departureTimes.length > 0 &&
+      (!flight.outboundTimeWindow ||
+        !activeFilters.departureTimes.includes(flight.outboundTimeWindow))
+    ) {
+      continue
+    }
+    if (
+      activeFilters.durations.length > 0 &&
+      !activeFilters.durations.includes(flight.durationDays)
+    ) {
+      continue
+    }
+
+    const opt = flight.previewOption
+    if (opt) {
+      if (
+        activeFilters.makkahDistanceBands.length > 0 &&
+        !activeFilters.makkahDistanceBands.includes(opt.makkahDistanceBand)
+      ) {
+        continue
+      }
+      if (
+        makkahRoadsLower.size > 0 &&
+        (!opt.makkahRoad ||
+          !makkahRoadsLower.has(opt.makkahRoad.trim().toLowerCase()))
+      ) {
+        continue
+      }
+      if (
+        makkahHotelsLower.size > 0 &&
+        !makkahHotelsLower.has(opt.makkahHotelName.trim().toLowerCase())
+      ) {
+        continue
+      }
+      if (
+        activeFilters.madinahDistanceBands.length > 0 &&
+        (!opt.madinahDistanceBand ||
+          !activeFilters.madinahDistanceBands.includes(opt.madinahDistanceBand))
+      ) {
+        continue
+      }
+      if (
+        madinahRoadsLower.size > 0 &&
+        (!opt.madinahRoad ||
+          !madinahRoadsLower.has(opt.madinahRoad.trim().toLowerCase()))
+      ) {
+        continue
+      }
+      if (
+        madinahHotelsLower.size > 0 &&
+        (!opt.madinahHotelName ||
+          !madinahHotelsLower.has(opt.madinahHotelName.trim().toLowerCase()))
+      ) {
+        continue
+      }
+    }
+
+    if (normalizedQuery) {
+      const hay = [
+        flight.title,
+        flight.airlineName ?? "",
+        flight.gatewayCityName,
+        opt?.makkahHotelName ?? "",
+        opt?.makkahRoad ?? "",
+        opt?.madinahHotelName ?? "",
+        opt?.madinahRoad ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
+      if (!hay.includes(normalizedQuery)) {
+        continue
+      }
+    }
+
+    let projectedCard = flight
+    if (activeFilters.roomType !== "any" && opt) {
+      const roomPkr = getRoomPrice(opt, activeFilters.roomType)
+      if (roomPkr > 0) {
+        projectedCard = {
+          ...flight,
+          lowestMatchingPkr: roomPkr,
+          lowestMatchingRoomType: activeFilters.roomType,
+        }
+      }
+    }
+
+    if (
+      activeFilters.maxPricePkr &&
+      activeFilters.maxPricePkr > 0 &&
+      (projectedCard.lowestMatchingPkr === null ||
+        projectedCard.lowestMatchingPkr <= 0 ||
+        projectedCard.lowestMatchingPkr > activeFilters.maxPricePkr)
+    ) {
+      continue
+    }
+
+    matched.push(projectedCard)
+  }
+
+  matched.sort((a, b) => {
+    if (activeFilters.sort === "price_asc") {
+      const pa = a.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+      const pb = b.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+      if (pa !== pb) return pa - pb
+    } else if (activeFilters.sort === "distance_asc") {
+      const da = a.closestMakkahMeters ?? Number.MAX_SAFE_INTEGER
+      const db = b.closestMakkahMeters ?? Number.MAX_SAFE_INTEGER
+      if (da !== db) return da - db
+    } else if (activeFilters.sort === "duration_asc") {
+      if (a.durationDays !== b.durationDays) {
+        return a.durationDays - b.durationDays
+      }
+    } else {
+      const cmp = compareAsciiAsc(
+        a.outboundDate ?? "9999-12-31",
+        b.outboundDate ?? "9999-12-31"
+      )
+      if (cmp !== 0) return cmp
+    }
+
+    const pa = a.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+    const pb = b.lowestMatchingPkr ?? Number.MAX_SAFE_INTEGER
+    if (pa !== pb) return pa - pb
+    return compareAsciiAsc(
+      a.outboundDate ?? "9999-12-31",
+      b.outboundDate ?? "9999-12-31"
+    )
+  })
+
+  const pageSize = Math.max(1, activeFilters.pageSize || 20)
+  const totalFlights = matched.length
+  const totalPages = Math.max(1, Math.ceil(totalFlights / pageSize))
+  const safePage = Math.min(Math.max(1, activeFilters.page), totalPages)
+  const start = (safePage - 1) * pageSize
+  const pagedFlights = matched.slice(start, start + pageSize)
+
+  return {
+    flights: pagedFlights,
+    totalFlights,
+    totalPages,
+    hasMore: start + pagedFlights.length < totalFlights,
+  }
+}
+
+function UmrahBoardUrlHydrator({
+  baseFilters,
+  lockedGatewayCode,
+  lastSyncedQsRef,
+  onHydrate,
+}: {
+  baseFilters: UmrahBoardFilterInput
+  lockedGatewayCode?: string
+  lastSyncedQsRef: React.RefObject<string | null>
+  onHydrate: (hydrated: UmrahBoardFilterInput) => void
+}): null {
+  const searchParams = useSearchParams()
+  const serialized = searchParams?.toString() ?? ""
+  const didHydrateInitialRef = useRef(false)
+  const lastHandledExternalQsRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!searchParams) return
+    const wasHydrated = didHydrateInitialRef.current
+    if (
+      wasHydrated &&
+      (serialized === lastSyncedQsRef.current ||
+        serialized === lastHandledExternalQsRef.current)
+    ) {
+      return
+    }
+    didHydrateInitialRef.current = true
+    lastHandledExternalQsRef.current = serialized
+
+    const rawRecord = searchParamsToRecord(searchParams)
+    if (!serialized || !hasAnyParamKey(rawRecord, BOARD_URL_PARAM_KEYS)) {
+      if (wasHydrated && lastSyncedQsRef.current) {
+        onHydrate(baseFilters)
+      }
+      return
+    }
+
+    const parsed = parseUmrahBoardSearchParams(rawRecord)
+    const hydrated: UmrahBoardFilterInput = {
+      departureCities: lockedGatewayCode
+        ? [lockedGatewayCode]
+        : hasAnyParamKey(rawRecord, ["departureCities", "city", "cities"])
+          ? parsed.departureCities
+          : baseFilters.departureCities,
+      dateWindow: hasAnyParamKey(rawRecord, ["dateWindow", "date"])
+        ? parsed.dateWindow
+        : baseFilters.dateWindow,
+      departureDateFrom: baseFilters.departureDateFrom
+        ? parsed.departureDateFrom &&
+          parsed.departureDateFrom > baseFilters.departureDateFrom
+          ? parsed.departureDateFrom
+          : baseFilters.departureDateFrom
+        : hasAnyParamKey(rawRecord, ["departureDateFrom", "from"])
+          ? parsed.departureDateFrom
+          : baseFilters.departureDateFrom,
+      departureDateTo: baseFilters.departureDateTo
+        ? parsed.departureDateTo &&
+          parsed.departureDateTo < baseFilters.departureDateTo
+          ? parsed.departureDateTo
+          : baseFilters.departureDateTo
+        : hasAnyParamKey(rawRecord, ["departureDateTo", "to"])
+          ? parsed.departureDateTo
+          : baseFilters.departureDateTo,
+      roomType: hasAnyParamKey(rawRecord, ["roomType", "room"])
+        ? parsed.roomType
+        : baseFilters.roomType,
+      makkahDistanceBands: hasAnyParamKey(rawRecord, [
+        "makkahDistanceBands",
+        "makkahBand",
+      ])
+        ? parsed.makkahDistanceBands
+        : baseFilters.makkahDistanceBands,
+      makkahRoads: hasAnyParamKey(rawRecord, ["makkahRoads", "makkahRoad"])
+        ? parsed.makkahRoads
+        : baseFilters.makkahRoads,
+      makkahHotels: hasAnyParamKey(rawRecord, ["makkahHotels", "makkahHotel"])
+        ? parsed.makkahHotels
+        : baseFilters.makkahHotels,
+      madinahDistanceBands: hasAnyParamKey(rawRecord, [
+        "madinahDistanceBands",
+        "madinahBand",
+      ])
+        ? parsed.madinahDistanceBands
+        : baseFilters.madinahDistanceBands,
+      madinahRoads: hasAnyParamKey(rawRecord, ["madinahRoads", "madinahRoad"])
+        ? parsed.madinahRoads
+        : baseFilters.madinahRoads,
+      madinahHotels: hasAnyParamKey(rawRecord, [
+        "madinahHotels",
+        "madinahHotel",
+      ])
+        ? parsed.madinahHotels
+        : baseFilters.madinahHotels,
+      airlines: hasAnyParamKey(rawRecord, ["airlines", "airline"])
+        ? parsed.airlines
+        : baseFilters.airlines,
+      arrivalAirports: hasAnyParamKey(rawRecord, ["arrivalAirports", "arrival"])
+        ? parsed.arrivalAirports
+        : baseFilters.arrivalAirports,
+      departureTimes: hasAnyParamKey(rawRecord, ["departureTimes", "time"])
+        ? parsed.departureTimes
+        : baseFilters.departureTimes,
+      durations:
+        baseFilters.durations.length > 0
+          ? baseFilters.durations
+          : hasAnyParamKey(rawRecord, ["durations", "duration"])
+            ? parsed.durations
+            : baseFilters.durations,
+      packageMode: hasAnyParamKey(rawRecord, ["packageMode", "mode"])
+        ? parsed.packageMode
+        : baseFilters.packageMode,
+      hotelSearch: hasAnyParamKey(rawRecord, ["hotelSearch", "q"])
+        ? parsed.hotelSearch
+        : baseFilters.hotelSearch,
+      maxPricePkr: hasAnyParamKey(rawRecord, ["maxPricePkr", "maxPrice"])
+        ? parsed.maxPricePkr
+        : baseFilters.maxPricePkr,
+      sort: hasAnyParamKey(rawRecord, ["sort"])
+        ? parsed.sort
+        : baseFilters.sort,
+      page: hasAnyParamKey(rawRecord, ["page"])
+        ? parsed.page
+        : baseFilters.page,
+      pageSize: hasAnyParamKey(rawRecord, ["pageSize"])
+        ? parsed.pageSize
+        : baseFilters.pageSize,
+    }
+
+    onHydrate(hydrated)
+  }, [
+    baseFilters,
+    lastSyncedQsRef,
+    lockedGatewayCode,
+    onHydrate,
+    searchParams,
+    serialized,
+  ])
+
+  return null
+}
+
 export interface UmrahFlightBoardProps {
   initialBoard: UmrahBoardResultDto
   initialFilters: UmrahBoardFilterInput
@@ -1485,14 +2210,6 @@ export interface UmrahFlightBoardProps {
   lockedGatewayCode?: string
   lockedGatewayName?: string
   basePath?: string
-}
-
-function useSafeAppRouter() {
-  try {
-    return useRouter()
-  } catch {
-    return null
-  }
 }
 
 export function UmrahFlightBoard({
@@ -1503,36 +2220,48 @@ export function UmrahFlightBoard({
   lockedGatewayName,
   basePath = "/umrah-packages",
 }: UmrahFlightBoardProps): React.ReactElement {
-  const router = useSafeAppRouter()
   const [isPending, startTransition] = useTransition()
+  const lastSyncedQsRef = useRef<string | null>(null)
 
-  const [optimisticState, setOptimisticState] = useState<{
-    base: UmrahBoardFilterInput
+  const baseRouteKey = useMemo(
+    () =>
+      `${basePath}|${lockedGatewayCode ?? ""}|${serializeBoardFiltersToQueryString(
+        initialFilters,
+        lockedGatewayCode
+      )}`,
+    [basePath, initialFilters, lockedGatewayCode]
+  )
+
+  const [filterState, setFilterState] = useState<{
+    baseKey: string
     filters: UmrahBoardFilterInput
-  } | null>(null)
+  }>(() => ({
+    baseKey: baseRouteKey,
+    filters: initialFilters,
+  }))
   const filters =
-    optimisticState && optimisticState.base === initialFilters
-      ? optimisticState.filters
-      : initialFilters
+    filterState.baseKey === baseRouteKey ? filterState.filters : initialFilters
 
   const [hotelInputState, setHotelInputState] = useState<{
-    base: string
+    baseKey: string
     value: string
-  }>({
-    base: initialFilters.hotelSearch,
+  }>(() => ({
+    baseKey: baseRouteKey,
     value: initialFilters.hotelSearch,
-  })
+  }))
   const hotelSearchInput =
-    hotelInputState.base === initialFilters.hotelSearch
+    hotelInputState.baseKey === baseRouteKey
       ? hotelInputState.value
       : initialFilters.hotelSearch
 
   const setHotelSearchInput = useCallback(
     (value: string) => {
-      setHotelInputState({ base: initialFilters.hotelSearch, value })
+      setHotelInputState({ baseKey: baseRouteKey, value })
     },
-    [initialFilters.hotelSearch]
+    [baseRouteKey]
   )
+
+  const deferredFilters = useDeferredValue(filters)
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
@@ -1569,17 +2298,33 @@ export function UmrahFlightBoard({
 
   const pushFilterUpdate = useCallback(
     (nextFilters: UmrahBoardFilterInput) => {
-      setOptimisticState({ base: initialFilters, filters: nextFilters })
-      const target = buildPageHref(nextFilters)
+      const qs = serializeBoardFiltersToQueryString(
+        nextFilters,
+        lockedGatewayCode
+      )
+      const target = qs ? `${basePath}?${qs}` : basePath
+      lastSyncedQsRef.current = qs
+      if (
+        typeof window !== "undefined" &&
+        typeof window.history?.replaceState === "function"
+      ) {
+        window.history.replaceState(null, "", target)
+      }
       startTransition(() => {
-        if (router) {
-          router.push(target, { scroll: false })
-        } else if (typeof window !== "undefined") {
-          window.location.assign(target)
-        }
+        setFilterState({ baseKey: baseRouteKey, filters: nextFilters })
       })
     },
-    [buildPageHref, initialFilters, router]
+    [basePath, baseRouteKey, lockedGatewayCode]
+  )
+
+  const handleHydrateFromUrl = useCallback(
+    (hydrated: UmrahBoardFilterInput) => {
+      setHotelInputState({ baseKey: baseRouteKey, value: hydrated.hotelSearch })
+      startTransition(() => {
+        setFilterState({ baseKey: baseRouteKey, filters: hydrated })
+      })
+    },
+    [baseRouteKey]
   )
 
   const updateFilters = useCallback(
@@ -1602,16 +2347,42 @@ export function UmrahFlightBoard({
         hotelSearch: trimmedInput,
         page: 1,
       })
-    }, 300)
+    }, 250)
     return () => window.clearTimeout(timer)
   }, [hotelSearchInput, filters, pushFilterUpdate])
 
   const handleToggleExpandFlight = useCallback(
     (flight: PublicFlightGroupCardDto) => {
       const flightKey = flight.departureId ?? flight.packageId
-      setExpandedFlightKey((prev) => (prev === flightKey ? null : flightKey))
+      startTransition(() => {
+        setExpandedFlightKey((prev) => (prev === flightKey ? null : flightKey))
+      })
     },
     []
+  )
+
+  const displayedBoard = useMemo(
+    () =>
+      filterAndSortBoardFlights(initialBoard, initialFilters, deferredFilters),
+    [initialBoard, initialFilters, deferredFilters]
+  )
+
+  const makkahHotelFacetItems = useMemo(
+    () =>
+      initialBoard.facets.makkahHotels.map((item) => ({
+        ...item,
+        label: formatHotelDisplayName(item.label),
+      })),
+    [initialBoard.facets.makkahHotels]
+  )
+
+  const madinahHotelFacetItems = useMemo(
+    () =>
+      initialBoard.facets.madinahHotels.map((item) => ({
+        ...item,
+        label: formatHotelDisplayName(item.label),
+      })),
+    [initialBoard.facets.madinahHotels]
   )
 
   const activeFilterCount = useMemo(() => {
@@ -1632,18 +2403,20 @@ export function UmrahFlightBoard({
     count += filters.airlines.length
     count += filters.arrivalAirports.length
     count += filters.departureTimes.length
-    count += filters.durations.length
+    if (!areNumberArraysEqual(filters.durations, initialFilters.durations)) {
+      count += filters.durations.length
+    }
     if (filters.packageMode !== "all") count += 1
     return count
-  }, [filters, lockedGatewayCode])
+  }, [filters, initialFilters.durations, lockedGatewayCode])
 
   const clearAllFilters = () => {
     setHotelSearchInput("")
     pushFilterUpdate({
       departureCities: lockedGatewayCode ? [lockedGatewayCode] : [],
       dateWindow: null,
-      departureDateFrom: null,
-      departureDateTo: null,
+      departureDateFrom: initialFilters.departureDateFrom,
+      departureDateTo: initialFilters.departureDateTo,
       roomType: "any",
       makkahDistanceBands: [],
       makkahRoads: [],
@@ -1654,7 +2427,7 @@ export function UmrahFlightBoard({
       airlines: [],
       arrivalAirports: [],
       departureTimes: [],
-      durations: [],
+      durations: initialFilters.durations,
       packageMode: "all",
       hotelSearch: "",
       maxPricePkr: null,
@@ -1820,10 +2593,7 @@ export function UmrahFlightBoard({
     })
   }
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(initialBoard.totalFlights / Math.max(1, initialBoard.pageSize))
-  )
+  const totalPages = displayedBoard.totalPages
   const pageNumbers = useMemo(
     () => buildPageNumbers(filters.page, totalPages),
     [filters.page, totalPages]
@@ -2056,10 +2826,7 @@ export function UmrahFlightBoard({
       {/* 6. Makkah hotel */}
       <ExpandableCheckboxGroup
         title="Makkah hotel"
-        items={initialBoard.facets.makkahHotels.map((item) => ({
-          ...item,
-          label: formatHotelDisplayName(item.label),
-        }))}
+        items={makkahHotelFacetItems}
         selectedValues={filters.makkahHotels}
         onToggle={(val) =>
           updateFilters((prev) => ({
@@ -2126,10 +2893,7 @@ export function UmrahFlightBoard({
       {/* 9. Madinah hotel */}
       <ExpandableCheckboxGroup
         title="Madinah hotel"
-        items={initialBoard.facets.madinahHotels.map((item) => ({
-          ...item,
-          label: formatHotelDisplayName(item.label),
-        }))}
+        items={madinahHotelFacetItems}
         selectedValues={filters.madinahHotels}
         onToggle={(val) =>
           updateFilters((prev) => ({
@@ -2332,6 +3096,15 @@ export function UmrahFlightBoard({
 
   return (
     <div className="flex flex-col gap-4">
+      <Suspense fallback={null}>
+        <UmrahBoardUrlHydrator
+          baseFilters={initialFilters}
+          lockedGatewayCode={lockedGatewayCode}
+          lastSyncedQsRef={lastSyncedQsRef}
+          onHydrate={handleHydrateFromUrl}
+        />
+      </Suspense>
+
       {/* Top Control Row */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-3">
@@ -2375,7 +3148,7 @@ export function UmrahFlightBoard({
             className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
           >
             <span className="text-sm font-bold text-foreground tabular-nums">
-              Showing {initialBoard.totalFlights} of{" "}
+              Showing {displayedBoard.totalFlights} of{" "}
               {initialBoard.totalAllFlights}
             </span>
             <span>confirmed departures</span>
@@ -2867,13 +3640,15 @@ export function UmrahFlightBoard({
                 Refine flights, hotels, distances, and room tiers.
               </SheetDescription>
             </SheetHeader>
-            <div className="py-4">{renderFilterSidebarContent()}</div>
+            <div className="py-4">
+              {mobileFiltersOpen ? renderFilterSidebarContent() : null}
+            </div>
           </SheetContent>
         </Sheet>
 
         {/* Flight Group Cards Column */}
         <div className="flex min-w-0 flex-1 flex-col gap-3.5">
-          {initialBoard.flights.length === 0 ? (
+          {displayedBoard.flights.length === 0 ? (
             <Empty className="border bg-card p-7 shadow-2xs sm:p-9">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -2931,7 +3706,7 @@ export function UmrahFlightBoard({
               </EmptyContent>
             </Empty>
           ) : (
-            initialBoard.flights.map((flight) => {
+            displayedBoard.flights.map((flight) => {
               const flightKey = flight.departureId ?? flight.packageId
               const isExpanded = expandedFlightKey === flightKey
               const isLandOnly = flight.packageMode === "land_only"
@@ -3374,25 +4149,25 @@ export function UmrahFlightBoard({
                         page: Math.min(totalPages, filters.page + 1),
                       })}
                       aria-disabled={
-                        !initialBoard.hasMore && filters.page >= totalPages
+                        !displayedBoard.hasMore && filters.page >= totalPages
                           ? true
                           : undefined
                       }
                       onClick={(e) => {
                         e.preventDefault()
                         if (
-                          !initialBoard.hasMore &&
+                          !displayedBoard.hasMore &&
                           filters.page >= totalPages
                         ) {
                           return
                         }
                         pushFilterUpdate({
                           ...filters,
-                          page: filters.page + 1,
+                          page: Math.min(totalPages, filters.page + 1),
                         })
                       }}
                       className={cn(
-                        !initialBoard.hasMore &&
+                        !displayedBoard.hasMore &&
                           filters.page >= totalPages &&
                           "pointer-events-none opacity-50"
                       )}
@@ -3562,9 +4337,13 @@ export function UmrahFlightOptionsMatrix({
     }
   }, [])
 
+  const [, startMatrixTransition] = useTransition()
   const [searchQuery, setSearchQuery] = useState("")
   const [focusRoom, setFocusRoom] = useState<UmrahRoomTypeFilter>("any")
   const [sortBy, setSortBy] = useState<MatrixSortKey>("price_asc")
+  const deferredSearchQuery = useDeferredValue(searchQuery)
+  const deferredFocusRoom = useDeferredValue(focusRoom)
+  const deferredSortBy = useDeferredValue(sortBy)
   const [extraOptionsState, setExtraOptionsState] = useState<{
     baseKey: string
     options: PublicFlightHotelOptionDto[]
@@ -3575,6 +4354,21 @@ export function UmrahFlightOptionsMatrix({
   )
 
   const currentBatchKey = `${activeFlight.packageId}:${activeFlight.departureId ?? ""}`
+  const activeDisplayTitle = useMemo(
+    () =>
+      formatPublicUmrahTitle({
+        title: activeFlight.title,
+        durationDays: activeFlight.durationDays,
+        gatewayCityName: activeFlight.gatewayCityName,
+        packageMode: activeFlight.packageMode,
+      }),
+    [
+      activeFlight.title,
+      activeFlight.durationDays,
+      activeFlight.gatewayCityName,
+      activeFlight.packageMode,
+    ]
+  )
   const combinedOptions = useMemo(() => {
     const extra =
       extraOptionsState.baseKey === currentBatchKey
@@ -3592,7 +4386,26 @@ export function UmrahFlightOptionsMatrix({
     return out
   }, [activeOptions, extraOptionsState, currentBatchKey])
 
-  const matrixFilterKey = `${currentBatchKey}|${searchQuery.trim()}|${focusRoom}|${sortBy}|${effectiveHighlightedOptionCode ?? ""}`
+  const indexedOptions = useMemo(
+    () =>
+      combinedOptions.map((opt) => ({
+        opt,
+        searchHay: [
+          opt.title,
+          opt.makkahHotelName,
+          opt.makkahRoad ?? "",
+          opt.makkahDistanceLabel,
+          opt.madinahHotelName ?? "",
+          opt.madinahRoad ?? "",
+          opt.madinahDistanceLabel ?? "",
+        ]
+          .join(" ")
+          .toLowerCase(),
+      })),
+    [combinedOptions]
+  )
+
+  const matrixFilterKey = `${currentBatchKey}|${deferredSearchQuery.trim()}|${deferredFocusRoom}|${deferredSortBy}|${effectiveHighlightedOptionCode ?? ""}`
   const [pageState, setPageState] = useState<{
     key: string
     page: number
@@ -3600,7 +4413,9 @@ export function UmrahFlightOptionsMatrix({
   const currentPage = pageState.key === matrixFilterKey ? pageState.page : 1
   const setCurrentPage = useCallback(
     (nextPage: number) => {
-      setPageState({ key: matrixFilterKey, page: nextPage })
+      startMatrixTransition(() => {
+        setPageState({ key: matrixFilterKey, page: nextPage })
+      })
     },
     [matrixFilterKey]
   )
@@ -3613,62 +4428,58 @@ export function UmrahFlightOptionsMatrix({
   >(undefined)
 
   const filteredAndSorted = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const filtered = combinedOptions.filter((opt) => {
-      if (focusRoom !== "any" && getRoomPrice(opt, focusRoom) <= 0) {
-        return false
+    const q = deferredSearchQuery.trim().toLowerCase()
+    const filtered: PublicFlightHotelOptionDto[] = []
+    for (const entry of indexedOptions) {
+      const opt = entry.opt
+      if (
+        deferredFocusRoom !== "any" &&
+        getRoomPrice(opt, deferredFocusRoom) <= 0
+      ) {
+        continue
       }
-      if (!q) return true
-      const hay = [
-        opt.title,
-        opt.makkahHotelName,
-        opt.makkahRoad ?? "",
-        opt.makkahDistanceLabel,
-        opt.madinahHotelName ?? "",
-        opt.madinahRoad ?? "",
-        opt.madinahDistanceLabel ?? "",
-      ]
-        .join(" ")
-        .toLowerCase()
-      return hay.includes(q)
-    })
+      if (q && !entry.searchHay.includes(q)) {
+        continue
+      }
+      filtered.push(opt)
+    }
 
-    const sorted = [...filtered].sort((a, b) => {
+    filtered.sort((a, b) => {
       if (effectiveHighlightedOptionCode) {
         const aHit = a.optionCode === effectiveHighlightedOptionCode
         const bHit = b.optionCode === effectiveHighlightedOptionCode
         if (aHit !== bHit) return aHit ? -1 : 1
       }
-      if (sortBy === "makkah_distance_asc") {
+      if (deferredSortBy === "makkah_distance_asc") {
         if (a.makkahIsShuttle !== b.makkahIsShuttle) {
           return a.makkahIsShuttle ? 1 : -1
         }
         const ma = a.makkahDistanceMeters ?? 999_999
         const mb = b.makkahDistanceMeters ?? 999_999
         if (ma !== mb) return ma - mb
-      } else if (sortBy === "stars_desc") {
+      } else if (deferredSortBy === "stars_desc") {
         const sa = a.makkahStars ?? 0
         const sb = b.makkahStars ?? 0
         if (sb !== sa) return sb - sa
       }
 
       const pa =
-        focusRoom === "any"
+        deferredFocusRoom === "any"
           ? (a.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER)
-          : getRoomPrice(a, focusRoom) || Number.MAX_SAFE_INTEGER
+          : getRoomPrice(a, deferredFocusRoom) || Number.MAX_SAFE_INTEGER
       const pb =
-        focusRoom === "any"
+        deferredFocusRoom === "any"
           ? (b.lowestPositivePricePkr ?? Number.MAX_SAFE_INTEGER)
-          : getRoomPrice(b, focusRoom) || Number.MAX_SAFE_INTEGER
+          : getRoomPrice(b, deferredFocusRoom) || Number.MAX_SAFE_INTEGER
       return pa - pb
     })
 
-    return sorted
+    return filtered
   }, [
-    combinedOptions,
-    searchQuery,
-    focusRoom,
-    sortBy,
+    indexedOptions,
+    deferredSearchQuery,
+    deferredFocusRoom,
+    deferredSortBy,
     effectiveHighlightedOptionCode,
   ])
 
@@ -3863,7 +4674,11 @@ export function UmrahFlightOptionsMatrix({
             value={[focusRoom]}
             onValueChange={(vals) => {
               const next = vals[0] as UmrahRoomTypeFilter | undefined
-              if (next) setFocusRoom(next)
+              if (next) {
+                startMatrixTransition(() => {
+                  setFocusRoom(next)
+                })
+              }
             }}
             aria-label="Highlight room occupancy tier"
             className="flex-wrap rounded-xl border border-border bg-secondary/60 p-1"
@@ -3888,7 +4703,9 @@ export function UmrahFlightOptionsMatrix({
                 nextVal === "makkah_distance_asc" ||
                 nextVal === "stars_desc"
               ) {
-                setSortBy(nextVal)
+                startMatrixTransition(() => {
+                  setSortBy(nextVal)
+                })
               }
             }}
           >
@@ -3933,8 +4750,10 @@ export function UmrahFlightOptionsMatrix({
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setSearchQuery("")
-                      setFocusRoom("any")
+                      startMatrixTransition(() => {
+                        setSearchQuery("")
+                        setFocusRoom("any")
+                      })
                     }}
                   >
                     <RotateCcw data-icon="inline-start" aria-hidden="true" />
@@ -3955,7 +4774,7 @@ export function UmrahFlightOptionsMatrix({
                 key={opt.optionCode}
                 flight={activeFlight}
                 option={opt}
-                focusRoom={focusRoom}
+                focusRoom={deferredFocusRoom}
                 agencyWhatsapp={agencyWhatsapp}
                 isPinned={isPinned}
                 onSelectRoom={openDrawer}
@@ -3989,7 +4808,8 @@ export function UmrahFlightOptionsMatrix({
                   scope="col"
                   className={cn(
                     "px-1.5 py-3 text-right font-bold lg:px-3",
-                    focusRoom === col.key && "bg-primary/10 text-primary"
+                    deferredFocusRoom === col.key &&
+                      "bg-primary/10 text-primary"
                   )}
                 >
                   {col.label}
@@ -4026,8 +4846,10 @@ export function UmrahFlightOptionsMatrix({
                           variant="outline"
                           size="sm"
                           onClick={() => {
-                            setSearchQuery("")
-                            setFocusRoom("any")
+                            startMatrixTransition(() => {
+                              setSearchQuery("")
+                              setFocusRoom("any")
+                            })
                           }}
                         >
                           <RotateCcw
@@ -4051,12 +4873,6 @@ export function UmrahFlightOptionsMatrix({
                 const makkahDisplay = formatHotelDisplayName(
                   opt.makkahHotelName
                 )
-                const displayTitle = formatPublicUmrahTitle({
-                  title: activeFlight.title,
-                  durationDays: activeFlight.durationDays,
-                  gatewayCityName: activeFlight.gatewayCityName,
-                  packageMode: activeFlight.packageMode,
-                })
                 return (
                   <TableRow
                     key={opt.optionCode}
@@ -4105,14 +4921,15 @@ export function UmrahFlightOptionsMatrix({
                       const val = getRoomPrice(opt, col.key)
                       const isPositive = val > 0
                       const isHighlighted =
-                        focusRoom === col.key ||
-                        (focusRoom === "any" && cheapestTier === col.key)
+                        deferredFocusRoom === col.key ||
+                        (deferredFocusRoom === "any" &&
+                          cheapestTier === col.key)
                       return (
                         <TableCell
                           key={col.key}
                           className={cn(
                             "px-1.5 py-2.5 text-right align-middle lg:px-2.5",
-                            focusRoom === col.key && "bg-primary/5"
+                            deferredFocusRoom === col.key && "bg-primary/5"
                           )}
                         >
                           {isPositive ? (
@@ -4156,7 +4973,7 @@ export function UmrahFlightOptionsMatrix({
                         <a
                           href={toWaMeUrl(
                             agencyWhatsapp,
-                            `Assalam-o-Alaikum, please quote ${displayTitle} (${makkahDisplay}).`
+                            `Assalam-o-Alaikum, please quote ${activeDisplayTitle} (${makkahDisplay}).`
                           )}
                           target="_blank"
                           rel="noopener noreferrer"

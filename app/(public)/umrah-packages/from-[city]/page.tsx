@@ -28,7 +28,6 @@ export function generateStaticParams(): Array<{
 
 export interface UmrahFromCityPageProps {
   params: Promise<{ city?: string }>
-  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
 function buildGatewayMetadata(gateway: PakistanGatewayCityInfo): Metadata {
@@ -71,7 +70,6 @@ export async function generateMetadata({
 
 export default async function UmrahPackagesFromCityPage({
   params,
-  searchParams,
 }: UmrahFromCityPageProps) {
   const resolved = await params
   const gateway = resolveAnyPakistanGatewayCity(resolved?.city)
@@ -79,10 +77,8 @@ export default async function UmrahPackagesFromCityPage({
     notFound()
   }
 
-  const rawSearchParams = searchParams ? await searchParams : {}
-  const parsedFilters = parseUmrahBoardSearchParams(rawSearchParams)
   const lockedFilters: UmrahBoardFilterInput = {
-    ...parsedFilters,
+    ...parseUmrahBoardSearchParams({}),
     departureCities: [gateway.airportCode],
   }
 

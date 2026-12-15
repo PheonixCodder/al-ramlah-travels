@@ -1,7 +1,7 @@
 # 0051. GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 **Tier**: Beta
 **Scope**: [scope.md](../scope/scope.md) Feature #75
 **Constitutional Invariants**: `CONST-SEO-01`, `CONST-SEO-02`, `CONST-SEO-04`, `CONST-SEO-05`, `CONST-SEC-04`, `CONST-UI-01`, `OD-10`
@@ -90,7 +90,7 @@ No new Server Actions or Route Handlers.
 
 ### Configuration Required
 
-- Trigger.dev Cloud Production `DATABASE_URL` updated from legacy Neon URL to live Aiven PostgreSQL URL, followed by `npm run trigger:deploy`.
+- Trigger.dev Cloud Production `DATABASE_URL` and `DATABASE_URL_POOLED` rotated as secrets from legacy Neon (`ep-bitter-shape-beopuq2q*.neon.tech`) to live Aiven PostgreSQL (`pg-92acc47-alramlahtravels-ac40.f.aivencloud.com:11487/defaultdb`), followed by production deploy **`v20261215.1`** (`nu8psem7`, verified live `COMPLETED` cron run `run_06h7j1tm6bp8a5jhuqeomq0ca2`) and resolution of Sentry `JAVASCRIPT-NEXTJS-2`–`7`.
 
 ---
 
@@ -100,7 +100,7 @@ No new Server Actions or Route Handlers.
 - [x] **Task 2**: Harden `hotel-canonical.ts` & `hotel-spokes.ts` compound/suffix normalization + run atomic transactional production recovery for all 17 real GSC hotel `404`s — satisfies **AC-2**
 - [x] **Task 3**: Fix `buildProductJsonLd()` in `web/components/seo/umrah-facet-spoke-view.tsx` (`Service` when `!hasValidOffer`) and update `proxy.ts` query-param `X-Robots-Tag` to `noindex, follow` — satisfies **AC-3**
 - [x] **Task 4**: Guard `gsap.fromTo()` calls in `hero-slider.tsx`, `haramain-reveal.tsx`, and `marketing-client-islands.tsx` against null/empty targets — satisfies **AC-4**
-- [ ] **Task 5**: Write Beta regression suite `slice-71-gsc-404-recovery-and-sentry-guard.test.tsx`, pass all quality gates, deploy to Vercel, verify live URLs, and complete Trigger.dev Production Aiven cutover & `npm run trigger:deploy` — satisfies **AC-1** through **AC-5**
+- [x] **Task 5**: Write Beta regression suite `slice-71-gsc-404-recovery-and-sentry-guard.test.tsx`, pass all quality gates, deploy to Vercel, verify live URLs, and complete Trigger.dev Production Aiven cutover & `npm run trigger:deploy` — satisfies **AC-1** through **AC-5**
 
 ---
 

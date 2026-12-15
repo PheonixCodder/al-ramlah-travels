@@ -88,7 +88,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 72  | Spec 0048 · Storefront UX, Hotel Maps & R2 Galleries, Cross-Vendor Dedup, Studio Scale & SEO Hygiene                                                                                        | Slice 68   | done   |
 | 73  | Spec 0049 · Live GSC MCP (`mcp-gsc`), Shared Google SEO Auth & `robots.txt` Hygiene                                                                                                         | Slice 69   | done   |
 | 74  | Spec 0050 · Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook (`RB-13`)                                                                                         | Slice 70   | done        |
-| 75  | Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair                                                                                                 | Slice 71   | in-progress |
+| 75  | Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair                                                                                                 | Slice 71   | done        |
 | 76  | Spec 0052 · Core Web Vitals (FCP/LCP/INP), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization                                                          | Slice 72   | done        |
 
 ## Foundations
@@ -1200,19 +1200,19 @@ spec [0050](docs/specs/0050-ephemeral-flight-canonical-consolidation-and-local-a
 
 ## Slice 71: GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair
 
-### 75. Slice 71 · Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair · in-progress · Beta
+### 75. Slice 71 · Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair · done · Beta
 
 Recover all 63 real live `404`s across Google Search Console indexed pages (`44` purged ephemeral flights + `2` retired legacy packages via slug-parsed `308` fallback, and `17` real ranking Makkah/Madinah hotels via `hotel_aliases` & verified canonical hotel records while keeping junk placeholders `404`), fix the GSC `Product snippets: FAIL` Rich Results error on empty city/duration facets by emitting `@type: "Service"` when no active priced offer exists, align query-param `X-Robots-Tag` to `noindex, follow`, guard GSAP `fromTo()` calls on `/` against `JAVASCRIPT-NEXTJS-7` null `.replace()` crashes, and cut Trigger.dev Cloud Production crons over from the quota-exhausted Neon DB to live Aiven PostgreSQL (`JAVASCRIPT-NEXTJS-2`–`6`).
 **Done when:** all `46` missing package URLs `308` cleanly without `noindex` headers, all `17` real hotel URLs serve `200 OK` or `308 → 200 OK`, empty facets pass Rich Results validation (`@type: "Service"`), GSAP guards pass regression tests, Trigger.dev prod crons run `COMPLETED` on Aiven, and `cdd:check`, `ui:lint`, `eslint`, `typecheck`, and Vitest pass cleanly.
 spec [0051](docs/specs/0051-gsc-indexing-recovery-hotel-aliases-and-sentry-trigger-repair.md) · code in `lib/seo/{package-redirects,hotel-spokes}.ts`, `lib/domain/hotel-canonical.ts`, `components/seo/umrah-facet-spoke-view.tsx`, `proxy.ts`, `components/public/{hero-slider,marketing-client-islands}.tsx`, `components/motion/haramain-reveal.tsx`
 
 - [x] Design it (spec): `/architect GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair` ([0051](docs/specs/0051-gsc-indexing-recovery-hotel-aliases-and-sentry-trigger-repair.md))
-- [ ] Build it: `/develop GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair`
+- [x] Build it: `/develop GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair`
   - [x] Milestone 1 (`1A`: Slug-Parsed `308` Fallback for Purged Ephemeral Flights & Retired Legacy Packages)
   - [x] Milestone 2 (`1B`: `17` Real Hotel `404` Recovery — Canonical Rules + Transactional DB Aliases & Verified Rows)
   - [x] Milestone 3 (`1C`: Empty Facet `Service`/`Product` JSON-LD Fix & `proxy.ts` Query-Param `noindex, follow`)
-  - [ ] Milestone 4 (`1D`: Sentry `JAVASCRIPT-NEXTJS-7` GSAP Null Guards Done; Awaiting Trigger.dev Production `DATABASE_URL` Aiven Cutover & Deploy)
-- [ ] Verify it: `/check verify GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair`
+  - [x] Milestone 4 (`1D`: Sentry `JAVASCRIPT-NEXTJS-7` GSAP Null Guards, Trigger.dev Production `DATABASE_URL` / `DATABASE_URL_POOLED` Aiven Cutover & Deploy `v20261215.1`, and Sentry `JAVASCRIPT-NEXTJS-2`–`7` Resolved)
+- [x] Verify it: `/check verify GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair`
 - [x] Test it: `/test GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair` ([slice-71-gsc-404-recovery-and-sentry-guard.test.tsx](tests/unit/slice-71-gsc-404-recovery-and-sentry-guard.test.tsx))
 
 ## Slice 72: Core Web Vitals (`FCP/LCP/INP`), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization

@@ -61,7 +61,7 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - **Constitution & Invariants (`CONST-*`, `OD-01`–`OD-15`)**: [docs/CONSTITUTION.md](docs/CONSTITUTION.md)
 - **Capability-to-Code-to-Test Atlas**: [docs/INDEX.md](docs/INDEX.md)
 - **Product & Visual System Truth**: [PRODUCT.md](PRODUCT.md) & [DESIGN.md](DESIGN.md)
-- **Living Scope, Spec Template & Test Config**: [docs/scope/scope.md](docs/scope/scope.md), [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md) (`0001`–`0053` in [docs/specs/](docs/specs/)), [test-preferences.json](test-preferences.json)
+- **Living Scope, Spec Template & Test Config**: [docs/scope/scope.md](docs/scope/scope.md), [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md) (`0001`–`0054` in [docs/specs/](docs/specs/)), [test-preferences.json](test-preferences.json)
 - **Certifications & Runbooks (`RB-01`–`RB-13`)**: [docs/audit/PRODUCTION_READINESS.md](docs/audit/PRODUCTION_READINESS.md), [docs/audit/SEO_READINESS.md](docs/audit/SEO_READINESS.md), [docs/audit/FINAL_REPORT.md](docs/audit/FINAL_REPORT.md), [docs/audit/runbooks/](docs/audit/runbooks/)
 
 ## Core Rules (Summary — Full Registry in `docs/CONSTITUTION.md`)

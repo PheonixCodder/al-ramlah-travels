@@ -35,7 +35,6 @@ import {
   JsonLd,
 } from "@/lib/seo/json-ld"
 import type { PublicHotelDto } from "@/lib/seo/public-queries"
-import { buildHotelDetailPath } from "@/lib/seo/hotel-spokes"
 import { formatHotelDisplayName } from "@/lib/umrah/display-formatters"
 
 export interface GuidesHotelsSpokeViewProps {
@@ -121,62 +120,6 @@ export function GuidesHotelsSpokeView({
           hotels={displayHotels}
           whatsappNumber={primaryWhatsapp}
         />
-
-        {/* Individual Crawlable Haramain Hotel Spokes Directory */}
-        <section
-          aria-labelledby={`${city}-hotel-spokes-heading`}
-          className="mt-8 flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs sm:p-6"
-        >
-          <h2
-            id={`${city}-hotel-spokes-heading`}
-            className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl"
-          >
-            {config.cityLabel} Hotel Distance Profiles &amp; Active Umrah
-            Packages
-          </h2>
-
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {displayHotels.map((hotel) => {
-              const displayName = formatHotelDisplayName(hotel.name)
-              const detailHref = buildHotelDetailPath(city, hotel.name)
-              return (
-                <li
-                  key={hotel.id}
-                  className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-background p-4"
-                >
-                  <div className="flex flex-col gap-1">
-                    <span className="text-sm font-bold text-foreground">
-                      {displayName}
-                    </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {[
-                        hotel.starRating !== null && hotel.starRating > 0
-                          ? `${hotel.starRating}-Star`
-                          : null,
-                        hotel.distanceMeters === null
-                          ? hotel.distanceLabel || "Distance on request"
-                          : hotel.distanceMeters === 0
-                            ? "0 m Courtyard"
-                            : `${hotel.distanceMeters} m`,
-                        hotel.accessType === "shuttle"
-                          ? "24/7 Shuttle"
-                          : "Walking",
-                      ]
-                        .filter(Boolean)
-                        .join(" | ")}
-                    </span>
-                  </div>
-                  <Link
-                    href={detailHref}
-                    className="inline-flex min-h-8 items-center text-xs font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                  >
-                    View {displayName} Distance &amp; Umrah Packages
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
       </div>
 
       {/* Section 2: City-Specific GEO Decision Helper */}

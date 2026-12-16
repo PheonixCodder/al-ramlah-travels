@@ -6064,6 +6064,129 @@ export async function findMatrixFlightsForHotel(
   return matchedFlights
 }
 
+export interface MatrixHotelPriceBucket {
+  lowestPricePkr: number
+  flightKeys: ReadonlySet<string>
+}
+
+export interface MatrixCityHotelPricingIndex {
+  byHotelId: ReadonlyMap<string, MatrixHotelPriceBucket>
+  byCanonicalKey: ReadonlyMap<string, MatrixHotelPriceBucket>
+  byNameLower: ReadonlyMap<string, MatrixHotelPriceBucket>
+  byNormalizedAlias: ReadonlyMap<string, MatrixHotelPriceBucket>
+}
+
+interface MutableMatrixHotelPriceBucket {
+  lowestPricePkr: number
+  flightKeys: Set<string>
+}
+
+interface MutableCityHotelPricingIndex {
+  byHotelId: Map<string, MutableMatrixHotelPriceBucket>
+  byCanonicalKey: Map<string, MutableMatrixHotelPriceBucket>
+  byNameLower: Map<string, MutableMatrixHotelPriceBucket>
+  byNormalizedAlias: Map<string, MutableMatrixHotelPriceBucket>
+}
+
+const matrixCityPricingCache = new WeakMap<
+  FlightMatrixIndex,
+  Record<"makkah" | "madinah", MatrixCityHotelPricingIndex>
+>()
+
+function recordHotelPriceBucket(
+  map: Map<string, MutableMatrixHotelPriceBucket>,
+  key: string,
+  pricePkr: number,
+  flightKey: string
+): void {
+  const existing = map.get(key)
+  if (existing) {
+    if (pricePkr < existing.lowestPricePkr) {
+      existing.lowestPricePkr = pricePkr
+    }
+    existing.flightKeys.add(flightKey)
+  } else {
+    map.set(key, {
+      lowestPricePkr: pricePkr,
+      flightKeys: new Set([flightKey]),
+    })
+  }
+}
+
+/**
+ * Single-pass, `WeakMap`-cached O(1) lookup index mapping hotel IDs, canonical keys,
+ * and normalized aliases to their lowest positive PKR fare and unique canonical flight keys
+ * for a city (`Spec 0054` — avoids re-materializing all matrix DTOs during SSG of 0-package hotels).
+ */
+export async function getCityMatrixHotelPricingIndex(
+  city: "makkah" | "madinah"
+): Promise<MatrixCityHotelPricingIndex> {
+  const index = await getFlightMatrixIndex()
+  let cached = matrixCityPricingCache.get(index)
+  if (!cached) {
+    const createEmpty = (): MutableCityHotelPricingIndex => ({
+      byHotelId: new Map(),
+      byCanonicalKey: new Map(),
+      byNameLower: new Map(),
+      byNormalizedAlias: new Map(),
+    })
+    const makkah = createEmpty()
+    const madinah = createEmpty()
+
+    for (let i = 0; i < index.flights.length; i += 1) {
+      const entry = index.flights[i]!
+      const flightKey = `f:${i}:${entry.cardBase.slug || entry.cardBase.packageId}`
+      for (const opt of entry.options) {
+        const rawPrice = opt.lowestPositivePricePkr
+        if (rawPrice === null || !(rawPrice > 0)) continue
+        const pricePkr = Math.round(rawPrice)
+
+        const indexHotel = (
+          target: MutableCityHotelPricingIndex,
+          h: HotelEntry | null
+        ) => {
+          if (!h) return
+          if (h.hotelId) {
+            recordHotelPriceBucket(target.byHotelId, h.hotelId, pricePkr, flightKey)
+          }
+          if (h.canonicalKey) {
+            recordHotelPriceBucket(
+              target.byCanonicalKey,
+              h.canonicalKey,
+              pricePkr,
+              flightKey
+            )
+          }
+          if (h.nameLower) {
+            recordHotelPriceBucket(
+              target.byNameLower,
+              h.nameLower,
+              pricePkr,
+              flightKey
+            )
+          }
+          if (h.normalizedAlias) {
+            recordHotelPriceBucket(
+              target.byNormalizedAlias,
+              h.normalizedAlias,
+              pricePkr,
+              flightKey
+            )
+          }
+        }
+
+        indexHotel(makkah, opt.makkah)
+        indexHotel(madinah, opt.madinah)
+      }
+    }
+
+    cached = { makkah, madinah }
+    matrixCityPricingCache.set(index, cached)
+  }
+
+  return cached[city]
+}
+
 export interface QueryFlightHotelOptionsParams {
   departureId?: string
   roomType?: UmrahRoomTypeFilter

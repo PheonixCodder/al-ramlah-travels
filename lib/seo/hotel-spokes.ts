@@ -13,7 +13,12 @@ import {
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
-import { canonicalizeHotelName } from "@/lib/domain/hotel-canonical"
+import {
+  buildHotelDetailPath,
+  canonicalizeHotelName,
+  formatHotelDistanceFromMosque,
+  slugifyHotelName,
+} from "@/lib/domain/hotel-canonical"
 import type { FaqJsonLdItem } from "@/lib/seo/json-ld"
 import {
   buildPublicMetadata,
@@ -34,8 +39,12 @@ import {
 } from "@/lib/umrah/display-formatters"
 import {
   findMatrixFlightsForHotel,
+  getCityMatrixHotelPricingIndex,
+  type MatrixCityHotelPricingIndex,
   type PublicFlightGroupCardDto,
 } from "@/lib/umrah/flight-matrix-engine"
+
+export { buildHotelDetailPath, slugifyHotelName }
 
 export interface HotelMatchedPackageItem {
   id: string
@@ -64,6 +73,18 @@ export interface HotelSiblingLink {
   accessType: "walking" | "shuttle"
 }
 
+export interface HotelNearbyPricedAlternative {
+  id: string
+  slug: string
+  name: string
+  city: "makkah" | "madinah"
+  starRating: number | null
+  distanceMeters: number | null
+  distanceLabel: string
+  lowestPricePkr: number
+  activePackageCount: number
+}
+
 export interface HotelDetailSpokeData {
   city: HotelSpokeCity
   cityLabel: "Makkah" | "Madinah"
@@ -78,24 +99,9 @@ export interface HotelDetailSpokeData {
   accessSummary: string
   hotel: PublicHotelDto
   matchingPackages: HotelMatchedPackageItem[]
+  nearbyPricedAlternatives?: ReadonlyArray<HotelNearbyPricedAlternative>
   siblingHotels: HotelSiblingLink[]
   faqs: FaqJsonLdItem[]
-}
-
-export function slugifyHotelName(name: string): string {
-  const formatted = formatHotelDisplayName(name)
-  return (
-    normalizeRouteSlug(formatted, 100) ||
-    normalizeRouteSlug(name, 100) ||
-    "haramain-hotel"
-  )
-}
-
-export function buildHotelDetailPath(
-  city: HotelSpokeCity,
-  hotelName: string
-): string {
-  return `/hotels/${city}/${slugifyHotelName(hotelName)}`
 }
 
 function stripCitySuffixSlug(slug: string): string {
@@ -238,15 +244,19 @@ function buildHotelFaqs(
   matchingPackagesCount: number
 ): FaqJsonLdItem[] {
   const cityInfo = HARAMAIN_CITIES[city]
+  const formattedDistance = formatHotelDistanceFromMosque(
+    distanceMetricLabel,
+    cityInfo.sacredMosqueName
+  )
   const accessPhrase =
     hotel.accessType === "shuttle"
-      ? `24/7 dedicated Haram shuttle loop (${distanceMetricLabel} from ${cityInfo.sacredMosqueName})`
-      : `direct pedestrian walking corridor (${distanceMetricLabel} to ${cityInfo.sacredMosqueName})`
+      ? `24/7 dedicated Haram shuttle loop (${formattedDistance})`
+      : `direct pedestrian walking corridor (${formattedDistance})`
 
   return [
     {
       question: `How far is ${displayName} from ${cityInfo.sacredMosqueName} in ${cityInfo.cityName}?`,
-      answer: `${displayName} sits ${distanceMetricLabel} from ${cityInfo.sacredMosqueName} with ${accessPhrase}.${hotel.locationNotes ? ` ${hotel.locationNotes}` : ""}`,
+      answer: `${displayName} sits ${formattedDistance} with ${accessPhrase}.${hotel.locationNotes ? ` ${hotel.locationNotes}` : ""}`,
     },
     {
       question: `How are standalone ${displayName} room bookings priced in PKR?`,
@@ -574,6 +584,28 @@ export const getHotelDetailSpokeData = cache(
       matchingPackages.length
     )
 
+    let nearbyPricedAlternatives: HotelNearbyPricedAlternative[] = []
+    if (matchingPackages.length === 0) {
+      let matrixPricingIndex: MatrixCityHotelPricingIndex | null = null
+      if (typeof getCityMatrixHotelPricingIndex === "function") {
+        try {
+          matrixPricingIndex =
+            await getCityMatrixHotelPricingIndex(cleanedCity)
+        } catch {
+          matrixPricingIndex = null
+        }
+      }
+
+      nearbyPricedAlternatives = deriveNearbyPricedAlternatives(
+        cleanedCity,
+        matchedHotel,
+        hotelSlug,
+        effectiveHotels,
+        allPackages,
+        matrixPricingIndex
+      )
+    }
+
     return {
       city: cleanedCity,
       cityLabel: cityInfo.cityName,
@@ -589,11 +621,134 @@ export const getHotelDetailSpokeData = cache(
       accessSummary,
       hotel: matchedHotel,
       matchingPackages,
+      nearbyPricedAlternatives,
       siblingHotels,
       faqs,
     }
   }
 )
+
+function deriveNearbyPricedAlternatives(
+  city: HotelSpokeCity,
+  matchedHotel: PublicHotelDto,
+  currentHotelSlug: string,
+  effectiveHotels: ReadonlyArray<PublicHotelDto>,
+  allPackages: ReadonlyArray<PublicGroupPackageDto>,
+  matrixPricingIndex: MatrixCityHotelPricingIndex | null
+): HotelNearbyPricedAlternative[] {
+  const candidates: HotelNearbyPricedAlternative[] = []
+
+  for (const candidate of effectiveHotels) {
+    if (candidate.isVerified !== true) continue
+    const candidateSlug = slugifyHotelName(candidate.name)
+    if (
+      !candidateSlug ||
+      candidate.id === matchedHotel.id ||
+      candidateSlug === currentHotelSlug
+    ) {
+      continue
+    }
+
+    const displayName = formatHotelDisplayName(candidate.name)
+    const canonical = canonicalizeHotelName(city, candidate.name)
+    const matchedKeys = new Set<string>()
+    let lowestPricePkr: number | null = null
+
+    const mergePrice = (price: number, key: string) => {
+      if (!(price > 0)) return
+      const rounded = Math.round(price)
+      if (lowestPricePkr === null || rounded < lowestPricePkr) {
+        lowestPricePkr = rounded
+      }
+      matchedKeys.add(key)
+    }
+
+    if (matrixPricingIndex) {
+      const buckets = [
+        candidate.id ? matrixPricingIndex.byHotelId.get(candidate.id) : undefined,
+        canonical.canonicalKey
+          ? matrixPricingIndex.byCanonicalKey.get(canonical.canonicalKey)
+          : undefined,
+        matrixPricingIndex.byNameLower.get(candidate.name.trim().toLowerCase()),
+        matrixPricingIndex.byNameLower.get(displayName.trim().toLowerCase()),
+        canonical.normalizedAlias
+          ? matrixPricingIndex.byNormalizedAlias.get(canonical.normalizedAlias)
+          : undefined,
+      ]
+      for (const bucket of buckets) {
+        if (!bucket) continue
+        if (
+          bucket.lowestPricePkr > 0 &&
+          (lowestPricePkr === null || bucket.lowestPricePkr < lowestPricePkr)
+        ) {
+          lowestPricePkr = bucket.lowestPricePkr
+        }
+        for (const fk of bucket.flightKeys) {
+          matchedKeys.add(fk)
+        }
+      }
+    }
+
+    for (const pkg of allPackages) {
+      const directItem = buildMatchedPackageItem(
+        pkg,
+        city,
+        candidate,
+        candidateSlug
+      )
+      if (
+        !directItem ||
+        directItem.lowestPricePkr === null ||
+        directItem.lowestPricePkr <= 0
+      ) {
+        continue
+      }
+      mergePrice(directItem.lowestPricePkr, `p:${directItem.slug.toLowerCase()}`)
+    }
+
+    if (lowestPricePkr === null || !(lowestPricePkr > 0) || matchedKeys.size === 0) {
+      continue
+    }
+
+    const rawDist = candidate.distanceLabel.trim()
+    const cleanDistanceLabel =
+      rawDist && !/^distance not specified$/i.test(rawDist)
+        ? rawDist
+        : candidate.distanceMeters === null
+          ? "Distance on request"
+          : candidate.distanceMeters === 0
+            ? "0 m (Direct Courtyard)"
+            : `${candidate.distanceMeters.toLocaleString("en-US")} m`
+
+    candidates.push({
+      id: candidate.id,
+      slug: candidateSlug,
+      name: displayName,
+      city,
+      starRating: candidate.starRating ?? null,
+      distanceMeters: candidate.distanceMeters ?? null,
+      distanceLabel: cleanDistanceLabel,
+      lowestPricePkr,
+      activePackageCount: matchedKeys.size,
+    })
+  }
+
+  const currentDistance = matchedHotel.distanceMeters
+  candidates.sort((a, b) => {
+    const distA =
+      currentDistance !== null
+        ? Math.abs((a.distanceMeters ?? 99_999) - currentDistance)
+        : (a.distanceMeters ?? 99_999)
+    const distB =
+      currentDistance !== null
+        ? Math.abs((b.distanceMeters ?? 99_999) - currentDistance)
+        : (b.distanceMeters ?? 99_999)
+    if (distA !== distB) return distA - distB
+    return a.lowestPricePkr - b.lowestPricePkr
+  })
+
+  return candidates.slice(0, 4)
+}
 
 interface VerifiedHotelAliasMatcher {
   hotel: PublicHotelDto
@@ -997,7 +1152,11 @@ export function buildHotelDetailSeoMetadata(
       ? `${data.hotel.starRating}-star stay`
       : "Haramain stay"
 
-  const rawDesc = `${name} in ${cityLabel}: ${starSummary} at ${cleanDist} (${accessWord}) from ${data.sacredMosqueName}. View active Umrah packages & live quotes.`
+  const formattedSeoDist = formatHotelDistanceFromMosque(
+    cleanDist,
+    data.sacredMosqueName
+  )
+  const rawDesc = `${name} in ${cityLabel}: ${starSummary}, ${formattedSeoDist} (${accessWord}). View active Umrah packages & live quotes.`
 
   return buildPublicMetadata({
     path: data.canonicalPath,

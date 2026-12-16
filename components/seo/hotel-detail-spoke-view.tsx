@@ -2,27 +2,20 @@ import * as React from "react"
 import Link from "next/link"
 import {
   ArrowRight,
-  Building2,
   Bus,
   CheckCircle2,
-  Compass,
   ExternalLink,
   Footprints,
-  HelpCircle,
   MapPin,
   Phone,
   ShieldCheck,
   Star,
-  Utensils,
 } from "lucide-react"
+import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
 import { ArabicText } from "@/components/public/arabic-text"
 import { HotelGalleryLightbox } from "@/components/public/hotel-gallery-lightbox"
-import { PublicPageHero } from "@/components/public/public-page-hero"
+import { QuickHotelQuoteDrawer } from "@/components/public/quick-hotel-quote-drawer"
 import { formatPkr } from "@/components/public/public-utils"
-import {
-  formatMealPlansSummary,
-  formatRoomTypesSummary,
-} from "@/components/seo/guides-hotels-data"
 import {
   ResponsiveDataCell,
   ResponsiveDataTable,
@@ -31,8 +24,10 @@ import {
   ResponsiveTableHeader,
   ResponsiveTableRow,
 } from "@/components/public/responsive-data-table"
-import { Badge } from "@/components/ui/badge"
-import { Card } from "@/components/ui/card"
+import {
+  formatMealPlansSummary,
+  formatRoomTypesSummary,
+} from "@/components/seo/guides-hotels-data"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -43,13 +38,14 @@ import {
   BRAND_ARABIC_NAME,
   LIVE_RATE_CONFIRMATION_LABEL,
 } from "@/lib/constants/brand"
-import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 import {
   collectSafeHotelGalleryUrls,
+  formatHotelDistanceFromMosque,
   sanitizeGoogleMapsUrl,
 } from "@/lib/domain/hotel-canonical"
 import type { HotelDetailSpokeData } from "@/lib/seo/hotel-spokes"
 import { buildFaqPageJsonLd, JsonLd } from "@/lib/seo/json-ld"
+import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 
 export interface HotelDetailSpokeViewProps {
   data: HotelDetailSpokeData
@@ -58,15 +54,11 @@ export interface HotelDetailSpokeViewProps {
 
 function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
   const { hotel, cityLabel, canonicalUrl, displayName, sacredMosqueName } = data
-  const httpsImages: string[] = []
-  const seenImages = new Set<string>()
-  for (const candidate of [hotel.imageUrl, ...(hotel.galleryUrls ?? [])]) {
-    if (typeof candidate !== "string") continue
-    const trimmed = candidate.trim()
-    if (!trimmed.startsWith("https://") || seenImages.has(trimmed)) continue
-    seenImages.add(trimmed)
-    httpsImages.push(trimmed)
-  }
+  const galleryImages = collectSafeHotelGalleryUrls(
+    hotel.imageUrl,
+    hotel.galleryUrls
+  )
+  const httpsImages = galleryImages.filter((url) => url.startsWith("https://"))
 
   const safeMapsUrl = sanitizeGoogleMapsUrl(hotel.googleMapsUrl)
   const hasGeoCoordinates =
@@ -80,6 +72,10 @@ function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
     hotel.distanceMeters === null
       ? hotel.distanceLabel || "Distance on request"
       : data.distanceMetricLabel
+  const formattedDistance = formatHotelDistanceFromMosque(
+    distanceMetricDisplay,
+    sacredMosqueName
+  )
 
   return {
     "@context": "https://schema.org",
@@ -88,17 +84,17 @@ function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
     name: displayName,
     url: canonicalUrl,
     description:
-      starRating > 0
-        ? `${starRating}-star ${cityLabel} pilgrimage hotel located ${distanceMetricDisplay} from ${sacredMosqueName} (${data.accessSummary}).`
-        : `${cityLabel} pilgrimage hotel located ${distanceMetricDisplay} from ${sacredMosqueName} (${data.accessSummary}).`,
+      starRating >= 1
+        ? `${starRating}-star ${cityLabel} pilgrimage hotel located ${formattedDistance} (${data.accessSummary}).`
+        : `${cityLabel} pilgrimage hotel located ${formattedDistance} (${data.accessSummary}).`,
     address: {
       "@type": "PostalAddress",
       addressLocality: cityLabel,
       addressCountry: "SA",
     },
-    ...(httpsImages.length === 1
+    ...(galleryImages.length > 0 && httpsImages.length === 1
       ? { image: httpsImages[0] }
-      : httpsImages.length > 1
+      : galleryImages.length > 0 && httpsImages.length > 1
         ? { image: httpsImages }
         : {}),
     ...(safeMapsUrl ? { hasMap: safeMapsUrl } : {}),
@@ -111,7 +107,7 @@ function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
           },
         }
       : {}),
-    ...(starRating > 0
+    ...(starRating >= 1
       ? {
           starRating: {
             "@type": "Rating",
@@ -142,6 +138,10 @@ export function HotelDetailSpokeView({
     hotel.distanceMeters === null
       ? hotel.distanceLabel || "Distance on request"
       : data.distanceMetricLabel
+  const formattedDistance = formatHotelDistanceFromMosque(
+    distanceMetricDisplay,
+    data.sacredMosqueName
+  )
   const primaryWhatsapp =
     companyInfo?.primaryWhatsapp ?? DEFAULT_COMPANY_INFO.primaryWhatsapp
   const secondaryPhone =
@@ -155,343 +155,214 @@ export function HotelDetailSpokeView({
     hotel.imageUrl,
     hotel.galleryUrls
   )
+  const nearbyAlternatives = data.nearbyPricedAlternatives ?? []
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       <JsonLd data={hotelJsonLd} />
       {faqJsonLd ? <JsonLd data={faqJsonLd} /> : null}
 
-      <PublicPageHero
-        variant="read"
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: `${cityLabel} Hotels`, href: `/hotels/${city}` },
-          { label: displayName, href: data.canonicalPath },
-        ]}
-        arabicInvocation={`${data.arabicCity}، ${data.arabicMosque}`}
-        title={displayName}
-        description={
-          <>
-            Verified {cityLabel} stay located{" "}
-            <strong className="font-mono font-semibold text-primary tabular-nums">
-              {distanceMetricDisplay}
-            </strong>{" "}
-            from {data.sacredMosqueName} ({data.accessSummary}).
-          </>
-        }
-        actions={
-          <>
-            <Link
-              href={customBuilderHref}
-              rel="nofollow"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
-            >
-              <Compass className="size-4" aria-hidden="true" />
-              <span>Request Live Room Quote</span>
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-            {safeMapsUrl ? (
-              <a
-                href={safeMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold-border bg-card px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
-              >
-                <MapPin
-                  className="size-4 shrink-0 text-gold-text"
-                  aria-hidden="true"
-                />
-                <span>Open in Google Maps</span>
-                <ExternalLink
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </a>
-            ) : null}
-          </>
-        }
-        aside={
-          <Card className="gap-3.5 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <Building2
-                  className="size-4 shrink-0 text-gold-text"
-                  aria-hidden="true"
-                />
-                <span className="text-sm font-bold text-primary">
-                  Verified Hotel Specifications
-                </span>
-              </div>
-              {starRating > 0 ? (
-                <Badge
-                  variant="outline"
-                  className="h-auto gap-1 rounded-md border-gold-border bg-secondary px-2.5 py-0.5 font-mono text-xs font-semibold text-gold-text tabular-nums"
-                >
-                  <Star
-                    className="size-3 fill-current text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>{starRating}-Star</span>
-                </Badge>
-              ) : null}
-            </div>
+      {/* 1-Band Flat Editorial Header */}
+      <header className="border-b border-border bg-background">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <PublicBreadcrumbs
+            items={[
+              { label: "Home", href: "/" },
+              { label: `${cityLabel} Hotels`, href: `/hotels/${city}` },
+              { label: displayName, href: data.canonicalPath },
+            ]}
+          />
 
-            <dl className="grid grid-cols-2 gap-3 text-xs">
-              <div className="flex flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
-                <dt className="font-semibold text-muted-foreground">
-                  Haram Proximity
-                </dt>
-                <dd className="flex flex-col gap-1">
-                  <span className="font-mono text-sm font-bold text-primary tabular-nums">
-                    {distanceMetricDisplay}
+          <div
+            className={
+              galleryImages.length > 0
+                ? "grid grid-cols-1 items-start gap-8 lg:grid-cols-12"
+                : "flex max-w-4xl flex-col"
+            }
+          >
+            <div
+              className={
+                galleryImages.length > 0
+                  ? "flex min-w-0 flex-col gap-4 lg:col-span-7"
+                  : "flex min-w-0 flex-col gap-4"
+              }
+            >
+              <div className="flex flex-col gap-2.5">
+                <h1 className="font-heading text-3xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-4xl">
+                  {displayName}
+                </h1>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm">
+                  {starRating >= 1 ? (
+                    <span className="inline-flex items-center gap-1 font-semibold text-gold-text tabular-nums">
+                      <Star
+                        className="size-3.5 fill-current"
+                        aria-hidden="true"
+                      />
+                      <span>{starRating}-Star</span>
+                    </span>
+                  ) : null}
+
+                  <span className="font-medium text-foreground tabular-nums">
+                    {formattedDistance}
                   </span>
+
                   {safeMapsUrl ? (
                     <a
                       href={safeMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-6 w-fit items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="inline-flex min-h-7 items-center gap-1 font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                     >
                       <MapPin
-                        className="size-3 shrink-0 text-gold-text"
+                        className="size-3.5 shrink-0 text-gold-text"
                         aria-hidden="true"
                       />
                       <span>Open in Google Maps</span>
                       <ExternalLink
-                        className="size-3 shrink-0"
+                        className="size-3 shrink-0 text-muted-foreground"
                         aria-hidden="true"
                       />
                     </a>
                   ) : null}
-                </dd>
+                </div>
               </div>
-              <div className="flex flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
-                <dt className="font-semibold text-muted-foreground">
-                  Mosque Access
-                </dt>
-                <dd className="inline-flex items-center gap-1.5 text-sm font-bold text-foreground">
-                  {hotel.accessType === "shuttle" ? (
-                    <Bus
-                      className="size-3.5 shrink-0 text-gold-text"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Footprints
-                      className="size-3.5 shrink-0 text-gold-text"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>
-                    {hotel.accessType === "shuttle"
-                      ? "24/7 Shuttle"
-                      : "Walking Access"}
-                  </span>
-                </dd>
-              </div>
-              <div className="col-span-2 flex flex-col gap-1 rounded-xl border border-gold-border/60 bg-secondary/45 p-3">
-                <dt className="font-semibold text-muted-foreground">
-                  Standalone Room Tariff Policy
-                </dt>
-                <dd className="font-semibold text-primary">
-                  {LIVE_RATE_CONFIRMATION_LABEL}
-                </dd>
-              </div>
-            </dl>
-          </Card>
-        }
-      />
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-        {/* Section 1: Hospitality Profile, Room Configurations & Location Notes */}
-        <section
-          aria-labelledby="hotel-specifications-heading"
-          className="grid grid-cols-1 gap-6 lg:grid-cols-12"
-        >
-          <Card className="gap-5 rounded-2xl border border-border p-6 shadow-2xs ring-0 lg:col-span-7">
-            <div className="flex flex-col gap-2">
-              <h2
-                id="hotel-specifications-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-primary"
-              >
-                {displayName} Room Types, Dining &amp; Access Notes
-              </h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+                Verified {cityLabel} stay located {formattedDistance} (
+                {data.accessSummary}).
+              </p>
+
               {hotel.locationNotes ? (
-                <p className="text-sm leading-relaxed text-muted-foreground">
+                <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
                   {hotel.locationNotes}
                 </p>
               ) : null}
-            </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-secondary/50 p-4">
-                <p className="text-xs font-bold text-primary">
-                  Available Room Configurations
-                </p>
-                <p className="text-sm font-semibold text-foreground">
-                  {formatRoomTypesSummary(
-                    hotel.availableRoomTypes,
-                    hotel.allowsSharedRooms
-                  )}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {hotel.allowsSharedRooms
-                    ? "Private family rooms & shared group beds supported."
-                    : "Private Quad, Triple, and Double family rooms."}
-                </p>
-              </div>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-border py-4 sm:grid-cols-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    Distance
+                  </dt>
+                  <dd className="text-xs font-semibold text-foreground tabular-nums sm:text-sm">
+                    {formattedDistance}
+                  </dd>
+                </div>
 
-              <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-secondary/50 p-4">
-                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
-                  <Utensils
-                    className="size-3.5 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>Meal Plans &amp; Dining</span>
-                </p>
-                <p className="text-sm font-semibold text-foreground">
-                  {hotel.offersDining
-                    ? formatMealPlansSummary(hotel.availableMealPlans)
-                    : "Room Only (Adjacent Haram Dining Available)"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Confirmed upon rooming voucher allocation.
-                </p>
-              </div>
-            </div>
-
-            {hotel.amenities.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <h3 className="text-sm font-bold text-foreground">
-                  Confirmed Property Highlights
-                </h3>
-                <ul className="flex flex-wrap gap-2">
-                  {hotel.amenities.map((amenity) => (
-                    <li
-                      key={amenity}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground"
-                    >
-                      <CheckCircle2
-                        className="size-3.5 text-gold-text"
+                <div className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    Access
+                  </dt>
+                  <dd className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground sm:text-sm">
+                    {hotel.accessType === "shuttle" ? (
+                      <Bus
+                        className="size-3.5 shrink-0 text-gold-text"
                         aria-hidden="true"
                       />
-                      <span>{amenity}</span>
-                    </li>
-                  ))}
-                </ul>
+                    ) : (
+                      <Footprints
+                        className="size-3.5 shrink-0 text-gold-text"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>
+                      {hotel.accessType === "shuttle"
+                        ? "24/7 Shuttle"
+                        : "Walking Access"}
+                    </span>
+                  </dd>
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    City
+                  </dt>
+                  <dd className="flex flex-wrap items-baseline gap-2 text-xs font-semibold text-foreground sm:text-sm">
+                    <span>{cityLabel}</span>
+                    <ArabicText className="text-xs font-medium text-muted-foreground">
+                      {data.arabicCity}
+                    </ArabicText>
+                  </dd>
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    Room Pricing
+                  </dt>
+                  <dd className="text-xs font-semibold text-primary sm:text-sm">
+                    {LIVE_RATE_CONFIRMATION_LABEL}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-1">
+                <QuickHotelQuoteDrawer
+                  hotelName={displayName}
+                  hotelSlug={data.hotelSlug}
+                  city={data.city}
+                  distanceLabel={distanceMetricDisplay}
+                  whatsappNumber={primaryWhatsapp}
+                  triggerLabel="Request Room Rate"
+                />
+                <Link
+                  href={customBuilderHref}
+                  rel="nofollow"
+                  className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:text-sm"
+                >
+                  <span>Customize in full builder</span>
+                  <ArrowRight
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </div>
+            </div>
+
+            {galleryImages.length > 0 ? (
+              <div className="min-w-0 lg:col-span-5">
+                <HotelGalleryLightbox
+                  hotelName={displayName}
+                  cityLabel={cityLabel}
+                  imageUrl={hotel.imageUrl}
+                  galleryUrls={hotel.galleryUrls}
+                  googleMapsUrl={safeMapsUrl}
+                />
               </div>
             ) : null}
-          </Card>
+          </div>
+        </div>
+      </header>
 
-          <Card className="gap-4 rounded-2xl border border-border p-6 shadow-2xs ring-0 lg:col-span-5">
-            <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
-              Pair {displayName} With Flights &amp; Visa
-            </h2>
-            {galleryImages.length > 0 ? (
-              <HotelGalleryLightbox
-                hotelName={displayName}
-                cityLabel={cityLabel}
-                imageUrl={hotel.imageUrl}
-                galleryUrls={hotel.galleryUrls}
-                googleMapsUrl={safeMapsUrl}
-              />
-            ) : (
-              <div className="flex flex-col gap-2 rounded-xl border border-border bg-secondary/55 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
-                    <Building2
-                      className="size-4 shrink-0 text-gold-text"
-                      aria-hidden="true"
-                    />
-                    <span>{cityLabel} Sanctuary Stay</span>
-                  </span>
-                  <span className="font-mono text-xs font-semibold text-gold-text tabular-nums">
-                    {distanceMetricDisplay}
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Verified location near {data.sacredMosqueName} (
-                  {data.accessSummary}).
-                </p>
-                {safeMapsUrl ? (
-                  <a
-                    href={safeMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-7 w-fit items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <MapPin
-                      className="size-3.5 shrink-0 text-gold-text"
-                      aria-hidden="true"
-                    />
-                    <span>Open in Google Maps</span>
-                    <ExternalLink
-                      className="size-3 shrink-0"
-                      aria-hidden="true"
-                    />
-                  </a>
-                ) : null}
-              </div>
-            )}
-            <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-              Standalone hotel inventory updates continuously with Nusuk Masar
-              room blocks. Launch the Custom Umrah Builder prefilled with{" "}
-              {displayName} to pair your preferred room occupancy, direct
-              flights from Pakistan, Saudi e-visa, and Haramain transfers.
-            </p>
-            <div className="rounded-xl border border-gold-border bg-secondary/65 p-3.5 text-xs">
-              <p className="font-semibold text-primary">
-                {LIVE_RATE_CONFIRMATION_LABEL}
-              </p>
-              <p className="mt-1 text-muted-foreground">
-                Fixed retail PKR prices appear below whenever {displayName} is
-                part of an active group Umrah departure.
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+        {/* Promoted Section 1: Active Group Umrah Packages Featuring This Hotel */}
+        <section
+          aria-labelledby="hotel-packages-heading"
+          className="flex flex-col gap-5"
+        >
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div className="flex flex-col gap-1">
+              <h2
+                id="hotel-packages-heading"
+                className="font-heading text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl"
+              >
+                Active Umrah Packages Featuring {displayName}
+              </h2>
+              <p className="text-xs text-muted-foreground sm:text-sm">
+                Published fixed-departure group packages including stays at{" "}
+                {displayName} with confirmed PKR room fares.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                href={customBuilderHref}
-                rel="nofollow"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-              >
-                <span>Open Builder With This Hotel</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
-              <Link
-                href={`/hotels/${city}`}
-                className="inline-flex min-h-10 items-center rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                All {cityLabel} Hotels
-              </Link>
-            </div>
-          </Card>
-        </section>
+            <Link
+              href="/umrah-packages"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start text-xs font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:self-auto"
+            >
+              <span>Browse full package board</span>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          </div>
 
-        {/* Section 2: Active Group Umrah Packages Featuring This Hotel */}
-        <section aria-labelledby="hotel-packages-heading">
-          <Card className="gap-0 rounded-2xl border border-border py-0 shadow-2xs ring-0">
-            <div className="flex flex-col justify-between gap-3 border-b border-border px-6 py-5 sm:flex-row sm:items-end">
-              <div className="flex flex-col gap-1">
-                <h2
-                  id="hotel-packages-heading"
-                  className="text-2xl font-bold tracking-[-0.02em] text-primary"
-                >
-                  Active Umrah Packages Featuring {displayName}
-                </h2>
-                <p className="text-xs text-muted-foreground sm:text-sm">
-                  Published fixed-departure group packages including stays at{" "}
-                  {displayName} with confirmed PKR room fares.
-                </p>
-              </div>
-              <Link
-                href="/umrah-packages"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:self-auto"
-              >
-                <span>Browse Full Package Board</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-
-            {data.matchingPackages.length > 0 ? (
+          {data.matchingPackages.length > 0 ? (
+            <div className="border-y border-border bg-card">
               <ResponsiveDataTable
                 caption={`Active Umrah packages featuring ${displayName} in ${cityLabel}`}
               >
@@ -612,44 +483,135 @@ export function HotelDetailSpokeView({
                   })}
                 </ResponsiveTableBody>
               </ResponsiveDataTable>
-            ) : (
-              <div className="flex flex-col gap-3 p-6 text-sm text-muted-foreground">
-                <p>
-                  No pre-packaged fixed group currently has an open seat batch
-                  for {displayName}. You can still book {displayName} on exact
-                  dates using our Custom Umrah Builder or request a WhatsApp
-                  quotation.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col items-start justify-between gap-3 border-y border-border py-5 sm:flex-row sm:items-center">
+                <p className="text-sm text-muted-foreground">
+                  No fixed-departure group batch currently lists {displayName};
+                  request a live room rate or pair exact dates in the builder.
                 </p>
-                <div>
-                  <Link
-                    href={customBuilderHref}
-                    rel="nofollow"
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                  >
-                    <span>Quote {displayName} in Builder</span>
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
+                <QuickHotelQuoteDrawer
+                  hotelName={displayName}
+                  hotelSlug={data.hotelSlug}
+                  city={data.city}
+                  distanceLabel={distanceMetricDisplay}
+                  whatsappNumber={primaryWhatsapp}
+                  triggerLabel="Request Room Rate"
+                  triggerVariant="outline"
+                  triggerSize="sm"
+                />
               </div>
-            )}
-          </Card>
+
+              {nearbyAlternatives.length > 0 ? (
+                <div className="flex flex-col gap-4">
+                  <h3 className="font-heading text-lg font-bold tracking-[-0.015em] text-balance text-primary">
+                    Nearby Priced {cityLabel} Alternatives
+                  </h3>
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+                    {nearbyAlternatives.map((alt) => (
+                      <div
+                        key={alt.id}
+                        className="flex items-start justify-between gap-4 border-b border-border pb-4"
+                      >
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <Link
+                            href={`/hotels/${alt.city}/${alt.slug}`}
+                            className="font-heading text-sm font-bold text-primary underline decoration-border underline-offset-4 transition-colors hover:text-gold-text hover:decoration-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:text-base"
+                          >
+                            {alt.name}
+                          </Link>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                            {alt.starRating !== null && alt.starRating >= 1 ? (
+                              <span className="inline-flex items-center gap-1 font-semibold text-gold-text">
+                                <Star
+                                  className="size-3 fill-current"
+                                  aria-hidden="true"
+                                />
+                                <span>{alt.starRating}-Star</span>
+                              </span>
+                            ) : null}
+                            <span>{alt.distanceLabel}</span>
+                            <span>
+                              {alt.activePackageCount}{" "}
+                              {alt.activePackageCount === 1
+                                ? "package"
+                                : "packages"}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right text-xs tabular-nums sm:text-sm">
+                          <span className="font-medium text-muted-foreground">
+                            From{" "}
+                          </span>
+                          <span className="font-mono font-bold text-primary">
+                            {formatPkr(alt.lowestPricePkr)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
         </section>
 
+        {/* Section 2: Property Amenities & Room Options (omitted when empty) */}
+        {hotel.amenities.length > 0 ? (
+          <section
+            aria-labelledby="hotel-amenities-heading"
+            className="flex flex-col gap-4 border-t border-border pt-8"
+          >
+            <h2
+              id="hotel-amenities-heading"
+              className="font-heading text-xl font-bold tracking-[-0.02em] text-balance text-primary"
+            >
+              Property Amenities &amp; Room Options
+            </h2>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              Rooms:{" "}
+              <span className="font-medium text-foreground">
+                {formatRoomTypesSummary(
+                  hotel.availableRoomTypes,
+                  hotel.allowsSharedRooms
+                )}
+              </span>{" "}
+              (
+              {hotel.offersDining
+                ? formatMealPlansSummary(hotel.availableMealPlans)
+                : "Room Only"}
+              )
+            </p>
+            <ul className="flex flex-wrap gap-2">
+              {hotel.amenities.map((amenity) => (
+                <li
+                  key={amenity}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground"
+                >
+                  <CheckCircle2
+                    className="size-3.5 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>{amenity}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         {/* Section 3: Hotel FAQs (1:1 Parity with FAQPage JSON-LD) */}
-        <section aria-labelledby="hotel-faq-heading">
-          <Card className="gap-5 rounded-2xl border border-border p-6 shadow-2xs ring-0 sm:p-8">
-            <div className="flex items-start gap-2">
-              <HelpCircle
-                className="mt-1 size-5 shrink-0 text-gold-text"
-                aria-hidden="true"
-              />
-              <h2
-                id="hotel-faq-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-foreground"
-              >
-                Frequently Asked Questions: {displayName}
-              </h2>
-            </div>
+        {data.faqs.length > 0 ? (
+          <section
+            aria-labelledby="hotel-faq-heading"
+            className="flex flex-col gap-5 border-t border-border pt-8"
+          >
+            <h2
+              id="hotel-faq-heading"
+              className="font-heading text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl"
+            >
+              Frequently Asked Questions: {displayName}
+            </h2>
 
             <dl className="divide-y divide-border">
               {data.faqs.map((faq) => (
@@ -666,115 +628,112 @@ export function HotelDetailSpokeView({
                 </div>
               ))}
             </dl>
-          </Card>
-        </section>
+          </section>
+        ) : null}
 
         {/* Section 4: Other Hotels in This City & Direct Desk Cross-Links */}
-        <footer>
-          <Card className="gap-5 rounded-2xl border border-border p-6 shadow-2xs ring-0 sm:p-8">
-            <div className="flex flex-col justify-between gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-lg font-bold tracking-[-0.02em] text-primary">
-                  More {cityLabel} Hotels Near {data.sacredMosqueName}
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Al Ramlah Travels (
-                  <ArabicText>{BRAND_ARABIC_NAME}</ArabicText>
-                  ), Askari 10, Lahore Cantt. Desk lines:{" "}
-                  <a
-                    href={toTelHref(primaryWhatsapp)}
-                    className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
-                  >
-                    {formatPkPhoneDisplay(primaryWhatsapp)}
-                  </a>{" "}
-                  or{" "}
-                  <a
-                    href={toTelHref(secondaryPhone)}
-                    className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
-                  >
-                    {formatPkPhoneDisplay(secondaryPhone)}
-                  </a>
-                  .
-                </p>
-              </div>
-              <Link
-                href={`/hotels/${city === "makkah" ? "madinah" : "makkah"}`}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <ShieldCheck
-                  className="size-3.5 text-gold-text"
-                  aria-hidden="true"
-                />
-                <span>
-                  Compare {city === "makkah" ? "Madinah" : "Makkah"} Hotels
-                </span>
-              </Link>
+        <footer className="flex flex-col gap-5 border-t border-border pt-8">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-1">
+              <h2 className="font-heading text-lg font-bold tracking-[-0.02em] text-balance text-primary">
+                More {cityLabel} Hotels Near {data.sacredMosqueName}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Al Ramlah Travels (<ArabicText>{BRAND_ARABIC_NAME}</ArabicText>
+                ), Askari 10, Lahore Cantt. Desk lines:{" "}
+                <a
+                  href={toTelHref(primaryWhatsapp)}
+                  className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                >
+                  {formatPkPhoneDisplay(primaryWhatsapp)}
+                </a>{" "}
+                or{" "}
+                <a
+                  href={toTelHref(secondaryPhone)}
+                  className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/60 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                >
+                  {formatPkPhoneDisplay(secondaryPhone)}
+                </a>
+                .
+              </p>
             </div>
-
-            {data.siblingHotels.length > 0 ? (
-              <nav
-                aria-label={`Other ${cityLabel} Haramain hotels`}
-                className="flex flex-wrap gap-2"
-              >
-                {data.siblingHotels.map((sib) => (
-                  <Link
-                    key={sib.slug}
-                    href={sib.href}
-                    className="inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                  >
-                    <span>
-                      {sib.starRating !== null && sib.starRating > 0
-                        ? `${sib.name} (${sib.starRating} Star)`
-                        : sib.name}
-                    </span>
-                  </Link>
-                ))}
-              </nav>
-            ) : null}
-
-            <nav
-              aria-label={`${cityLabel} hotel spoke navigation`}
-              className="flex flex-wrap gap-2 border-t border-border pt-4"
+            <Link
+              href={`/hotels/${city === "makkah" ? "madinah" : "makkah"}`}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-xl border border-gold-border bg-secondary px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:self-auto"
             >
-              <Link
-                href={`/hotels/${city}`}
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                {cityLabel} Hotels Guide
-              </Link>
-              <Link
-                href="/umrah-packages"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                Umrah Packages Hub
-              </Link>
-              <Link
-                href="/umrah-packages/from-lahore/15-days"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                15 Days Umrah from Lahore
-              </Link>
-              <Link
-                href="/umrah-visa"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                Saudi Umrah E-Visa
-              </Link>
-              <Link
-                href={`/ziyarat/${city}`}
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                {cityLabel} Ziyarat Sites
-              </Link>
-              <Link
-                href="/contact"
-                className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <Phone className="size-3.5 text-gold-text" aria-hidden="true" />
-                <span>Contact Lahore Desk</span>
-              </Link>
+              <ShieldCheck
+                className="size-3.5 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>
+                Compare {city === "makkah" ? "Madinah" : "Makkah"} Hotels
+              </span>
+            </Link>
+          </div>
+
+          {data.siblingHotels.length > 0 ? (
+            <nav
+              aria-label={`Other ${cityLabel} Haramain hotels`}
+              className="flex flex-wrap gap-2"
+            >
+              {data.siblingHotels.map((sib) => (
+                <Link
+                  key={sib.slug}
+                  href={sib.href}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                >
+                  <span>
+                    {sib.starRating !== null && sib.starRating >= 1
+                      ? `${sib.name} (${sib.starRating} Star)`
+                      : sib.name}
+                  </span>
+                </Link>
+              ))}
             </nav>
-          </Card>
+          ) : null}
+
+          <nav
+            aria-label={`${cityLabel} hotel spoke navigation`}
+            className="flex flex-wrap gap-2 border-t border-border pt-4"
+          >
+            <Link
+              href={`/hotels/${city}`}
+              className="inline-flex min-h-8 items-center rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              {cityLabel} Hotels Guide
+            </Link>
+            <Link
+              href="/umrah-packages"
+              className="inline-flex min-h-8 items-center rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Umrah Packages Hub
+            </Link>
+            <Link
+              href="/umrah-packages/from-lahore/15-days"
+              className="inline-flex min-h-8 items-center rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              15 Days Umrah from Lahore
+            </Link>
+            <Link
+              href="/umrah-visa"
+              className="inline-flex min-h-8 items-center rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              Saudi Umrah E-Visa
+            </Link>
+            <Link
+              href={`/ziyarat/${city}`}
+              className="inline-flex min-h-8 items-center rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              {cityLabel} Ziyarat Sites
+            </Link>
+            <Link
+              href="/contact"
+              className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <Phone className="size-3.5 text-gold-text" aria-hidden="true" />
+              <span>Contact Lahore Desk</span>
+            </Link>
+          </nav>
         </footer>
       </main>
     </div>

@@ -6,11 +6,9 @@ import Link from "next/link"
 import {
   ArrowRight,
   Building2,
-  Bus,
   CalendarDays,
   Compass,
   FileCheck2,
-  Footprints,
   Landmark,
   MapPin,
   MessageCircle,
@@ -35,6 +33,7 @@ import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricin
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
 import { sanitizeSafeHotelPhotoUrl } from "@/lib/domain/hotel-canonical"
 import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
+import { buildHotelDetailPath } from "@/lib/seo/hotel-spokes"
 import {
   buildFaqPageJsonLd,
   buildTravelAgencyJsonLd,
@@ -969,28 +968,25 @@ export default async function HomePage(): Promise<React.ReactElement> {
                   const customPhotoUrl = sanitizeSafeHotelPhotoUrl(
                     hotel.imageUrl
                   )
-                  const isShuttle =
-                    ("accessType" in hotel && hotel.accessType === "shuttle") ||
-                    (typeof hotel.distanceMeters === "number" &&
-                      hotel.distanceMeters > 900)
-                  const proximityChipLabel =
-                    hotel.distanceMeters === 0
-                      ? "0 m Courtyard"
-                      : typeof hotel.distanceMeters === "number"
-                        ? `${hotel.distanceMeters} m ${isShuttle ? "Shuttle" : "Walk"}`
-                        : "Haramain Stay"
+                  const hotelDetailHref = buildHotelDetailPath(
+                    hotel.city,
+                    hotel.name
+                  )
                   const hasVerifiedStars =
-                    typeof hotel.starRating === "number" && hotel.starRating > 0
+                    typeof hotel.starRating === "number" &&
+                    hotel.starRating >= 1
                   const distanceFooterText =
-                    typeof hotel.distanceMeters === "number"
-                      ? `${hotel.distanceMeters} m to Haram`
-                      : hotel.distanceLabel || "Haramain Stay"
+                    hotel.distanceMeters === 0
+                      ? `0 m Courtyard (${mosqueTarget})`
+                      : typeof hotel.distanceMeters === "number"
+                        ? `${hotel.distanceMeters} m to ${mosqueTarget}`
+                        : hotel.distanceLabel || `${cityLabel} Haram Stay`
 
                   return (
                     <Link
                       key={hotel.id}
-                      href={`/hotels/${hotel.city}`}
-                      className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xs transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                      href={hotelDetailHref}
+                      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-background transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                     >
                       {customPhotoUrl ? (
                         <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface">
@@ -1005,99 +1001,47 @@ export default async function HomePage(): Promise<React.ReactElement> {
                             )}
                             className="h-full w-full object-cover"
                           />
-                          <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-                            <span className="min-w-0 truncate rounded-full bg-sidebar/85 px-2.5 py-1 font-mono text-xs font-semibold text-white tabular-nums">
-                              {proximityChipLabel}
-                            </span>
-                            {hasVerifiedStars ? (
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground tabular-nums">
-                                <Star
-                                  className="size-3 fill-current"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  <span className="font-mono">
-                                    {hotel.starRating}
-                                  </span>
-                                  -Star
-                                </span>
-                              </span>
-                            ) : null}
-                          </div>
                         </div>
-                      ) : (
-                        <div className="flex flex-col justify-between gap-3 border-b border-border bg-secondary/65 p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-1 text-xs font-semibold text-primary">
-                              {isShuttle ? (
-                                <Bus
-                                  className="size-3.5 shrink-0 text-gold-text"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <Footprints
-                                  className="size-3.5 shrink-0 text-primary"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span className="truncate font-mono tabular-nums">
-                                {proximityChipLabel}
-                              </span>
+                      ) : null}
+
+                      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                        <div className="flex min-w-0 flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-primary">
+                              {cityLabel}
                             </span>
                             {hasVerifiedStars ? (
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground tabular-nums">
+                              <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-gold-text tabular-nums">
                                 <Star
-                                  className="size-3 fill-current"
+                                  className="size-3.5 fill-current"
                                   aria-hidden="true"
                                 />
-                                <span>
-                                  <span className="font-mono">
-                                    {hotel.starRating}
-                                  </span>
-                                  -Star
-                                </span>
+                                <span>{hotel.starRating}-Star</span>
                               </span>
                             ) : null}
                           </div>
 
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-mono text-2xl leading-none font-bold tracking-tight text-primary tabular-nums">
-                              {hotel.distanceMeters === 0
-                                ? "Courtyard"
-                                : typeof hotel.distanceMeters === "number"
-                                  ? `${hotel.distanceMeters} m`
-                                  : "Haramain"}
-                            </span>
-                            <span className="text-xs font-medium text-muted-foreground">
-                              {mosqueTarget}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="flex flex-1 flex-col justify-between gap-2 p-4">
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <span className="text-xs font-semibold text-primary">
-                            {cityLabel}
-                          </span>
-                          <h3 className="line-clamp-2 text-base font-bold text-foreground sm:line-clamp-1">
+                          <h3 className="line-clamp-2 font-heading text-base font-bold tracking-[-0.015em] text-balance text-foreground group-hover:text-primary">
                             {displayHotelName}
                           </h3>
-                        </div>
 
-                        <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground tabular-nums">
-                          <span className="inline-flex min-w-0 items-center gap-1 font-semibold text-primary">
+                          <p className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                             <MapPin
                               className="size-3.5 shrink-0 text-gold-text"
                               aria-hidden="true"
                             />
-                            <span className="truncate font-mono tabular-nums">
+                            <span className="truncate">
                               {distanceFooterText}
                             </span>
-                          </span>
-                          <span className="shrink-0 text-xs font-medium text-primary">
-                            View Stays
-                          </span>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-border pt-3 text-xs font-semibold text-primary">
+                          <span>View hotel &amp; packages</span>
+                          <ArrowRight
+                            className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                            aria-hidden="true"
+                          />
                         </div>
                       </div>
                     </Link>

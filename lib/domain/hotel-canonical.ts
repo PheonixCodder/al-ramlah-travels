@@ -3,6 +3,9 @@
  * and safe Google Maps URL validation (`Spec 0046`).
  */
 
+import { normalizeRouteSlug } from "@/lib/seo/slugs"
+import { formatHotelDisplayName as formatDisplayHotelName } from "@/lib/umrah/display-formatters"
+
 export type HaramainCity = "makkah" | "madinah"
 
 export const HARAM_COORDINATES: Readonly<
@@ -620,6 +623,13 @@ const PLACEHOLDER_STOCK_PHOTO_HOSTS = new Set([
   "source.unsplash.com",
 ])
 
+const MAX_HOTEL_PHOTO_URL_LEN = 2048
+
+const NON_PROPERTY_BRAND_PATH_RE =
+  /^\/(?:brand\/|airlines\/|logo|icon|apple-icon|opengraph-image)/i
+
+const OG_SHARE_URL_RE = /og-share/i
+
 export function isPlaceholderStockHotelPhotoUrl(
   raw: string | null | undefined
 ): boolean {
@@ -639,20 +649,86 @@ export function sanitizeSafeHotelPhotoUrl(
 ): string | null {
   if (typeof raw !== "string") return null
   const trimmed = raw.trim()
-  if (!trimmed) return null
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+  if (!trimmed || trimmed.length > MAX_HOTEL_PHOTO_URL_LEN) return null
+  if (OG_SHARE_URL_RE.test(trimmed)) return null
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    !trimmed.startsWith("/\\")
+  ) {
+    if (NON_PROPERTY_BRAND_PATH_RE.test(trimmed)) {
+      return null
+    }
     return trimmed
   }
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol !== "https:") return null
-    if (PLACEHOLDER_STOCK_PHOTO_HOSTS.has(parsed.hostname.toLowerCase())) {
+    const host = parsed.hostname.toLowerCase()
+    if (PLACEHOLDER_STOCK_PHOTO_HOSTS.has(host)) {
+      return null
+    }
+    if (
+      (host === "alramlahtravels.com" ||
+        host === "www.alramlahtravels.com") &&
+      NON_PROPERTY_BRAND_PATH_RE.test(parsed.pathname)
+    ) {
       return null
     }
     return trimmed
   } catch {
     return null
   }
+}
+
+/**
+ * Formats a hotel distance label relative to its sacred mosque without duplicating
+ * prepositions or mosque references already present in the raw label.
+ */
+export function formatHotelDistanceFromMosque(
+  distanceText: string | null | undefined,
+  mosqueName: string
+): string {
+  const clean = (distanceText ?? "").trim().replace(/\s+/g, " ")
+  const mosque = mosqueName.trim()
+  if (!clean) return mosque ? `near ${mosque}` : ""
+  if (!mosque) return clean
+  const lower = clean.toLowerCase()
+  const lowerMosque = mosque.toLowerCase()
+  if (
+    lower.includes(lowerMosque) ||
+    /\b(from|to)\s+(masjid|al[- ]?haram|haram|al[- ]?nabawi|nabawi|the\s+haram)\b/i.test(
+      clean
+    ) ||
+    /\b(haram|nabawi)\b/i.test(clean)
+  ) {
+    return clean
+  }
+  return `${clean} from ${mosque}`
+}
+
+/**
+ * Normalizes a hotel display name into its canonical URL spoke slug.
+ * Isomorphic helper safe for both React Server Components and Client Components.
+ */
+export function slugifyHotelName(name: string): string {
+  const formatted = formatDisplayHotelName(name)
+  return (
+    normalizeRouteSlug(formatted, 100) ||
+    normalizeRouteSlug(name, 100) ||
+    "haramain-hotel"
+  )
+}
+
+/**
+ * Builds the canonical verified `/hotels/{city}/{hotelSlug}` path for a hotel.
+ * Isomorphic helper safe for both React Server Components and Client Components.
+ */
+export function buildHotelDetailPath(
+  city: HaramainCity,
+  hotelName: string
+): string {
+  return `/hotels/${city}/${slugifyHotelName(hotelName)}`
 }
 
 /**

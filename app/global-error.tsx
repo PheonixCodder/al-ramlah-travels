@@ -31,8 +31,8 @@ export default function GlobalError({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#FAF6EE",
-          color: "#0A3622",
+          backgroundColor: "#FAF9F6",
+          color: "#0A2433",
           fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
           padding: "24px",
         }}
@@ -43,11 +43,11 @@ export default function GlobalError({
             maxWidth: "480px",
             width: "100%",
             backgroundColor: "#FFFFFF",
-            border: "1px solid #DDD3BC",
+            border: "1px solid #E1E6EA",
             borderRadius: "16px",
             padding: "32px",
             textAlign: "center",
-            boxShadow: "0 10px 30px rgba(10, 54, 34, 0.08)",
+            boxShadow: "0 10px 30px rgba(10, 36, 51, 0.08)",
           }}
         >
           <p
@@ -57,7 +57,7 @@ export default function GlobalError({
               fontWeight: 700,
               letterSpacing: "0.14em",
               textTransform: "uppercase",
-              color: "#775700",
+              color: "#8A6420",
             }}
           >
             Al Ramlah Travels
@@ -67,7 +67,7 @@ export default function GlobalError({
               margin: "0 0 12px 0",
               fontSize: "24px",
               fontWeight: 700,
-              color: "#0A3622",
+              color: "#0A2433",
             }}
           >
             System Recovery Required
@@ -77,7 +77,7 @@ export default function GlobalError({
               margin: "0 0 20px 0",
               fontSize: "14px",
               lineHeight: 1.6,
-              color: "#44534B",
+              color: "#3D4E5A",
             }}
           >
             An unexpected application error interrupted this view. Please reload
@@ -89,7 +89,7 @@ export default function GlobalError({
                 margin: "0 0 20px 0",
                 fontSize: "12px",
                 fontFamily: "monospace",
-                color: "#44534B",
+                color: "#3D4E5A",
               }}
             >
               Incident ID: {error.digest}
@@ -107,7 +107,7 @@ export default function GlobalError({
               type="button"
               onClick={() => reset()}
               style={{
-                backgroundColor: "#0A3622",
+                backgroundColor: "#0A2433",
                 color: "#FFFFFF",
                 border: "none",
                 borderRadius: "8px",
@@ -122,9 +122,9 @@ export default function GlobalError({
             <Link
               href="/"
               style={{
-                backgroundColor: "#FAF6EE",
-                color: "#0A3622",
-                border: "1px solid #C5A059",
+                backgroundColor: "#FAF9F6",
+                color: "#0A2433",
+                border: "1px solid #D4B06A",
                 borderRadius: "8px",
                 padding: "10px 18px",
                 fontSize: "14px",

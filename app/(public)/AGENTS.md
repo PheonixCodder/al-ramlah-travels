@@ -10,7 +10,7 @@ Public pilgrim-facing Hub-and-Spoke pages (`20` indexable route patterns covered
 |---|---|
 | [layout.tsx](./layout.tsx) | Public shell, `<PublicMotionProvider>`, `<UtmTracker />` (`<Suspense>`), header/footer, WhatsApp FAB |
 | [page.tsx](./page.tsx) | `/` hub (`revalidate = 300`), builder showcase, status tracker |
-| [public-page-hero.tsx](../../components/public/public-page-hero.tsx) | Shared editorial `PublicPageHero` (`persuade-emerald`, `persuade-ivory`, `read`) |
+| [public-page-hero.tsx](../../components/public/public-page-hero.tsx) | Shared editorial `PublicPageHero` (`persuade-petrol`, `persuade-ivory`, `read`) |
 | [umrah-packages/from-city](./umrah-packages/from-%5Bcity%5D/page.tsx) | Locked Tier-1/diaspora gateway spokes (`lahore`, `karachi`, `islamabad`, etc.) + [slug/facet](./umrah-packages/%5Bslug%5D/%5Bfacet%5D/page.tsx) (`7-days`, `10-days`, `15-days`, `21-days`, `28-days`, rolling PKT months, `economy`..`5-star`) |
 | [umrah-packages/slug](./umrah-packages/%5Bslug%5D/page.tsx) | Package detail (active ephemeral `noindex, follow` + self-canonical + 5-level hub breadcrumbs; expired `308`) + [opengraph-image.tsx](./umrah-packages/%5Bslug%5D/opengraph-image.tsx) (`1200x630`) |
 | [hotels/city](./hotels/%5Bcity%5D/page.tsx) | Makkah & Madinah hotel guides (`dynamicParams = false`, Google Maps pill) + [hotels/city/hotelSlug](./hotels/%5Bcity%5D/%5BhotelSlug%5D/page.tsx) verified hotel spokes (`isVerified`-only + [hotel-gallery-lightbox.tsx](../../components/public/hotel-gallery-lightbox.tsx)) |

@@ -23,7 +23,7 @@ export interface OgCardOptions {
 
 /**
  * Shared Haramain luxury `1200×630` Open Graph card renderer (`SEO-010`).
- * Palette: Deep Haramain Emerald (`#0A3622`), Metallic Gold (`#C5A059`), Warm Ivory (`#FAF7F0`).
+ * Palette: Royal Midnight Petrol Teal (`#0A2433` / `#11374B` / `#071A26`), Brushed Champagne Gold (`#D4B06A`), Warm Canvas (`#FAF9F6`).
  */
 export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
   const eyebrow = (options.eyebrow || BRAND_TAGLINE).trim().slice(0, 72)
@@ -56,12 +56,12 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#0A3622",
+          backgroundColor: "#0A2433",
           backgroundImage:
-            "radial-gradient(circle at 88% 16%, rgba(197, 160, 89, 0.22) 0%, rgba(10, 54, 34, 0) 54%), linear-gradient(135deg, #0A3622 0%, #0F5132 58%, #072719 100%)",
+            "radial-gradient(circle at 88% 16%, rgba(212, 176, 106, 0.22) 0%, rgba(10, 36, 51, 0) 54%), linear-gradient(135deg, #0A2433 0%, #11374B 58%, #071A26 100%)",
           padding: "44px 52px",
           fontFamily: "Georgia, serif",
-          color: "#FAF7F0",
+          color: "#FAF9F6",
           position: "relative",
         }}
       >
@@ -72,10 +72,10 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
             justifyContent: "space-between",
             width: "100%",
             height: "100%",
-            border: "2px solid rgba(197, 160, 89, 0.55)",
+            border: "2px solid rgba(212, 176, 106, 0.55)",
             borderRadius: "20px",
             padding: "36px 44px",
-            backgroundColor: "rgba(7, 39, 25, 0.42)",
+            backgroundColor: "rgba(7, 26, 38, 0.42)",
           }}
         >
           {/* Top Brand Bar */}
@@ -99,12 +99,12 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
                   width: "44px",
                   height: "44px",
                   borderRadius: "10px",
-                  border: "1.5px solid #C5A059",
-                  backgroundColor: "rgba(197, 160, 89, 0.16)",
+                  border: "1.5px solid #D4B06A",
+                  backgroundColor: "rgba(212, 176, 106, 0.16)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  color: "#C5A059",
+                  color: "#D4B06A",
                   fontSize: "22px",
                   fontWeight: 700,
                 }}
@@ -121,7 +121,7 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
                   style={{
                     fontSize: "22px",
                     fontWeight: 700,
-                    color: "#FAF7F0",
+                    color: "#FAF9F6",
                     letterSpacing: "0.04em",
                   }}
                 >
@@ -130,7 +130,7 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
                 <span
                   style={{
                     fontSize: "13px",
-                    color: "#C5A059",
+                    color: "#D4B06A",
                     letterSpacing: "0.14em",
                     textTransform: "uppercase",
                   }}
@@ -146,9 +146,9 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
                 alignItems: "center",
                 padding: "8px 18px",
                 borderRadius: "999px",
-                border: "1px solid rgba(197, 160, 89, 0.5)",
-                backgroundColor: "rgba(250, 247, 240, 0.08)",
-                color: "#FAF7F0",
+                border: "1px solid rgba(212, 176, 106, 0.5)",
+                backgroundColor: "rgba(250, 249, 246, 0.08)",
+                color: "#FAF9F6",
                 fontSize: "15px",
                 letterSpacing: "0.04em",
               }}
@@ -171,7 +171,7 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
                 fontSize: title.length > 62 ? "44px" : "52px",
                 fontWeight: 700,
                 lineHeight: 1.14,
-                color: "#FAF7F0",
+                color: "#FAF9F6",
               }}
             >
               {title}
@@ -180,7 +180,7 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
               style={{
                 fontSize: "22px",
                 lineHeight: 1.42,
-                color: "rgba(250, 247, 240, 0.86)",
+                color: "rgba(250, 249, 246, 0.86)",
                 fontFamily: "sans-serif",
               }}
             >
@@ -204,9 +204,9 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
                       alignItems: "center",
                       padding: "7px 16px",
                       borderRadius: "999px",
-                      backgroundColor: "rgba(197, 160, 89, 0.18)",
-                      border: "1px solid rgba(197, 160, 89, 0.6)",
-                      color: "#FAF7F0",
+                      backgroundColor: "rgba(212, 176, 106, 0.18)",
+                      border: "1px solid rgba(212, 176, 106, 0.6)",
+                      color: "#FAF9F6",
                       fontSize: "15px",
                       fontFamily: "sans-serif",
                     }}
@@ -224,15 +224,15 @@ export function renderLuxuryOgCard(options: OgCardOptions): ImageResponse {
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              borderTop: "1px solid rgba(197, 160, 89, 0.32)",
+              borderTop: "1px solid rgba(212, 176, 106, 0.32)",
               paddingTop: "18px",
               fontFamily: "sans-serif",
               fontSize: "16px",
-              color: "#C5A059",
+              color: "#D4B06A",
             }}
           >
             <span>{footerNote}</span>
-            <span style={{ color: "rgba(250, 247, 240, 0.82)" }}>
+            <span style={{ color: "rgba(250, 249, 246, 0.82)" }}>
               Makkah · Madinah · Jeddah
             </span>
           </div>

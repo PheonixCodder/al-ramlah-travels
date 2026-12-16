@@ -158,16 +158,16 @@ export const LIVE_RATE_CONFIRMATION_LABEL =
   "Live Rate — Confirmed upon submission" as const
 
 /**
- * Single Haramain luxury theme palette tokens (matched to `public/logo.jpg`).
+ * Single Haramain luxury theme palette tokens (matched to `public/brand/haramain-banner-bg.webp` & `public/logo-mark.png`).
  * Dark mode / theme switching is strictly disallowed across the platform.
  */
 export const BRAND_COLORS = {
-  emeraldDeep: "#0A3622",
-  emeraldAccent: "#0F5132",
-  warmIvory: "#FAF7F0",
-  alabasterSurface: "#F4EFE4",
-  metallicGold: "#C5A059",
-  accessibleGoldText: "#8A6914",
+  petrolDeep: "#0A2433",
+  petrolAccent: "#11374B",
+  warmCanvas: "#FAF9F6",
+  alabasterSurface: "#F3F5F6",
+  champagneGold: "#D4B06A",
+  accessibleGoldText: "#8A6420",
 } as const
 
 export const AL_RAMLAH_BRAND = {

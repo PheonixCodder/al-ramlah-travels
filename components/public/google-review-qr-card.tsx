@@ -76,7 +76,7 @@ export function GoogleReviewQrCard({
             <h2
               id="google-review-qr-heading"
               className={cn(
-                "font-display font-bold tracking-tight text-primary",
+                "font-heading font-bold tracking-tight text-primary",
                 isVoucher ? "text-lg sm:text-xl" : "text-xl sm:text-2xl"
               )}
             >

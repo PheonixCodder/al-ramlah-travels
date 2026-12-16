@@ -709,7 +709,7 @@ export default async function ApplicationVoucherPage({
                   height={qrSpec.viewBoxSize}
                   fill="#FFFFFF"
                 />
-                <path d={qrSpec.pathData} fill="#0A3622" />
+                <path d={qrSpec.pathData} fill="#0A2433" />
               </svg>
               <span className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-primary">
                 <ShieldCheck className="size-3 text-gold" aria-hidden="true" />

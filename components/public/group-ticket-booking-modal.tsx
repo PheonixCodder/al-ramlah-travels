@@ -510,7 +510,7 @@ export function GroupTicketBookingModal({
                 <CheckCircle2 className="size-8" aria-hidden="true" />
               </div>
               <div className="flex flex-col gap-1">
-                <DialogTitle className="font-display text-2xl font-bold text-primary">
+                <DialogTitle className="font-heading text-2xl font-bold text-primary">
                   Flight Seat Hold Logged
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
@@ -638,6 +638,8 @@ export function GroupTicketBookingModal({
                   href={finalWhatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="group_ticket_modal_confirmed"
+                  data-wa-city={ticket.originCode || undefined}
                   className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
                 >
                   <MessageCircle className="size-4" aria-hidden="true" />
@@ -698,7 +700,7 @@ export function GroupTicketBookingModal({
                   {ticket.isRoundTrip ? "Round-Trip Block" : "One-Way Block"}
                 </span>
               </div>
-              <DialogTitle className="font-display text-xl font-bold text-primary">
+              <DialogTitle className="font-heading text-xl font-bold text-primary">
                 Reserve Group Air Seats: {ticket.originCode} to{" "}
                 {ticket.destinationCode}
               </DialogTitle>

@@ -90,6 +90,10 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 74  | Spec 0050 · Ephemeral Flight Canonical Consolidation & Al Ramlah Local Authority Playbook (`RB-13`)                                                                                         | Slice 70   | done        |
 | 75  | Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair                                                                                                 | Slice 71   | done        |
 | 76  | Spec 0052 · Core Web Vitals (FCP/LCP/INP), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization                                                          | Slice 72   | done        |
+| 77  | Spec 0053 · Brand trust, accurate Haramain photos, calm WhatsApp restraint, and clean analytics                                                                                             | Slice 73   | in-progress |
+| 78  | Hotel detail pages, directory rows, and quick room quote drawer                                                                                                                             | Slice 74   | planned     |
+| 79  | Guided progressive custom Umrah builder wizard                                                                                                                                              | Slice 75   | planned     |
+| 80  | Package feeds, home hero, and editorial spoke cleanup                                                                                                                                       | Slice 76   | planned     |
 
 ## Foundations
 
@@ -1231,6 +1235,49 @@ spec [0052](docs/specs/0052-core-web-vitals-sin1-colocation-edge-isr-and-inp-har
   - [x] Milestone 4 (`2D`: Mobile `/` Hero CLS Height Reservations & RSC Payload Trim)
 - [x] Verify it: `/check verify Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization`
 - [x] Test it: `/test Core Web Vitals (FCP/LCP/INP), Singapore (sin1) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization` ([slice-72-cwv-isr-payload-and-inp-hardening.test.tsx](tests/unit/slice-72-cwv-isr-payload-and-inp-hardening.test.tsx))
+
+## Slice 73: Brand trust, accurate Haramain photos, calm WhatsApp restraint, and clean analytics
+
+### 77. Slice 73 · Spec 0053 · Brand trust, accurate Haramain photos, calm WhatsApp restraint, and clean analytics · in-progress · Beta
+
+Replace mismatched Makkah and Madinah photos with verified locally hosted WebP imagery, unify public headings on `Manrope` while keeping `Marcellus` at normal weight strictly on the `AL RAMLAH` wordmark, update every remaining off site template and design document from emerald to petrol teal, quiet WhatsApp buttons, track every WhatsApp click and missing page cleanly, exclude preview hosts from analytics, and raise the error tunnel size limit to 1 MB.
+**Done when:** Makkah and Madinah visuals show verified city accurate photos stored under `public/brand/`, zero legacy emerald values remain in active templates or brand docs, every public WhatsApp click and missing page logs once without preview host noise, the error tunnel accepts envelopes up to 1 MB, and automated and live checks pass.
+spec [0053](docs/specs/0053-brand-trust-haramain-photos-cta-restraint-and-telemetry.md) · code in `public/brand/`, `app/`, `components/`, `lib/`
+
+- [x] Design it (spec): `/architect brand trust and clean analytics` ([0053](docs/specs/0053-brand-trust-haramain-photos-cta-restraint-and-telemetry.md))
+- [x] Build it: `/develop brand trust and clean analytics`
+  - [x] Milestone 1 (`73A`: Verified Makkah, Madinah, and flights WebP assets plus hero slide and fallback cleanup)
+  - [x] Milestone 2 (`73B`: `Manrope` heading unification, wordmark lock, token drift fixes, and petrol teal off site and governance sync)
+  - [x] Milestone 3 (`73C`: Calm WhatsApp and CTA restraint, delegated click tracking, missing page event, host guard, and Sentry 1 MB tunnel)
+- [ ] Verify it: `/check verify brand trust and clean analytics`
+- [x] Test it: `/test brand trust and clean analytics` ([slice-73-brand-trust-and-telemetry.test.tsx](tests/unit/slice-73-brand-trust-and-telemetry.test.tsx))
+
+## Slice 74: Hotel detail pages, directory rows, and quick room quote drawer
+
+### 78. Slice 74 · Hotel detail pages, directory rows, and quick room quote drawer · planned · needs a decision · Beta
+
+Turn sparse hotel pages and directory listings into fast, honest decision screens with real PKR packages first, nearby priced alternatives when none match, direct hotel links from the home page and directory, tight rows when photos are missing, and a single step room rate drawer wired to the existing admin inquiries inbox.
+**Done when:** non property banners never appear as hotel photos, distance text never repeats the mosque name, each hotel page shows one flat header band with one Google Maps link and packages or nearby priced alternatives right below, the quick drawer saves leads into `/admin/desk?tab=inquiries` with zero database migrations, and mobile detector warnings drop to zero.
+
+- [ ] Design it (spec): `/architect hotel pages and quick room quote drawer`
+
+## Slice 75: Guided progressive custom Umrah builder wizard
+
+### 79. Slice 75 · Guided progressive custom Umrah builder wizard · planned · needs a decision · Beta
+
+Simplify `/custom-umrah` so families can pick one of four clear modes with optional services tucked behind one disclosure, see a flat scannable layout with no duplicate forward button or unchosen hotel and vehicle defaults, track direct submissions reliably, and keep a pinned compact summary bar on mobile while preserving every Haramain booking rule.
+**Done when:** step one fits comfortably without nested card stacks or skipped heading levels, internal wholesale wording and fake hotel fallback images are gone, unchosen hotels and vehicles stay empty until picked with clear review links, direct submissions emit analytics, and all booking rules and tests pass.
+
+- [ ] Design it (spec): `/architect guided custom umrah builder wizard`
+
+## Slice 76: Package feeds, home hero, and editorial spoke cleanup
+
+### 80. Slice 76 · Package feeds, home hero, and editorial spoke cleanup · planned · needs a decision
+
+Trim leftover friction across `/group-tickets`, `/umrah-packages`, `/`, and editorial guide and contact pages by tightening flight corridors, fixing seat wording, collapsing secondary sidebar filters, lifting tiny public text to at least 12px, fixing mobile home tabs, clarifying facet snapshots, and removing duplicated guide and policy sections.
+**Done when:** `/group-tickets` shows one corridor row, a visible main heading, and correct singular seat wording, `/umrah-packages` keeps core filters visible with cleaner cards and readable labels, home tabs fit on narrow phones, duplicated guide and Visa Bio blocks are removed, and the contact form includes a WhatsApp same as phone toggle.
+
+- [ ] Design it (spec): `/architect package feeds and editorial cleanup`
 
 ## Deferred
 

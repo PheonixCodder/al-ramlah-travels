@@ -71,6 +71,20 @@ export type PublicFunnelEventMap = {
     application_status?: string | null
     source?: string | null
   }
+  not_found_viewed: {
+    pathname: string
+    has_referrer: boolean
+  }
+  hotel_quote_drawer_opened: {
+    hotel_slug: string
+    city: string
+  }
+  hotel_quote_submitted: {
+    hotel_slug: string
+    city: string
+    nights: number
+    travellers: number
+  }
 }
 
 export type PublicFunnelEventName = keyof PublicFunnelEventMap

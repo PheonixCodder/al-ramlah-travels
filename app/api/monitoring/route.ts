@@ -7,10 +7,10 @@ import { enforceRateLimit, extractClientIp, hashIp } from "@/lib/rate-limit"
  *
  * Keeps browser crash reports strictly on `'self'` under `proxy.ts`'s Content-Security-Policy
  * (`connect-src 'self'`), resists ad-blockers, and rejects envelopes targeting foreign Sentry
- * DSNs or exceeding `256 KB` so the tunnel can never be abused as an open relay.
+ * DSNs or exceeding `1 MB` so the tunnel can never be abused as an open relay.
  */
 
-export const MAX_SENTRY_ENVELOPE_BYTES = 256 * 1024
+export const MAX_SENTRY_ENVELOPE_BYTES = 1024 * 1024
 
 function resolveAllowedSentryDsn(
   env: NodeJS.ProcessEnv = process.env
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       contentLength > MAX_SENTRY_ENVELOPE_BYTES
     ) {
       return NextResponse.json(
-        { error: "Sentry envelope exceeds maximum allowed size (256 KB)." },
+        { error: "Sentry envelope exceeds maximum allowed size (1 MB)." },
         { status: 413 }
       )
     }
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
   if (rawBody.byteLength > MAX_SENTRY_ENVELOPE_BYTES) {
     return NextResponse.json(
-      { error: "Sentry envelope exceeds maximum allowed size (256 KB)." },
+      { error: "Sentry envelope exceeds maximum allowed size (1 MB)." },
       { status: 413 }
     )
   }

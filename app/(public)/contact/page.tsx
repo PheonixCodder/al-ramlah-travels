@@ -133,7 +133,7 @@ export default async function ContactPage() {
           />
 
           <header className="flex flex-col gap-2">
-            <h1 className="font-display text-3xl font-bold tracking-tight text-primary sm:text-4xl">
+            <h1 className="font-heading text-3xl font-bold tracking-tight text-primary sm:text-4xl">
               Contact Lahore Cantt Desk
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -183,6 +183,7 @@ export default async function ContactPage() {
                   href={primaryWaHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="contact_page_primary"
                   className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                 >
                   <MessageCircle
@@ -344,7 +345,7 @@ export default async function ContactPage() {
                 className="mt-1 size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
-              <h2 className="font-display text-xl font-bold tracking-tight text-primary sm:text-2xl">
+              <h2 className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl">
                 Directions from LHE Airport &amp; Ring Road
               </h2>
             </div>

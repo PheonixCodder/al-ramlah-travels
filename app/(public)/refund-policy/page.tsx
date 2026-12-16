@@ -107,7 +107,7 @@ export default async function RefundPolicyPage() {
           id="request-refund"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             1. How to Request a Refund &amp; Authorized Requester Rule
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -139,7 +139,7 @@ export default async function RefundPolicyPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               2. Saudi Umrah &amp; Hajj Visa Fees (Strictly Non-Refundable
               Post-Transmission)
             </h2>
@@ -165,7 +165,7 @@ export default async function RefundPolicyPage() {
           id="airline-tickets"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             3. Airline Tickets, No-Shows, Airline Cancellations &amp; Duplicate
             Payment Protection
           </h2>
@@ -228,7 +228,7 @@ export default async function RefundPolicyPage() {
           id="cancellation-schedule"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             4. Haramain Hotels &amp; Ground Services Refund Windows
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -366,7 +366,7 @@ export default async function RefundPolicyPage() {
           id="hajj-force-majeure"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             5. Hajj 2027 Pre-Registration &amp; Regulatory Force Majeure
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -389,7 +389,7 @@ export default async function RefundPolicyPage() {
           id="settlement-timeline"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             6. PKR Refund Disbursement Method &amp; 7-Working-Day SLA
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -427,7 +427,7 @@ export default async function RefundPolicyPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               7. Governing Law &amp; Exclusive Lahore Jurisdiction
             </h2>
           </div>
@@ -519,6 +519,7 @@ export default async function RefundPolicyPage() {
                 href={waSupportHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="refund_policy_legal"
                 className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
               >
                 Message Refunds Desk

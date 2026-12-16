@@ -218,8 +218,8 @@ export function LocalAuthorityKitCard({
     body {
       margin: 0;
       padding: 24px;
-      background: #FAF7F0;
-      color: #0A3622;
+      background: #FAF9F6;
+      color: #0A2433;
       font-family: Georgia, "Times New Roman", serif;
       display: flex;
       justify-content: center;
@@ -229,7 +229,7 @@ export function LocalAuthorityKitCard({
     .placard {
       width: 100%;
       max-width: 540px;
-      border: 2px solid #C5A059;
+      border: 2px solid #D4B06A;
       border-radius: 18px;
       background: #FFFFFF;
       padding: 32px 28px;
@@ -237,26 +237,26 @@ export function LocalAuthorityKitCard({
     }
     .bismillah {
       font-size: 22px;
-      color: #7A5C1E;
+      color: #8A6420;
       margin: 0 0 10px 0;
     }
     .brand {
       font-size: 26px;
       font-weight: 700;
       margin: 0 0 6px 0;
-      color: #0A3622;
+      color: #0A2433;
     }
     .arabic-dua {
       font-size: 18px;
-      color: #7A5C1E;
+      color: #8A6420;
       margin: 0 0 18px 0;
     }
     .qr-box {
       display: inline-block;
       padding: 16px;
       border-radius: 14px;
-      border: 1.5px solid #C5A059;
-      background: #FAF7F0;
+      border: 1.5px solid #D4B06A;
+      background: #FAF9F6;
       margin: 8px 0 18px 0;
     }
     .qr-box svg {
@@ -268,22 +268,22 @@ export function LocalAuthorityKitCard({
       font-size: 18px;
       font-weight: 700;
       margin: 0 0 8px 0;
-      color: #0A3622;
+      color: #0A2433;
     }
     .copy {
       font-family: system-ui, -apple-system, sans-serif;
       font-size: 13px;
       line-height: 1.55;
-      color: #2B4236;
+      color: #3D4E5A;
       margin: 0 auto 18px auto;
       max-width: 420px;
     }
     .footer {
-      border-top: 1px solid #E5DFCF;
+      border-top: 1px solid #E1E6EA;
       padding-top: 12px;
       font-family: system-ui, -apple-system, sans-serif;
       font-size: 12px;
-      color: #4A5D52;
+      color: #4E606E;
       line-height: 1.5;
     }
   </style>

@@ -811,6 +811,8 @@ export function UmrahPackagesExplorer({
                 href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="umrah_explorer_empty_state"
+                data-wa-city={lockedGateway?.airportCode ?? undefined}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-5 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />

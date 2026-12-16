@@ -282,7 +282,7 @@ export function ContactSection({
         <FormHeadingTag
           id={isFormOnly ? "contact-form-heading" : undefined}
           className={cn(
-            "font-display text-xl font-bold tracking-tight sm:text-2xl",
+            "font-heading text-xl font-bold tracking-tight sm:text-2xl",
             isFormOnly ? "text-primary" : "text-foreground"
           )}
         >
@@ -542,7 +542,7 @@ export function ContactSection({
           <div className="flex max-w-2xl flex-col gap-2">
             <h2
               id="home-contact-heading"
-              className="font-display text-2xl font-bold tracking-tight text-balance text-primary sm:text-3xl lg:text-4xl"
+              className="font-heading text-2xl font-bold tracking-tight text-balance text-primary sm:text-3xl lg:text-4xl"
             >
               Connect with Our Lahore Cantt Travel Directors
             </h2>
@@ -568,7 +568,7 @@ export function ContactSection({
           <div className="flex min-w-0 flex-col justify-between gap-6 rounded-2xl bg-primary p-6 text-primary-foreground shadow-xs sm:p-8 lg:col-span-5">
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-1">
-                <h3 className="font-display text-xl font-bold text-primary-foreground sm:text-2xl">
+                <h3 className="font-heading text-xl font-bold text-primary-foreground sm:text-2xl">
                   Executive Agency Headquarters
                 </h3>
                 <p className="text-xs text-primary-foreground/80 sm:text-sm">
@@ -617,6 +617,7 @@ export function ContactSection({
                         href={primaryWaHref}
                         target="_blank"
                         rel="noopener noreferrer"
+                        data-wa-surface="home_contact_hq"
                         className="inline-flex min-h-6 items-center gap-1.5 font-medium text-gold underline decoration-gold/50 underline-offset-4 transition-colors hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
                       >
                         <span>WhatsApp</span>

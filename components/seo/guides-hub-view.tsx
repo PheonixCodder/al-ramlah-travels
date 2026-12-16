@@ -283,7 +283,7 @@ export function GuidesHubView({
           <div className="mb-6 flex max-w-3xl flex-col gap-1.5">
             <h2
               id="featured-guides-heading"
-              className="font-display text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
+              className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
             >
               Essential Starting Guides for Lahore &amp; Pakistan Pilgrims
             </h2>
@@ -303,7 +303,7 @@ export function GuidesHubView({
                   className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-gold-border/75 bg-card p-6 shadow-2xs"
                 >
                   <div className="flex flex-col gap-3">
-                    <h3 className="font-display text-xl leading-snug font-bold tracking-[-0.015em] text-primary">
+                    <h3 className="font-heading text-xl leading-snug font-bold tracking-[-0.015em] text-primary">
                       <Link
                         href={`/guides/${guide.slug}`}
                         className="rounded-sm transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
@@ -381,7 +381,7 @@ export function GuidesHubView({
                   <div className="flex max-w-3xl flex-col gap-1.5">
                     <h2
                       id={`cat-heading-${catKey}`}
-                      className="font-display text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
+                      className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
                     >
                       {meta.label}
                     </h2>
@@ -477,7 +477,7 @@ export function GuidesHubView({
           <div className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-2xs sm:p-8">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
               <div className="flex flex-col gap-1.5">
-                <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
+                <h2 className="font-heading text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
                   Askari 10 Lahore Cantt Pilgrim Concierge
                 </h2>
                 <p className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold text-gold-text sm:text-sm">
@@ -524,6 +524,7 @@ export function GuidesHubView({
                   href={waHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="guides_hub_desk"
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   <MessageCircle

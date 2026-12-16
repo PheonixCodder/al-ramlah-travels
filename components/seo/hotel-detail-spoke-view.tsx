@@ -10,7 +10,6 @@ import {
   Footprints,
   HelpCircle,
   MapPin,
-  MessageCircle,
   Phone,
   ShieldCheck,
   Star,
@@ -19,7 +18,7 @@ import {
 import { ArabicText } from "@/components/public/arabic-text"
 import { HotelGalleryLightbox } from "@/components/public/hotel-gallery-lightbox"
 import { PublicPageHero } from "@/components/public/public-page-hero"
-import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { formatPkr } from "@/components/public/public-utils"
 import {
   formatMealPlansSummary,
   formatRoomTypesSummary,
@@ -148,10 +147,6 @@ export function HotelDetailSpokeView({
   const secondaryPhone =
     companyInfo?.secondaryPhone ?? DEFAULT_COMPANY_INFO.secondaryPhone
   const customBuilderHref = `/custom-umrah?preset=hotels_only&hotelId=${encodeURIComponent(hotel.id)}`
-  const whatsappHref = toWaMeUrl(
-    primaryWhatsapp,
-    `Assalam-o-Alaikum Al Ramlah Travels, please confirm Live Rate availability for ${displayName} (${cityLabel}) for our Umrah dates.`
-  )
 
   const hotelJsonLd = buildHotelJsonLd(data)
   const faqJsonLd = buildFaqPageJsonLd(data.faqs)
@@ -195,18 +190,6 @@ export function HotelDetailSpokeView({
               <span>Request Live Room Quote</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold-border bg-card px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
-            >
-              <MessageCircle
-                className="size-4 shrink-0 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>WhatsApp {cityLabel} Hotel Desk</span>
-            </a>
             {safeMapsUrl ? (
               <a
                 href={safeMapsUrl}

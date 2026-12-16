@@ -25,8 +25,8 @@ describe("Slice 62 (Spec 0042): Post-Trip Google Review Engine & Local Authority
     // covers: Spec 0042 AC-1
     const svg = await generateGoogleReviewQrSvg()
     expect(svg).toContain("<svg")
-    expect(svg).toContain("#0A3622")
-    expect(svg).toContain("#FAF7F0")
+    expect(svg).toContain("#0A2433")
+    expect(svg).toContain("#FAF9F6")
     expect(svg).not.toMatch(/<img|<script|https:\/\/(?!www\.w3\.org)/i)
     expect(GOOGLE_REVIEW_AUDIT_ACTION).toBe("application.google_review_requested")
   })

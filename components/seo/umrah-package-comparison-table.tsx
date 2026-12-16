@@ -145,7 +145,7 @@ export function UmrahPackageComparisonTable({
                               ? "nofollow"
                               : undefined
                           }
-                          className="inline-flex min-h-6 items-center rounded-sm font-display text-sm font-bold text-primary transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-base"
+                          className="inline-flex min-h-6 items-center rounded-sm font-heading text-sm font-bold text-primary transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-base"
                         >
                           {pkg.title}
                         </Link>

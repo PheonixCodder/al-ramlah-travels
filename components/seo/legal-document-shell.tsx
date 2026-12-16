@@ -102,7 +102,7 @@ export function LegalDocumentShell({
           </nav>
 
           <header className="flex flex-col gap-2">
-            <h1 className="min-w-0 font-display text-3xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-4xl">
+            <h1 className="min-w-0 font-heading text-3xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-4xl">
               {title}
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">

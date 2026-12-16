@@ -167,6 +167,8 @@ export function PublicHeader({
   }, [pathname])
 
   const isHome = pathname === "/"
+  const isOnCustomBuilder =
+    pathname === "/custom-umrah" || Boolean(pathname?.startsWith("/custom-umrah/"))
   const isExploreActive =
     Boolean(pathname) &&
     (pathname!.startsWith("/hotels/") ||
@@ -234,7 +236,7 @@ export function PublicHeader({
             className="h-12 w-auto shrink-0 object-contain sm:h-13"
           />
           <div className="brand-wordmark flex min-w-0 flex-col items-start gap-1">
-            <span className="wordmark font-display text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none">
+            <span className="wordmark font-display font-normal text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none">
               AL RAMLAH
             </span>
             <span className="wordmark text-xs leading-none font-semibold tracking-[0.22em] whitespace-nowrap text-gold uppercase">
@@ -361,6 +363,7 @@ export function PublicHeader({
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
+            data-wa-surface="header_desktop"
             aria-label="Message Al Ramlah Travels on WhatsApp"
             title="WhatsApp 24/7 Pilgrim Desk"
             className="hidden size-9 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/10 hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none sm:inline-flex"
@@ -368,14 +371,16 @@ export function PublicHeader({
             <MessageCircle className="size-4" aria-hidden="true" />
           </a>
 
-          <Button
-            render={<Link href="/custom-umrah" />}
-            nativeButton={false}
-            className="hidden min-h-10 gap-1.5 rounded-xl bg-gold px-4 text-[13px] font-semibold whitespace-nowrap text-gold-foreground shadow-sm hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:inline-flex"
-          >
-            <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>Plan Custom Umrah</span>
-          </Button>
+          {!isOnCustomBuilder ? (
+            <Button
+              render={<Link href="/custom-umrah" />}
+              nativeButton={false}
+              className="hidden min-h-10 gap-1.5 rounded-xl bg-gold px-4 text-[13px] font-semibold whitespace-nowrap text-gold-foreground shadow-sm hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:translate-y-px disabled:pointer-events-none disabled:opacity-50 sm:inline-flex"
+            >
+              <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Plan Custom Umrah</span>
+            </Button>
+          ) : null}
 
           {/* Mobile / Tablet Navigation Drawer */}
           <div className="xl:hidden">
@@ -520,15 +525,17 @@ export function PublicHeader({
 
                 {/* Drawer Footer Concierge */}
                 <div className="flex flex-col gap-3 border-t border-border px-5 pt-5 pb-6">
-                  <Button
-                    render={<Link href="/custom-umrah" />}
-                    nativeButton={false}
-                    onClick={() => setMobileOpen(false)}
-                    className="min-h-11 w-full justify-center gap-2 rounded-xl bg-gold font-semibold whitespace-nowrap text-gold-foreground hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50"
-                  >
-                    <Sparkles className="size-4" aria-hidden="true" />
-                    <span>Plan Custom Umrah</span>
-                  </Button>
+                  {!isOnCustomBuilder ? (
+                    <Button
+                      render={<Link href="/custom-umrah" />}
+                      nativeButton={false}
+                      onClick={() => setMobileOpen(false)}
+                      className="min-h-11 w-full justify-center gap-2 rounded-xl bg-gold font-semibold whitespace-nowrap text-gold-foreground hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      <Sparkles className="size-4" aria-hidden="true" />
+                      <span>Plan Custom Umrah</span>
+                    </Button>
+                  ) : null}
 
                   <div className="grid grid-cols-2 gap-2">
                     <a
@@ -546,6 +553,7 @@ export function PublicHeader({
                       href={waHref}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-wa-surface="header_mobile_drawer"
                       className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border px-2.5 py-2 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
                     >
                       <MessageCircle

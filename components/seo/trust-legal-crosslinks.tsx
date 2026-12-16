@@ -45,7 +45,7 @@ export function TrustLegalCrosslinks({
       className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8"
     >
       <div className="flex flex-col gap-3">
-        <h2 className="font-display text-lg font-bold tracking-tight text-balance text-primary">
+        <h2 className="font-heading text-lg font-bold tracking-tight text-balance text-primary">
           Official Legal &amp; Compliance Documents
         </h2>
         <nav

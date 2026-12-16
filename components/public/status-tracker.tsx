@@ -1628,6 +1628,7 @@ export function StatusTracker({
                             )}
                             target="_blank"
                             rel="noopener noreferrer"
+                            data-wa-surface="status_tracker_deposit_receipt"
                             className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                           >
                             <MessageCircle
@@ -1786,6 +1787,7 @@ export function StatusTracker({
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-wa-surface="status_tracker_concierge"
                       className="flex min-h-9 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                     >
                       <MessageCircle

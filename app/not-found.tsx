@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button"
 import { PublicHeader } from "@/components/layout/public-header"
 import { PublicFooter } from "@/components/layout/public-footer"
 import { WhatsAppFab } from "@/components/layout/whatsapp-fab"
+import { NotFoundTracker } from "@/components/providers/not-found-tracker"
+import { PostHogPublicProvider } from "@/components/providers/posthog-provider"
 import { getCachedCompanyInfo } from "@/lib/company-info"
 import { toWaMeUrl } from "@/components/public/public-utils"
 
@@ -78,6 +80,8 @@ export default async function RootNotFoundPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <PostHogPublicProvider />
+      <NotFoundTracker />
       <PublicHeader
         agencyPhone={info.primaryWhatsapp}
         secondaryPhone={info.secondaryPhone}
@@ -98,7 +102,7 @@ export default async function RootNotFoundPage() {
             <p className="font-mono text-xs font-semibold tracking-widest text-gold-text uppercase tabular-nums">
               404 · Page Not Found
             </p>
-            <h1 className="font-display text-2xl font-bold text-foreground sm:text-3xl">
+            <h1 className="font-heading text-2xl font-bold text-foreground sm:text-3xl">
               This destination could not be found
             </h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -140,7 +144,7 @@ export default async function RootNotFoundPage() {
               className="min-h-10 bg-primary text-primary-foreground hover:bg-primary/90"
             >
               <Home className="size-4" />
-              <span>Return to Custom Journey Planner</span>
+              <span>Return to Homepage</span>
             </Button>
 
             <Button
@@ -151,11 +155,12 @@ export default async function RootNotFoundPage() {
                   href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="not_found"
                 />
               }
               className="min-h-10"
             >
-              <MessageCircle className="size-4 text-emerald-600" />
+              <MessageCircle className="size-4 text-primary" />
               <span>WhatsApp Lahore Desk</span>
             </Button>
           </div>

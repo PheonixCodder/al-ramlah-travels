@@ -6,7 +6,6 @@ import {
   Calendar,
   Compass,
   HelpCircle,
-  MessageCircle,
   Phone,
   Plane,
   ShieldCheck,
@@ -15,7 +14,7 @@ import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
 import { PublicPageHero } from "@/components/public/public-page-hero"
-import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
+import { formatPkr } from "@/components/public/public-utils"
 import {
   ResponsiveDataCell,
   ResponsiveDataTable,
@@ -114,8 +113,6 @@ export function UmrahFacetSpokeView({
 }: UmrahFacetSpokeViewProps): React.ReactElement {
   const { gateway, facet, stats } = data
   const customBuilderHref = `/custom-umrah?departureCity=${gateway.airportCode}&nights=${facet.plannerNights}`
-  const whatsappMessage = `Assalam-o-Alaikum Al Ramlah Travels, please share ${facet.label} Umrah packages and PKR room availability from ${gateway.cityName} (${gateway.airportCode}).`
-  const whatsappHref = toWaMeUrl(company.primaryWhatsapp, whatsappMessage)
   const primaryTelHref = toTelHref(company.primaryWhatsapp)
   const primaryPhoneDisplay = formatPkPhoneDisplay(company.primaryWhatsapp)
 
@@ -136,7 +133,7 @@ export function UmrahFacetSpokeView({
       {faqJsonLd ? <JsonLd data={faqJsonLd} /> : null}
 
       <PublicPageHero
-        variant="persuade-emerald"
+        variant="persuade-petrol"
         breadcrumbs={[
           { label: "Umrah Packages", href: "/umrah-packages" },
           {
@@ -157,7 +154,7 @@ export function UmrahFacetSpokeView({
                   : customBuilderHref
               }
               rel={stats.matchingFlightsCount > 0 ? undefined : "nofollow"}
-              className="hover:bg-gold-light inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
             >
               <span>
                 {stats.matchingFlightsCount > 0
@@ -174,18 +171,6 @@ export function UmrahFacetSpokeView({
               <Compass className="size-4 text-gold" aria-hidden="true" />
               <span>Custom {facet.plannerNights}N Quote</span>
             </Link>
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-sidebar-foreground transition-colors hover:border-gold hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
-            >
-              <MessageCircle
-                className="size-4 shrink-0 text-gold"
-                aria-hidden="true"
-              />
-              <span>WhatsApp {gateway.airportCode} Desk</span>
-            </a>
           </>
         }
         aside={

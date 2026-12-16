@@ -90,7 +90,7 @@ export function evaluatePostTripReviewEligibility(
 }
 
 /**
- * Generates a deterministic, zero-network Haramain Emerald (`#0A3622` on `#FAF7F0`)
+ * Generates a deterministic, zero-network Royal Midnight Petrol Teal (`#0A2433` on `#FAF9F6`)
  * SVG QR code pointing directly to Al Ramlah Travels' verified Google Maps Write-a-Review sheet.
  */
 export async function generateGoogleReviewQrSvg(
@@ -103,8 +103,8 @@ export async function generateGoogleReviewQrSvg(
     margin: 1,
     width: 192,
     color: {
-      dark: "#0A3622",
-      light: "#FAF7F0",
+      dark: "#0A2433",
+      light: "#FAF9F6",
     },
   })
 }

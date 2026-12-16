@@ -662,6 +662,7 @@ export function GuidesVisaSpokeView({
                   href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="visa_guide_desk"
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   <MessageCircle

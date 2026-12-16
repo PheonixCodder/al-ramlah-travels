@@ -230,18 +230,6 @@ export function Ramadan2027View({
               <span>Browse Packages</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold-border bg-card px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
-            >
-              <MessageCircle
-                className="size-4 shrink-0 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>WhatsApp Desk</span>
-            </a>
           </>
         }
         aside={
@@ -645,6 +633,7 @@ export function Ramadan2027View({
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="ramadan_empty_state"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />
@@ -886,6 +875,7 @@ export function Ramadan2027View({
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="ramadan_footer_cta"
                 className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-primary px-4 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none lg:self-auto"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />

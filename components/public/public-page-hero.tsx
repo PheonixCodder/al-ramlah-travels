@@ -7,7 +7,7 @@ import { ArabicText } from "@/components/public/arabic-text"
 import { cn } from "@/lib/utils"
 
 export interface PublicPageHeroProps {
-  variant?: "persuade-emerald" | "persuade-ivory" | "read"
+  variant?: "persuade-petrol" | "persuade-ivory" | "read"
   breadcrumbs: ReadonlyArray<BreadcrumbEntry>
   title: string
   description: React.ReactNode
@@ -31,14 +31,14 @@ export function PublicPageHero({
   aside,
   className,
 }: PublicPageHeroProps): React.ReactElement {
-  const isEmerald = variant === "persuade-emerald"
+  const isPetrol = variant === "persuade-petrol"
   const isPersuadeIvory = variant === "persuade-ivory"
 
   return (
     <header
       className={cn(
         "relative w-full overflow-hidden border-b",
-        isEmerald
+        isPetrol
           ? "border-sidebar-border bg-sidebar text-sidebar-foreground"
           : isPersuadeIvory
             ? "border-border bg-secondary/55 text-foreground"
@@ -46,7 +46,7 @@ export function PublicPageHero({
         className
       )}
     >
-      {isEmerald ? (
+      {isPetrol ? (
         <div
           aria-hidden="true"
           className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-55"
@@ -61,7 +61,7 @@ export function PublicPageHero({
       >
         <PublicBreadcrumbs
           items={breadcrumbs}
-          tone={isEmerald ? "dark" : "light"}
+          tone={isPetrol ? "dark" : "light"}
         />
 
         <div
@@ -80,13 +80,13 @@ export function PublicPageHero({
               <div
                 className={cn(
                   "inline-flex items-center self-start border-b pb-1",
-                  isEmerald ? "border-gold/45" : "border-gold-border"
+                  isPetrol ? "border-gold/45" : "border-gold-border"
                 )}
               >
                 <ArabicText
                   className={cn(
                     "text-base leading-snug font-semibold sm:text-lg",
-                    isEmerald ? "text-gold" : "text-primary"
+                    isPetrol ? "text-gold" : "text-primary"
                   )}
                 >
                   {arabicInvocation}
@@ -97,7 +97,7 @@ export function PublicPageHero({
             <h1
               className={cn(
                 "text-3xl font-bold tracking-[-0.025em] text-balance sm:text-4xl lg:text-[2.625rem] lg:leading-[1.14]",
-                isEmerald ? "text-white" : "text-primary"
+                isPetrol ? "text-white" : "text-primary"
               )}
             >
               {title}
@@ -106,7 +106,7 @@ export function PublicPageHero({
             <div
               className={cn(
                 "max-w-3xl text-sm leading-relaxed sm:text-base",
-                isEmerald
+                isPetrol
                   ? "text-sidebar-foreground/85"
                   : "text-muted-foreground"
               )}

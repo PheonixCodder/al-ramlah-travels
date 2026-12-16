@@ -21,6 +21,33 @@ export const ANALYTICS_EXCLUDED_PATH_PREFIXES = [
   "/uploads",
 ] as const
 
+export const ANALYTICS_ALLOWED_HOSTS = new Set([
+  "alramlahtravels.com",
+  "www.alramlahtravels.com",
+])
+
+/**
+ * Allows browser analytics only on canonical production hosts (blocking Vercel preview
+ * URLs like `*.vercel.app` and arbitrary clones unless `allowLocal` is explicitly enabled).
+ */
+export function isAnalyticsAllowedHost(
+  hostname: string | null | undefined,
+  allowLocal = false
+): boolean {
+  if (!hostname || typeof hostname !== "string") return false
+  const normalized = hostname.trim().toLowerCase().replace(/\.$/, "")
+  if (!normalized) return false
+  if (normalized.endsWith(".vercel.app")) return false
+  if (ANALYTICS_ALLOWED_HOSTS.has(normalized)) return true
+  if (
+    allowLocal &&
+    (normalized === "localhost" || normalized === "127.0.0.1")
+  ) {
+    return true
+  }
+  return false
+}
+
 const SENSITIVE_QUERY_KEYS = new Set([
   "token",
   "code",

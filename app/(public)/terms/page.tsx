@@ -111,7 +111,7 @@ export default async function TermsPage() {
           id="acceptance-and-scope"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             1. Acceptance of Terms &amp; Scope of Agency Services
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -132,7 +132,7 @@ export default async function TermsPage() {
           id="live-inventory-and-quotes"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             2. Live Inventory, Visa Tier Calculation, Quotations &amp;
             Error-Fare Right
           </h2>
@@ -186,7 +186,7 @@ export default async function TermsPage() {
           id="payments-and-settlement"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             3. Verified PKR Payments, Billing &amp; Voucher Release
           </h2>
           <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
@@ -222,7 +222,7 @@ export default async function TermsPage() {
           id="routing-and-capacity"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             4. Airport Routing, Bed &amp; Vehicle Capacity Rules
           </h2>
           <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
@@ -252,7 +252,7 @@ export default async function TermsPage() {
           id="travel-documents-and-border"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             5. Travel Documentation, MRP Name Accuracy &amp; Sovereign Border
             Discretion
           </h2>
@@ -273,7 +273,7 @@ export default async function TermsPage() {
           id="dossier-security"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             6. Dossier Reference &amp; Signed Link Security
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -296,7 +296,7 @@ export default async function TermsPage() {
           id="cancellations-and-hajj"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             7. Cancellations, Refunds, Chargebacks &amp; Indicative Hajj 2027
             Notice
           </h2>
@@ -345,7 +345,7 @@ export default async function TermsPage() {
           id="limitation-of-liability"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             8. Limitation of Liability (Intermediary &amp; Principal Suppliers)
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -371,7 +371,7 @@ export default async function TermsPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               9. Governing Law, Lahore Jurisdiction &amp; Official Contact
             </h2>
           </div>

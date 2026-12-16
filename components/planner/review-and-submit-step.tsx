@@ -332,7 +332,7 @@ export function ReviewAndSubmitStep() {
             <span className="text-xs font-semibold text-gold-text">
               Official Pilgrimage Dispatch
             </span>
-            <h2 className="mt-1 font-display text-2xl font-extrabold text-primary sm:text-3xl">
+            <h2 className="mt-1 font-heading text-2xl font-extrabold text-primary sm:text-3xl">
               Alhamdulillah! Inquiry Dispatched Successfully
             </h2>
             <p className="mt-2 max-w-lg text-xs leading-relaxed text-muted-foreground sm:text-sm">
@@ -401,6 +401,7 @@ export function ReviewAndSubmitStep() {
                       href={result.whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-wa-surface="custom_builder_submitted"
                     />
                   }
                   className="h-auto w-full rounded-xl bg-primary px-5 py-3.5 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-md shadow-primary/20 transition-colors hover:bg-primary-hover motion-reduce:transition-none sm:text-sm"

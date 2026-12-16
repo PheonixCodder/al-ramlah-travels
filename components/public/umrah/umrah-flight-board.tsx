@@ -494,6 +494,9 @@ const MobileFlightOptionCard = React.memo(function MobileFlightOptionCard({
             )}
             target="_blank"
             rel="noopener noreferrer"
+            data-wa-surface="flight_board_mobile_card"
+            data-wa-city={flight.gatewayCode || undefined}
+            data-wa-package={flight.slug}
             className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
           >
             <MessageCircle
@@ -1452,6 +1455,9 @@ function ExpandedFlightMatrixPanel({
                               )}
                               target="_blank"
                               rel="noopener noreferrer"
+                              data-wa-surface="flight_board_table_row"
+                              data-wa-city={flight.gatewayCode || undefined}
+                              data-wa-package={flight.slug}
                               className="inline-flex min-h-8 items-center rounded-lg border border-border bg-secondary px-2 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                             >
                               Inquire
@@ -3692,6 +3698,8 @@ export function UmrahFlightBoard({
                         href={waFallbackHref}
                         target="_blank"
                         rel="noopener noreferrer"
+                        data-wa-surface="flight_board_empty_state"
+                        data-wa-city={lockedGatewayCode ?? undefined}
                       />
                     }
                     className="min-h-10 border border-border px-4 text-xs font-semibold text-primary"
@@ -4999,6 +5007,9 @@ export function UmrahFlightOptionsMatrix({
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
+                          data-wa-surface="package_detail_matrix_row"
+                          data-wa-city={activeFlight.gatewayCode || undefined}
+                          data-wa-package={activeFlight.slug}
                           className="inline-flex min-h-9 items-center rounded-lg border border-border bg-secondary px-3 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                         >
                           WhatsApp

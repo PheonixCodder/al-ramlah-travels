@@ -122,7 +122,7 @@ export default async function AboutPage() {
             <ArabicText className="text-lg font-semibold text-gold-text">
               {BRAND_ARABIC_NAME}
             </ArabicText>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-primary sm:text-4xl">
+            <h1 className="font-heading text-3xl font-bold tracking-tight text-primary sm:text-4xl">
               About Al Ramlah Travels
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -145,7 +145,7 @@ export default async function AboutPage() {
             >
               <h2
                 id="lahore-cantt-heading"
-                className="font-display text-xl font-bold tracking-tight text-primary sm:text-2xl"
+                className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl"
               >
                 Why We Operate from Askari 10, Lahore Cantt
               </h2>
@@ -188,7 +188,7 @@ export default async function AboutPage() {
             >
               <h2
                 id="diaspora-coordination-heading"
-                className="font-display text-xl font-bold tracking-tight text-primary sm:text-2xl"
+                className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl"
               >
                 Synchronizing Pakistan &amp; Overseas Diaspora Families
               </h2>
@@ -232,6 +232,7 @@ export default async function AboutPage() {
                     href={waHref}
                     target="_blank"
                     rel="noopener noreferrer"
+                    data-wa-surface="about_page"
                     className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
                   >
                     {primaryDisplay}
@@ -335,7 +336,7 @@ export default async function AboutPage() {
           <div className="flex flex-col gap-1.5">
             <h2
               id="service-standards-heading"
-              className="font-display text-xl font-bold tracking-tight text-primary sm:text-2xl"
+              className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl"
             >
               Operational Service Standards &amp; Pricing Commitments
             </h2>

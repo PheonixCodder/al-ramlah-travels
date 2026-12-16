@@ -236,6 +236,7 @@ export function LeadCaptureDialog({
                       href={result.whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-wa-surface="custom_builder_modal_submitted"
                     />
                   }
                   className="h-auto w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover"

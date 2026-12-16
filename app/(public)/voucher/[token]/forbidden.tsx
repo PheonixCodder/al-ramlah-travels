@@ -21,7 +21,7 @@ export default async function VoucherForbidden() {
         </div>
 
         <div className="space-y-2">
-          <h1 className="font-display text-2xl font-bold text-primary sm:text-3xl">
+          <h1 className="font-heading text-2xl font-bold text-primary sm:text-3xl">
             Official Voucher Releases Upon Deposit Verification
           </h1>
           <p className="mx-auto max-w-lg text-sm leading-relaxed text-muted-foreground">
@@ -37,6 +37,7 @@ export default async function VoucherForbidden() {
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
+            data-wa-surface="voucher_forbidden"
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-primary/80 motion-reduce:transition-none sm:w-auto sm:text-sm"
           >
             <MessageCircle className="size-4 text-gold" aria-hidden="true" />

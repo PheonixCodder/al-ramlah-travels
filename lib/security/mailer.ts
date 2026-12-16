@@ -170,29 +170,29 @@ export async function sendPasswordResetEmail(params: {
 
   const html = `<!DOCTYPE html>
 <html lang="en">
-  <body style="margin:0;padding:24px;background-color:#FAF7F0;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#14281D;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E4DCCB;border-radius:12px;overflow:hidden;">
+  <body style="margin:0;padding:24px;background-color:#FAF9F6;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#122330;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E1E6EA;border-radius:12px;overflow:hidden;">
       <tr>
-        <td style="background:#0A3622;padding:20px 28px;border-bottom:3px solid #C5A059;">
-          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#ECD9B0;">Al Ramlah Travels · Executive Admin Portal</p>
+        <td style="background:#0A2433;padding:20px 28px;border-bottom:3px solid #D4B06A;">
+          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#F4E9D2;">Al Ramlah Travels · Executive Admin Portal</p>
           <h1 style="margin:6px 0 0;font-size:20px;color:#FFFFFF;font-weight:700;">Password Reset Request</h1>
         </td>
       </tr>
       <tr>
         <td style="padding:28px;">
           <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Assalamu Alaikum ${greetingName},</p>
-          <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#3E4E44;">
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#3D4E5A;">
             We received a request to reset the password for your Al Ramlah Travels staff account. Use the secure button below within <strong>${expiresMinutes} minutes</strong>:
           </p>
           <p style="margin:0 0 24px;">
-            <a href="${safeHref}" style="display:inline-block;background:#0A3622;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #C5A059;">
+            <a href="${safeHref}" style="display:inline-block;background:#0A2433;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #D4B06A;">
               Reset Admin Password
             </a>
           </p>
-          <p style="margin:0 0 8px;font-size:12px;color:#526158;">If the button does not open, copy this link into your browser:</p>
-          <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#0A3622;">${safeDisplayUrl}</p>
-          <hr style="border:none;border-top:1px solid #E4DCCB;margin:20px 0;" />
-          <p style="margin:0;font-size:12px;color:#526158;">
+          <p style="margin:0 0 8px;font-size:12px;color:#4E606E;">If the button does not open, copy this link into your browser:</p>
+          <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#0A2433;">${safeDisplayUrl}</p>
+          <hr style="border:none;border-top:1px solid #E1E6EA;margin:20px 0;" />
+          <p style="margin:0;font-size:12px;color:#4E606E;">
             If you did not initiate this request, ignore this email. Your existing credentials remain protected and all active sessions are revoked upon password reset.
           </p>
         </td>
@@ -242,27 +242,27 @@ export async function sendQuotationEmail(params: {
 
   const html = `<!DOCTYPE html>
 <html lang="en">
-  <body style="margin:0;padding:24px;background-color:#FAF7F0;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#14281D;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4DCCB;border-radius:12px;overflow:hidden;">
+  <body style="margin:0;padding:24px;background-color:#FAF9F6;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#122330;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E1E6EA;border-radius:12px;overflow:hidden;">
       <tr>
-        <td style="background:#0A3622;padding:22px 28px;border-bottom:3px solid #C5A059;">
-          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#ECD9B0;">${safeAgencyName} · Lahore HQ</p>
+        <td style="background:#0A2433;padding:22px 28px;border-bottom:3px solid #D4B06A;">
+          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#F4E9D2;">${safeAgencyName} · Lahore HQ</p>
           <h1 style="margin:6px 0 0;font-size:20px;color:#FFFFFF;font-weight:700;">Bespoke Haramain Quotation (${safeRef})</h1>
         </td>
       </tr>
       <tr>
         <td style="padding:28px;">
           <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Assalamu Alaikum ${safeName},</p>
-          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#3E4E44;">
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#3D4E5A;">
             Your itemized pilgrimage quotation for dossier <strong>${safeRef}</strong> is ready. Confirmed total: <strong>${escapeHtml(formattedTotal)}</strong>.
           </p>
           ${
             safePortalHref
-              ? `<p style="margin:0 0 22px;"><a href="${safePortalHref}" style="display:inline-block;background:#0A3622;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #C5A059;">Review &amp; Approve Quotation</a></p>`
+              ? `<p style="margin:0 0 22px;"><a href="${safePortalHref}" style="display:inline-block;background:#0A2433;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #D4B06A;">Review &amp; Approve Quotation</a></p>`
               : ""
           }
-          <hr style="border:none;border-top:1px solid #E4DCCB;margin:20px 0;" />
-          <p style="margin:0;font-size:12px;color:#526158;line-height:1.5;">
+          <hr style="border:none;border-top:1px solid #E1E6EA;margin:20px 0;" />
+          <p style="margin:0;font-size:12px;color:#4E606E;line-height:1.5;">
             ${safeAgencyName} · ${safeAddress}<br />
             Official Desk: ${safeHotline} · ${safeSupportEmail}
           </p>
@@ -368,7 +368,7 @@ export async function sendBookingLifecycleEmail(
     headline = "Booking Cancelled"
     introHtml = `This is a confirmation that pilgrimage dossier <strong>${safeRef}</strong> has been marked as cancelled in our booking ledger.`
     if (cleanReason) {
-      detailBlockHtml = `<div style="margin:0 0 20px;padding:14px 16px;background:#FAF7F0;border:1px solid #E4DCCB;border-radius:8px;color:#3E4E44;font-size:13px;line-height:1.5;">
+      detailBlockHtml = `<div style="margin:0 0 20px;padding:14px 16px;background:#FAF9F6;border:1px solid #E1E6EA;border-radius:8px;color:#3D4E5A;font-size:13px;line-height:1.5;">
         <strong>Cancellation Note:</strong> ${escapeHtml(cleanReason)}
       </div>`
     }
@@ -403,26 +403,26 @@ export async function sendBookingLifecycleEmail(
 
   const html = `<!DOCTYPE html>
 <html lang="en">
-  <body style="margin:0;padding:24px;background-color:#FAF7F0;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#14281D;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4DCCB;border-radius:12px;overflow:hidden;">
+  <body style="margin:0;padding:24px;background-color:#FAF9F6;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#122330;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E1E6EA;border-radius:12px;overflow:hidden;">
       <tr>
-        <td style="background:#0A3622;padding:22px 28px;border-bottom:3px solid #C5A059;">
-          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#ECD9B0;">${safeAgencyName} · Haramain Concierge</p>
+        <td style="background:#0A2433;padding:22px 28px;border-bottom:3px solid #D4B06A;">
+          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#F4E9D2;">${safeAgencyName} · Haramain Concierge</p>
           <h1 style="margin:6px 0 0;font-size:20px;color:#FFFFFF;font-weight:700;">${escapeHtml(headline)} (${safeRef})</h1>
         </td>
       </tr>
       <tr>
         <td style="padding:28px;">
           <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Assalamu Alaikum ${safeName},</p>
-          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#3E4E44;">${introHtml}</p>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#3D4E5A;">${introHtml}</p>
           ${detailBlockHtml}
           ${
             ctaHref
-              ? `<p style="margin:0 0 22px;"><a href="${ctaHref}" style="display:inline-block;background:#0A3622;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #C5A059;">${escapeHtml(ctaLabel)}</a></p>`
+              ? `<p style="margin:0 0 22px;"><a href="${ctaHref}" style="display:inline-block;background:#0A2433;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #D4B06A;">${escapeHtml(ctaLabel)}</a></p>`
               : ""
           }
-          <hr style="border:none;border-top:1px solid #E4DCCB;margin:20px 0;" />
-          <p style="margin:0;font-size:12px;color:#526158;line-height:1.5;">
+          <hr style="border:none;border-top:1px solid #E1E6EA;margin:20px 0;" />
+          <p style="margin:0;font-size:12px;color:#4E606E;line-height:1.5;">
             ${safeAgencyName} · ${safeAddress}<br />
             Official Desk: ${safeHotline} · ${safeSupportEmail}
           </p>
@@ -537,28 +537,28 @@ export async function sendPilgrimDocumentPortalEmail(
 
   const html = `<!DOCTYPE html>
 <html lang="en">
-  <body style="margin:0;padding:24px;background-color:#FAF7F0;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#14281D;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4DCCB;border-radius:12px;overflow:hidden;">
+  <body style="margin:0;padding:24px;background-color:#FAF9F6;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#122330;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E1E6EA;border-radius:12px;overflow:hidden;">
       <tr>
-        <td style="background:#0A3622;padding:22px 28px;border-bottom:3px solid #C5A059;">
-          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#ECD9B0;">${safeAgencyName} · Haramain Concierge</p>
+        <td style="background:#0A2433;padding:22px 28px;border-bottom:3px solid #D4B06A;">
+          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#F4E9D2;">${safeAgencyName} · Haramain Concierge</p>
           <h1 style="margin:6px 0 0;font-size:20px;color:#FFFFFF;font-weight:700;">${escapeHtml(headline)} (${safeRef})</h1>
         </td>
       </tr>
       <tr>
         <td style="padding:28px;">
           <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Assalamu Alaikum ${safeName},</p>
-          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#3E4E44;">${introHtml}</p>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#3D4E5A;">${introHtml}</p>
           ${detailBlockHtml}
           <p style="margin:0 0 22px;">
-            <a href="${safePortalHref}" style="display:inline-block;background:#0A3622;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #C5A059;">
+            <a href="${safePortalHref}" style="display:inline-block;background:#0A2433;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #D4B06A;">
               ${escapeHtml(ctaLabel)}
             </a>
           </p>
-          <p style="margin:0 0 6px;font-size:12px;color:#526158;">If the button does not open, copy this private link into your browser (you will be asked to confirm your booking phone number once):</p>
-          <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#0A3622;">${safeDisplayUrl}</p>
-          <hr style="border:none;border-top:1px solid #E4DCCB;margin:20px 0;" />
-          <p style="margin:0;font-size:12px;color:#526158;line-height:1.5;">
+          <p style="margin:0 0 6px;font-size:12px;color:#4E606E;">If the button does not open, copy this private link into your browser (you will be asked to confirm your booking phone number once):</p>
+          <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#0A2433;">${safeDisplayUrl}</p>
+          <hr style="border:none;border-top:1px solid #E1E6EA;margin:20px 0;" />
+          <p style="margin:0;font-size:12px;color:#4E606E;line-height:1.5;">
             ${safeAgencyName} · ${safeAddress}<br />
             Official Desk: ${safeHotline} · ${safeSupportEmail}
           </p>
@@ -615,32 +615,32 @@ export async function sendPostTripGoogleReviewEmail(
 
   const html = `<!DOCTYPE html>
 <html lang="en">
-  <body style="margin:0;padding:24px;background-color:#FAF7F0;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#14281D;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E4DCCB;border-radius:12px;overflow:hidden;">
+  <body style="margin:0;padding:24px;background-color:#FAF9F6;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#122330;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E1E6EA;border-radius:12px;overflow:hidden;">
       <tr>
-        <td style="background:#0A3622;padding:22px 28px;border-bottom:3px solid #C5A059;">
-          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#ECD9B0;">${safeAgencyName} · Askari 10, Lahore HQ</p>
+        <td style="background:#0A2433;padding:22px 28px;border-bottom:3px solid #D4B06A;">
+          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#F4E9D2;">${safeAgencyName} · Askari 10, Lahore HQ</p>
           <h1 style="margin:6px 0 0;font-size:20px;color:#FFFFFF;font-weight:700;">Umrah Mubarak (${safeRef})</h1>
         </td>
       </tr>
       <tr>
         <td style="padding:28px;">
           <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Assalamu Alaikum ${safeName},</p>
-          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#14281D;">
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#122330;">
             <strong>Umrah Mubarak &mdash; Taqabbalallahu minna wa minkum.</strong> May Allah accept your pilgrimage, your Duas in the Haramain, and bless your family's return home.
           </p>
-          <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#3E4E44;">
+          <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#3D4E5A;">
             Now that your journey for booking <strong>${safeRef}</strong> is complete, we would be grateful if you could share a brief, honest review of your experience on our official Google Maps profile. Candid feedback from returning families helps other Pakistani pilgrims plan their pilgrimage with clarity.
           </p>
           <p style="margin:0 0 22px;">
-            <a href="${safeReviewHref}" style="display:inline-block;background:#0A3622;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #C5A059;">
+            <a href="${safeReviewHref}" style="display:inline-block;background:#0A2433;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid #D4B06A;">
               Share an Honest Review on Google
             </a>
           </p>
-          <p style="margin:0 0 6px;font-size:12px;color:#526158;">If the button does not open, copy this official Google Maps review link into your browser:</p>
-          <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#0A3622;">${safeDisplayUrl}</p>
-          <hr style="border:none;border-top:1px solid #E4DCCB;margin:20px 0;" />
-          <p style="margin:0;font-size:12px;color:#526158;line-height:1.5;">
+          <p style="margin:0 0 6px;font-size:12px;color:#4E606E;">If the button does not open, copy this official Google Maps review link into your browser:</p>
+          <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#0A2433;">${safeDisplayUrl}</p>
+          <hr style="border:none;border-top:1px solid #E1E6EA;margin:20px 0;" />
+          <p style="margin:0;font-size:12px;color:#4E606E;line-height:1.5;">
             ${safeAgencyName} · ${safeAddress}<br />
             Official Desk: ${safeHotline} · ${safeSupportEmail}
           </p>

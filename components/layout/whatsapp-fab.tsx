@@ -20,6 +20,14 @@ interface WhatsAppFabProps {
 const BASE_GREETING =
   "Assalam o Alaikum, I would like to inquire about Al Ramlah Travels pilgrimage packages."
 
+const HIDDEN_FAB_PATH_PREFIXES = [
+  "/custom-umrah",
+  "/contact",
+  "/voucher",
+  "/documents",
+  "/quote",
+] as const
+
 export function WhatsAppFab({
   whatsappNumber = DEFAULT_COMPANY_INFO.primaryWhatsapp,
 }: WhatsAppFabProps = {}) {
@@ -88,6 +96,16 @@ export function WhatsAppFab({
     }
   }, [])
 
+  const shouldHideFab = pathname
+    ? HIDDEN_FAB_PATH_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(prefix)
+      )
+    : false
+
+  if (shouldHideFab) {
+    return null
+  }
+
   const whatsappUrl = toWaMeUrl(
     whatsappNumber,
     `${BASE_GREETING}${attributionSuffix}`
@@ -111,23 +129,16 @@ export function WhatsAppFab({
         href={whatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
+        data-wa-surface="fab"
+        data-wa-self-tracked="true"
         aria-label="Contact Al Ramlah Travels on WhatsApp"
         onClick={() => {
           trackPublicEvent("whatsapp_cta_clicked", {
-            surface: pathname || "/",
+            surface: "fab",
           })
         }}
         className="relative flex size-11 items-center justify-center rounded-full border-2 border-gold bg-primary text-primary-foreground shadow-lg transition-[background-color,transform] duration-200 hover:scale-105 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-95 motion-reduce:transform-none motion-reduce:transition-none sm:size-14"
       >
-        {/* Pulsing Online Ping Indicator */}
-        <span
-          aria-hidden="true"
-          className="absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center sm:size-4.5"
-        >
-          <span className="absolute inline-flex size-full rounded-full bg-gold opacity-75 motion-safe:animate-ping" />
-          <span className="relative inline-flex size-2.5 rounded-full border-2 border-primary bg-gold sm:size-3.5" />
-        </span>
-
         {/* WhatsApp Icon */}
         <MessageCircle
           className="size-5 fill-primary-foreground/10 stroke-[2.2] sm:size-7"

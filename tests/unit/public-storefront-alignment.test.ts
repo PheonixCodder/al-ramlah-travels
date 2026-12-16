@@ -173,7 +173,7 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
   it("AC-2 & AC-5: renders PublicPageHero variants with BreadcrumbList JSON-LD and preserves trailing BreadcrumbList order in guide views", () => {
     const emeraldHtml = renderToStaticMarkup(
       React.createElement(PublicPageHero, {
-        variant: "persuade-emerald",
+        variant: "persuade-petrol",
         breadcrumbs: [{ label: "Umrah Packages", href: "/umrah-packages" }],
         arabicInvocation: "لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ",
         title: "Fixed Departure Umrah Packages from Pakistan",

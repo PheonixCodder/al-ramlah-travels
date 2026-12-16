@@ -1603,6 +1603,8 @@ export function HajjInquirySection({
                       }
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-wa-surface="hajj_pre_reg_confirmed"
+                      data-wa-package={activePackage?.slug ?? undefined}
                       className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:w-auto sm:text-sm"
                     >
                       <MessageCircle className="size-4" aria-hidden="true" />

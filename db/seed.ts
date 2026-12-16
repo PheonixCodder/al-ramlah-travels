@@ -2890,8 +2890,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       title: "Where Purpose Meets Excellence",
       subtitle:
         "Bespoke Umrah itineraries with five-star courtyard accommodations, high-speed rail transit, and personalized scholar-led ziyarat.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=1600",
+      imageUrl: "/brand/haramain-banner-bg.webp",
       primaryCtaLabel: "Plan Custom Journey",
       primaryCtaUrl: "#custom-journey",
       secondaryCtaLabel: "Explore Group Packages",
@@ -2903,8 +2902,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       title: "Peace and Tranquility Facing the Green Dome",
       subtitle:
         "Select premier hotels located mere meters from the courtyards of Masjid an-Nabawi in the blessed city of Madinah.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=1600",
+      imageUrl: "/brand/madinah-nabawi.webp",
       primaryCtaLabel: "View Madinah Hotels",
       primaryCtaUrl: "#custom-journey",
       secondaryCtaLabel: "Browse Packages",
@@ -2916,8 +2914,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       title: "Guaranteed Guidance for the Lifetime Obligation",
       subtitle:
         "Private consultations, pre-registration assistance, and verified executive arrangements for Pakistan & overseas diaspora pilgrims.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=1600",
+      imageUrl: "/brand/makkah-haram.webp",
       primaryCtaLabel: "Request Hajj Consultation",
       primaryCtaUrl: "#hajj-inquiry",
       secondaryCtaLabel: "WhatsApp Hajj 2027 Team",

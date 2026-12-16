@@ -110,7 +110,7 @@ export default async function ChargebackPolicyPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               1. What Is a Payment Reversal &amp; Why to Contact Our Lahore Desk
               First
             </h2>
@@ -174,7 +174,7 @@ export default async function ChargebackPolicyPage() {
           id="justified-vs-contested"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             2. Justified vs. Contested Payment Disputes
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -385,7 +385,7 @@ export default async function ChargebackPolicyPage() {
           id="dispute-evidence"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             3. Verification Evidence Submitted to Financial Institutions
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -430,7 +430,7 @@ export default async function ChargebackPolicyPage() {
           id="booking-and-refund-holds"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             4. Effect of an Open Dispute on Active Tickets, Vouchers &amp;
             Parallel Refunds
           </h2>
@@ -457,7 +457,7 @@ export default async function ChargebackPolicyPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               5. Settlements Desk Contact &amp; Governing Law
             </h2>
           </div>
@@ -541,6 +541,7 @@ export default async function ChargebackPolicyPage() {
                 href={waDisputeHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="chargeback_policy_legal"
                 className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
               >
                 Resolve Directly via WhatsApp

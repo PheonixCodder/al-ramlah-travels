@@ -933,6 +933,9 @@ function UmrahOptionBookingForm({
                 href={confirmation.whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="booking_drawer_confirmed"
+                data-wa-city={flight.gatewayCode || undefined}
+                data-wa-package={flight.slug}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-primary bg-primary/10 px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />
@@ -1212,6 +1215,9 @@ function UmrahOptionBookingForm({
                   href={inquiryWhatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="booking_drawer_tier_request"
+                  data-wa-city={flight.gatewayCode || undefined}
+                  data-wa-package={flight.slug}
                   className="inline-flex min-h-6 items-center gap-1 font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                 >
                   <MessageCircle className="size-3.5" aria-hidden="true" />
@@ -1824,6 +1830,9 @@ function UmrahOptionBookingForm({
               href={inquiryWhatsappHref}
               target="_blank"
               rel="noopener noreferrer"
+              data-wa-surface="booking_drawer_inquiry"
+              data-wa-city={flight.gatewayCode || undefined}
+              data-wa-package={flight.slug}
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
             >
               <MessageCircle className="size-4" aria-hidden="true" />

@@ -103,8 +103,7 @@ const DEFAULT_HERO_SLIDES: PublicHeroSlide[] = [
     title: "Sacred Journeys, Thoughtfully Planned",
     subtitle:
       "Compare direct flights from Pakistan and verified Makkah & Madinah hotels with transparent PKR pricing.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&q=85&w=1920",
+    imageUrl: "/brand/makkah-haram.webp",
     videoUrl: null,
     primaryCtaLabel: "Explore Umrah Packages",
     primaryCtaUrl: "/umrah-packages",
@@ -114,8 +113,7 @@ const DEFAULT_HERO_SLIDES: PublicHeroSlide[] = [
     title: "Peace & Proximity Near Masjid an-Nabawi",
     subtitle:
       "Handpicked Markaziyah stays, private GMC transfers, and guided Ziyarat tailored for your family.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&q=85&w=1920",
+    imageUrl: "/brand/madinah-nabawi.webp",
     videoUrl: null,
     primaryCtaLabel: "View Madinah Hotels",
     primaryCtaUrl: "/hotels/madinah",

@@ -1,7 +1,7 @@
-# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-14`)
+# Al Ramlah Travels — §11 Executive Owner Decisions Memo (`OD-01`..`OD-15`)
 
-**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis) · Amended by `Spec 0032` (`OD-12`, 2026-11-27), `Spec 0044` (`OD-13`, 2026-12-08) & `Spec 0049` (`OD-14`, 2026-12-10)  
-**Date**: 2026-11-14 (Amended 2026-12-10)  
+**Prepared by**: `w2-triage` (Wave 2 Audit Synthesis) · Amended by `Spec 0032` (`OD-12`, 2026-11-27), `Spec 0044` (`OD-13`, 2026-12-08), `Spec 0049` (`OD-14`, 2026-12-10) & `Spec 0053` (`OD-15`, 2026-12-16)  
+**Date**: 2026-11-14 (Amended 2026-12-16)  
 **Companion Backlog**: [02-triage.md](file:///c:/dev/al-ramlah-travels/web/docs/audit/02-triage.md) (`97` Canonical Items from `383` raw audit findings; **51 `UNBLOCKED`** + **46 `NEEDS_DECISION`**)  
 
 > [!IMPORTANT]
@@ -10,7 +10,7 @@
 
 ---
 
-## Quick Sign-Off Summary Matrix (`OD-01`..`OD-14`)
+## Quick Sign-Off Summary Matrix (`OD-01`..`OD-15`)
 
 | ID | Decision Area | Recommended Default (If You Say "Go With Recommended") | Gated `T-ID`s |
 | :--- | :--- | :--- | :--- |
@@ -28,6 +28,7 @@
 | **`OD-12`** | Platform Simplification & Vendor MCP Sync (`Spec 0032`) | **Option A (Ratified)**: Retire Gotenberg, Poster Studio & in-app WhatsApp CRM/Outreach (`wa.me` links only); attach financials directly onto `applications` (drop `application_quotes`); add `group_tickets`, `quint`/`child_without_bed`/`land_only`, and multi-vendor MCP sync (`upsky`, `saer`, `tfc`); keep Core 5 Social + Resend | `Spec 0032` |
 | **`OD-13`** | Centralized Anti-Burst Drip Vendor Sync & 4-Vendor MCP Hardening (`Spec 0044`, `Spec 0045`) | **Option A (Ratified)**: Consolidate all sync scripts into one `npm run vendor:sync` CLI (`web/scripts/vendor-sync.ts`, paused by default); enforce `concurrency = 1` human jitter + 60m circuit breakers inside all 4 MCPs (`upsky`, `saer`, `tfc`, `jinnah` `+PKR 10k` default markup); run Two-Phase Snapshot + Priority Drip Queue (`09:00–23:00 PKT`) with SHA-256 delta pushes & `autoPublish: true` | `Spec 0044`, `Spec 0045` |
 | **`OD-14`** | Live GSC MCP, Shared Google Auth, `RB-12` Playbooks & `robots.txt` Hygiene (`Spec 0049`) | **Option A (Ratified)**: Adopt `AminForou/mcp-gsc` (`v0.6.0`, local clone via `uv run`) across all 4 live MCP configs + 2 examples alongside the 19 existing `seo*` skills; share one external `~/.config/claude-seo/alramlah-gsc-sa.json` Service Account (Windows SID `icacls`, `GSC_CONFIG_DIR` unset); lock read-only (`GSC_SKIP_OAUTH=true`, `GSC_ALLOW_WRITE=false`, `GSC_ALLOW_DESTRUCTIVE=false`, GSC **Restricted** SA role) + ban Indexing API v3 on travel URLs; codify 4 `$0` playbooks into `RB-12`, delete `services/Suganthans-GSC-MCP`, and remove non-RFC-9309 `Host:` from `web/app/robots.ts` | `Spec 0049` |
+| **`OD-15`** | Royal Midnight Petrol Teal Palette, Warm Canvas & `Manrope` Heading Unification (`Spec 0053`) | **Option A (Ratified)**: Formally amend `CONST-UI-02` from legacy Emerald (`#0A3622` / `#FAF7F0` / `#C5A059`) to Royal Midnight Petrol Teal (`#0A2433` / `#11374B` / `#071A26`), Warm Canvas (`#FAF9F6` / `oklch(0.982 0.004 95)`), Brushed Champagne Gold (`#D4B06A`), and AA-safe Burnished Gold text (`--gold-text` `#8A6420`, `>= 4.5:1`); unify all public headings on `Manrope` (`font-heading`) and restrict single-weight `Marcellus` (`400`, `font-normal`) strictly to the `AL RAMLAH` wordmark; enforce 1 primary web CTA + quiet non-pulsing WhatsApp FAB hidden on `/custom-umrah` and `/contact` | `Spec 0053` |
 
 ---
 
@@ -211,6 +212,17 @@
   4. **Selective `$0` Playbook Harvesting & Rejected Clone Removal**: Codify the 4 net-new `$0` patterns into [`RB-12-gsc-mcp-and-seo-ops.md`](runbooks/RB-12-gsc-mcp-and-seo-ops.md) with zero new skills or duplicate scripts — (`likely-not-human` bot-spike filter + `seo_lint` `swap-test`/`commodity`/`stand-alone` lenses & `high-ctr` exemplars from `services/seo`; Difference-in-Differences `56d/7d/28d` `rank_change_attribution` + cache-busted RFC 9309 `robots.txt` check from `services/seo-monster`) — and permanently delete rejected `services/Suganthans-GSC-MCP` while keeping `services/mcp-gsc`, `services/seo`, `services/seo-monster`, and `services/search-console-mcp`.
   5. **Atomic Spec `0049` Scope with RFC 9309 `robots.ts` Fix (`CONST-SEO-01`)**: Bundle removal of `host: CANONICAL_ORIGIN` from `web/app/robots.ts:55` plus unit (`gate-b-seo-invariants.test.ts` `GB-03`) and E2E (`j23-seo-crawl-and-attribution.spec.ts` `J23a`) regression guards into atomic Beta Spec `0049` (Feature `#73` · `Slice 69`).
 - **Decision Status**: **Ratified Option A (`Spec 0049`, `CONST-SEO-01`, `CONST-SEO-06`, `RB-12`)**.
+
+---
+
+### OD-15 — Royal Midnight Petrol Teal Palette, Warm Canvas & `Manrope` Heading Unification (`Spec 0053`)
+
+- **Why It Matters**: Following the December 2026 dual-agent Impeccable audit (`22/40`), `web/app/globals.css` and the primary banner (`public/brand/haramain-banner-bg.webp`) had already adopted Royal Midnight Petrol Teal (`#0A2433`) and Brushed Champagne Gold (`#D4B06A`), while `CONST-UI-02`, `DESIGN.md` body prose, `BRAND_COLORS`, `og-card.tsx`, `mailer.ts`, `google-review-qr.ts`, `normalize-media.ts`, `global-error.tsx`, printable vouchers, and the local authority QR card remained on legacy Deep Haramain Emerald (`#0A3622` / `#FAF7F0` / `#C5A059`). Simultaneously, 97 public headings applied single-weight `Marcellus` (`400`) paired with `font-bold`/`font-extrabold`, triggering synthetic browser faux-bolding, while a cool porcelain canvas (`oklch(0.992 0.002 220)`) muddied `--gold-text`.
+- **Ratified Decision (Option A — `Spec 0053`, `CONST-UI-02` Amended)**:
+  1. **Canonical Palette (`#0A2433` + `#FAF9F6` + `#D4B06A`)**: Lock all public, off-site (`next/og`, Resend HTML emails, Google Review QR, Sharp social frames, error boundaries), and customer-facing printed surfaces to Royal Midnight Petrol Teal (`#0A2433` primary, `#11374B` hover/accent, `#071A26` deep rail), Warm Canvas (`#FAF9F6` / `oklch(0.982 0.004 95)`), Crisp Alabaster (`#FFFFFF`), decorative Brushed Champagne Gold (`#D4B06A`), and WCAG 2.2 AA Burnished Gold text (`--gold-text` `#8A6420` / `oklch(0.48 0.105 76)`, `>= 4.5:1`).
+  2. **Typography Split**: Unify all public headings and UI body text on `Manrope` (`font-heading` / `font-sans`). Restrict single-weight `Marcellus` (`400`, `font-normal`, `preload: false`) strictly to the `AL RAMLAH` wordmark so zero synthetic faux-bolding occurs.
+  3. **CTA & WhatsApp Restraint**: Enforce one primary web CTA per page/hero and one calm, non-pulsing floating WhatsApp button (hidden on `/custom-umrah`, `/contact`, and token routes), with 100% delegated click tracking and zero PII properties.
+- **Decision Status**: **Ratified Option A (`Spec 0053`, `CONST-UI-02`, 2026-12-16)**.
 
 ---
 

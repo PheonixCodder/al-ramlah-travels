@@ -95,7 +95,7 @@ function CustomJourneyWizardLayout({
           >
             Sacred Itinerary Architect
           </Badge>
-          <HeadingTag className="font-display text-2xl font-extrabold tracking-tight text-primary sm:text-3xl lg:text-4xl">
+          <HeadingTag className="font-heading text-2xl font-extrabold tracking-tight text-primary sm:text-3xl lg:text-4xl">
             Design Your Custom Umrah Pilgrimage
           </HeadingTag>
           <p className="mt-2 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm">

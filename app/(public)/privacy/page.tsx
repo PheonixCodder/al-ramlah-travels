@@ -100,7 +100,7 @@ export default async function PrivacyPolicyPage() {
           id="data-collected"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             1. Categories of Pilgrim Data Collected
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -183,7 +183,7 @@ export default async function PrivacyPolicyPage() {
           id="how-we-use-data"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             2. How We Use Your Information
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -227,7 +227,7 @@ export default async function PrivacyPolicyPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               3. Authorized Sub-Processors &amp; Cloud Storage Architecture
             </h2>
           </div>
@@ -425,7 +425,7 @@ export default async function PrivacyPolicyPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               4. Cookies &amp; Browser Storage Disclosure
             </h2>
           </div>
@@ -578,7 +578,7 @@ export default async function PrivacyPolicyPage() {
           id="minors-family-privacy"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             5. Minors &amp; Family Pilgrim Privacy (Children &lt;12 &amp;
             Infants &lt;2 Years)
           </h2>
@@ -606,7 +606,7 @@ export default async function PrivacyPolicyPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               6. Data Retention Schedule &amp; Automated Purging
             </h2>
           </div>
@@ -666,7 +666,7 @@ export default async function PrivacyPolicyPage() {
           id="messaging-opt-out"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             7. Direct Concierge Messaging (STOP Opt-Out) &amp; External Portals
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -692,7 +692,7 @@ export default async function PrivacyPolicyPage() {
           id="dsar-rights"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             8. Your Data Rights &amp; DSAR Deletion / Access Workflow
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -753,6 +753,7 @@ export default async function PrivacyPolicyPage() {
                 href={waDsarHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="privacy_dsar_legal"
                 className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
               >
                 Submit DSAR via WhatsApp

@@ -21,7 +21,7 @@ export default async function DocumentPortalForbidden() {
         </div>
 
         <div className="flex flex-col gap-2.5">
-          <h1 className="font-display text-2xl font-bold text-primary text-balance sm:text-3xl">
+          <h1 className="font-heading text-2xl font-bold text-primary text-balance sm:text-3xl">
             Document Checklist Opens After Deposit Verification
           </h1>
           <p className="mx-auto max-w-lg text-sm leading-relaxed text-muted-foreground">
@@ -40,6 +40,7 @@ export default async function DocumentPortalForbidden() {
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
+            data-wa-surface="document_portal_forbidden"
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 whitespace-nowrap sm:w-auto"
           >
             <MessageCircle className="size-4 text-gold" aria-hidden="true" />

@@ -491,7 +491,12 @@ export function FaqKnowledgeHubClient({
             <div className="flex flex-col gap-2">
               <Button
                 render={
-                  <a href={waHref} target="_blank" rel="noopener noreferrer" />
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-wa-surface="faq_sidebar"
+                  />
                 }
                 nativeButton={false}
                 className="min-h-11 w-full justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 sm:text-sm"
@@ -644,6 +649,7 @@ export function FaqKnowledgeHubClient({
                         href={waHref}
                         target="_blank"
                         rel="noopener noreferrer"
+                        data-wa-surface="faq_empty_state"
                       />
                     }
                     nativeButton={false}

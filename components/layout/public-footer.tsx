@@ -220,7 +220,7 @@ export function PublicFooter({
                   className="h-12 w-auto shrink-0 object-contain"
                 />
                 <div className="brand-wordmark flex flex-col items-start gap-1">
-                  <span className="wordmark font-display text-lg leading-none tracking-[0.06em] whitespace-nowrap text-white sm:text-xl">
+                  <span className="wordmark font-display font-normal text-lg leading-none tracking-[0.06em] whitespace-nowrap text-white sm:text-xl">
                     AL RAMLAH
                   </span>
                   <span className="wordmark text-xs leading-none font-semibold tracking-[0.22em] whitespace-nowrap text-gold uppercase">
@@ -266,6 +266,7 @@ export function PublicFooter({
                 href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="footer"
                 className="inline-flex min-h-6 items-center gap-2 rounded-sm py-0.5 transition-colors hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
               >
                 <MessageCircle

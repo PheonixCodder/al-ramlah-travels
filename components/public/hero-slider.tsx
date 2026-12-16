@@ -60,8 +60,7 @@ const DEFAULT_SLIDES: PublicHeroSlide[] = [
     title: "Sacred Journeys Crafted with Dignity & Comfort",
     subtitle:
       "Where Purpose Meets Excellence: bespoke Umrah planning from Lahore, Karachi & Islamabad, 50-meter Haram courtyard hotels, and private GMC transfers.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1564769625905-50e93615e769?auto=format&fit=crop&q=85&w=1920",
+    imageUrl: "/brand/haramain-banner-bg.webp",
     videoUrl: null,
     primaryCtaLabel: "Build Custom Umrah Journey",
     primaryCtaUrl: "/#journey-builder",
@@ -73,8 +72,7 @@ const DEFAULT_SLIDES: PublicHeroSlide[] = [
     title: "Walk to the Holy Sanctuary in Just 50 Meters",
     subtitle:
       "Direct Kaaba-view suites in Makkah Clock Royal Tower and footsteps from Bab As-Salam & Ladies Gate 25 in Madinah Al-Munawwarah.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&q=85&w=1920",
+    imageUrl: "/brand/makkah-haram.webp",
     videoUrl: null,
     primaryCtaLabel: "Plan Family Pilgrimage",
     primaryCtaUrl: "/#journey-builder",
@@ -86,8 +84,7 @@ const DEFAULT_SLIDES: PublicHeroSlide[] = [
     title: "Guided Preparation for the Lifetime Obligation",
     subtitle:
       "Transparent Maktab tier guidance, scholar-accompanied rituals, and Askari 10 Lahore concierge support for Pakistan & diaspora families.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&q=85&w=1920",
+    imageUrl: "/brand/madinah-nabawi.webp",
     videoUrl: null,
     primaryCtaLabel: "Explore Hajj 2027 Guide",
     primaryCtaUrl: "/hajj-2027",
@@ -591,7 +588,7 @@ export function HeroSlider({ slides = [] }: HeroSliderProps) {
               {HOME_HERO_PRIMARY_H1}
             </h1>
 
-            <h2 className="font-display text-3xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-[3.35rem]">
+            <h2 className="font-heading text-3xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-[3.35rem]">
               {slide.title}
             </h2>
 

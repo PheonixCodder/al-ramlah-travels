@@ -206,7 +206,7 @@ export function MarketingSections({
           <div className="flex flex-col gap-4 self-start lg:sticky lg:top-24 lg:col-span-4">
             <h2
               id="why-alramlah-heading"
-              className="font-display text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
+              className="font-heading text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
             >
               Why Pakistani &amp; Diaspora Families Choose Al Ramlah Travels
             </h2>
@@ -240,7 +240,7 @@ export function MarketingSections({
                   className="size-5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-                <h3 className="font-display text-lg font-semibold text-foreground">
+                <h3 className="font-heading text-lg font-semibold text-foreground">
                   Walking-Distance Courtyard Hotels
                 </h3>
               </div>
@@ -273,7 +273,7 @@ export function MarketingSections({
                   className="size-5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-                <h3 className="font-display text-lg font-semibold text-foreground">
+                <h3 className="font-heading text-lg font-semibold text-foreground">
                   24-Hour PKR Quote SLA
                 </h3>
               </div>
@@ -293,7 +293,7 @@ export function MarketingSections({
                   className="size-5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-                <h3 className="font-display text-lg font-semibold text-foreground">
+                <h3 className="font-heading text-lg font-semibold text-foreground">
                   Official Saudi Umrah E-Visas
                 </h3>
               </div>
@@ -319,7 +319,7 @@ export function MarketingSections({
                   className="size-5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-                <h3 className="font-display text-lg font-semibold text-foreground">
+                <h3 className="font-heading text-lg font-semibold text-foreground">
                   Private GMC &amp; HiAce Fleet
                 </h3>
               </div>
@@ -339,7 +339,7 @@ export function MarketingSections({
                   className="size-5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-                <h3 className="font-display text-lg font-semibold text-foreground">
+                <h3 className="font-heading text-lg font-semibold text-foreground">
                   Transparent PKR Accounting
                 </h3>
               </div>
@@ -372,7 +372,7 @@ export function MarketingSections({
                   className="size-5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-                <h3 className="font-display text-lg font-semibold text-foreground">
+                <h3 className="font-heading text-lg font-semibold text-foreground">
                   Scholar-Guided Ziyarat Tours
                 </h3>
               </div>
@@ -417,7 +417,7 @@ export function MarketingSections({
             <div className="flex max-w-3xl flex-col gap-2">
               <h2
                 id="verified-testimonials-heading"
-                className="font-display text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
+                className="font-heading text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
               >
                 Cherished Words from Our Pilgrims
               </h2>
@@ -483,7 +483,7 @@ export function MarketingSections({
           <div className="flex flex-col gap-4 lg:col-span-4">
             <h2
               id="home-faq-heading"
-              className="font-display text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
+              className="font-heading text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
             >
               Frequently Asked Questions on Umrah, Visas &amp; Hajj 2027
             </h2>

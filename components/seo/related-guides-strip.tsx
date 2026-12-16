@@ -82,7 +82,7 @@ export function RelatedGuidesStrip({
           <div className="flex max-w-3xl flex-col gap-1.5">
             <h2
               id={headingId}
-              className="font-display text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
+              className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
             >
               {resolvedHeading}
             </h2>

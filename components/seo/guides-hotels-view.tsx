@@ -4,7 +4,6 @@ import { Building2, Compass, Phone, ShieldCheck } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
 import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
 import { HotelsCityExplorer } from "@/components/public/hotels-city-explorer"
-import { toWaMeUrl } from "@/components/public/public-utils"
 import {
   FALLBACK_PUBLIC_HOTELS_BY_CITY,
   HOTEL_SPOKE_CONFIGS,
@@ -58,12 +57,6 @@ export function GuidesHotelsSpokeView({
     companyInfo?.primaryWhatsapp ?? DEFAULT_COMPANY_INFO.primaryWhatsapp
   const secondaryPhone =
     companyInfo?.secondaryPhone ?? DEFAULT_COMPANY_INFO.secondaryPhone
-  const whatsappHref = toWaMeUrl(
-    primaryWhatsapp,
-    `Assalam o Alaikum Al Ramlah Travels, please share Live Rate options for ${config.cityLabel} hotels near ${
-      city === "makkah" ? "Masjid al-Haram" : "Masjid an-Nabawi"
-    }.`
-  )
 
   const itemListJsonLd = buildHotelItemListJsonLd(
     city,
@@ -108,7 +101,7 @@ export function GuidesHotelsSpokeView({
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <header className="mb-6 flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-display text-3xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-4xl">
+            <h1 className="font-heading text-3xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-4xl">
               {compactH1}
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
@@ -120,14 +113,6 @@ export function GuidesHotelsSpokeView({
             <ArabicText className="text-base font-semibold text-gold-text sm:text-lg">
               {config.arabicCity}، {config.arabicMosque}
             </ArabicText>
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center rounded-xl border border-gold-border bg-card px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-            >
-              WhatsApp {config.cityLabel} Desk
-            </a>
           </div>
         </header>
 

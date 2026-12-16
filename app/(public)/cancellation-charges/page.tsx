@@ -110,7 +110,7 @@ export default async function CancellationChargesPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               1. How Cancellation Charges Are Calculated
             </h2>
           </div>
@@ -159,7 +159,7 @@ export default async function CancellationChargesPage() {
           id="service-fee-matrix"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             2. Service-by-Service Cancellation &amp; Amendment Matrix
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -343,7 +343,7 @@ export default async function CancellationChargesPage() {
           id="zero-charge-waivers"
           className="flex scroll-mt-24 flex-col gap-3 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             3. When Zero Cancellation Charges Apply (PKR 0 Waivers)
           </h2>
           <ul className="flex max-w-[68ch] list-disc flex-col gap-2 pl-5 text-muted-foreground">
@@ -388,7 +388,7 @@ export default async function CancellationChargesPage() {
               className="mt-1 size-5 shrink-0 text-gold-text"
               aria-hidden="true"
             />
-            <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+            <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
               4. Worked PKR Cancellation &amp; Refund Examples
             </h2>
           </div>
@@ -490,7 +490,7 @@ export default async function CancellationChargesPage() {
           id="request-cancellation"
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-8 first:border-t-0 first:pt-0"
         >
-          <h2 className="min-w-0 font-display text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
+          <h2 className="min-w-0 font-heading text-xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-2xl">
             5. Submitting a Cancellation or Date Change Request
           </h2>
           <p className="max-w-[68ch] text-muted-foreground">
@@ -567,6 +567,7 @@ export default async function CancellationChargesPage() {
                 href={waCancelHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="cancellation_charges_legal"
                 className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
               >
                 Request Fee Quote via WhatsApp

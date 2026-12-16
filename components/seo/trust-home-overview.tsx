@@ -329,7 +329,7 @@ export function TrustHomeOverview(): React.ReactElement {
       <div className="flex max-w-3xl flex-col gap-2.5">
         <h2
           id="haramain-service-overview-heading"
-          className="font-display text-2xl font-bold tracking-tight text-balance text-primary sm:text-3xl lg:text-4xl"
+          className="font-heading text-2xl font-bold tracking-tight text-balance text-primary sm:text-3xl lg:text-4xl"
         >
           Umrah Packages, Saudi Visas &amp; Haramain Services from Pakistan
         </h2>
@@ -413,7 +413,7 @@ export function TrustHomeOverview(): React.ReactElement {
           <div className="flex flex-col gap-4">
             <h3
               id="haramain-booking-guarantees-heading"
-              className="font-display text-xl font-bold tracking-tight text-primary-foreground sm:text-2xl"
+              className="font-heading text-xl font-bold tracking-tight text-primary-foreground sm:text-2xl"
             >
               4 Core Haramain Booking Guarantees
             </h3>

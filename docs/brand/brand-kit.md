@@ -91,7 +91,12 @@
 
 ## 4. Visual Identity & Key Landing URLs
 
-- **Palette:** Deep Haramain Emerald `#0A3622` · Warm Ivory `#FAF7F0` · Metallic Gold `#C5A059` · Text Gold `#8A6914`
+- **Palette (`OD-15`):** Royal Midnight Petrol Teal `#0A2433` (hover `#11374B`, deep rail `#071A26`) · Warm Canvas `#FAF9F6` · Brushed Champagne Gold `#D4B06A` · Accessible Text Gold `--gold-text` `#8A6420` (`>= 4.5:1`)
+- **Typography (`OD-15`):** `Manrope` (`font-heading` / `font-sans`) for all public headings & body · `Marcellus` (`400`, `font-normal` only) strictly for the `AL RAMLAH` wordmark · `Geist Mono` for codes/PKR/dates
+- **Self-Hosted Editorial Imagery (`web/public/brand/`, verified 2026-12-16):**
+  - `/brand/makkah-haram.webp` — Kaaba & Masjid al-Haram, Makkah (`File:The_Kaaba_during_Hajj_-_edited.jpg`, Wikimedia Commons Featured Picture; photo by **Adli Wahid**, retouched by **Basile Morin**, licensed under **CC BY-SA 4.0**, resized/cropped to WebP `1280×800`)
+  - `/brand/madinah-nabawi.webp` — Al-Masjid an-Nabawi & Green Dome at golden hour, Madinah (`images.unsplash.com/photo-1591604129939-f1efa4d9f7fa`, **Unsplash License**, WebP `1600×1000`)
+  - `/brand/haramain-flights.webp` — Commercial aircraft wing above clouds at sunrise (`images.unsplash.com/photo-1436491865332-7a61a109cc05`, **Unsplash License**, WebP `1200×800`)
 - **Primary Brand Logo:** `https://alramlahtravels.com/logo.jpg` (or `web/public/logo.jpg`)
 - **1200×630 Share / Banner Card:** `https://alramlahtravels.com/opengraph-image`
 - **Key Conversion Links for Posts & Bio:**

@@ -936,6 +936,9 @@ export default async function UmrahPackageDetailPage({
                     href={whatsappHref}
                     target="_blank"
                     rel="noopener noreferrer"
+                    data-wa-surface="package_detail_notes"
+                    data-wa-package={pkg.slug}
+                    data-wa-city={primaryGatewayInfo?.airportCode ?? undefined}
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                   >
                     <MessageCircle className="size-3.5" aria-hidden="true" />

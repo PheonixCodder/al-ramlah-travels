@@ -2573,6 +2573,7 @@ export function GroupTicketsExplorer({
                             href={waUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            data-wa-surface="group_tickets_empty_state"
                           />
                         }
                         className="min-h-11 border border-border px-5 text-xs font-semibold text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"

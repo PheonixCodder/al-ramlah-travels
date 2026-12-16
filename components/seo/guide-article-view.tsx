@@ -162,7 +162,7 @@ export function GuideArticleView({
             >
               <h2
                 id="key-takeaways-heading"
-                className="font-display text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl"
+                className="font-heading text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl"
               >
                 Key Takeaways for Pakistani Pilgrims
               </h2>
@@ -232,7 +232,7 @@ export function GuideArticleView({
                 >
                   <h2
                     id={`heading-${section.id}`}
-                    className="font-display text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-[1.65rem]"
+                    className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-[1.65rem]"
                   >
                     {section.heading}
                   </h2>
@@ -321,7 +321,7 @@ export function GuideArticleView({
               <div className="flex flex-col gap-1">
                 <h2
                   id="contextual-spokes-heading"
-                  className="font-display text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl"
+                  className="font-heading text-xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-2xl"
                 >
                   Apply This Guide in Live Planning Tools
                 </h2>
@@ -370,7 +370,7 @@ export function GuideArticleView({
               <div className="flex flex-col gap-1">
                 <h2
                   id="guide-faqs-heading"
-                  className="font-display text-2xl font-bold tracking-[-0.02em] text-balance text-primary"
+                  className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary"
                 >
                   Frequently Asked Questions
                 </h2>
@@ -595,6 +595,7 @@ export function GuideArticleView({
                   href={waHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="guide_article_sidebar"
                   className="inline-flex min-h-9 items-center justify-center gap-2 rounded-xl border border-gold-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   <MessageCircle
@@ -618,7 +619,7 @@ export function GuideArticleView({
               <div className="flex flex-col gap-1">
                 <h2
                   id="sibling-guides-heading"
-                  className="font-display text-2xl font-bold tracking-[-0.02em] text-balance text-primary"
+                  className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary"
                 >
                   Related Umrah Authority Guides
                 </h2>

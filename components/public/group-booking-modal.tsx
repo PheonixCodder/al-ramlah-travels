@@ -673,7 +673,7 @@ export function GroupBookingModal({
             </div>
 
             <div className="flex flex-col gap-2">
-              <h3 className="font-display text-2xl font-bold text-foreground">
+              <h3 className="font-heading text-2xl font-bold text-foreground">
                 Group Booking Inquiry Recorded!
               </h3>
               <p className="text-sm text-muted-foreground">
@@ -716,6 +716,8 @@ export function GroupBookingModal({
                 }
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="group_booking_modal_confirmed"
+                data-wa-city={activeBatch?.departureCity?.airportCode ?? undefined}
                 className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px motion-reduce:transition-none sm:text-sm"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />

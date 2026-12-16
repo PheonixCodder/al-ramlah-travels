@@ -93,8 +93,8 @@
 :root {
   color-scheme: light;
 
-  /* Crisp Cool-Neutral Porcelain Canvas (~#FCFEFF) with cool-slate ink (#0F2230) */
-  --background: oklch(0.992 0.002 220);
+  /* Warm Alabaster Pearl Canvas (#FAF9F6) with cool-slate ink (#0F2230) */
+  --background: oklch(0.982 0.004 95);
   --foreground: oklch(0.21 0.025 232);
   --surface: oklch(0.968 0.006 220);
   --surface-foreground: oklch(0.21 0.025 232);
@@ -174,7 +174,7 @@
 
   /* Haramain Pattern & Brushed Champagne Gold Stops */
   --haramain-pattern-gold: oklch(0.77 0.095 82 / 0.11);
-  --haramain-pattern-emerald: oklch(0.31 0.055 228 / 0.09);
+  --haramain-pattern-petrol: oklch(0.31 0.055 228 / 0.09);
   --haramain-pattern-dark-gold: oklch(0.77 0.095 82 / 0.14);
   --gold-gradient-bright: #e5cfa0;
   --gold-gradient-sheen: #f4e6c4;
@@ -221,7 +221,7 @@
     ),
     radial-gradient(
       circle at center,
-      var(--haramain-pattern-emerald) 1.5px,
+      var(--haramain-pattern-petrol) 1.5px,
       transparent 1.5px
     );
   background-size: 24px 24px;

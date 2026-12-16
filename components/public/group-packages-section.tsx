@@ -294,6 +294,7 @@ export function GroupPackagesSection({
                   href={waUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="group_packages_empty_state"
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/30 bg-transparent px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-gold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
                 >
                   <MessageCircle

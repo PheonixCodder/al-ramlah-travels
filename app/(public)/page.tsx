@@ -155,8 +155,7 @@ const FALLBACK_COURTYARD_HOTELS = [
     starRating: 5,
     distanceMeters: 0,
     distanceLabel: "0m Courtyard",
-    imageUrl:
-      "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&q=80&w=1000",
+    imageUrl: null,
   },
   {
     id: "fallback-swissotel-makkah",
@@ -165,8 +164,7 @@ const FALLBACK_COURTYARD_HOTELS = [
     starRating: 5,
     distanceMeters: 50,
     distanceLabel: "50m Direct Access",
-    imageUrl:
-      "https://images.unsplash.com/photo-1564769625905-50e93615e769?auto=format&fit=crop&q=80&w=1000",
+    imageUrl: null,
   },
   {
     id: "fallback-dar-al-taqwa",
@@ -175,8 +173,7 @@ const FALLBACK_COURTYARD_HOTELS = [
     starRating: 5,
     distanceMeters: 30,
     distanceLabel: "30m Ladies Gate",
-    imageUrl:
-      "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&q=80&w=1000",
+    imageUrl: null,
   },
   {
     id: "fallback-oberoi-madinah",
@@ -185,8 +182,7 @@ const FALLBACK_COURTYARD_HOTELS = [
     starRating: 5,
     distanceMeters: 50,
     distanceLabel: "50m Markaziyah",
-    imageUrl:
-      "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&q=80&w=1000",
+    imageUrl: null,
   },
 ] as const
 
@@ -305,12 +301,9 @@ const FALLBACK_AIRLINES = [
 ] as const
 
 const BENTO_MEDIA = {
-  makkah:
-    "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&q=80&w=1200",
-  madinah:
-    "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&q=80&w=1200",
-  flights:
-    "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&q=80&w=900",
+  makkah: "/brand/makkah-haram.webp",
+  madinah: "/brand/madinah-nabawi.webp",
+  flights: "/brand/haramain-flights.webp",
 } as const
 
 export default async function HomePage(): Promise<React.ReactElement> {
@@ -1252,6 +1245,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="home_faq"
                 className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm ${
                   rawTestimonials.length > 0 ? "bg-surface" : "bg-white"
                 }`}

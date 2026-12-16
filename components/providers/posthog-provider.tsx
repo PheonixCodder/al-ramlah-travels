@@ -3,17 +3,22 @@
 import * as React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import posthog from "posthog-js"
-import { registerPublicAnalyticsCaptureHandler } from "@/lib/observability/analytics-events"
 import {
+  registerPublicAnalyticsCaptureHandler,
+  trackPublicEvent,
+} from "@/lib/observability/analytics-events"
+import {
+  isAnalyticsAllowedHost,
   isAnalyticsExcludedPath,
   redactSensitiveUrl,
 } from "@/lib/observability/privacy"
 
 /**
- * Public-Only PostHog Product Analytics & Masked Session Replay Provider (`Spec 0037`).
+ * Public-Only PostHog Product Analytics & Masked Session Replay Provider (`Spec 0037`, `Spec 0053`).
  *
  * - Mounted inside `<Suspense fallback={null}>` in `app/(public)/layout.tsx` so SSG/ISR
  *   public routes never bail out to dynamic SSR (`CONST-SEO-05`).
+ * - Gates initialization and capture strictly on canonical production hosts (`isAnalyticsAllowedHost`).
  * - Proxies all script and event traffic through first-party `/ingest` (`connect-src 'self'`).
  * - Hard-disables PostHog and stops session recording whenever the visitor enters
  *   `/documents/[token]`, `/voucher/[token]`, `/quote/*`, or `/admin/*` (`CONST-SEC-06`).
@@ -21,6 +26,70 @@ import {
  */
 
 let posthogInitialized = false
+let lastCapturedPageviewUrl: string | null = null
+let activeObserverRefCount = 0
+
+export interface WhatsAppClickTelemetryPayload {
+  surface: string
+  city_code: string | null
+  package_slug: string | null
+}
+
+const WHATSAPP_HREF_REGEX = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//i
+
+/**
+ * Pure extractor for delegated WhatsApp CTA anchor click telemetry (`Spec 0053`).
+ * Returns `null` when the anchor is not a WhatsApp deep link or opts out via `data-wa-self-tracked="true"`.
+ */
+export function extractWhatsAppClickTelemetry(
+  anchor: Pick<Element, "getAttribute">,
+  fallbackPathname: string
+): WhatsAppClickTelemetryPayload | null {
+  const href = anchor.getAttribute("href")?.trim() ?? ""
+  if (!WHATSAPP_HREF_REGEX.test(href)) {
+    return null
+  }
+  if (anchor.getAttribute("data-wa-self-tracked") === "true") {
+    return null
+  }
+  const surface =
+    anchor.getAttribute("data-wa-surface")?.trim() ||
+    fallbackPathname.trim() ||
+    "/"
+  const city_code = anchor.getAttribute("data-wa-city")?.trim() || null
+  const package_slug = anchor.getAttribute("data-wa-package")?.trim() || null
+  return {
+    surface,
+    city_code,
+    package_slug,
+  }
+}
+
+function handleDelegatedWhatsAppClick(event: MouseEvent): void {
+  if (typeof window === "undefined") return
+  const targetEl =
+    event.target instanceof Element
+      ? event.target
+      : event.target instanceof Node
+        ? event.target.parentElement
+        : null
+  const anchor = targetEl?.closest("a[href]")
+  if (!anchor) return
+
+  const payload = extractWhatsAppClickTelemetry(
+    anchor,
+    window.location.pathname || "/"
+  )
+  if (!payload) return
+  trackPublicEvent("whatsapp_cta_clicked", payload)
+}
+
+function captureWithPostHog(
+  eventName: string,
+  props?: Record<string, unknown>
+): void {
+  posthog.capture(eventName, props)
+}
 
 function resolvePostHogUiHost(): string {
   const region = process.env.NEXT_PUBLIC_POSTHOG_REGION?.trim().toLowerCase()
@@ -34,13 +103,18 @@ function PostHogRouteObserver(): null {
 
   React.useEffect(() => {
     const apiKey = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim()
-    if (!apiKey || /^(replace-with-|placeholder|your[-_])/i.test(apiKey)) {
-      registerPublicAnalyticsCaptureHandler(null)
-      return
-    }
-
+    const allowLocal = process.env.NEXT_PUBLIC_POSTHOG_ALLOW_LOCAL === "1"
+    const currentHost =
+      typeof window !== "undefined" ? window.location.hostname : ""
     const currentPath = pathname || "/"
-    if (isAnalyticsExcludedPath(currentPath)) {
+
+    if (
+      !apiKey ||
+      /^(replace-with-|placeholder|your[-_])/i.test(apiKey) ||
+      !isAnalyticsAllowedHost(currentHost, allowLocal) ||
+      isAnalyticsExcludedPath(currentPath)
+    ) {
+      lastCapturedPageviewUrl = null
       registerPublicAnalyticsCaptureHandler(null)
       if (posthogInitialized) {
         posthog.stopSessionRecording()
@@ -82,20 +156,38 @@ function PostHogRouteObserver(): null {
       posthog.startSessionRecording()
     }
 
-    registerPublicAnalyticsCaptureHandler((eventName, props) => {
-      posthog.capture(eventName, props)
-    })
+    if (activeObserverRefCount === 0 && typeof document !== "undefined") {
+      document.addEventListener("click", handleDelegatedWhatsAppClick, {
+        capture: true,
+        passive: true,
+      })
+    }
+    activeObserverRefCount += 1
+
+    registerPublicAnalyticsCaptureHandler(captureWithPostHog)
 
     const rawUrl =
       typeof window !== "undefined"
         ? `${window.location.origin}${currentPath}${searchString ? `?${searchString}` : ""}`
         : currentPath
-    posthog.capture("$pageview", {
-      $current_url: redactSensitiveUrl(rawUrl),
-    })
+    const redactedUrl = redactSensitiveUrl(rawUrl)
+    if (lastCapturedPageviewUrl !== redactedUrl) {
+      lastCapturedPageviewUrl = redactedUrl
+      posthog.capture("$pageview", {
+        $current_url: redactedUrl,
+      })
+    }
 
     return () => {
-      registerPublicAnalyticsCaptureHandler(null)
+      activeObserverRefCount = Math.max(0, activeObserverRefCount - 1)
+      if (activeObserverRefCount === 0) {
+        registerPublicAnalyticsCaptureHandler(null)
+        if (typeof document !== "undefined") {
+          document.removeEventListener("click", handleDelegatedWhatsAppClick, {
+            capture: true,
+          })
+        }
+      }
     }
   }, [pathname, searchString])
 

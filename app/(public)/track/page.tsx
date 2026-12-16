@@ -65,7 +65,7 @@ export default async function TrackPage() {
           />
 
           <header className="flex flex-col gap-2">
-            <h1 className="font-display text-3xl font-bold tracking-tight text-primary sm:text-4xl">
+            <h1 className="font-heading text-3xl font-bold tracking-tight text-primary sm:text-4xl">
               Track Your Booking Dossier
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -88,7 +88,7 @@ export default async function TrackPage() {
         >
           <h2
             id="how-dossier-works-heading"
-            className="font-display text-xl font-bold tracking-tight text-primary sm:text-2xl"
+            className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl"
           >
             How Dossier Verification Works
           </h2>
@@ -145,6 +145,7 @@ export default async function TrackPage() {
                 href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="track_page_recovery"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
               >
                 <MessageCircle

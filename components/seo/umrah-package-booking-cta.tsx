@@ -591,7 +591,7 @@ export function UmrahPackageBookingCta({
         className="flex scroll-mt-24 flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm"
       >
         <div className="flex flex-col gap-1 border-b border-border pb-4">
-          <h2 className="font-display text-xl font-bold text-primary">
+          <h2 className="font-heading text-xl font-bold text-primary">
             Family Calculator &amp; Seat Reservation
           </h2>
           <p className="text-xs leading-relaxed text-muted-foreground">
@@ -612,7 +612,7 @@ export function UmrahPackageBookingCta({
                   aria-hidden="true"
                 />
                 <div className="flex flex-col gap-0.5">
-                  <h3 className="font-display text-base font-bold text-primary">
+                  <h3 className="font-heading text-base font-bold text-primary">
                     Provisional Seat Hold Recorded
                   </h3>
                   <p className="text-xs leading-relaxed text-foreground">
@@ -665,6 +665,9 @@ export function UmrahPackageBookingCta({
                 href={successResult.whatsappUrl || whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="package_detail_booking_confirmed"
+                data-wa-package={pkg.slug}
+                data-wa-city={activeBatch?.departureCity?.airportCode ?? undefined}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />
@@ -1382,6 +1385,9 @@ export function UmrahPackageBookingCta({
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="package_detail_booking_cta"
+                data-wa-package={pkg.slug}
+                data-wa-city={activeBatch?.departureCity?.airportCode ?? undefined}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-secondary px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />

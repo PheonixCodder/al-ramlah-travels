@@ -26,6 +26,7 @@ const fontDisplay = Marcellus({
   variable: "--font-display",
   weight: ["400"],
   display: "swap",
+  preload: false,
 })
 
 const fontMono = Geist_Mono({

@@ -278,7 +278,7 @@ function PhoneVerificationGate({
             </ArabicText>
           </div>
 
-          <h1 className="font-display text-3xl font-bold tracking-tight text-white text-balance sm:text-4xl">
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-white text-balance sm:text-4xl">
             Pilgrim Travel Document Checklist
           </h1>
 
@@ -326,7 +326,7 @@ function PhoneVerificationGate({
           <div className="min-w-0 lg:col-span-7">
             <Card className="border border-border bg-card shadow-xs">
               <CardHeader className="border-b border-border pb-5">
-                <CardTitle className="font-display text-xl font-bold text-primary">
+                <CardTitle className="font-heading text-xl font-bold text-primary">
                   Confirm Your Booking Phone Number
                 </CardTitle>
                 <CardDescription className="text-sm leading-relaxed text-muted-foreground">
@@ -420,7 +420,7 @@ function PhoneVerificationGate({
           </div>
 
           <aside className="flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-secondary/50 p-6 lg:col-span-5">
-            <h2 className="font-display text-lg font-bold text-primary">
+            <h2 className="font-heading text-lg font-bold text-primary">
               Pilgrim Privacy &amp; Retention Guarantee
             </h2>
 
@@ -476,6 +476,7 @@ function PhoneVerificationGate({
                 href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-wa-surface="document_portal_gate"
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-gold-border bg-card px-4 py-2 font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 whitespace-nowrap"
               >
                 <MessageCircle
@@ -624,7 +625,7 @@ function AuthenticatedDocumentPortal({
             </Link>
           </div>
 
-          <h1 className="font-display text-3xl font-bold tracking-tight text-white text-balance sm:text-4xl">
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-white text-balance sm:text-4xl">
             Pilgrim Travel Document Checklist
           </h1>
 
@@ -681,7 +682,7 @@ function AuthenticatedDocumentPortal({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2
               id="portal-progress-heading"
-              className="font-display text-xl font-bold text-primary"
+              className="font-heading text-xl font-bold text-primary"
             >
               Overall Document Verification Progress
             </h2>
@@ -855,6 +856,7 @@ function AuthenticatedDocumentPortal({
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
+            data-wa-surface="document_portal_footer"
             className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 whitespace-nowrap"
           >
             <MessageCircle className="size-4 text-gold" aria-hidden="true" />
@@ -959,7 +961,7 @@ function TravellerChecklistCard({
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2
             id={`traveller-heading-${traveller.id}`}
-            className="font-display text-lg font-bold text-primary break-words sm:text-xl"
+            className="font-heading text-lg font-bold text-primary break-words sm:text-xl"
           >
             {traveller.displayTitle}
           </h2>

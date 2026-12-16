@@ -185,7 +185,7 @@ export function QuotingTimelineClient(): React.ReactElement {
         <div className="flex max-w-3xl flex-col gap-2.5">
           <h2
             id="quoting-process-heading"
-            className="font-display text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
+            className="font-heading text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
           >
             How Our 24-Hour Umrah &amp; Visa Quoting Process Works
           </h2>
@@ -233,7 +233,7 @@ export function QuotingTimelineClient(): React.ReactElement {
                 </span>
 
                 <div className="flex h-full flex-col gap-2 rounded-2xl border border-border bg-card p-5 shadow-xs">
-                  <h3 className="font-display text-lg font-semibold text-foreground">
+                  <h3 className="font-heading text-lg font-semibold text-foreground">
                     {step.title}
                   </h3>
                   <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
@@ -315,7 +315,7 @@ export function ZiyaratShowcaseClient({
         <div className="flex max-w-2xl flex-col gap-2.5">
           <h2
             id="home-ziyarat-heading"
-            className="font-display text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
+            className="font-heading text-2xl font-bold tracking-tight text-primary text-balance sm:text-3xl lg:text-4xl"
           >
             Sacred Makkah &amp; Madinah Ziyarat Tours
           </h2>
@@ -452,7 +452,7 @@ export function ZiyaratShowcaseClient({
               </div>
 
               <div className="flex flex-1 flex-col gap-1.5 p-4 sm:p-5">
-                <h3 className="font-display text-lg font-semibold leading-snug text-foreground">
+                <h3 className="font-heading text-lg font-semibold leading-snug text-foreground">
                   {site.name}
                 </h3>
                 <ArabicText className="block text-sm font-semibold text-gold-text">

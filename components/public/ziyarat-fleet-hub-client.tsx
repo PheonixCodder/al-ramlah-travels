@@ -662,6 +662,7 @@ export function ZiyaratFleetHubClient({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
+              data-wa-surface="ziyarat_fleet_sidebar"
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-transparent px-5 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
             >
               <MessageCircle

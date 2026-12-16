@@ -316,7 +316,7 @@ export function AdminSidebar({
                 preload
               />
               <div className="brand-wordmark grid flex-1 text-left leading-tight">
-                <span className="wordmark truncate font-display text-sm leading-none tracking-[0.06em] text-sidebar-foreground">
+                <span className="wordmark truncate font-display text-sm leading-none font-normal tracking-[0.06em] text-sidebar-foreground">
                   AL RAMLAH
                 </span>
                 <span className="wordmark mt-1 truncate text-[10px] leading-none font-semibold tracking-[0.22em] text-gold uppercase">

@@ -57,7 +57,7 @@ export function TrustEeatCredentials({
       <div className="flex flex-col gap-2">
         <h2
           id="eeat-verification-heading"
-          className="font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl"
+          className="font-heading text-2xl font-bold tracking-tight text-primary sm:text-3xl"
         >
           Corporate Credentials &amp; Before-You-Pay Verification Checklist
         </h2>
@@ -139,7 +139,7 @@ export function TrustEeatCredentials({
       ) : null}
 
       <div className="flex flex-col gap-3 border-t border-border pt-5">
-        <h3 className="font-display text-lg font-bold tracking-tight text-primary">
+        <h3 className="font-heading text-lg font-bold tracking-tight text-primary">
           6-Point Pilgrim Safety Checklist (Avoiding Unverified WhatsApp Scams)
         </h3>
         <ul className="grid grid-cols-1 gap-3 text-xs leading-relaxed text-muted-foreground sm:grid-cols-2 sm:text-sm">

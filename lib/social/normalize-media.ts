@@ -5,7 +5,7 @@ import {
 } from "@/lib/social/safe-media"
 
 const MAX_SHARP_INPUT_PIXELS = 67_108_864 // 8192 x 8192 decompression-bomb guard
-const LUXURY_ALABASTER_BG = { r: 250, g: 247, b: 240 } // #FAF7F0 Warm Ivory
+const LUXURY_ALABASTER_BG = { r: 250, g: 249, b: 246 } // #FAF9F6 Warm Canvas
 
 export interface ImageDimensions {
   width: number
@@ -88,7 +88,7 @@ export async function inspectImageDimensions(
  * Normalizes oversized social media images (e.g. 4K 3240x4560 flyers or camera photos with EXIF rotation)
  * into crisp progressive JPEGs where the shorter dimension does not exceed `maxShorterSide` (default 1080px).
  * Applies `.rotate()` BEFORE resizing so EXIF-rotated portraits are never rendered sideways (`T-070`),
- * and optionally pads tall/wide assets into Instagram Feed's `0.8..1.91` aspect ratio window on `#FAF7F0`.
+ * and optionally pads tall/wide assets into Instagram Feed's `0.8..1.91` aspect ratio window on `#FAF9F6`.
  */
 export async function normalizeImageForSocialBuffer(
   input: Buffer | string,
@@ -126,7 +126,7 @@ export async function normalizeImageForSocialBuffer(
   if (options.padForInstagramFeed) {
     const aspect = origWidth / Math.max(1, origHeight)
     if (aspect < 0.8) {
-      // Portrait taller than 4:5 (e.g. 1080x1520 poster) -> fit inside 1080x1350 Warm Ivory canvas
+      // Portrait taller than 4:5 (e.g. 1080x1520 poster) -> fit inside 1080x1350 Warm Canvas
       pipeline = pipeline.resize(1080, 1350, {
         fit: "contain",
         background: LUXURY_ALABASTER_BG,

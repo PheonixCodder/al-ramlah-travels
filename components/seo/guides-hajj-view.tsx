@@ -497,6 +497,7 @@ export function GuidesHajjSpokeView({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
+              data-wa-surface="hajj_guide_desk"
               className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none lg:self-auto"
             >
               <MessageCircle className="size-4" aria-hidden="true" />

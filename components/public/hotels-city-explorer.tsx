@@ -922,6 +922,8 @@ export function HotelsCityExplorer({
                   href={whatsappInquiryHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-wa-surface="hotels_explorer_empty_state"
+                  data-wa-city={city}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-gold-border bg-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   <MessageCircle className="size-3.5" aria-hidden="true" />

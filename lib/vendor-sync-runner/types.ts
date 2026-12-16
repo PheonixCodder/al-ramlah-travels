@@ -60,6 +60,10 @@ function clampInt(min: number, max: number) {
 export const vendorSyncConfigSchema = z.object({
   schemaVersion: z.literal(1).default(1),
   enabled: z.boolean().default(false),
+  disabledVendors: z
+    .array(z.enum(["upsky", "saer", "tfc", "jinnah"]))
+    .default([])
+    .transform((list) => Array.from(new Set(list))),
   activeHoursPkt: activeHoursPktSchema,
   saerFlightsPerCycle: clampInt(1, 15).default(12),
   upskyTabsPerCycle: clampInt(1, 2).default(1),
@@ -330,11 +334,7 @@ export interface VendorCooldownStatus {
 }
 
 export type SaerPriorityBucket =
-  | "changed_price"
-  | "0_30d"
-  | "31_60d"
-  | "61d_plus"
-  | "stale_refresh"
+  "changed_price" | "0_30d" | "31_60d" | "61d_plus" | "stale_refresh"
 
 export interface SaerQueuePlanStats {
   totalActive: number

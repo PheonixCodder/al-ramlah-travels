@@ -413,10 +413,14 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     expect(fs.existsSync(paths.stateBackupFile!)).toBe(true)
 
     // Corrupt primary state.json -> loadOrInitState recovers seamlessly from state.json.bak
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    const warnSpy = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined)
     fs.writeFileSync(paths.stateFile, "{corrupted-json", "utf8")
     const restored = loadOrInitState(paths).state
-    expect(restored.vendors.saer.cooldownUntilIso).toBe("2026-12-08T12:00:00.000Z")
+    expect(restored.vendors.saer.cooldownUntilIso).toBe(
+      "2026-12-08T12:00:00.000Z"
+    )
     expect(restored.vendors.saer.itemHashes.packages["saer:flight:FLT-1"]).toBe(
       "sha256:abc"
     )
@@ -622,13 +626,17 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     expect(loadDeepCache(paths)["FLT-RICH"]?.pkg.hotelOptions?.length).toBe(6)
     const state1 = loadOrInitState(paths).state
     expect(state1.saerQueue.flights["FLT-RICH"]?.pendingPriceRefresh).toBe(true)
-    expect(state1.saerQueue.flights["FLT-RICH"]?.priceFingerprint).toBe(oldDeepFp)
+    expect(state1.saerQueue.flights["FLT-RICH"]?.priceFingerprint).toBe(
+      oldDeepFp
+    )
     // Summary packages were held back for >3-row cached FLT-RICH while ticket still synced
     const c1Body = postedBodies[0]
-    const c1Pkgs = (c1Body?.packages ?? []) as Array<{ vendorExternalRef: string }>
-    expect(c1Pkgs.some((p) => p.vendorExternalRef === "saer:flight:FLT-RICH")).toBe(
-      false
-    )
+    const c1Pkgs = (c1Body?.packages ?? []) as Array<{
+      vendorExternalRef: string
+    }>
+    expect(
+      c1Pkgs.some((p) => p.vendorExternalRef === "saer:flight:FLT-RICH")
+    ).toBe(false)
     expect(c1Body?.reconciliation).toBeUndefined()
 
     // Cycle 2: FLT-RICH expands to 6 options, FLT-VANISHED evicted, ticket reconciliation suppressed due to ticketsComplete=false, reconcileLandOnly=false
@@ -652,7 +660,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     expect(deepAfter2["FLT-RICH"]?.pkg.hotelOptions?.length).toBe(6)
     const state2 = loadOrInitState(paths).state
     expect(state2.saerQueue.flights["FLT-VANISHED"]).toBeUndefined()
-    expect(state2.saerQueue.flights["FLT-RICH"]?.pendingPriceRefresh).toBe(false)
+    expect(state2.saerQueue.flights["FLT-RICH"]?.pendingPriceRefresh).toBe(
+      false
+    )
     expect(state2.saerQueue.flights["FLT-RICH"]?.priceFingerprint).toBe(
       computeSaerPriceFingerprint(summaryRichChanged)
     )
@@ -702,15 +712,29 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
         )
       },
     })
-    const badPage = await mcpTransport.fetchJinnahPackagesPage(2, "2026-12-08", 0)
+    const badPage = await mcpTransport.fetchJinnahPackagesPage(
+      2,
+      "2026-12-08",
+      0
+    )
     expect(badPage.pagination.totalPages).toBeNull()
     expect(badPage.pagination.paginationReliable).toBe(false)
 
     // 2. E-134: option sorting checks lowest positive tier across sharing -> quad -> quint -> triple -> double
     const mergedSort = mergeJinnahFlightPackages(
       makeJinnahPackage("UG-SORT", "2026-12-20", 18, [
-        { optionRef: "UP-B", sharing: null, quad: 255_000, hotelName: "Quad Costly" },
-        { optionRef: "UP-A", sharing: null, quad: 245_000, hotelName: "Quad Cheaper" },
+        {
+          optionRef: "UP-B",
+          sharing: null,
+          quad: 255_000,
+          hotelName: "Quad Costly",
+        },
+        {
+          optionRef: "UP-A",
+          sharing: null,
+          quad: 245_000,
+          hotelName: "Quad Cheaper",
+        },
       ]),
       makeJinnahPackage("UG-SORT", "2026-12-20", 9, [
         { optionRef: "UP-C", sharing: 225_000, hotelName: "Sharing Best" },
@@ -840,7 +864,8 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
         homeDir,
         paths,
         transport: jTransport,
-        fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200 }),
         sleepFn: async () => undefined,
         nowFn: () => Date.parse("2026-12-08T08:00:00.000Z"),
         syncUrlOverride: "http://127.0.0.1:3000/api/admin/vendor-sync",
@@ -851,10 +876,12 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     expect(resUnrel.outcomes.jinnah?.status).toBe("error")
     expect(resUnrel.outcomes.jinnah?.jinnahSweepCompleted).toBe(false)
 
-    // Case B: mid-sweep totalPages shrink (prev=3 -> next=1 on page 2) aborts
+    // Case B: mid-sweep totalPages shrink (prev=3 -> next=1 on page 2) aborts AND resets cursor to page 1 (no livelock)
     const sShrink = loadOrInitState(paths).state
     sShrink.jinnahCursor.nextPage = 2
     sShrink.jinnahCursor.totalPages = 3
+    sShrink.jinnahCursor.currentSweepSeenRefs = ["UG-100"]
+    sShrink.jinnahCursor.seenOptionRefsByGroup = { "UG-100": ["UP-P1"] }
     saveState(paths, sShrink)
     mode = "shrink"
     const resShrink = await executeVendorSyncCommand(
@@ -863,7 +890,8 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
         homeDir,
         paths,
         transport: jTransport,
-        fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200 }),
         sleepFn: async () => undefined,
         nowFn: () => Date.parse("2026-12-08T08:05:00.000Z"),
         syncUrlOverride: "http://127.0.0.1:3000/api/admin/vendor-sync",
@@ -872,7 +900,11 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       }
     )
     expect(resShrink.outcomes.jinnah?.status).toBe("error")
-    expect(loadOrInitState(paths).state.jinnahCursor.nextPage).toBe(2)
+    const afterShrinkCursor = loadOrInitState(paths).state.jinnahCursor
+    expect(afterShrinkCursor.nextPage).toBe(1)
+    expect(afterShrinkCursor.totalPages).toBe(1)
+    expect(afterShrinkCursor.currentSweepSeenRefs).toEqual([])
+    expect(afterShrinkCursor.seenOptionRefsByGroup).toEqual({})
 
     // Case C: HTTP 500 ingestion failure prevents premature cursor wrap & sweepCompletedOnce
     const sIngestFail = loadOrInitState(paths).state
@@ -888,7 +920,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
         paths,
         transport: jTransport,
         fetchImpl: async () =>
-          new Response(JSON.stringify({ error: "DB unavailable" }), { status: 500 }),
+          new Response(JSON.stringify({ error: "DB unavailable" }), {
+            status: 500,
+          }),
         sleepFn: async () => undefined,
         nowFn: () => Date.parse("2026-12-08T08:10:00.000Z"),
         syncUrlOverride: "http://127.0.0.1:3000/api/admin/vendor-sync",
@@ -913,12 +947,18 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     pagesFetched.length = 0
 
     const bootRes2 = await executeVendorSyncCommand(
-      parseVendorSyncCliArgs(["bootstrap", "--manual", "--vendor=jinnah", "--max-cycles=5"]),
+      parseVendorSyncCliArgs([
+        "bootstrap",
+        "--manual",
+        "--vendor=jinnah",
+        "--max-cycles=5",
+      ]),
       {
         homeDir,
         paths,
         transport: jTransport,
-        fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200 }),
         sleepFn: async () => undefined,
         randomFn: () => 0.5,
         nowFn: () => Date.parse("2026-12-08T09:00:00.000Z"),
@@ -930,13 +970,16 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     expect(bootRes2.ok).toBe(true)
     expect(pagesFetched).toEqual([1, 2])
     expect(bootRes2.cyclesExecuted).toBe(2)
-    expect(loadJinnahPackagesCache(paths)["UG-100"]?.pkg.seatsAvailable).toBe(20)
+    expect(loadJinnahPackagesCache(paths)["UG-100"]?.pkg.seatsAvailable).toBe(
+      20
+    )
   })
 
   it("E-033: builds hidden Win32 scheduled task with node.exe + tsx cli, PT42M, --confirm-target, and enforces 38m deadline + per-vendor PKT window", async () => {
     const script = buildInstallScheduledTaskScript(WEB_ROOT, {
       nodeExecPath: "C:\\Program Files\\nodejs\\node.exe",
-      tsxCliPath: "C:\\dev\\al-ramlah-travels\\web\\node_modules\\tsx\\dist\\cli.mjs",
+      tsxCliPath:
+        "C:\\dev\\al-ramlah-travels\\web\\node_modules\\tsx\\dist\\cli.mjs",
       confirmTargetHost: "alramlahtravels.com",
     })
     expect(script).not.toContain("npx")
@@ -1014,7 +1057,10 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     const merged = mergeUpskyCategoryTickets(
       [makeTicket("T-BOTH", "uk_other")],
       {
-        gulf_other: [makeTicket("T-BOTH", "gulf_other"), makeTicket("T-TAB-ONLY", "gulf_other")],
+        gulf_other: [
+          makeTicket("T-BOTH", "gulf_other"),
+          makeTicket("T-TAB-ONLY", "gulf_other"),
+        ],
         umrah: [makeTicket("T-BOTH", "umrah")],
       },
       "2026-12-08"
@@ -1064,7 +1110,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
             packages: isPackagesCall
               ? [makeSaerPackage("UPK-SPLIT-P1", "2026-12-20")]
               : [],
-            tickets: isPackagesCall ? [] : [makeTicket("UPK-SPLIT-T1", "umrah")],
+            tickets: isPackagesCall
+              ? []
+              : [makeTicket("UPK-SPLIT-T1", "umrah")],
           }),
           { status: 200 }
         )
@@ -1173,7 +1221,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
         logOutput: () => undefined,
       }
     )
-    expect(loadOrInitState(paths).state.upskyCursor.lastHotelRatesAtIso).toBeNull()
+    expect(
+      loadOrInitState(paths).state.upskyCursor.lastHotelRatesAtIso
+    ).toBeNull()
 
     // Second run: fetchUpskyHotelRates returns populated hotel -> lastHotelRatesAtIso set + hotelRatesCache populated
     hotelRatesEmpty = false
@@ -1254,7 +1304,13 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
           },
         ],
       },
-      prevHashes: { packages: {}, tickets: {}, hotels: {}, visas: {}, transports: {} },
+      prevHashes: {
+        packages: {},
+        tickets: {},
+        hotels: {},
+        visas: {},
+        transports: {},
+      },
       summaryScanHealthy: false,
     })
     expect(Object.keys(d0.hotelHashesByRef)).toEqual(["h-1"])
@@ -1275,7 +1331,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       prevPkgHashes[p.vendorExternalRef] = "sha256:existing"
     }
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    const warnSpy = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined)
     const breakerScan1 = computeVendorDelta({
       vendor: "saer",
       packages: reducedPkgs,
@@ -1342,12 +1400,14 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     })
 
     // 3. fitPackageToChunkBudget caps options cleanly when oversized
-    const hugePkg = makeSaerPackage("FLT-HUGE", "2026-12-20", { hotelCount: 60 })
+    const hugePkg = makeSaerPackage("FLT-HUGE", "2026-12-20", {
+      hotelCount: 60,
+    })
     const fitted = fitPackageToChunkBudget(hugePkg, 12_000)
     expect(fitted.hotelOptions!.length).toBeLessThan(60)
-    expect(Buffer.byteLength(JSON.stringify(fitted), "utf8")).toBeLessThanOrEqual(
-      12_000
-    )
+    expect(
+      Buffer.byteLength(JSON.stringify(fitted), "utf8")
+    ).toBeLessThanOrEqual(12_000)
 
     // 4. Mid-chunk failure sets needsRevalidation on DeltaIngestionError; forceRevalidate triggers clean follow-up
     const pkgs25 = Array.from({ length: 25 }, (_, i) =>
@@ -1369,7 +1429,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
           if (chunkCall === 1) {
             return new Response(JSON.stringify({ ok: true }), { status: 200 })
           }
-          return new Response(JSON.stringify({ error: "Timeout" }), { status: 500 })
+          return new Response(JSON.stringify({ error: "Timeout" }), {
+            status: 500,
+          })
         },
         sleepFn: async () => undefined,
       })
@@ -1385,13 +1447,23 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       syncUrl: "http://127.0.0.1:3000/api/admin/vendor-sync",
       syncToken: "audit_mock_vendor_sync_token_0123456789",
       fetchImpl: async (url) => {
-        expect(String(url)).toBe("http://127.0.0.1:3000/api/admin/vendor-sync/config")
+        expect(String(url)).toBe(
+          "http://127.0.0.1:3000/api/admin/vendor-sync/config"
+        )
         return new Response(
           JSON.stringify({
             success: true,
             vendors: [
-              { vendor: "upsky_mcp", commissionDeductionPkr: 0, isActive: true },
-              { vendor: "jinnah_mcp", commissionDeductionPkr: 5_000, isActive: true },
+              {
+                vendor: "upsky_mcp",
+                commissionDeductionPkr: 0,
+                isActive: true,
+              },
+              {
+                vendor: "jinnah_mcp",
+                commissionDeductionPkr: 5_000,
+                isActive: true,
+              },
             ],
           }),
           { status: 200 }
@@ -1480,7 +1552,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       homeDir: fakeEnvHome,
     })
     expect(resolvedProd.syncToken).toBe("tfc_prod_token_0123456789abcdef")
-    expect(resolvedProd.syncUrl).toBe("http://127.0.0.1:3100/api/admin/vendor-sync")
+    expect(resolvedProd.syncUrl).toBe(
+      "http://127.0.0.1:3100/api/admin/vendor-sync"
+    )
 
     // 3. RPC COOLDOWN_ACTIVE preserves exact 15m TTL + detectAntiBanOrChallengeError checks HTTP 500/Cloudflare
     const jCfg = resolveVendorMcpConfigs({ homeDir: fakeEnvHome }).jinnah
@@ -1497,9 +1571,12 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
           homeDir: fakeEnvHome,
           fetchImpl: async (url) => {
             if (String(url).endsWith("/api/health")) {
-              return new Response(JSON.stringify({ name: "jinnah-travels-mcp" }), {
-                status: 200,
-              })
+              return new Response(
+                JSON.stringify({ name: "jinnah-travels-mcp" }),
+                {
+                  status: 200,
+                }
+              )
             }
             return new Response(
               JSON.stringify({
@@ -1525,10 +1602,23 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       )
     ).toMatchObject({ isAntiBan: true, cooldownUntilIso: cooldown15mIso })
 
-    expect(detectAntiBanOrChallengeError(new Error("HTTP 500: server error")).isAntiBan).toBe(true)
-    expect(detectAntiBanOrChallengeError(new Error("HTTP 522: origin timeout")).isAntiBan).toBe(true)
-    expect(detectAntiBanOrChallengeError(new Error("Just a moment... _cf_chl_opt")).isAntiBan).toBe(true)
-    expect(detectAntiBanOrChallengeError(new Error("cf-mitigated challenge-platform")).isAntiBan).toBe(true)
+    expect(
+      detectAntiBanOrChallengeError(new Error("HTTP 500: server error"))
+        .isAntiBan
+    ).toBe(true)
+    expect(
+      detectAntiBanOrChallengeError(new Error("HTTP 522: origin timeout"))
+        .isAntiBan
+    ).toBe(true)
+    expect(
+      detectAntiBanOrChallengeError(new Error("Just a moment... _cf_chl_opt"))
+        .isAntiBan
+    ).toBe(true)
+    expect(
+      detectAntiBanOrChallengeError(
+        new Error("cf-mitigated challenge-platform")
+      ).isAntiBan
+    ).toBe(true)
   })
 
   it("E-040: filters expired TFC departure dates, decouples TFC reconciliation from catalog TTL/failure, and commits TTL only after ingestion", async () => {
@@ -1541,7 +1631,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       homeDir: fakeHome,
       fetchImpl: async (url) => {
         if (String(url).endsWith("/api/health")) {
-          return new Response(JSON.stringify({ name: "tfctours-mcp" }), { status: 200 })
+          return new Response(JSON.stringify({ name: "tfctours-mcp" }), {
+            status: 200,
+          })
         }
         return new Response(
           JSON.stringify({
@@ -1549,8 +1641,14 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
             vendor: "tfctours",
             exportedAtIso: "2026-12-08T08:00:00.000Z",
             packages: [
-              { ...makeSaerPackage("TFC-EXPIRED", "2026-12-01"), vendorExternalRef: "tfc-expired" },
-              { ...makeSaerPackage("TFC-VALID", "2026-12-25"), vendorExternalRef: "tfc-valid" },
+              {
+                ...makeSaerPackage("TFC-EXPIRED", "2026-12-01"),
+                vendorExternalRef: "tfc-expired",
+              },
+              {
+                ...makeSaerPackage("TFC-VALID", "2026-12-25"),
+                vendorExternalRef: "tfc-valid",
+              },
             ],
             tickets: [],
           }),
@@ -1559,7 +1657,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       },
     })
     const filteredTfc = await mcpTransport.fetchTfcSummary("2026-12-08")
-    expect(filteredTfc.packages.map((p) => p.vendorExternalRef)).toEqual(["tfc-valid"])
+    expect(filteredTfc.packages.map((p) => p.vendorExternalRef)).toEqual([
+      "tfc-valid",
+    ])
 
     // Orchestrator: TFC Phase 2 catalog fails -> Phase 1 reconciliation STILL attached & TTL NOT committed
     const homeDir = makeTempHome()
@@ -1571,7 +1671,12 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
           schemaVersion: "al-ramlah-vendor-sync/v2",
           vendor: "tfctours",
           exportedAtIso: "2026-12-08T08:00:00.000Z",
-          packages: [{ ...makeSaerPackage("TFC-LIVE", "2026-12-25"), vendorExternalRef: "tfc-live" }],
+          packages: [
+            {
+              ...makeSaerPackage("TFC-LIVE", "2026-12-25"),
+              vendorExternalRef: "tfc-live",
+            },
+          ],
           tickets: [],
         }),
         fetchTfcCalculatorCatalog: async () => {
@@ -1588,7 +1693,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
         paths,
         transport: tTransport,
         fetchImpl: async (_u, init) => {
-          postedTfc.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>)
+          postedTfc.push(
+            JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+          )
           return new Response(JSON.stringify({ ok: true }), { status: 200 })
         },
         sleepFn: async () => undefined,
@@ -1599,17 +1706,24 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
       }
     )
     expect(tRes.outcomes.tfc?.ingestion?.reconciliationAttached).toBe(true)
-    expect(loadOrInitState(paths).state.tfcCursor.lastCalculatorCatalogAtIso).toBeNull()
+    expect(
+      loadOrInitState(paths).state.tfcCursor.lastCalculatorCatalogAtIso
+    ).toBeNull()
   })
 
   it("E-111 & E-125 & E-132 & E-133 & E-138: validates new schema fields, sets Jinnah default Umrah markup to 0 (+2,500 infant floor), stages TFC-resold UpSky when direct UpSky is active, persists giftedInclusions, and scrubs jinnah slugs", async () => {
     // 1. E-125: metadata & seed check
     const jinnahMeta = getVendorAdapterMetadata("jinnah")
     expect(jinnahMeta.defaultUmrahMarkupPkr).toBe(0)
-    expect(computeVendorInfantRetailPricePkr(50_000, "fixed_pkr", 0)).toBe(52_500)
+    expect(computeVendorInfantRetailPricePkr(50_000, "fixed_pkr", 0)).toBe(
+      52_500
+    )
 
     const seedSrc = fs.readFileSync(path.join(WEB_ROOT, "db/seed.ts"), "utf8")
-    const jinnahSeedSlice = seedSrc.slice(seedSrc.indexOf('slug: "jinnah"'), seedSrc.indexOf('slug: "jinnah"') + 400)
+    const jinnahSeedSlice = seedSrc.slice(
+      seedSrc.indexOf('slug: "jinnah"'),
+      seedSrc.indexOf('slug: "jinnah"') + 400
+    )
     expect(jinnahSeedSlice).toContain("umrahMarkupValue: 0")
 
     // 2. E-132 / E-133 schema fields validate cleanly
@@ -1703,7 +1817,9 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
                   ? params.supplierRows.filter(
                       (s) => s.vendorAdapter === "upsky_mcp" && s.isActive
                     )
-                  : params.supplierRows.filter((s) => s.vendorAdapter !== "upsky_mcp")
+                  : params.supplierRows.filter(
+                      (s) => s.vendorAdapter !== "upsky_mcp"
+                    )
             } else if (table === schema.departureCities) {
               rows = [
                 {
@@ -1844,5 +1960,232 @@ describe("Spec 0047 Phase 2: Drip Sync Runner & Platform Hardening (E-030..E-043
     expect(String(jinnahRes.updatedPackages[0]?.slug)).not.toMatch(/jinnah/i)
     expect(jinnahRes.updatedPackages[0]?.sharingPricePkr).toBe(240_000)
     expect(jinnahRes.updatedPackages[0]?.infantPricePkr).toBe(57_500)
+  })
+
+  it("resets Jinnah cursor on mid-sweep totalPages shrink without livelocking next cycle, propagates portalMeta on jinnahPhase2Only waves, and skips disabledVendors / isActive=false with 0 transport calls", async () => {
+    const homeDir = makeTempHome()
+    const paths = resolveVendorSyncPaths({ homeDir })
+    const { config: baseCfg } = loadOrInitConfig(paths)
+    saveConfig(paths, {
+      ...baseCfg,
+      enabled: true,
+      disabledVendors: ["saer"],
+      jinnahPagesPerCycle: 1,
+    })
+
+    // Seed mid-sweep Jinnah cursor at page 2 of 3, then upstream shrinks to 2 pages -> resets to 1,
+    // and next run sweeps pages 1..2 cleanly without livelocking!
+    const { state: seededState } = loadOrInitState(paths)
+    seededState.jinnahCursor.nextPage = 2
+    seededState.jinnahCursor.totalPages = 3
+    seededState.jinnahCursor.currentSweepSeenRefs = ["UG-SHRINK-1"]
+    seededState.jinnahCursor.seenOptionRefsByGroup = {
+      "UG-SHRINK-1": ["UP-OLD-1"],
+    }
+    saveState(paths, seededState)
+
+    const saerSpy = vi.fn(async () => {
+      throw new Error("SAER transport must never be invoked when disabled")
+    })
+    const tfcSpy = vi.fn(async () => {
+      throw new Error("TFC transport must never be invoked when isActive=false")
+    })
+    const upskySpy = vi.fn(async () => ({
+      schemaVersion: "al-ramlah-vendor-sync/v2" as const,
+      vendor: "upsky" as const,
+      exportedAtIso: "2026-12-14T10:00:00.000Z",
+      packages: [],
+      tickets: [makeTicket("UPK-TKT-OK", "umrah")],
+    }))
+
+    const jinnahPagesRequested: number[] = []
+    const postedPayloads: Array<Record<string, unknown>> = []
+
+    const transport = createFakeTransport(
+      {
+        fetchSaerSummary: saerSpy,
+        fetchSaerDeepFlights: saerSpy,
+        fetchTfcSummary: tfcSpy,
+        fetchTfcCalculatorCatalog: tfcSpy,
+        fetchUpskySummary: upskySpy,
+        fetchJinnahGroupsSnapshot: async () => ({
+          schemaVersion: "al-ramlah-vendor-sync/v2",
+          vendor: "jinnah",
+          exportedAtIso: "2026-12-14T10:00:00.000Z",
+          // Omit portalMeta on Phase 1 snapshot to prove Phase 2 wave 1+ still propagates portalMeta!
+          packages: [
+            makeJinnahPackage("UG-SHRINK-1", "2026-12-24", 24, [
+              { optionRef: "UP-P1", sharing: 242_000 },
+            ]),
+          ],
+          tickets: [],
+        }),
+        fetchJinnahPackagesPage: async (page) => {
+          jinnahPagesRequested.push(page)
+          return {
+            payload: {
+              schemaVersion: "al-ramlah-vendor-sync/v2",
+              vendor: "jinnah",
+              exportedAtIso: `2026-12-14T10:0${page}:00.000Z`,
+              portalMeta: {
+                priceBasis: "public_retail",
+                commissionAppliedPkr: 0,
+              },
+              packages: [
+                makeJinnahPackage(`UG-SHRINK-${page}`, "2026-12-24", 24, [
+                  {
+                    optionRef: `UP-NEW-${page}`,
+                    sharing: 235_000 + page * 1_000,
+                  },
+                ]),
+              ],
+              tickets: [],
+            },
+            pagination: {
+              page,
+              pageSize: 60,
+              totalPages: 2, // Shrank from seeded prevTotalPages = 3!
+              paginationReliable: true,
+              total: 2,
+            },
+          }
+        },
+      },
+      homeDir
+    )
+
+    const mockFetch: typeof fetch = async (url, init) => {
+      if (
+        String(url).endsWith("/api/admin/vendor-sync/config") &&
+        init?.method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            vendors: [
+              {
+                vendor: "upsky_mcp",
+                commissionDeductionPkr: 22_000,
+                isActive: true,
+              },
+              { vendor: "tfc_mcp", commissionDeductionPkr: 0, isActive: false },
+              {
+                vendor: "jinnah_mcp",
+                commissionDeductionPkr: 0,
+                isActive: true,
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      }
+      postedPayloads.push(
+        JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      )
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }
+
+    const outputLines: string[] = []
+
+    // Cycle 1 (unscoped `run --manual`):
+    // - skips `saer` via config.disabledVendors & skips `tfc` via liveConfig.isActive=false (0 transport calls!)
+    // - runs `upsky` cleanly
+    // - detects Jinnah mid-sweep shrink (3 -> 2 on page 2), resets nextPage=1 & totalPages=2
+    const cycle1 = await executeVendorSyncCommand(
+      parseVendorSyncCliArgs(["run", "--manual"]),
+      {
+        homeDir,
+        paths,
+        fetchLiveConfig: true,
+        transport,
+        fetchImpl: mockFetch,
+        sleepFn: async () => undefined,
+        nowFn: () => Date.parse("2026-12-14T08:00:00.000Z"), // 13:00 PKT
+        syncUrlOverride: "http://127.0.0.1:3000/api/admin/vendor-sync",
+        syncTokenOverride: "audit_mock_vendor_sync_token_0123456789",
+        logOutput: (line) => outputLines.push(line),
+      }
+    )
+    expect(cycle1.ok).toBe(true)
+    expect(saerSpy).not.toHaveBeenCalled()
+    expect(tfcSpy).not.toHaveBeenCalled()
+    expect(upskySpy).toHaveBeenCalledTimes(1)
+    expect(cycle1.outcomes.saer).toBeUndefined()
+    expect(cycle1.outcomes.tfc).toBeUndefined()
+    expect(
+      outputLines.some((l) =>
+        l.includes("saer: skipped (skippedReason=vendor_disabled")
+      )
+    ).toBe(true)
+    expect(
+      outputLines.some((l) =>
+        l.includes("tfc: skipped (skippedReason=vendor_disabled")
+      )
+    ).toBe(true)
+
+    expect(cycle1.outcomes.jinnah?.status).toBe("error")
+    expect(jinnahPagesRequested).toEqual([2])
+    const stateAfterShrink = loadOrInitState(paths).state
+    expect(stateAfterShrink.jinnahCursor.nextPage).toBe(1)
+    expect(stateAfterShrink.jinnahCursor.totalPages).toBe(2)
+    expect(stateAfterShrink.jinnahCursor.currentSweepSeenRefs).toEqual([])
+    expect(stateAfterShrink.jinnahCursor.seenOptionRefsByGroup).toEqual({})
+
+    // Explicit `--vendor=saer` while disabled also exits cleanly with skippedReason="vendor_disabled" and 0 calls
+    const explicitDisabled = await executeVendorSyncCommand(
+      parseVendorSyncCliArgs(["run", "--manual", "--vendor=saer"]),
+      {
+        homeDir,
+        paths,
+        transport,
+        fetchImpl: mockFetch,
+        sleepFn: async () => undefined,
+        nowFn: () => Date.parse("2026-12-14T08:05:00.000Z"),
+        syncUrlOverride: "http://127.0.0.1:3000/api/admin/vendor-sync",
+        syncTokenOverride: "audit_mock_vendor_sync_token_0123456789",
+        logOutput: () => undefined,
+      }
+    )
+    expect(explicitDisabled.ok).toBe(true)
+    expect(explicitDisabled.skippedReason).toBe("vendor_disabled")
+    expect(saerSpy).not.toHaveBeenCalled()
+
+    // Cycle 2 (`bootstrap --manual --vendor=jinnah` with jinnahPagesPerCycle=1, totalPages=2):
+    // - DOES NOT LIVELOCK: starts fresh at page 1 (Wave 0) and continues to page 2 (Wave 1, `jinnahPhase2Only: true`)
+    // - Wave 1 (`jinnahPhase2Only: true`) propagates `portalMeta` onto the ingested Jinnah chunk!
+    jinnahPagesRequested.length = 0
+    postedPayloads.length = 0
+    const cycle2Boot = await executeVendorSyncCommand(
+      parseVendorSyncCliArgs([
+        "bootstrap",
+        "--manual",
+        "--vendor=jinnah",
+        "--max-cycles=5",
+      ]),
+      {
+        homeDir,
+        paths,
+        transport,
+        fetchImpl: mockFetch,
+        sleepFn: async () => undefined,
+        randomFn: () => 0.5,
+        nowFn: () => Date.parse("2026-12-14T08:45:00.000Z"),
+        syncUrlOverride: "http://127.0.0.1:3000/api/admin/vendor-sync",
+        syncTokenOverride: "audit_mock_vendor_sync_token_0123456789",
+        logOutput: () => undefined,
+      }
+    )
+    expect(cycle2Boot.ok).toBe(true)
+    expect(jinnahPagesRequested).toEqual([1, 2])
+    expect(cycle2Boot.outcomes.jinnah?.jinnahSweepCompleted).toBe(true)
+    expect(loadOrInitState(paths).state.jinnahCursor.nextPage).toBe(1)
+
+    const jinnahPosts = postedPayloads.filter((p) => p.vendor === "jinnah")
+    expect(jinnahPosts.length).toBeGreaterThanOrEqual(2)
+    const wave1Post = jinnahPosts[jinnahPosts.length - 1]
+    expect(wave1Post?.portalMeta).toEqual({
+      priceBasis: "public_retail",
+      commissionAppliedPkr: 0,
+    })
   })
 })

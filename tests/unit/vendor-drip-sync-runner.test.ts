@@ -235,9 +235,13 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
       path.join(WEB_ROOT, "scripts/publish-all-synced-inventory.ts"),
     ]
     for (const p of retiredPaths) {
-      expect(fs.existsSync(p), `Legacy script must be retired: ${p}`).toBe(false)
+      expect(fs.existsSync(p), `Legacy script must be retired: ${p}`).toBe(
+        false
+      )
     }
-    expect(fs.existsSync(path.join(WEB_ROOT, "scripts/vendor-sync.ts"))).toBe(true)
+    expect(fs.existsSync(path.join(WEB_ROOT, "scripts/vendor-sync.ts"))).toBe(
+      true
+    )
 
     const homeDir = makeTempHome()
     const paths = resolveVendorSyncPaths({ homeDir })
@@ -246,6 +250,7 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     expect(config).toEqual({
       schemaVersion: 1,
       enabled: false,
+      disabledVendors: [],
       activeHoursPkt: { startHour: 9, endHour: 23 },
       saerFlightsPerCycle: 12,
       upskyTabsPerCycle: 1,
@@ -258,7 +263,9 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     })
 
     const transportSpy = vi.fn(async () => {
-      throw new Error("Transport must not be called while paused or during status")
+      throw new Error(
+        "Transport must not be called while paused or during status"
+      )
     })
     const fakeTransport = createFakeTransport(
       {
@@ -365,7 +372,10 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
       {
         homeDir,
         paths,
-        transport: createFakeTransport({ fetchUpskySummary: transportSpy }, homeDir),
+        transport: createFakeTransport(
+          { fetchUpskySummary: transportSpy },
+          homeDir
+        ),
         nowFn: () => pkt3am.getTime(),
         logOutput: () => undefined,
       }
@@ -379,7 +389,10 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
       {
         homeDir,
         paths,
-        transport: createFakeTransport({ fetchUpskySummary: transportSpy }, homeDir),
+        transport: createFakeTransport(
+          { fetchUpskySummary: transportSpy },
+          homeDir
+        ),
         nowFn: () => Date.parse("2026-12-08T07:00:00.000Z"), // 12:00 PKT
         randomFn: () => 0.5, // 240_000ms jitter
         sleepFn: async (ms) => {
@@ -428,10 +441,14 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
       seats: 20,
       quad: 299_000,
     })
-    const changedPriceOldSummary = makeSaerPackage("FLT-PRICE-CHG", "2027-01-25", {
-      seats: 20,
-      quad: 275_000,
-    })
+    const changedPriceOldSummary = makeSaerPackage(
+      "FLT-PRICE-CHG",
+      "2027-01-25",
+      {
+        seats: 20,
+        quad: 275_000,
+      }
+    )
 
     const near20d = makeSaerPackage("FLT-0-30D-B", "2026-12-28")
     const near5d = makeSaerPackage("FLT-0-30D-A", "2026-12-13")
@@ -443,7 +460,10 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     const departedSummary = makeSaerPackage("FLT-DEPARTED", "2026-12-07")
 
     const seatFpInitial = computeSaerPriceFingerprint(
-      makeSaerPackage("FLT-SEAT-ONLY", "2026-12-15", { seats: 25, quad: 280_000 })
+      makeSaerPackage("FLT-SEAT-ONLY", "2026-12-15", {
+        seats: 25,
+        quad: 280_000,
+      })
     )
     const staleFp = computeSaerPriceFingerprint(staleSummary)
 
@@ -472,7 +492,9 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
             flightId: "FLT-PRICE-CHG",
             departureDate: "2027-01-25",
             seats: 20,
-            priceFingerprint: computeSaerPriceFingerprint(changedPriceOldSummary),
+            priceFingerprint: computeSaerPriceFingerprint(
+              changedPriceOldSummary
+            ),
             hydratedAtIso: "2026-12-08T05:00:00.000Z",
             lastSeenAtIso: "2026-12-08T05:00:00.000Z",
           },
@@ -528,7 +550,8 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     // Seat-only flight patched in-place across package & hotelOptions with 0 ?flight= calls
     expect(plan.seatPatchedFlightIds).toEqual(["FLT-SEAT-ONLY"])
     expect(plan.nextDeepCache["FLT-SEAT-ONLY"]?.pkg.seatsAvailable).toBe(18)
-    const patchedOpts = plan.nextDeepCache["FLT-SEAT-ONLY"]?.pkg.hotelOptions as Array<{
+    const patchedOpts = plan.nextDeepCache["FLT-SEAT-ONLY"]?.pkg
+      .hotelOptions as Array<{
       seatsAvailable?: number
     }>
     expect(patchedOpts.every((o) => o.seatsAvailable === 18)).toBe(true)
@@ -547,12 +570,19 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
 
     // Secondary UpSky tab rotation & TFC 6h catalog TTL
     const upskyStep1 = planUpskySecondaryWork({
-      cursor: { nextCategoryIndex: 3, lastHotelRatesAtIso: null, categoryTicketsCache: {} },
+      cursor: {
+        nextCategoryIndex: 3,
+        lastHotelRatesAtIso: null,
+        categoryTicketsCache: {},
+      },
       nowMs,
       tabsPerCycle: 2,
       hotelRatesTtlHours: 12,
     })
-    expect(upskyStep1.selectedCategories).toEqual(["oman_one_way", "uk_one_way"])
+    expect(upskyStep1.selectedCategories).toEqual([
+      "oman_one_way",
+      "uk_one_way",
+    ])
     expect(upskyStep1.nextCategoryIndex).toBe(5)
     expect(upskyStep1.shouldFetchHotelRates).toBe(true)
 
@@ -753,7 +783,9 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
       })
     )
     const fetchDeepSpy = vi.fn(async () => {
-      throw new Error("SAER.PK API GET /api/public-packages/flight-board?flight=FLT-A1 failed with HTTP 429.")
+      throw new Error(
+        "SAER.PK API GET /api/public-packages/flight-board?flight=FLT-A1 failed with HTTP 429."
+      )
     })
 
     const transport = createFakeTransport(
@@ -845,7 +877,9 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
             vendor: "saer",
             exportedAtIso: "2026-12-08T07:01:00.000Z",
             packages: flightIds.map((fid) => {
-              const found = summaryPkgs.find((p) => p.flightGroupKey === `saer:flight:${fid}`)!
+              const found = summaryPkgs.find(
+                (p) => p.flightGroupKey === `saer:flight:${fid}`
+              )!
               return makeSaerPackage(fid, found.outboundFlight!.departureDate, {
                 hotelCount: 5,
               })
@@ -858,12 +892,18 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     )
 
     const bootRes = await executeVendorSyncCommand(
-      parseVendorSyncCliArgs(["bootstrap", "--manual", "--vendor=saer", "--max-cycles=10"]),
+      parseVendorSyncCliArgs([
+        "bootstrap",
+        "--manual",
+        "--vendor=saer",
+        "--max-cycles=10",
+      ]),
       {
         homeDir,
         paths,
         transport,
-        fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200 }),
         sleepFn: async (ms) => {
           breatherWaits.push(ms)
         },
@@ -945,8 +985,12 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     expect(failedMigration.deepCacheMigratedCount).toBe(0)
     expect(fs.existsSync(paths.legacyDeepCacheFile)).toBe(true)
 
-    const validFuturePkg = makeSaerPackage("FLT-MIG-1", "2026-12-28", { hotelCount: 3 })
-    const expiredPkg = makeSaerPackage("FLT-MIG-OLD", "2026-12-01", { hotelCount: 2 })
+    const validFuturePkg = makeSaerPackage("FLT-MIG-1", "2026-12-28", {
+      hotelCount: 3,
+    })
+    const expiredPkg = makeSaerPackage("FLT-MIG-OLD", "2026-12-01", {
+      hotelCount: 2,
+    })
     fs.writeFileSync(
       paths.legacyDeepCacheFile,
       JSON.stringify({
@@ -1232,7 +1276,8 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     // Seed an expired flight & an obsolete UG-STALE flight into state/cache to prove pruning + full-sweep reconciliation
     const { config: initConfig } = loadOrInitConfig(paths)
     const { state: initState } = loadOrInitState(paths)
-    initState.vendors.jinnah.itemHashes.packages["UG-STALE-REMOVED"] = "sha256:stale"
+    initState.vendors.jinnah.itemHashes.packages["UG-STALE-REMOVED"] =
+      "sha256:stale"
     const saveCfgMod = await import("@/lib/vendor-sync-runner/state-store")
     saveCfgMod.saveConfig(paths, { ...initConfig, jinnahPagesPerCycle: 2 })
     saveCfgMod.saveState(paths, initState)
@@ -1272,7 +1317,11 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
           exportedAtIso: "2026-12-08T08:00:00.000Z",
           packages: [
             makeJinnahGroup("UG-101589", "2026-12-20", 20, [
-              { optionRef: "UP-100", sharing: 260_000, hotelName: "Emaar Grand" },
+              {
+                optionRef: "UP-100",
+                sharing: 260_000,
+                hotelName: "Emaar Grand",
+              },
             ]),
           ],
           tickets: [],
@@ -1300,7 +1349,11 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
                 exportedAtIso: "2026-12-08T08:00:10.000Z",
                 packages: [
                   makeJinnahGroup("UG-101589", "2026-12-20", 16, [
-                    { optionRef: "UP-101", sharing: 240_000, hotelName: "Swissotel" },
+                    {
+                      optionRef: "UP-101",
+                      sharing: 240_000,
+                      hotelName: "Swissotel",
+                    },
                   ]),
                 ],
                 tickets: [],
@@ -1316,7 +1369,11 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
                 exportedAtIso: "2026-12-08T08:00:20.000Z",
                 packages: [
                   makeJinnahGroup("UG-101760", "2026-12-24", 12, [
-                    { optionRef: "UP-200", sharing: 250_000, hotelName: "Voco Makkah" },
+                    {
+                      optionRef: "UP-200",
+                      sharing: 250_000,
+                      hotelName: "Voco Makkah",
+                    },
                   ]),
                 ],
                 tickets: [],
@@ -1331,7 +1388,11 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
               exportedAtIso: "2026-12-08T08:00:30.000Z",
               packages: [
                 makeJinnahGroup("UG-101800", "2026-12-28", 8, [
-                  { optionRef: "UP-300", sharing: 255_000, hotelName: "Kiswah Towers" },
+                  {
+                    optionRef: "UP-300",
+                    sharing: 255_000,
+                    hotelName: "Kiswah Towers",
+                  },
                 ]),
               ],
               tickets: [],
@@ -1362,7 +1423,9 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     expect(cycle1Res.ok).toBe(true)
     expect(pagesCalled).toEqual([1, 2])
     expect(cycle1Res.outcomes.jinnah?.jinnahSweepCompleted).toBe(false)
-    expect(cycle1Res.outcomes.jinnah?.ingestion?.reconciliationAttached).toBe(false)
+    expect(cycle1Res.outcomes.jinnah?.ingestion?.reconciliationAttached).toBe(
+      false
+    )
     expect(postedBodies[0]?.reconciliation).toBeUndefined()
 
     const cacheAfterCycle1 = loadJinnahPackagesCache(paths)
@@ -1397,14 +1460,20 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     expect(cycle2Res.ok).toBe(true)
     expect(pagesCalled).toEqual([1, 2, 3])
     expect(cycle2Res.outcomes.jinnah?.jinnahSweepCompleted).toBe(true)
-    expect(cycle2Res.outcomes.jinnah?.ingestion?.reconciliationAttached).toBe(true)
+    expect(cycle2Res.outcomes.jinnah?.ingestion?.reconciliationAttached).toBe(
+      true
+    )
 
     const sweep1LastBody = postedBodies[postedBodies.length - 1]
     const sweep1Recon = sweep1LastBody?.reconciliation as
-      | { activePackageRefs?: string[] }
-      | undefined
+      { activePackageRefs?: string[] } | undefined
     expect(sweep1Recon?.activePackageRefs).toEqual(
-      expect.arrayContaining(["UG-101589", "UG-101760", "UG-101800", "UG-STALE-REMOVED"])
+      expect.arrayContaining([
+        "UG-101589",
+        "UG-101760",
+        "UG-101800",
+        "UG-STALE-REMOVED",
+      ])
     )
 
     const cacheAfterCycle2 = loadJinnahPackagesCache(paths)
@@ -1414,7 +1483,9 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     expect(stateAfterCycle2.jinnahCursor.nextPage).toBe(1)
     expect(stateAfterCycle2.jinnahCursor.sweepCompletedOnce).toBe(true)
     expect(stateAfterCycle2.jinnahCursor.currentSweepSeenRefs).toEqual([])
-    expect(stateAfterCycle2.jinnahCursor.missedPackageOnlySweeps["UG-STALE-REMOVED"]).toBe(1)
+    expect(
+      stateAfterCycle2.jinnahCursor.missedPackageOnlySweeps["UG-STALE-REMOVED"]
+    ).toBe(1)
 
     // Cycles 3 & 4 (Sweep 2 completes cleanly): UG-STALE-REMOVED missed >= 2 sweeps -> pruned & removed from activePackageRefs!
     const cycle3Res = await executeVendorSyncCommand(
@@ -1449,12 +1520,13 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     )
     expect(cycle4Res.ok).toBe(true)
     expect(cycle4Res.outcomes.jinnah?.jinnahSweepCompleted).toBe(true)
-    expect(cycle4Res.outcomes.jinnah?.ingestion?.reconciliationAttached).toBe(true)
+    expect(cycle4Res.outcomes.jinnah?.ingestion?.reconciliationAttached).toBe(
+      true
+    )
 
     const lastPostedBody = postedBodies[postedBodies.length - 1]
     const recon = lastPostedBody?.reconciliation as
-      | { activePackageRefs?: string[] }
-      | undefined
+      { activePackageRefs?: string[] } | undefined
     expect(recon?.activePackageRefs).toEqual(
       expect.arrayContaining(["UG-101589", "UG-101760", "UG-101800"])
     )
@@ -1466,8 +1538,12 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     const stateAfterCycle4 = loadOrInitState(paths).state
     expect(stateAfterCycle4.jinnahCursor.nextPage).toBe(1)
     expect(stateAfterCycle4.jinnahCursor.sweepCompletedOnce).toBe(true)
-    expect(stateAfterCycle4.jinnahCursor.missedPackageOnlySweeps["UG-STALE-REMOVED"]).toBeUndefined()
-    expect(stateAfterCycle4.vendors.jinnah.itemHashes.packages["UG-STALE-REMOVED"]).toBeUndefined()
+    expect(
+      stateAfterCycle4.jinnahCursor.missedPackageOnlySweeps["UG-STALE-REMOVED"]
+    ).toBeUndefined()
+    expect(
+      stateAfterCycle4.vendors.jinnah.itemHashes.packages["UG-STALE-REMOVED"]
+    ).toBeUndefined()
 
     // 3. Cold bootstrap --vendor=jinnah sweeps all pages across waves with 1 Phase 1 call
     const bootHomeDir = makeTempHome()
@@ -1502,7 +1578,11 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
               exportedAtIso: "2026-12-08T09:00:10.000Z",
               packages: [
                 makeJinnahGroup(`UG-PAGE-${page}`, "2026-12-22", 15, [
-                  { optionRef: `UP-P${page}`, sharing: 245_000, hotelName: `Hotel P${page}` },
+                  {
+                    optionRef: `UP-P${page}`,
+                    sharing: 245_000,
+                    hotelName: `Hotel P${page}`,
+                  },
                 ]),
               ],
               tickets: [],
@@ -1516,12 +1596,18 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
 
     const bootWaitMs: number[] = []
     const bootRes = await executeVendorSyncCommand(
-      parseVendorSyncCliArgs(["bootstrap", "--manual", "--vendor=jinnah", "--max-cycles=10"]),
+      parseVendorSyncCliArgs([
+        "bootstrap",
+        "--manual",
+        "--vendor=jinnah",
+        "--max-cycles=10",
+      ]),
       {
         homeDir: bootHomeDir,
         paths: bootPaths,
         transport: bootTransport,
-        fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ ok: true }), { status: 200 }),
         sleepFn: async (ms) => {
           bootWaitMs.push(ms)
         },
@@ -1537,6 +1623,8 @@ describe("Spec 0044: Canonical Anti-Burst Two-Phase Drip Vendor Sync Runner", ()
     expect(bootPagesCalled).toEqual([1, 2, 3])
     expect(bootRes.cyclesExecuted).toBe(2)
     expect(bootWaitMs).toContain(60_000)
-    expect(loadOrInitState(bootPaths).state.jinnahCursor.sweepCompletedOnce).toBe(true)
+    expect(
+      loadOrInitState(bootPaths).state.jinnahCursor.sweepCompletedOnce
+    ).toBe(true)
   })
 })

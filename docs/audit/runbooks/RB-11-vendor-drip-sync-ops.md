@@ -22,47 +22,54 @@
 # 1. Inspect queue progress, PKT window, cooldowns & pause state across all 4 vendors (0 network requests)
 npm run vendor:sync -- status
 
-# 2. Run ONE calm manual sync cycle across all 4 vendors (or target one vendor)
-npm run vendor:sync -- run --manual
-npm run vendor:sync -- run --manual --vendor=upsky
-npm run vendor:sync -- run --manual --vendor=tfc
-npm run vendor:sync -- run --manual --vendor=saer
-npm run vendor:sync -- run --manual --vendor=jinnah
+# 2. Run ONE calm manual sync cycle across active vendors (or target one vendor)
+#    Note: When ALRAMLAH_SYNC_URL points to production (https://alramlahtravels.com/api/admin/vendor-sync),
+#    pass --confirm-target=alramlahtravels.com (or set ALRAMLAH_SYNC_CONFIRMED_HOST=alramlahtravels.com).
+npm run vendor:sync -- run --manual --confirm-target=alramlahtravels.com
+npm run vendor:sync -- run --manual --vendor=upsky --confirm-target=alramlahtravels.com
+npm run vendor:sync -- run --manual --vendor=tfc --confirm-target=alramlahtravels.com
+npm run vendor:sync -- run --manual --vendor=saer --confirm-target=alramlahtravels.com
+npm run vendor:sync -- run --manual --vendor=jinnah --confirm-target=alramlahtravels.com
 
 # 3. First-time cold hydration (Phase 1 instant snapshot + calm Phase 2 trickle waves)
-npm run vendor:sync -- bootstrap --manual
-npm run vendor:sync -- bootstrap --manual --vendor=jinnah
-npm run vendor:sync -- bootstrap --manual --vendor=saer --max-cycles=10
+npm run vendor:sync -- bootstrap --manual --confirm-target=alramlahtravels.com
+npm run vendor:sync -- bootstrap --manual --vendor=jinnah --confirm-target=alramlahtravels.com
+npm run vendor:sync -- bootstrap --manual --vendor=saer --max-cycles=10 --confirm-target=alramlahtravels.com
 
 # 4. Stage into /admin/studio inbox without auto-publishing to live storefront
-npm run vendor:sync -- run --manual --stage-only
+npm run vendor:sync -- run --manual --stage-only --confirm-target=alramlahtravels.com
 
 # 5. Explicitly confirm a genuine >50% upstream seasonal drop (bypasses 2-scan drop-ratio fuse)
-npm run vendor:sync -- run --manual --force-reconcile --vendor=saer
+npm run vendor:sync -- run --manual --force-reconcile --vendor=upsky --confirm-target=alramlahtravels.com
 
 # 6. Promote any previously staged items in vendor_sync_items to live published status (+ HTTP cache revalidation)
-npm run vendor:sync -- publish-staged
+npm run vendor:sync -- publish-staged --confirm-target=alramlahtravels.com
 ```
 
 ---
 
 ## 3. Enabling, Scheduling & Hardening Safeguards
 
-### 3.1 Live Commission Config via HTTPS (`GET /api/admin/vendor-sync/config`)
-- On `run` and `bootstrap`, the runner fetches live per-vendor `commissionDeductionPkr` (honoring explicit `0` without falsy fallback) over HTTPS via `GET /api/admin/vendor-sync/config` (`Authorization: Bearer <VENDOR_SYNC_TOKEN>`).
+### 3.1 Live Commission & Active-Vendor Config via HTTPS (`GET /api/admin/vendor-sync/config`) + `disabledVendors`
+
+- On `run` and `bootstrap`, the runner fetches live per-vendor `commissionDeductionPkr` (honoring explicit `0` without falsy fallback) and `isActive` over HTTPS via `GET /api/admin/vendor-sync/config` (`Authorization: Bearer <VENDOR_SYNC_TOKEN>`).
+- **Per-Vendor Isolation (`disabledVendors` & `isActive: false`)**: Any vendor listed in `~/.alramlah-vendor-sync/config.json` `"disabledVendors"` (e.g., `"disabledVendors": ["saer"]`) or marked `isActive: false` in `/admin/studio` (`suppliers.is_active = false`) is skipped before transport invocation (`skippedReason: "vendor_disabled"`) with **0 MCP/coordinator/network calls** during both manual and scheduled runs.
 - Production runs never read local `web/.env.audit` or connect directly to PostgreSQL sockets; `.env.audit` is consulted only when `ALRAMLAH_AUDIT_ENV=1` or `NODE_ENV=test`.
 - `publish-staged` automatically invokes Next.js cache revalidation over HTTPS after promoting staged records.
 
 ### 3.2 Atomic `sync.lock` & `state.json.bak` Corrupt-State Protection
+
 - **Atomic Hard-Link Lock (`sync.lock`)**: `acquireSyncLock` writes `{ lockId, pid, createdAtIso }` to a unique temp file and atomically links via `fs.linkSync(tmp, lockPath)`. Unparseable or 0-byte locks younger than **5 seconds** (`mtimeMs`) throw `SyncLockHeldError` without unlinking, and release verifies `lockId` ownership.
 - **Rotating Backup (`state.json.bak`)**: Every `saveState` rotates the prior validated state to `state.json.bak`. If primary `state.json` fails JSON/Zod validation, `loadOrInitState` restores from `state.json.bak`; if **both** files are corrupt on a non-empty `state.json`, the runner archives `state.json.corrupt.<timestamp>` and **hard aborts** rather than wiping active cooldowns and SHA-256 hashes.
 
 ### 3.3 `>50%` Drop-Ratio Reconciliation Circuit Breaker (`E-037`)
+
 - When `prevActive >= 10` and a healthy scan drops `>50%` (`currCount < prevCount * 0.5`), reconciliation is suppressed with a warning (`confirmation 1/2`) so a silent upstream outage cannot close half the catalog.
 - Reconciliation unlocks only when **2 consecutive identical dropped/empty scans** confirm the contraction (`confirmation 2/2`) **or** the operator explicitly passes `--force-reconcile`.
 - Package chunks enforce a `<= 2 MB` (`MAX_PACKAGE_CHUNK_BYTES = 2_000_000`) ceiling cleanly under the `3.5 MB` API limit, and mid-chunk aborts persist `needsRevalidation: true` for automatic Next.js cache recovery.
 
 ### 3.4 Hidden Win32 Task Scheduler (`PT42M` & `38m` Soft Budget)
+
 Background syncs execute only during **PKT Agency Hours (`09:00–23:00 Asia/Karachi`)** with `0–8 minutes` of random startup jitter, re-checking PKT hours before every vendor in Wave 0 and honoring a **`38m` soft runner budget** inside the scheduler's **`42m` (`PT42M`)** limit.
 
 ```bash
@@ -84,12 +91,12 @@ npm run vendor:sync -- schedule:uninstall
 
 ## 4. Confirmed Vendor-Specific Operational Controls (`Spec 0047`)
 
-| Vendor | Coordinator | Key Runtime Guardrails & Defaults |
-| :--- | :--- | :--- |
-| **UpSky Group** | `:8788` (`upsky-mcp`) | Runner sends `includeCallNow: false` (drops inquiry-only `.callnow` tickets) & `includeIncompleteStays: false` (prevents 6N Makkah-only rows from hijacking leads); persists enriched `hotelRatesCache` across 45m cycles; `12h` TTL stamps only when `extraHotels.length > 0`. |
-| **SAER.PK** | `:8789` (`saer-mcp`) | `SAER_RAW_ALREADY_NET` defaults to `true` (set `false`/`0` only if `Profile > Markup` adds markup to API payloads); emits `portalMarkupDetectedPkr` vs `portalMarkupStrippedPkr: 0`; never overwrites `>3`-option `deepCache` rows with 3-row summaries; suppresses ticket reconciliation unless `ticketsComplete === true`. |
-| **The Flight Centre** | `:8790` (`tfctours-mcp`) | Joins `selectedGroupTicketId` -> `/api/group-ticketing` live `totalSeats`; adds `/api/sector/getMargin` (`amount`/`percentage`) onto unified tickets; exports only `internalStatus: "public"` rows; TFC items with `upstreamSource === "upsky"` force `status: "staged"` in Studio (`web/lib/domain/vendor-sync.ts`) whenever an active `upsky_mcp` supplier exists. |
-| **Jinnah Travels** | `:8791` (`jinnah-travels-mcp`) | Defaults to `commissionDeductionPkr = 0`, `umrahMarkupValue = 0` (`priceBasis: "public_retail"` until negotiated B2B commission is configured in `/admin/studio`), and `+PKR 2,500` infant markup floor; Phase 2 `/packages` sweep requires `paginationReliable: true`, keeps Phase 1 seats authoritative, and defers cursor wrap / `UP-*` pruning until after `ingestVendorDelta()` succeeds. |
+| Vendor                | Coordinator                    | Key Runtime Guardrails & Defaults                                                                                                                                                                                                                                                                                                                                                              |
+| :-------------------- | :----------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **UpSky Group**       | `:8788` (`upsky-mcp`)          | Runner sends `includeCallNow: false` (drops inquiry-only `.callnow` tickets) & `includeIncompleteStays: false` (prevents 6N Makkah-only rows from hijacking leads); persists enriched `hotelRatesCache` across 45m cycles; `12h` TTL stamps only when `extraHotels.length > 0`.                                                                                                                |
+| **SAER.PK**           | `:8789` (`saer-mcp`)           | `SAER_RAW_ALREADY_NET` defaults to `true` (set `false`/`0` only if `Profile > Markup` adds markup to API payloads); emits `portalMarkupDetectedPkr` vs `portalMarkupStrippedPkr: 0`; never overwrites `>3`-option `deepCache` rows with 3-row summaries; suppresses ticket reconciliation unless `ticketsComplete === true`.                                                                   |
+| **The Flight Centre** | `:8790` (`tfctours-mcp`)       | Joins `selectedGroupTicketId` -> `/api/group-ticketing` live `totalSeats`; adds `/api/sector/getMargin` (`amount`/`percentage`) onto unified tickets; exports only `internalStatus: "public"` rows; TFC items with `upstreamSource === "upsky"` force `status: "staged"` in Studio (`web/lib/domain/vendor-sync.ts`) whenever an active `upsky_mcp` supplier exists.                           |
+| **Jinnah Travels**    | `:8791` (`jinnah-travels-mcp`) | Defaults to `commissionDeductionPkr = 0`, `umrahMarkupValue = 0` (`priceBasis: "public_retail"` until negotiated B2B commission is configured in `/admin/studio`), and `+PKR 2,500` infant markup floor; Phase 2 `/packages` sweep requires `paginationReliable: true`, keeps Phase 1 seats authoritative, and defers cursor wrap / `UP-*` pruning until after `ingestVendorDelta()` succeeds. |
 
 ---
 

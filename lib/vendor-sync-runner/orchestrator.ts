@@ -1,10 +1,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import {
-  DeltaIngestionError,
-  ingestVendorDelta,
-} from "./delta-ingestor"
+import { DeltaIngestionError, ingestVendorDelta } from "./delta-ingestor"
 import {
   computeCooldownExpiryIso,
   createMcpTransport,
@@ -427,7 +424,10 @@ export function getEffectiveVendorCooldown(
     }
   }
 
-  if (mcpStatus.active && (!runnerActive || Date.parse(mcpStatus.cooldownUntilIso!) >= runnerUntilMs)) {
+  if (
+    mcpStatus.active &&
+    (!runnerActive || Date.parse(mcpStatus.cooldownUntilIso!) >= runnerUntilMs)
+  ) {
     return mcpStatus
   }
 
@@ -451,7 +451,9 @@ const UPSKY_TICKET_CATEGORY_PRECEDENCE: Record<
 }
 
 export function pruneExpiredUpskyCategoryTicketsCache(
-  categoryCache: Readonly<Record<string, readonly AlRamlahVendorSyncTicketV2[]>>,
+  categoryCache: Readonly<
+    Record<string, readonly AlRamlahVendorSyncTicketV2[]>
+  >,
   todayPkt: string
 ): Record<string, AlRamlahVendorSyncTicketV2[]> {
   const next: Record<string, AlRamlahVendorSyncTicketV2[]> = {}
@@ -468,7 +470,9 @@ export function pruneExpiredUpskyCategoryTicketsCache(
 
 export function mergeUpskyCategoryTickets(
   masterTickets: readonly AlRamlahVendorSyncTicketV2[],
-  categoryCache: Readonly<Record<string, readonly AlRamlahVendorSyncTicketV2[]>>,
+  categoryCache: Readonly<
+    Record<string, readonly AlRamlahVendorSyncTicketV2[]>
+  >,
   todayPkt?: string
 ): AlRamlahVendorSyncTicketV2[] {
   const bestFromCacheByRef = new Map<string, AlRamlahVendorSyncTicketV2>()
@@ -752,6 +756,9 @@ export function formatVendorSyncStatusReport(
   lines.push(
     `Global Switch : ${report.config.enabled ? "ACTIVE (enabled: true)" : "PAUSED (enabled: false)"}`
   )
+  if (report.config.disabledVendors.length > 0) {
+    lines.push(`Disabled      : ${report.config.disabledVendors.join(", ")}`)
+  }
   lines.push(
     `PKT Clock     : ${report.pktClock.timestampPkt} (${report.withinActiveHours ? `IN WINDOW ${String(report.config.activeHoursPkt.startHour).padStart(2, "0")}:00-${String(report.config.activeHoursPkt.endHour).padStart(2, "0")}:00 PKT` : `OUTSIDE WINDOW ${String(report.config.activeHoursPkt.startHour).padStart(2, "0")}:00-${String(report.config.activeHoursPkt.endHour).padStart(2, "0")}:00 PKT`})`
   )
@@ -760,8 +767,12 @@ export function formatVendorSyncStatusReport(
   )
   lines.push(`State Dir     : ${report.stateDir}`)
   lines.push("")
-  lines.push("Vendor   | Cooldown                        | Hashed (Pkg/Tkt/Htl) | Last Summary")
-  lines.push("---------+---------------------------------+----------------------+-------------------------")
+  lines.push(
+    "Vendor   | Cooldown                        | Hashed (Pkg/Tkt/Htl) | Last Summary"
+  )
+  lines.push(
+    "---------+---------------------------------+----------------------+-------------------------"
+  )
   for (const key of RUNNER_VENDOR_KEYS) {
     const v = report.vendors[key]
     const cd = v.cooldown.active
@@ -800,7 +811,8 @@ export interface VendorCycleOutcome {
 export interface VendorSyncExecutionResult {
   ok: boolean
   exitCode: number
-  skippedReason?: "paused" | "outside_pkt_hours" | "lock_held"
+  skippedReason?:
+    "paused" | "outside_pkt_hours" | "lock_held" | "vendor_disabled"
   message: string
   outcomes: Partial<Record<RunnerVendorKey, VendorCycleOutcome>>
   cyclesExecuted: number
@@ -824,7 +836,9 @@ export interface OrchestratorDeps {
   fetchLiveConfig?: boolean
   syncUrlOverride?: string
   syncTokenOverride?: string
-  publishStagedFn?: (args: VendorSyncCliArgs) => Promise<Record<string, unknown>>
+  publishStagedFn?: (
+    args: VendorSyncCliArgs
+  ) => Promise<Record<string, unknown>>
   logOutput?: (line: string) => void
 }
 
@@ -886,7 +900,10 @@ async function runJinnahCycle(params: {
   const nowIso = new Date(nowMs).toISOString()
   const autoPublish = args.stageOnly ? false : config.autoPublish
 
-  let jinnahCache = pruneExpiredJinnahCache(params.jinnahCache, todayPkt).nextCache
+  let jinnahCache = pruneExpiredJinnahCache(
+    params.jinnahCache,
+    todayPkt
+  ).nextCache
   let phase1Refs = [...(params.jinnahPhase1Refs ?? [])]
   let phase1OptionRefs: Record<string, string[]> = {}
   if (params.jinnahPhase1OptionRefs) {
@@ -894,7 +911,8 @@ async function runJinnahCycle(params: {
       phase1OptionRefs[k] = [...v]
     }
   }
-  let phase1Healthy = params.jinnahPhase2Only === true ? phase1Refs.length > 0 : false
+  let phase1Healthy =
+    params.jinnahPhase2Only === true ? phase1Refs.length > 0 : false
   const phase1RanCleanly = !params.jinnahPhase2Only
   let jinnahCatalog: AlRamlahVendorSyncCalculatorCatalogV2 | undefined
   let jinnahTickets: AlRamlahVendorSyncTicketV2[] = []
@@ -1013,6 +1031,15 @@ async function runJinnahCycle(params: {
         todayPkt,
         params.jinnahCommissionDeductionPkr
       )
+      if (
+        jinnahPortalMeta === undefined &&
+        pageRes.payload.portalMeta !== undefined
+      ) {
+        jinnahPortalMeta = pageRes.payload.portalMeta
+      }
+      if (params.jinnahPhase2Only && pageRes.payload.exportedAtIso) {
+        jinnahExportedAtIso = pageRes.payload.exportedAtIso
+      }
       const paginationReliable =
         pageRes.pagination.paginationReliable ??
         (pageRes.pagination.totalPages !== null &&
@@ -1020,7 +1047,11 @@ async function runJinnahCycle(params: {
       const pageTotalPages = pageRes.pagination.totalPages
       const prevTotalPages = state.jinnahCursor.totalPages
 
-      if (!paginationReliable || pageTotalPages === null || pageTotalPages < 1) {
+      if (
+        !paginationReliable ||
+        pageTotalPages === null ||
+        pageTotalPages < 1
+      ) {
         jinnahPhase2Failed = true
         logger.log(
           "warn",
@@ -1037,10 +1068,15 @@ async function runJinnahCycle(params: {
         pageTotalPages < prevTotalPages
       ) {
         jinnahPhase2Failed = true
+        state.jinnahCursor.nextPage = 1
+        state.jinnahCursor.totalPages = pageTotalPages
+        state.jinnahCursor.currentSweepSeenRefs = []
+        state.jinnahCursor.seenOptionRefsByGroup = {}
+        saveState(paths, state)
         logger.log(
           "warn",
           "jinnah.pagination_shrunk",
-          `Jinnah Phase 2 totalPages shrank mid-sweep (${prevTotalPages} -> ${pageTotalPages} on page ${currentPage}); aborting sweep without closing.`,
+          `Jinnah Phase 2 totalPages shrank mid-sweep (${prevTotalPages} -> ${pageTotalPages} on page ${currentPage}); resetting cursor to page 1 and aborting sweep without closing.`,
           { page: currentPage, prevTotalPages, nextTotalPages: pageTotalPages }
         )
         break
@@ -1111,7 +1147,10 @@ async function runJinnahCycle(params: {
     const preserveGroupKeys = new Set<string>()
 
     for (const groupKey of Object.keys(jinnahCache)) {
-      if (seenThisSweepGroupSet.has(groupKey) || phase1GroupKeySet.has(groupKey)) {
+      if (
+        seenThisSweepGroupSet.has(groupKey) ||
+        phase1GroupKeySet.has(groupKey)
+      ) {
         delete nextMissedSweeps[groupKey]
       } else {
         const nextMiss = (nextMissedSweeps[groupKey] ?? 0) + 1
@@ -1134,7 +1173,9 @@ async function runJinnahCycle(params: {
 
     completedSweepActiveRefs = Array.from(
       new Set(
-        Object.values(candidatePostSweepCache).map((e) => e.pkg.vendorExternalRef)
+        Object.values(candidatePostSweepCache).map(
+          (e) => e.pkg.vendorExternalRef
+        )
       )
     )
   }
@@ -1222,7 +1263,11 @@ async function runJinnahCycle(params: {
     ingestion.nextConsecutiveDropConfirmations
   state.vendors.jinnah.needsRevalidation = ingestion.needsRevalidation
 
-  if (sweepJustCompleted && !jinnahPhase2Failed && !ingestion.abortedByDeadline) {
+  if (
+    sweepJustCompleted &&
+    !jinnahPhase2Failed &&
+    !ingestion.abortedByDeadline
+  ) {
     jinnahCache = candidatePostSweepCache
     saveJinnahPackagesCache(paths, jinnahCache)
     state.jinnahCursor.sweepCompletedOnce = true
@@ -1996,7 +2041,10 @@ async function runSingleVendorCycle(params: {
         vendor: "upsky",
         status: phase2Failed ? "error" : "synced",
         ...(phase2Failed
-          ? { reason: state.vendors.upsky.cooldownReason ?? "UpSky Phase 2 error" }
+          ? {
+              reason:
+                state.vendors.upsky.cooldownReason ?? "UpSky Phase 2 error",
+            }
           : {}),
         summaryCounts: {
           packages: summaryPackages.length,
@@ -2219,21 +2267,41 @@ export async function executeVendorSyncCommand(
   if (args.command === "pause") {
     const { config } = loadOrInitConfig(paths)
     saveConfig(paths, { ...config, enabled: false })
-    logger.log("info", "config.paused", "Vendor drip sync paused (enabled: false).")
+    logger.log(
+      "info",
+      "config.paused",
+      "Vendor drip sync paused (enabled: false)."
+    )
     const msg =
       "[vendor:sync] Paused automated vendor sync (config.json -> enabled: false)."
     out(msg)
-    return { ok: true, exitCode: 0, message: msg, outcomes: {}, cyclesExecuted: 0 }
+    return {
+      ok: true,
+      exitCode: 0,
+      message: msg,
+      outcomes: {},
+      cyclesExecuted: 0,
+    }
   }
 
   if (args.command === "resume") {
     const { config } = loadOrInitConfig(paths)
     saveConfig(paths, { ...config, enabled: true })
-    logger.log("info", "config.resumed", "Vendor drip sync resumed (enabled: true).")
+    logger.log(
+      "info",
+      "config.resumed",
+      "Vendor drip sync resumed (enabled: true)."
+    )
     const msg =
       "[vendor:sync] Resumed automated vendor sync (config.json -> enabled: true, 09:00-23:00 PKT)."
     out(msg)
-    return { ok: true, exitCode: 0, message: msg, outcomes: {}, cyclesExecuted: 0 }
+    return {
+      ok: true,
+      exitCode: 0,
+      message: msg,
+      outcomes: {},
+      cyclesExecuted: 0,
+    }
   }
 
   if (args.command === "schedule:status") {
@@ -2245,7 +2313,13 @@ export async function executeVendorSyncCommand(
       ? JSON.stringify(status, null, 2)
       : `[vendor:sync] Scheduled Task "${status.taskName}": ${status.installed ? `${status.status} (next=${status.nextRunTime ?? "n/a"}, last=${status.lastRunTime ?? "n/a"})` : status.status}`
     out(msg)
-    return { ok: true, exitCode: 0, message: msg, outcomes: {}, cyclesExecuted: 0 }
+    return {
+      ok: true,
+      exitCode: 0,
+      message: msg,
+      outcomes: {},
+      cyclesExecuted: 0,
+    }
   }
 
   if (args.command === "schedule:install") {
@@ -2258,7 +2332,13 @@ export async function executeVendorSyncCommand(
     logger.log("info", "schedule.installed", `Installed ${status.taskName}`)
     const msg = `[vendor:sync] Installed Windows Scheduled Task "${status.taskName}" (every 45m).`
     out(msg)
-    return { ok: true, exitCode: 0, message: msg, outcomes: {}, cyclesExecuted: 0 }
+    return {
+      ok: true,
+      exitCode: 0,
+      message: msg,
+      outcomes: {},
+      cyclesExecuted: 0,
+    }
   }
 
   if (args.command === "schedule:uninstall") {
@@ -2266,12 +2346,22 @@ export async function executeVendorSyncCommand(
       platform: deps.platform,
       execCommand: deps.execCommand,
     })
-    logger.log("info", "schedule.uninstalled", `Uninstalled ${res.status.taskName}`)
+    logger.log(
+      "info",
+      "schedule.uninstalled",
+      `Uninstalled ${res.status.taskName}`
+    )
     const msg = res.removed
       ? `[vendor:sync] Removed Windows Scheduled Task "${res.status.taskName}".`
       : `[vendor:sync] Scheduled task "${res.status.taskName}" was not installed.`
     out(msg)
-    return { ok: true, exitCode: 0, message: msg, outcomes: {}, cyclesExecuted: 0 }
+    return {
+      ok: true,
+      exitCode: 0,
+      message: msg,
+      outcomes: {},
+      cyclesExecuted: 0,
+    }
   }
 
   if (args.command === "publish-staged") {
@@ -2279,10 +2369,21 @@ export async function executeVendorSyncCommand(
       throw new Error("publish-staged handler is not configured.")
     }
     const summary = await deps.publishStagedFn(args)
-    logger.log("info", "publish_staged.completed", "Promoted staged items", summary)
+    logger.log(
+      "info",
+      "publish_staged.completed",
+      "Promoted staged items",
+      summary
+    )
     const msg = `[vendor:sync] publish-staged completed: ${JSON.stringify(summary)}`
     out(msg)
-    return { ok: true, exitCode: 0, message: msg, outcomes: {}, cyclesExecuted: 0 }
+    return {
+      ok: true,
+      exitCode: 0,
+      message: msg,
+      outcomes: {},
+      cyclesExecuted: 0,
+    }
   }
 
   // Command is "run" or "bootstrap"
@@ -2306,7 +2407,10 @@ export async function executeVendorSyncCommand(
     }
   }
 
-  if (!args.forceHours && !isWithinPktActiveHours(initialNow, config.activeHoursPkt)) {
+  if (
+    !args.forceHours &&
+    !isWithinPktActiveHours(initialNow, config.activeHoursPkt)
+  ) {
     const pkt = getPktClock(initialNow)
     const msg = `[vendor:sync] Outside PKT active hours (${String(config.activeHoursPkt.startHour).padStart(2, "0")}:00-${String(config.activeHoursPkt.endHour).padStart(2, "0")}:00 Asia/Karachi; current ${pkt.timestampPkt}). Skipping with 0 requests (pass --force-hours to override).`
     logger.log("info", "run.skipped_pkt_hours", msg)
@@ -2398,11 +2502,16 @@ export async function executeVendorSyncCommand(
       new Date(startNowMs).toISOString()
     )
     if (migration.deepCacheMigratedCount > 0 || migration.legacyStateMigrated) {
-      logger.log("info", "migration.completed", "Migrated legacy sync cache/state", {
-        deepCacheMigratedCount: migration.deepCacheMigratedCount,
-        legacyStateMigrated: migration.legacyStateMigrated,
-        legacyStateArchived: migration.legacyStateArchived,
-      })
+      logger.log(
+        "info",
+        "migration.completed",
+        "Migrated legacy sync cache/state",
+        {
+          deepCacheMigratedCount: migration.deepCacheMigratedCount,
+          legacyStateMigrated: migration.legacyStateMigrated,
+          legacyStateArchived: migration.legacyStateArchived,
+        }
+      )
     }
 
     const { syncUrl, syncToken } =
@@ -2427,9 +2536,10 @@ export async function executeVendorSyncCommand(
       Record<RunnerVendorKey, LiveVendorSyncConfigEntry>
     > = {}
     const shouldFetchLiveCfg =
-      (deps.syncUrlOverride === undefined || deps.fetchLiveConfig === true) &&
-      (deps.upskyCommissionDeductionPkr === undefined ||
-        deps.jinnahCommissionDeductionPkr === undefined) &&
+      (deps.fetchLiveConfig === true ||
+        (deps.syncUrlOverride === undefined &&
+          (deps.upskyCommissionDeductionPkr === undefined ||
+            deps.jinnahCommissionDeductionPkr === undefined))) &&
       syncToken.trim().length >= 24
 
     if (shouldFetchLiveCfg) {
@@ -2451,9 +2561,52 @@ export async function executeVendorSyncCommand(
     const { state } = loadOrInitState(paths)
     let deepCache = loadDeepCache(paths)
     let jinnahCache = loadJinnahPackagesCache(paths)
-    const selectedVendors: RunnerVendorKey[] = args.vendor
+    const candidateVendors: RunnerVendorKey[] = args.vendor
       ? [args.vendor]
       : ["upsky", "tfc", "saer", "jinnah"]
+    const disabledVendorSet = new Set<RunnerVendorKey>(
+      config.disabledVendors ?? []
+    )
+    const selectedVendors: RunnerVendorKey[] = []
+    for (const candidate of candidateVendors) {
+      const disabledByConfig = disabledVendorSet.has(candidate)
+      const disabledByLiveConfig =
+        liveVendorConfigs[candidate]?.isActive === false
+      if (disabledByConfig || disabledByLiveConfig) {
+        const disableSource = disabledByConfig
+          ? "config.disabledVendors"
+          : "liveConfig.isActive=false"
+        logger.log(
+          "info",
+          "vendor.skipped_disabled",
+          `Skipping disabled vendor ${candidate} (${disableSource}).`,
+          {
+            vendor: candidate,
+            skippedReason: "vendor_disabled",
+            source: disableSource,
+          }
+        )
+        out(
+          `[vendor:sync] ${candidate}: skipped (skippedReason=vendor_disabled, source=${disableSource})`
+        )
+        continue
+      }
+      selectedVendors.push(candidate)
+    }
+
+    if (selectedVendors.length === 0) {
+      const msg =
+        "[vendor:sync] All target vendors are disabled (skippedReason=vendor_disabled); exiting with 0 MCP calls."
+      out(msg)
+      return {
+        ok: true,
+        exitCode: 0,
+        skippedReason: "vendor_disabled",
+        message: msg,
+        outcomes: {},
+        cyclesExecuted: 0,
+      }
+    }
 
     const commissionPkr =
       deps.upskyCommissionDeductionPkr ??
@@ -2571,7 +2724,9 @@ export async function executeVendorSyncCommand(
           BOOTSTRAP_BREATHER_MAX_MS - BOOTSTRAP_BREATHER_MIN_MS
         const breatherMs =
           BOOTSTRAP_BREATHER_MIN_MS +
-          Math.floor(Math.min(0.999999, Math.max(0, randomFn())) * breatherRange)
+          Math.floor(
+            Math.min(0.999999, Math.max(0, randomFn())) * breatherRange
+          )
         logger.log(
           "info",
           "bootstrap.breather",

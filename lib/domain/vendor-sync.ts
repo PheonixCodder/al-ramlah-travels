@@ -2907,11 +2907,22 @@ function applyCommissionDeltaToTrueNet(
   }
 }
 
+function isNonCommissionUpstreamPackage(
+  upstreamSource: string | null | undefined
+): boolean {
+  return upstreamSource?.trim().toLowerCase() === "non_commission"
+}
+
 function normalizePackageCommissionForSupplier(
   pkg: AlRamlahVendorSyncPackageV2,
   deltaDeduction: number
 ): AlRamlahVendorSyncPackageV2 {
-  if (deltaDeduction === 0) return pkg
+  if (
+    deltaDeduction === 0 ||
+    isNonCommissionUpstreamPackage(pkg.upstreamSource)
+  ) {
+    return pkg
+  }
   const rawRecord = pkg as unknown as Record<string, unknown>
   if (typeof rawRecord.commissionNormalizedPkr === "number") {
     return pkg
@@ -2939,15 +2950,22 @@ function buildNormalizedPackagePayloadForStorage(
   portalMeta?: AlRamlahVendorSyncPayloadV2["portalMeta"]
 ): Record<string, unknown> {
   const compacted = compactVendorPackagePayloadForStorage(pkg)
+  const effectiveCommissionNormalizedPkr =
+    commissionNormalizedPkr !== null &&
+    isNonCommissionUpstreamPackage(pkg.upstreamSource)
+      ? 0
+      : commissionNormalizedPkr
   const hasPortalMeta =
     portalMeta !== undefined &&
     (portalMeta.priceBasis !== undefined ||
       portalMeta.commissionAppliedPkr !== undefined ||
       portalMeta.upskyCommissionAppliedPkr !== undefined)
-  if (commissionNormalizedPkr !== null || hasPortalMeta) {
+  if (effectiveCommissionNormalizedPkr !== null || hasPortalMeta) {
     return {
       ...compacted,
-      ...(commissionNormalizedPkr !== null ? { commissionNormalizedPkr } : {}),
+      ...(effectiveCommissionNormalizedPkr !== null
+        ? { commissionNormalizedPkr: effectiveCommissionNormalizedPkr }
+        : {}),
       ...(hasPortalMeta ? { portalMeta } : {}),
     }
   }
@@ -5121,8 +5139,45 @@ export async function autoPublishStagedSyncItemsTx(
   let seededCities = 0
   let seededAirlines = 0
 
+  const hasTfcSupplierInBatch = supplierRows.some(
+    (s) =>
+      s.vendorAdapter === "tfc_mcp" ||
+      s.slug?.trim().toLowerCase() === "tfc" ||
+      s.slug?.trim().toLowerCase() === "tfctours"
+  )
+  const hasActiveDirectUpskySupplier = !hasTfcSupplierInBatch
+    ? false
+    : !options?.supplierId
+      ? supplierRows.some(
+          (s) => s.vendorAdapter === "upsky_mcp" && s.isActive === true
+        )
+      : (
+          await tx
+            .select({
+              id: schema.suppliers.id,
+              vendorAdapter: schema.suppliers.vendorAdapter,
+              isActive: schema.suppliers.isActive,
+            })
+            .from(schema.suppliers)
+            .where(
+              and(
+                eq(schema.suppliers.vendorAdapter, "upsky_mcp"),
+                eq(schema.suppliers.isActive, true)
+              )
+            )
+            .limit(1)
+        ).some(
+          (row) => row.vendorAdapter === "upsky_mcp" && row.isActive === true
+        )
+
   // Keyset-paginate vendor_sync_items per supplier (`LIMIT 100`) (`E-022`)
   for (const supplier of supplierRows) {
+    const isTfcSupplier =
+      supplier.vendorAdapter === "tfc_mcp" ||
+      supplier.slug?.trim().toLowerCase() === "tfc" ||
+      supplier.slug?.trim().toLowerCase() === "tfctours"
+    const skipResoldUpskyForSupplier =
+      isTfcSupplier && hasActiveDirectUpskySupplier
     let lastSyncId: string | null = null
 
     while (true) {
@@ -5160,12 +5215,32 @@ export async function autoPublishStagedSyncItemsTx(
         if (row.status === "dismissed" || row.status === "removed_upstream") {
           continue
         }
+        if (
+          skipResoldUpskyForSupplier &&
+          row.upstreamSource?.trim().toLowerCase() === "upsky"
+        ) {
+          continue
+        }
         if (row.itemKind === "umrah_package") {
           const pkg = parseStagedPackagePayload(row.payloadJson)
-          if (pkg) parsedPackages.push({ syncRow: row, pkg })
+          if (!pkg) continue
+          if (
+            skipResoldUpskyForSupplier &&
+            pkg.upstreamSource?.trim().toLowerCase() === "upsky"
+          ) {
+            continue
+          }
+          parsedPackages.push({ syncRow: row, pkg })
         } else if (row.itemKind === "group_ticket") {
           const ticket = parseStagedTicketPayload(row.payloadJson)
-          if (ticket) parsedTickets.push({ syncRow: row, ticket })
+          if (!ticket) continue
+          if (
+            skipResoldUpskyForSupplier &&
+            ticket.upstreamSource?.trim().toLowerCase() === "upsky"
+          ) {
+            continue
+          }
+          parsedTickets.push({ syncRow: row, ticket })
         }
       }
 

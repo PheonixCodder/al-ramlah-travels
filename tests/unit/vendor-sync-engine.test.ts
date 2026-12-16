@@ -27,6 +27,7 @@ import {
 import type { TransactionClient } from "@/db"
 import * as schema from "@/db/schema"
 import {
+  autoPublishStagedSyncItemsTx,
   computeVendorInfantRetailPricePkr,
   computeVendorRetailPricePkr,
   formatVendorHotelDistanceLabel,
@@ -1845,5 +1846,520 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
     expect(depUpdates[1]).toMatchObject({ status: "sold_out", totalSeats: 3 })
     expect(tktUpdates).toHaveLength(1)
     expect(tktUpdates[0]).toMatchObject({ status: "closed", totalSeats: 1 })
+  })
+
+  it("never deducts UpSky commissionDeltaDeduction from upstreamSource='non_commission' packages while deducting from 'commission' packages", async () => {
+    const upskySupplier = {
+      id: "sup-upsky-comm-guard",
+      name: "UpSky Group of Travels",
+      slug: "upsky",
+      codePrefix: "UPK",
+      vendorAdapter: "upsky_mcp" as const,
+      umrahMarkupMode: "fixed_pkr" as const,
+      umrahMarkupValue: 20_000,
+      ticketMarkupMode: "fixed_pkr" as const,
+      ticketMarkupValue: 4_000,
+      commissionDeductionPkr: 30_000,
+      autoUpdatePublishedOnSync: true,
+      contactPerson: null,
+      whatsappNumber: null,
+      phone: null,
+      notes: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
+
+    const insertedPackages: Array<Record<string, unknown>> = []
+    const upsertedSyncItems: Array<Record<string, unknown>> = []
+
+    const fakeTx = {
+      select: () => ({
+        from: (table: unknown) => {
+          const rows =
+            table === schema.suppliers
+              ? [upskySupplier]
+              : table === schema.departureCities
+                ? [
+                    {
+                      id: "city-lhe-1",
+                      cityName: "Lahore",
+                      airportCode: "LHE",
+                      isActive: true,
+                    },
+                  ]
+                : []
+          const chain = {
+            where: () => chain,
+            orderBy: () => chain,
+            limit: async (n: number) => rows.slice(0, n),
+            then: (resolve: (val: unknown[]) => void) => resolve(rows),
+          }
+          return chain
+        },
+      }),
+      insert: (table: unknown) => ({
+        values: (vals: unknown) => {
+          const batch = Array.isArray(vals) ? vals : [vals]
+          if (table === schema.groupPackages) {
+            insertedPackages.push(
+              ...(batch as Array<Record<string, unknown>>)
+            )
+          }
+          return {
+            onConflictDoNothing: async () => [],
+            onConflictDoUpdate: async () => {
+              if (table === schema.vendorSyncItems) {
+                upsertedSyncItems.push(
+                  ...(batch as Array<Record<string, unknown>>)
+                )
+              }
+              return []
+            },
+            returning: async () => [upskySupplier],
+            then: (resolve: (val: unknown[]) => void) => resolve([]),
+          }
+        },
+      }),
+      update: () => ({
+        set: () => ({
+          where: async () => [],
+        }),
+      }),
+    }
+
+    // Supplier live commissionDeductionPkr is 30,000 while portalMeta applied 22,000 (+8,000 delta)
+    const payload: AlRamlahVendorSyncPayloadV2 = {
+      schemaVersion: "al-ramlah-vendor-sync/v2",
+      vendor: "upsky",
+      exportedAtIso: "2026-12-14T10:00:00Z",
+      portalMeta: {
+        commissionAppliedPkr: 22_000,
+        upskyCommissionAppliedPkr: 22_000,
+      },
+      packages: [
+        {
+          vendorExternalRef: "upsky:pkg:non-comm-1",
+          flightGroupKey: "LHE-2027-01-10-SV735-NC",
+          upstreamSource: "non_commission",
+          packageMode: "with_flight",
+          title: "15 Days Non-Commission Umrah",
+          durationDays: 15,
+          makkahNights: 8,
+          madinahNights: 6,
+          gatewayCode: "LHE",
+          arrivalAirportCode: "JED",
+          returnAirportCode: "JED",
+          sectorSummary: "LHE-JED-LHE",
+          airlineName: "Saudia",
+          airlineIataCode: "SV",
+          outboundFlight: {
+            flightNumber: "SV-735",
+            departureDate: "2027-01-10",
+            departureTime: "11:25",
+            arrivalTime: "15:05",
+            baggage: "46 Kg",
+            mealIncluded: true,
+            isDirect: true,
+          },
+          returnFlight: {
+            flightNumber: "SV-738",
+            departureDate: "2027-01-24",
+            departureTime: "17:15",
+            arrivalTime: "23:55",
+            baggage: "46 Kg",
+          },
+          seatsAvailable: 12,
+          makkahHotel: {
+            name: "Blora Moazan",
+            stars: 3,
+            distanceMeters: 350,
+            isShuttle: false,
+          },
+          madinahHotel: {
+            name: "Rou Taiba",
+            stars: 3,
+            distanceMeters: 200,
+            isShuttle: false,
+          },
+          includesVisa: true,
+          includesTransport: true,
+          includesZiyarat: true,
+          trueNetPkr: {
+            sharing: 240_000,
+            quint: null,
+            quad: 260_000,
+            triple: 280_000,
+            double: 310_000,
+            childWithoutBed: 150_000,
+            infant: 55_000,
+          },
+          hotelOptions: [
+            {
+              optionRef: "upsky:opt:nc-1",
+              title: "Blora Moazan & Rou Taiba",
+              makkahNights: 8,
+              madinahNights: 6,
+              makkahHotel: {
+                name: "Blora Moazan",
+                stars: 3,
+                distanceMeters: 350,
+                isShuttle: false,
+              },
+              madinahHotel: {
+                name: "Rou Taiba",
+                stars: 3,
+                distanceMeters: 200,
+                isShuttle: false,
+              },
+              trueNetPkr: {
+                sharing: 240_000,
+                quint: null,
+                quad: 260_000,
+                triple: 280_000,
+                double: 310_000,
+                childWithoutBed: 150_000,
+                infant: 55_000,
+              },
+            },
+          ],
+        },
+        {
+          vendorExternalRef: "upsky:pkg:comm-1",
+          flightGroupKey: "LHE-2027-01-11-SV735-C",
+          upstreamSource: "commission",
+          packageMode: "with_flight",
+          title: "15 Days Commission Umrah",
+          durationDays: 15,
+          makkahNights: 8,
+          madinahNights: 6,
+          gatewayCode: "LHE",
+          arrivalAirportCode: "JED",
+          returnAirportCode: "JED",
+          sectorSummary: "LHE-JED-LHE",
+          airlineName: "Saudia",
+          airlineIataCode: "SV",
+          outboundFlight: {
+            flightNumber: "SV-735",
+            departureDate: "2027-01-11",
+            departureTime: "11:25",
+            arrivalTime: "15:05",
+            baggage: "46 Kg",
+            mealIncluded: true,
+            isDirect: true,
+          },
+          returnFlight: {
+            flightNumber: "SV-738",
+            departureDate: "2027-01-25",
+            departureTime: "17:15",
+            arrivalTime: "23:55",
+            baggage: "46 Kg",
+          },
+          seatsAvailable: 12,
+          makkahHotel: {
+            name: "Blora Moazan",
+            stars: 3,
+            distanceMeters: 350,
+            isShuttle: false,
+          },
+          madinahHotel: {
+            name: "Rou Taiba",
+            stars: 3,
+            distanceMeters: 200,
+            isShuttle: false,
+          },
+          includesVisa: true,
+          includesTransport: true,
+          includesZiyarat: true,
+          trueNetPkr: {
+            sharing: 240_000,
+            quint: null,
+            quad: 260_000,
+            triple: 280_000,
+            double: 310_000,
+            childWithoutBed: 150_000,
+            infant: 55_000,
+          },
+        },
+      ],
+      tickets: [],
+    }
+
+    await ingestVendorSyncPayloadTx(
+      fakeTx as unknown as TransactionClient,
+      payload,
+      { autoPublish: true }
+    )
+
+    const nonCommInserted = insertedPackages.find(
+      (p) => p.vendorExternalRef === "upsky:pkg:non-comm-1"
+    )
+    const commInserted = insertedPackages.find(
+      (p) => p.vendorExternalRef === "upsky:pkg:comm-1"
+    )
+    // non_commission keeps raw 240,000 net (+20,000 markup = 260,000 retail)
+    expect(nonCommInserted?.netSharingPkr).toBe(240_000)
+    expect(nonCommInserted?.sharingPricePkr).toBe(260_000)
+    // commission deducts +8,000 delta -> 232,000 net (+20,000 markup = 252,000 retail)
+    expect(commInserted?.netSharingPkr).toBe(232_000)
+    expect(commInserted?.sharingPricePkr).toBe(252_000)
+
+    const nonCommSync = upsertedSyncItems.find(
+      (r) => r.vendorExternalRef === "upsky:pkg:non-comm-1"
+    )?.payloadJson as { commissionNormalizedPkr?: number; compactOptions?: unknown[][] }
+    const commSync = upsertedSyncItems.find(
+      (r) => r.vendorExternalRef === "upsky:pkg:comm-1"
+    )?.payloadJson as { commissionNormalizedPkr?: number }
+
+    expect(nonCommSync?.commissionNormalizedPkr).toBe(0)
+    expect(nonCommSync?.compactOptions?.[0]?.[5]).toBe(240_000)
+    expect(commSync?.commissionNormalizedPkr).toBe(30_000)
+  })
+
+  it("enforces forceStageResoldUpsky in autoPublishStagedSyncItemsTx when active upsky_mcp supplier exists", async () => {
+    const tfcSupplier = {
+      id: "sup-tfc-01",
+      name: "The Flight Centre",
+      slug: "tfc",
+      codePrefix: "TFC",
+      vendorAdapter: "tfc_mcp" as const,
+      umrahMarkupMode: "fixed_pkr" as const,
+      umrahMarkupValue: 20_000,
+      ticketMarkupMode: "fixed_pkr" as const,
+      ticketMarkupValue: 4_000,
+      commissionDeductionPkr: 0,
+      autoUpdatePublishedOnSync: true,
+      contactPerson: null,
+      whatsappNumber: null,
+      phone: null,
+      notes: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
+    const upskySupplier = {
+      ...tfcSupplier,
+      id: "sup-upsky-01",
+      name: "UpSky Group",
+      slug: "upsky",
+      codePrefix: "UPK",
+      vendorAdapter: "upsky_mcp" as const,
+      commissionDeductionPkr: 22_000,
+      isActive: true,
+    }
+
+    const baseStagedPkgPayload = {
+      flightGroupKey: "LHE-2027-01-20-SV739",
+      packageMode: "with_flight",
+      title: "21 Days Saudia Umrah",
+      durationDays: 21,
+      makkahNights: 12,
+      madinahNights: 8,
+      gatewayCode: "LHE",
+      arrivalAirportCode: "JED",
+      returnAirportCode: "JED",
+      sectorSummary: "LHE-JED-LHE",
+      airlineName: "Saudia",
+      airlineIataCode: "SV",
+      outboundFlight: {
+        flightNumber: "SV-739",
+        departureDate: "2027-01-20",
+        departureTime: "01:35",
+        arrivalTime: "05:15",
+        baggage: "46 Kg",
+        mealIncluded: true,
+        isDirect: true,
+      },
+      returnFlight: {
+        flightNumber: "SV-734",
+        departureDate: "2027-02-09",
+        departureTime: "03:05",
+        arrivalTime: "09:45",
+        baggage: "46 Kg",
+      },
+      seatsAvailable: 15,
+      makkahHotel: {
+        name: "Zad Al Bait",
+        stars: 3,
+        distanceMeters: 650,
+        isShuttle: false,
+      },
+      madinahHotel: {
+        name: "Rou Taiba",
+        stars: 3,
+        distanceMeters: 250,
+        isShuttle: false,
+      },
+      includesVisa: true,
+      includesTransport: true,
+      includesZiyarat: true,
+      trueNetPkr: {
+        sharing: 235_000,
+        quint: null,
+        quad: 250_000,
+        triple: 270_000,
+        double: 300_000,
+        childWithoutBed: null,
+        infant: 60_000,
+      },
+    }
+
+    const stagedSyncRows = [
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        supplierId: tfcSupplier.id,
+        itemKind: "umrah_package" as const,
+        vendorExternalRef: "tfc:flight:upsky-resold-1",
+        flightGroupKey: "LHE-2027-01-20-SV739-UPK",
+        upstreamSource: "upsky",
+        status: "staged" as const,
+        publishedPackageId: null,
+        publishedDepartureId: null,
+        publishedTicketId: null,
+        payloadJson: {
+          ...baseStagedPkgPayload,
+          vendorExternalRef: "tfc:flight:upsky-resold-1",
+          upstreamSource: "upsky",
+        },
+        lastSyncedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000002",
+        supplierId: tfcSupplier.id,
+        itemKind: "umrah_package" as const,
+        vendorExternalRef: "tfc:flight:ecrm-native-1",
+        flightGroupKey: "LHE-2027-01-20-SV739-ECRM",
+        upstreamSource: "ecrm",
+        status: "staged" as const,
+        publishedPackageId: null,
+        publishedDepartureId: null,
+        publishedTicketId: null,
+        payloadJson: {
+          ...baseStagedPkgPayload,
+          vendorExternalRef: "tfc:flight:ecrm-native-1",
+          upstreamSource: "ecrm",
+        },
+        lastSyncedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000003",
+        supplierId: tfcSupplier.id,
+        itemKind: "group_ticket" as const,
+        vendorExternalRef: "tfc:tkt:upsky-resold-1",
+        flightGroupKey: null,
+        upstreamSource: "upsky",
+        status: "staged" as const,
+        publishedPackageId: null,
+        publishedDepartureId: null,
+        publishedTicketId: null,
+        payloadJson: {
+          vendorExternalRef: "tfc:tkt:upsky-resold-1",
+          upstreamSource: "upsky",
+          category: "umrah",
+          isRoundTrip: true,
+          originCode: "LHE",
+          destinationCode: "JED",
+          sector: "LHE-JED-LHE",
+          airlineName: "Saudia",
+          airlineIataCode: "SV",
+          outboundFlightNumber: "SV-739",
+          outboundDate: "2027-01-20",
+          outboundTime: "01:35",
+          returnFlightNumber: "SV-734",
+          returnDate: "2027-02-09",
+          returnTime: "03:05",
+          baggage: "46 Kg",
+          mealIncluded: true,
+          seatsAvailable: 10,
+          trueNetPkr: { adult: 185_000, child: 185_000, infant: 35_000 },
+        },
+        lastSyncedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]
+
+    const insertedPkgs: Array<Record<string, unknown>> = []
+    const insertedTkts: Array<Record<string, unknown>> = []
+    let tfcBatchYielded = false
+
+    const fakeTx = {
+      select: () => ({
+        from: (table: unknown) => {
+          const buildChain = (rows: unknown[]) => ({
+            where: () => ({
+              orderBy: () => ({
+                limit: async () => {
+                  if (table === schema.vendorSyncItems) {
+                    if (tfcBatchYielded) return []
+                    tfcBatchYielded = true
+                    return stagedSyncRows
+                  }
+                  return rows
+                },
+              }),
+              limit: async (n: number) => rows.slice(0, n),
+              then: (resolve: (val: unknown[]) => void) => resolve(rows),
+            }),
+            orderBy: () => ({
+              limit: async (n: number) => rows.slice(0, n),
+            }),
+            then: (resolve: (val: unknown[]) => void) => resolve(rows),
+          })
+
+          if (table === schema.suppliers) {
+            return buildChain([tfcSupplier, upskySupplier])
+          }
+          if (table === schema.departureCities) {
+            return buildChain([
+              {
+                id: "city-lhe-1",
+                cityName: "Lahore",
+                airportCode: "LHE",
+                isActive: true,
+              },
+            ])
+          }
+          return buildChain([])
+        },
+      }),
+      insert: (table: unknown) => ({
+        values: (vals: unknown) => {
+          const batch = Array.isArray(vals) ? vals : [vals]
+          if (table === schema.groupPackages) {
+            insertedPkgs.push(...(batch as Array<Record<string, unknown>>))
+          }
+          if (table === schema.groupTickets) {
+            insertedTkts.push(...(batch as Array<Record<string, unknown>>))
+          }
+          return {
+            onConflictDoNothing: async () => [],
+            onConflictDoUpdate: async () => [],
+            then: (resolve: (val: unknown[]) => void) => resolve([]),
+          }
+        },
+      }),
+      update: () => ({
+        set: () => ({
+          where: async () => [],
+        }),
+      }),
+    }
+
+    const res = await autoPublishStagedSyncItemsTx(
+      fakeTx as unknown as TransactionClient,
+      { normalizeExistingPrefixes: false }
+    )
+
+    // Only the native ecrm package is published; both resold upsky items stay staged!
+    expect(res.publishedPackages).toBe(1)
+    expect(res.publishedTickets).toBe(0)
+    expect(insertedPkgs).toHaveLength(1)
+    expect(insertedPkgs[0]?.vendorExternalRef).toBe("tfc:flight:ecrm-native-1")
+    expect(insertedTkts).toHaveLength(0)
   })
 })

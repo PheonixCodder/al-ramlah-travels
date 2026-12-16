@@ -58,6 +58,7 @@ import {
 import {
   formatAirlineShortName,
   formatHotelDisplayName,
+  formatPublicHotelDistanceLabel,
 } from "@/lib/umrah/display-formatters"
 
 export const revalidate = 3600
@@ -283,7 +284,7 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
     makkahStars: pkg.makkahHotel?.starRating ?? pkg.makkahStars ?? null,
     makkahDistanceMeters: makkahMeters,
     makkahDistanceLabel:
-      pkg.makkahHotel?.distanceLabel ??
+      formatPublicHotelDistanceLabel(pkg.makkahHotel?.distanceLabel) ??
       (makkahMeters !== null ? `${makkahMeters} m` : "Haram Access"),
     makkahDistanceBand: classifyUmrahDistanceBand(makkahMeters, makkahShuttle),
     makkahRoad: pkg.makkahHotel?.locationNotes ?? null,
@@ -295,7 +296,7 @@ function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
     madinahStars: pkg.madinahHotel?.starRating ?? pkg.madinahStars ?? null,
     madinahDistanceMeters: madinahMeters,
     madinahDistanceLabel:
-      pkg.madinahHotel?.distanceLabel ??
+      formatPublicHotelDistanceLabel(pkg.madinahHotel?.distanceLabel) ??
       (madinahMeters !== null ? `${madinahMeters} m` : null),
     madinahDistanceBand: madinahName
       ? classifyUmrahDistanceBand(madinahMeters, madinahShuttle)
@@ -710,7 +711,7 @@ export default async function UmrahPackageDetailPage({
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <span className="block text-[11px] font-semibold text-gold">
+                      <span className="block text-xs font-semibold text-gold">
                         Outbound {flight.outboundFlightNumber ?? ""}
                       </span>
                       <span className="mt-0.5 block text-sm font-bold text-white">
@@ -724,7 +725,7 @@ export default async function UmrahPackageDetailPage({
                           {flight.arrivalAirportCode ?? "JED"}
                         </span>
                       </span>
-                      <span className="block font-mono text-[11px] text-sidebar-foreground/80 tabular-nums">
+                      <span className="block font-mono text-xs text-sidebar-foreground/80 tabular-nums">
                         {formatDateBadge(flight.outboundDate)}
                         {flight.outboundDepartureTime
                           ? ` (${flight.outboundDepartureTime}${
@@ -734,7 +735,7 @@ export default async function UmrahPackageDetailPage({
                             })`
                           : ""}
                         {outboundArrivalDisplay.isNextDay ? (
-                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-[10px] font-bold text-gold">
+                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-xs font-bold text-gold">
                             (+1)
                           </span>
                         ) : null}
@@ -742,7 +743,7 @@ export default async function UmrahPackageDetailPage({
                     </div>
 
                     <div>
-                      <span className="block text-[11px] font-semibold text-gold">
+                      <span className="block text-xs font-semibold text-gold">
                         Return {flight.returnFlightNumber ?? ""}
                       </span>
                       <span className="mt-0.5 block text-sm font-bold text-white">
@@ -756,7 +757,7 @@ export default async function UmrahPackageDetailPage({
                           {flight.gatewayCode}
                         </span>
                       </span>
-                      <span className="block font-mono text-[11px] text-sidebar-foreground/80 tabular-nums">
+                      <span className="block font-mono text-xs text-sidebar-foreground/80 tabular-nums">
                         {formatDateBadge(flight.returnDate)}
                         {flight.returnDepartureTime
                           ? ` (${flight.returnDepartureTime}${
@@ -766,7 +767,7 @@ export default async function UmrahPackageDetailPage({
                             })`
                           : ""}
                         {returnArrivalDisplay.isNextDay ? (
-                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-[10px] font-bold text-gold">
+                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-xs font-bold text-gold">
                             (+1)
                           </span>
                         ) : null}

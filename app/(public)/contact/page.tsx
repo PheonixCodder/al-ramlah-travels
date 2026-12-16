@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import {
+  ArrowRight,
   Clock,
   ExternalLink,
   Mail,
@@ -15,9 +16,7 @@ import {
   ContactSection,
   type AgencyContactInfo,
 } from "@/components/public/contact-section"
-import { GoogleReviewQrCard } from "@/components/public/google-review-qr-card"
 import { toWaMeUrl } from "@/components/public/public-utils"
-import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
 import {
   ResponsiveDataCell,
   ResponsiveDataTable,
@@ -31,7 +30,6 @@ import {
   formatPkPhoneDisplay,
   toTelHref,
 } from "@/lib/company-info"
-import { generateGoogleReviewQrSvg } from "@/lib/seo/google-review-qr"
 import {
   buildTravelAgencyJsonLd,
   JsonLd,
@@ -72,10 +70,7 @@ const OFFICE_SCHEDULE_ROWS = [
 ] as const
 
 export default async function ContactPage() {
-  const [company, reviewQrSvg] = await Promise.all([
-    getCachedCompanyInfo(),
-    generateGoogleReviewQrSvg(),
-  ])
+  const company = await getCachedCompanyInfo()
   const primaryDisplay = formatPkPhoneDisplay(company.primaryWhatsapp)
   const secondaryDisplay = company.secondaryPhone
     ? formatPkPhoneDisplay(company.secondaryPhone)
@@ -404,13 +399,15 @@ export default async function ContactPage() {
             </div>
           </div>
 
-          <TrustEeatCredentials company={company} />
-
-          <GoogleReviewQrCard
-            qrSvg={reviewQrSvg}
-            variant="contact"
-            officeAddress={company.officeAddress}
-          />
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card px-6 py-4 shadow-2xs">
+            <Link
+              href="/about"
+              className="inline-flex min-h-7 items-center gap-2 text-sm font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              <span>View full licensing &amp; pilgrim safety commitments</span>
+              <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
 
           <nav
             aria-label="Pilgrimage services and support directory"

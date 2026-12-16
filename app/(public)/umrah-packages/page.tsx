@@ -51,8 +51,16 @@ export default async function UmrahPackagesHubPage() {
       <JsonLd data={breadcrumbJsonLd} />
 
       {/* Main Interactive Flight-Matrix Board (Results-First Above the Fold) */}
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <h1 className="sr-only">Umrah Packages</h1>
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:gap-8 sm:px-6 sm:py-7 lg:px-8">
+        <header className="flex flex-col gap-1 border-b border-border pb-4">
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
+            Umrah Packages from Pakistan
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            Compare verified Umrah flight and hotel packages in transparent PKR
+            rates.
+          </p>
+        </header>
 
         <UmrahFlightBoard
           initialBoard={board}
@@ -119,7 +127,7 @@ export default async function UmrahPackagesHubPage() {
               })}
             </div>
 
-            <div className="flex flex-col gap-3 border-t border-border pt-5">
+            <div className="flex flex-col gap-4 border-t border-border pt-5">
               <div className="flex flex-col gap-1">
                 <h3 className="text-base font-bold tracking-[-0.02em] text-foreground">
                   Browse Umrah by Duration, Departure Month &amp; Hotel Tier
@@ -132,45 +140,138 @@ export default async function UmrahPackagesHubPage() {
               </div>
 
               <nav
-                aria-label="Umrah packages by duration, departure month, and hotel tier"
-                className="flex flex-col gap-2.5"
+                aria-label="Umrah packages by duration, departure month, hotel tier, and Haramain guides"
+                className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
               >
-                <div className="flex flex-wrap gap-2">
-                  {UMRAH_DURATION_FACETS.flatMap((dur) =>
-                    featuredFacetCities.map((citySlug) => {
-                      const cityInfo = ALL_PAKISTAN_GATEWAY_CITIES[citySlug]
-                      return (
-                        <Link
-                          key={`${citySlug}-${dur.slug}`}
-                          href={`/umrah-packages/from-${citySlug}/${dur.slug}`}
-                          className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                        >
-                          {dur.label} Umrah from {cityInfo.cityName}
-                        </Link>
-                      )
-                    })
-                  )}
+                <div className="flex flex-col gap-2">
+                  <h4 className="text-xs font-bold text-foreground">
+                    By Duration &amp; Gateway
+                  </h4>
+                  <ul className="flex flex-col gap-1.5">
+                    {UMRAH_DURATION_FACETS.flatMap((dur) =>
+                      featuredFacetCities.map((citySlug) => {
+                        const cityInfo = ALL_PAKISTAN_GATEWAY_CITIES[citySlug]
+                        return (
+                          <li key={`${citySlug}-${dur.slug}`}>
+                            <Link
+                              href={`/umrah-packages/from-${citySlug}/${dur.slug}`}
+                              className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                            >
+                              {dur.label} Umrah from {cityInfo.cityName}
+                            </Link>
+                          </li>
+                        )
+                      })
+                    )}
+                  </ul>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {rollingMonths.map((monthFacet) => (
-                    <Link
-                      key={`lahore-${monthFacet.slug}`}
-                      href={`/umrah-packages/from-lahore/${monthFacet.slug}`}
-                      className="inline-flex min-h-8 items-center rounded-xl border border-gold-border bg-accent/45 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                    >
-                      {monthFacet.label} Lahore Umrah
-                    </Link>
-                  ))}
-                  {UMRAH_TIER_FACETS.map((tierFacet) => (
-                    <Link
-                      key={`lahore-${tierFacet.slug}`}
-                      href={`/umrah-packages/from-lahore/${tierFacet.slug}`}
-                      className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                    >
-                      {tierFacet.label} Lahore Umrah
-                    </Link>
-                  ))}
+                <div className="flex flex-col gap-2">
+                  <h4 className="text-xs font-bold text-foreground">
+                    By Departure Month &amp; Hotel Tier (Lahore)
+                  </h4>
+                  <ul className="flex flex-col gap-1.5">
+                    {rollingMonths.map((monthFacet) => (
+                      <li key={`lahore-${monthFacet.slug}`}>
+                        <Link
+                          href={`/umrah-packages/from-lahore/${monthFacet.slug}`}
+                          className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                        >
+                          {monthFacet.label} Lahore Umrah
+                        </Link>
+                      </li>
+                    ))}
+                    {UMRAH_TIER_FACETS.map((tierFacet) => (
+                      <li key={`lahore-${tierFacet.slug}`}>
+                        <Link
+                          href={`/umrah-packages/from-lahore/${tierFacet.slug}`}
+                          className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                        >
+                          {tierFacet.label} Lahore Umrah
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <h4 className="text-xs font-bold text-foreground">
+                    Haramain Hubs &amp; Services
+                  </h4>
+                  <ul className="flex flex-col gap-1.5">
+                    <li>
+                      <Link
+                        href="/ramadan-umrah-2027"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Ramadan 2027 Umrah Packages
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/group-tickets"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Confirmed Group Air Tickets
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/custom-umrah"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Custom 5-Pillar Umrah
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/umrah-visa"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Saudi Umrah Visa PKR Rates
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/hotels/makkah"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Makkah Haram Hotels
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/hotels/madinah"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Madinah Markaziyah Hotels
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/ziyarat"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Makkah &amp; Madinah Ziyarat
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/hajj-2027"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Hajj 2027 Pre-Registration
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/faq"
+                        className="inline-flex min-h-7 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        Pilgrimage FAQs
+                      </Link>
+                    </li>
+                  </ul>
                 </div>
               </nav>
             </div>
@@ -201,66 +302,6 @@ export default async function UmrahPackagesHubPage() {
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
             </div>
-
-            <nav
-              aria-label="Related Haramain Hubs and Guides"
-              className="flex flex-wrap gap-2 border-t border-border pt-5"
-            >
-              <Link
-                href="/ramadan-umrah-2027"
-                className="inline-flex min-h-8 items-center rounded-xl border border-gold-border bg-accent/50 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Ramadan 2027 Umrah Packages
-              </Link>
-              <Link
-                href="/group-tickets"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Confirmed Group Air Tickets
-              </Link>
-              <Link
-                href="/custom-umrah"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Custom 5-Pillar Umrah
-              </Link>
-              <Link
-                href="/umrah-visa"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Saudi Umrah Visa PKR Rates
-              </Link>
-              <Link
-                href="/hotels/makkah"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Makkah Haram Hotels
-              </Link>
-              <Link
-                href="/hotels/madinah"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Madinah Markaziyah Hotels
-              </Link>
-              <Link
-                href="/ziyarat"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Makkah &amp; Madinah Ziyarat
-              </Link>
-              <Link
-                href="/hajj-2027"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Hajj 2027 Pre-Registration
-              </Link>
-              <Link
-                href="/faq"
-                className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-              >
-                Pilgrimage FAQs
-              </Link>
-            </nav>
           </section>
         </HaramainSectionReveal>
       </main>

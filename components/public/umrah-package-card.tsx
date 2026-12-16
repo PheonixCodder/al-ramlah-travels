@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button"
 import {
   formatAirlineShortName,
   formatHotelDisplayName,
+  formatPublicHotelDistanceLabel,
 } from "@/lib/umrah/display-formatters"
 
 const SHORT_MONTHS = [
@@ -208,7 +209,7 @@ function resolveHotelSummary(
       : typeof snapshotMeters === "number"
         ? snapshotMeters
         : null
-  const distanceLabel = hotel?.distanceLabel?.trim() || ""
+  const distanceLabel = formatPublicHotelDistanceLabel(hotel?.distanceLabel) ?? ""
   const isShuttle =
     hotel?.accessType === "shuttle" ||
     snapshotShuttle === true ||
@@ -790,11 +791,11 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                       {OCCUPANCY_SHORT_LABELS[tierKey]}
                     </span>
                     {formatted.isBookable ? (
-                      <span className="font-mono text-[11px] font-bold text-foreground tabular-nums">
+                      <span className="font-mono text-xs font-bold text-foreground tabular-nums">
                         {formatted.label}
                       </span>
                     ) : (
-                      <span className="text-[11px] font-semibold text-gold-text">
+                      <span className="text-xs font-semibold text-gold-text">
                         On Request
                       </span>
                     )}

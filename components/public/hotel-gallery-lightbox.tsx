@@ -154,7 +154,7 @@ export function HotelGalleryLightbox({
                   className="object-cover"
                 />
                 {isOverflowTile ? (
-                  <span className="absolute inset-0 flex items-center justify-center bg-primary/80 px-1 text-center text-[11px] font-bold text-primary-foreground tabular-nums">
+                  <span className="absolute inset-0 flex items-center justify-center bg-primary/80 px-1 text-center text-xs font-bold text-primary-foreground tabular-nums">
                     +{extraPhotosCount} photos
                   </span>
                 ) : null}

@@ -5,7 +5,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
-import { Controller, useForm } from "react-hook-form"
+import { Controller, useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 import {
   AlertCircle,
@@ -29,6 +29,7 @@ import {
 } from "@/components/public/public-utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
   FieldError,
@@ -92,40 +93,53 @@ const CONTACT_SUBJECT_ITEMS = [
   },
 ] as const
 
-const contactFormSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Full name must be at least 2 characters.")
-    .max(120, "Full name is too long."),
-  phone: z
-    .string()
-    .trim()
-    .refine((v) => normalizePublicPhone(v) !== null, {
-      message:
-        "Enter a valid Pakistani (03XX XXXXXXX) or international phone number.",
-    }),
-  whatsapp: z
-    .string()
-    .trim()
-    .refine((v) => !v || normalizePublicPhone(v) !== null, {
-      message: "Enter a valid WhatsApp phone number.",
-    }),
-  email: z
-    .string()
-    .trim()
-    .refine(
-      (v) => v.length === 0 || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
-      "Enter a valid email address or leave blank."
-    ),
-  subject: z.string().trim().min(3, "Subject is required.").max(160),
-  message: z
-    .string()
-    .trim()
-    .min(10, "Please share at least 10 characters so our concierge can assist.")
-    .max(2000, "Message must be 2,000 characters or fewer."),
-  honeypot: z.string(),
-})
+const contactFormSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Full name must be at least 2 characters.")
+      .max(120, "Full name is too long."),
+    phone: z
+      .string()
+      .trim()
+      .refine((v) => normalizePublicPhone(v) !== null, {
+        message:
+          "Enter a valid Pakistani (03XX XXXXXXX) or international phone number.",
+      }),
+    whatsappSameAsPhone: z.boolean(),
+    whatsapp: z.string().trim(),
+    email: z
+      .string()
+      .trim()
+      .refine(
+        (v) => v.length === 0 || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+        "Enter a valid email address or leave blank."
+      ),
+    subject: z.string().trim().min(3, "Subject is required.").max(160),
+    message: z
+      .string()
+      .trim()
+      .min(
+        10,
+        "Please share at least 10 characters so our concierge can assist."
+      )
+      .max(2000, "Message must be 2,000 characters or fewer."),
+    honeypot: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    if (
+      !values.whatsappSameAsPhone &&
+      values.whatsapp.length > 0 &&
+      normalizePublicPhone(values.whatsapp) === null
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["whatsapp"],
+        message: "Enter a valid WhatsApp phone number.",
+      })
+    }
+  })
 
 type ContactFormValues = z.infer<typeof contactFormSchema>
 
@@ -151,6 +165,7 @@ export function ContactSection({
     defaultValues: {
       name: "",
       phone: "",
+      whatsappSameAsPhone: true,
       whatsapp: "",
       email: "",
       subject: "General Umrah Inquiry",
@@ -159,13 +174,21 @@ export function ContactSection({
     },
   })
 
+  const whatsappSameAsPhone =
+    useWatch({
+      control: form.control,
+      name: "whatsappSameAsPhone",
+    }) ?? true
+
   const inquiryMutation = useMutation(
     {
       mutationFn: async (values: ContactFormValues) =>
         submitPublicContactInquiryAction({
           name: values.name.trim(),
           phone: values.phone.trim(),
-          whatsapp: values.whatsapp.trim() || undefined,
+          whatsapp: values.whatsappSameAsPhone
+            ? values.phone.trim()
+            : values.whatsapp.trim() || undefined,
           email: values.email.trim() || undefined,
           subject: values.subject,
           message: values.message.trim(),
@@ -205,6 +228,7 @@ export function ContactSection({
         form.reset({
           name: "",
           phone: "",
+          whatsappSameAsPhone: true,
           whatsapp: "",
           email: "",
           subject: form.getValues("subject"),
@@ -413,11 +437,10 @@ export function ContactSection({
                     aria-invalid={fieldState.invalid}
                     onChange={(e) => {
                       const val = e.target.value
-                      const prevPhone = form.getValues("phone")
-                      const prevWa = form.getValues("whatsapp")
                       field.onChange(val)
-                      if (!prevWa || prevWa === prevPhone) {
+                      if (form.getValues("whatsappSameAsPhone")) {
                         form.setValue("whatsapp", val)
+                        form.clearErrors("whatsapp")
                       }
                     }}
                     className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
@@ -428,26 +451,63 @@ export function ContactSection({
               )}
             />
 
-            <Controller
-              name="whatsapp"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="c-wa" className="text-xs font-semibold">
-                    WhatsApp Number
-                  </FieldLabel>
-                  <Input
-                    {...field}
-                    id="c-wa"
-                    type="tel"
-                    placeholder="0327 4029701"
-                    aria-invalid={fieldState.invalid}
-                    className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
+            <div className="flex flex-col gap-2">
+              <Controller
+                name="whatsapp"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel
+                      htmlFor="c-wa"
+                      className="text-xs font-semibold"
+                    >
+                      WhatsApp Number
+                    </FieldLabel>
+                    <Input
+                      {...field}
+                      id="c-wa"
+                      type="tel"
+                      disabled={whatsappSameAsPhone}
+                      placeholder={
+                        whatsappSameAsPhone
+                          ? "Same as phone number"
+                          : "0327 4029701"
+                      }
+                      aria-invalid={fieldState.invalid}
+                      className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:bg-secondary/60 disabled:opacity-75"
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+
+              <Controller
+                name="whatsappSameAsPhone"
+                control={form.control}
+                render={({ field }) => (
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="c-wa-same"
+                      checked={field.value}
+                      onCheckedChange={(checked) => {
+                        const isChecked = checked === true
+                        field.onChange(isChecked)
+                        if (isChecked) {
+                          form.setValue("whatsapp", form.getValues("phone"))
+                          form.clearErrors("whatsapp")
+                        }
+                      }}
+                    />
+                    <FieldLabel
+                      htmlFor="c-wa-same"
+                      className="cursor-pointer text-xs font-medium text-foreground"
+                    >
+                      WhatsApp is the same as phone
+                    </FieldLabel>
+                  </div>
+                )}
+              />
+            </div>
           </div>
 
           <Controller

@@ -116,7 +116,7 @@ export function AirlineLogo({
     return (
       <span
         className={cn(
-          "inline-flex shrink-0 items-center justify-center border border-border bg-secondary font-mono text-[11px] font-semibold text-primary tabular-nums",
+          "inline-flex shrink-0 items-center justify-center border border-border bg-secondary font-mono text-xs font-semibold text-primary tabular-nums",
           SIZE_CLASSES[size],
           className
         )}

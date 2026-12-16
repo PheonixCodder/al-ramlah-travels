@@ -198,20 +198,31 @@ export function UmrahFacetSpokeView({
                 <dt className="font-semibold text-muted-foreground">
                   Starting Quad Fare
                 </dt>
-                <dd className="font-mono text-base font-bold text-primary tabular-nums">
-                  {stats.lowestQuadPkr !== null && stats.lowestQuadPkr > 0
-                    ? formatPkr(stats.lowestQuadPkr)
-                    : "Live PKR Quote"}
+                <dd className="flex flex-col gap-0.5">
+                  <span className="font-mono text-base font-bold text-primary tabular-nums">
+                    {stats.lowestQuadPkr !== null && stats.lowestQuadPkr > 0
+                      ? formatPkr(stats.lowestQuadPkr)
+                      : "Live PKR Quote"}
+                  </span>
+                  <span className="text-xs leading-snug text-muted-foreground">
+                    Lowest fare across matching hotels &middot; varies by
+                    distance
+                  </span>
                 </dd>
               </div>
               <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-secondary/65 p-3">
                 <dt className="font-semibold text-muted-foreground">
                   Closest Haram Stay
                 </dt>
-                <dd className="font-mono text-base font-bold text-primary tabular-nums">
-                  {stats.closestMakkahMeters !== null
-                    ? `${stats.closestMakkahMeters} m`
-                    : "Verified Hotels"}
+                <dd className="flex flex-col gap-0.5">
+                  <span className="font-mono text-base font-bold text-primary tabular-nums">
+                    {stats.closestMakkahMeters !== null
+                      ? `${stats.closestMakkahMeters} m`
+                      : "Verified Hotels"}
+                  </span>
+                  <span className="text-xs leading-snug text-muted-foreground">
+                    Closest hotel on this route &middot; priced separately
+                  </span>
                 </dd>
               </div>
               <div className="col-span-2 flex flex-col gap-0.5 rounded-xl bg-secondary/45 p-3">

@@ -52,6 +52,7 @@ import {
 import {
   formatAirlineShortName,
   formatHotelDisplayName,
+  formatPublicHotelDistanceLabel,
   formatPublicUmrahTitle,
 } from "@/lib/umrah/display-formatters"
 import { getPublicHomeFeaturedFlights } from "@/lib/umrah/flight-matrix-engine"
@@ -122,7 +123,7 @@ const QUICK_SERVICE_LINKS = [
   },
   {
     label: "Custom Umrah",
-    detail: "5-step builder",
+    detail: "Tailored step-by-step",
     href: "/custom-umrah",
     icon: Sparkles,
   },
@@ -455,8 +456,9 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 const previewMakkah = flight.previewOption?.makkahHotelName
                   ? formatHotelDisplayName(flight.previewOption.makkahHotelName)
                   : null
-                const previewDistance =
+                const previewDistance = formatPublicHotelDistanceLabel(
                   flight.previewOption?.makkahDistanceLabel
+                )
                 const previewMadinah = flight.previewOption?.madinahHotelName
                   ? formatHotelDisplayName(
                       flight.previewOption.madinahHotelName
@@ -497,19 +499,25 @@ export default async function HomePage(): Promise<React.ReactElement> {
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-primary">
-                            <span>{flight.gatewayCode}</span>
-                            <ArrowRight
-                              className="size-3.5 text-gold-text"
-                              aria-hidden="true"
-                            />
-                            <span>{flight.arrivalAirportCode || "JED"}</span>
-                          </span>
-                          <span className="ml-auto font-medium text-muted-foreground">
-                            {flight.gatewayCityName}
-                          </span>
-                        </div>
+                        {isLandOnly ? (
+                          <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                            <span>Land package · Makkah &amp; Madinah</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-primary">
+                              <span>{flight.gatewayCode}</span>
+                              <ArrowRight
+                                className="size-3.5 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              <span>{flight.arrivalAirportCode || "JED"}</span>
+                            </span>
+                            <span className="ml-auto font-medium text-muted-foreground">
+                              {flight.gatewayCityName}
+                            </span>
+                          </div>
+                        )}
 
                         <h3 className="text-base leading-snug font-bold text-foreground">
                           {displayTitle}
@@ -557,12 +565,14 @@ export default async function HomePage(): Promise<React.ReactElement> {
                     <div className="flex flex-col gap-3 border-t border-border pt-3.5 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex flex-col">
                         <span className="text-xs text-muted-foreground">
-                          {flight.lowestMatchingPkr
-                            ? "Starting from"
+                          {flight.lowestMatchingPkr &&
+                          flight.lowestMatchingPkr > 0
+                            ? "From · per adult (quad/sharing)"
                             : "Tariff"}
                         </span>
                         <span className="font-mono text-lg font-bold text-primary tabular-nums">
-                          {flight.lowestMatchingPkr
+                          {flight.lowestMatchingPkr &&
+                          flight.lowestMatchingPkr > 0
                             ? formatPkr(flight.lowestMatchingPkr)
                             : "On Request"}
                         </span>

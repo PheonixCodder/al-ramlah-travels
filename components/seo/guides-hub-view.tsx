@@ -143,6 +143,14 @@ export function GuidesHubView({
   }
 
   const featuredGuides = UMRAH_AUTHORITY_GUIDES.filter((g) => g.featured)
+  const featuredSlugSet = new Set(featuredGuides.map((g) => g.slug))
+  const visibleCategories = CATEGORY_ORDER.map((catKey) => ({
+    catKey,
+    meta: GUIDE_CATEGORY_META[catKey],
+    guides: getGuidesByCategory(catKey).filter(
+      (g) => !featuredSlugSet.has(g.slug)
+    ),
+  })).filter((entry) => entry.guides.length > 0)
 
   return (
     <div className="bg-background text-foreground">
@@ -212,9 +220,7 @@ export function GuidesHubView({
                 </dd>
               </div>
               <div className="flex flex-col gap-0.5">
-                <dt className="text-muted-foreground">
-                  Visa-Only (&lt;= 30d)
-                </dt>
+                <dt className="text-muted-foreground">Visa-Only (&lt;= 30d)</dt>
                 <dd className="font-mono text-sm font-bold text-primary tabular-nums">
                   {shortTermRate
                     ? formatPkr(shortTermRate.pricePkr)
@@ -222,9 +228,7 @@ export function GuidesHubView({
                 </dd>
               </div>
               <div className="flex flex-col gap-0.5">
-                <dt className="text-muted-foreground">
-                  Visa-Only (31 to 90d)
-                </dt>
+                <dt className="text-muted-foreground">Visa-Only (31 to 90d)</dt>
                 <dd className="font-mono text-sm font-bold text-primary tabular-nums">
                   {longTermRate
                     ? formatPkr(longTermRate.pricePkr)
@@ -250,22 +254,18 @@ export function GuidesHubView({
             aria-label="Pilgrim guide categories"
             className="flex flex-wrap items-center gap-2"
           >
-            {CATEGORY_ORDER.map((catKey) => {
-              const meta = GUIDE_CATEGORY_META[catKey]
-              const count = getGuidesByCategory(catKey).length
-              return (
-                <a
-                  key={catKey}
-                  href={`#cat-${catKey}`}
-                  className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-gold-border hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
-                >
-                  <span>{meta.shortLabel}</span>
-                  <span className="font-mono text-xs text-gold-text tabular-nums">
-                    ({count})
-                  </span>
-                </a>
-              )
-            })}
+            {visibleCategories.map(({ catKey, meta, guides }) => (
+              <a
+                key={catKey}
+                href={`#cat-${catKey}`}
+                className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-gold-border hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
+              >
+                <span>{meta.shortLabel}</span>
+                <span className="font-mono text-xs text-gold-text tabular-nums">
+                  ({guides.length})
+                </span>
+              </a>
+            ))}
           </nav>
 
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
@@ -320,7 +320,10 @@ export function GuidesHubView({
                         {catMeta.shortLabel}
                       </Badge>
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                        <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                        <Clock
+                          className="size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
                         <span>{guide.readingMinutes} min read</span>
                       </span>
                     </div>
@@ -362,10 +365,8 @@ export function GuidesHubView({
 
       {/* 4 Structured Category Sections */}
       <div className="border-t border-border bg-surface">
-        {CATEGORY_ORDER.map((catKey, idx) => {
-          const meta = GUIDE_CATEGORY_META[catKey]
-          const categoryGuides = getGuidesByCategory(catKey)
-          return (
+        {visibleCategories.map(
+          ({ catKey, meta, guides: categoryGuides }, idx) => (
             <section
               key={catKey}
               id={`cat-${catKey}`}
@@ -468,7 +469,7 @@ export function GuidesHubView({
               </div>
             </section>
           )
-        })}
+        )}
       </div>
 
       {/* Lahore Advisory Desk & Commercial Spokes Directory */}
@@ -481,10 +482,7 @@ export function GuidesHubView({
                   Askari 10 Lahore Cantt Pilgrim Concierge
                 </h2>
                 <p className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold text-gold-text sm:text-sm">
-                  <ShieldCheck
-                    className="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
+                  <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
                   <span>
                     Al Ramlah Travels (
                     <ArabicText>{BRAND_ARABIC_NAME}</ArabicText>)

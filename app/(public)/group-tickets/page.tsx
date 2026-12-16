@@ -1,6 +1,12 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ArrowRight, CheckCircle2, Luggage, ShieldCheck } from "lucide-react"
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Luggage,
+  ShieldCheck,
+} from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { GroupTicketsExplorer } from "@/components/public/group-tickets-explorer"
 import { formatPkr } from "@/components/public/public-utils"
@@ -42,15 +48,53 @@ export default async function GroupTicketsHubPage() {
     departureCity: null,
   }))
 
+  const initialCorridors = popularCorridors.slice(0, 4)
+  const extraCorridors = popularCorridors.slice(4)
+
+  const renderCorridorCard = (corridor: (typeof popularCorridors)[number]) => (
+    <Link
+      key={corridor.routeSlug}
+      href={`/group-tickets/${corridor.routeSlug}`}
+      className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+    >
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary">
+          <span>{corridor.originCityName}</span>
+          <ArrowRight
+            className="size-3.5 shrink-0 text-gold-text"
+            aria-hidden="true"
+          />
+          <span>{corridor.destCityName}</span>
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {corridor.originCode} to {corridor.destCode}
+        </span>
+      </div>
+      <div className="flex shrink-0 flex-col items-end">
+        <span className="text-sm font-bold text-primary tabular-nums">
+          {formatPkr(corridor.lowestAdultPkr)}
+        </span>
+        <span className="text-xs text-muted-foreground">per adult</span>
+      </div>
+    </Link>
+  )
+
   return (
     <div className="min-h-screen bg-background">
       <JsonLd data={buildGroupTicketsHubJsonLd(tickets, company)} />
       <JsonLd data={breadcrumbJsonLd} />
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <h1 className="sr-only">Confirmed Group Air Tickets Pakistan</h1>
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:gap-7 sm:px-6 sm:py-7 lg:px-8">
+        <header className="flex flex-col gap-1 border-b border-border pb-4">
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
+            Confirmed Group Air Tickets Pakistan
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            Live group PKR airfares from Pakistan to KSA, UAE, and UK.
+          </p>
+        </header>
 
-        {/* Popular Route Corridors Quick Strip */}
+        {/* Popular Route Corridors Quick Strip (1 visible row above the fold + disclosure) */}
         {popularCorridors.length > 0 ? (
           <section
             aria-labelledby="popular-ticket-corridors-heading"
@@ -59,43 +103,30 @@ export default async function GroupTicketsHubPage() {
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="popular-ticket-corridors-heading"
-                className="text-xl font-bold tracking-[-0.02em] text-foreground sm:text-2xl"
+                className="text-lg font-bold tracking-[-0.02em] text-foreground sm:text-xl"
               >
                 Popular Flight Corridors from Pakistan
               </h2>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {popularCorridors.map((corridor) => (
-                <Link
-                  key={corridor.routeSlug}
-                  href={`/group-tickets/${corridor.routeSlug}`}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                >
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary">
-                      <span>{corridor.originCityName}</span>
-                      <ArrowRight
-                        className="size-3.5 shrink-0 text-gold-text"
-                        aria-hidden="true"
-                      />
-                      <span>{corridor.destCityName}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {corridor.originCode} to {corridor.destCode}
-                    </span>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end">
-                    <span className="text-sm font-bold text-primary tabular-nums">
-                      {formatPkr(corridor.lowestAdultPkr)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      per adult
-                    </span>
-                  </div>
-                </Link>
-              ))}
+              {initialCorridors.map(renderCorridorCard)}
             </div>
+
+            {extraCorridors.length > 0 ? (
+              <details className="group rounded-2xl border border-border bg-card/70 px-4 py-2">
+                <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                  <span>Show all {popularCorridors.length} corridors</span>
+                  <ChevronDown
+                    className="size-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {extraCorridors.map(renderCorridorCard)}
+                </div>
+              </details>
+            ) : null}
           </section>
         ) : null}
 

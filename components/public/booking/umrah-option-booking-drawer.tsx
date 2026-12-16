@@ -73,6 +73,7 @@ import type {
 import {
   formatAirlineShortName,
   formatHotelDisplayName,
+  formatPublicHotelDistanceLabel,
 } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
 
@@ -166,6 +167,7 @@ function DrawerHotelSummary({
   const thumbUrl = sanitizeDrawerThumbnailUrl(hotelImageUrl)
   const safeMapUrl = sanitizeGoogleMapsUrl(googleMapsUrl)
   const cleanSlug = hotelSlug?.trim()
+  const cleanDistanceLabel = formatPublicHotelDistanceLabel(distanceLabel)
 
   return (
     <div className="flex flex-col gap-1">
@@ -202,7 +204,7 @@ function DrawerHotelSummary({
               <span className="font-semibold text-foreground">{hotelName}</span>
             )}
             {orSimilar ? (
-              <span className="rounded bg-card px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              <span className="rounded bg-card px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                 or similar
               </span>
             ) : null}
@@ -215,7 +217,7 @@ function DrawerHotelSummary({
                 {stars}
               </span>
             ) : null}
-            {distanceLabel ? <span>{distanceLabel}</span> : null}
+            {cleanDistanceLabel ? <span>{cleanDistanceLabel}</span> : null}
             {safeMapUrl ? (
               <a
                 href={safeMapUrl}
@@ -1125,7 +1127,7 @@ function UmrahOptionBookingForm({
                 {drawerServiceInclusions.map((inc) => (
                   <span
                     key={inc}
-                    className="rounded-md bg-card px-2 py-0.5 text-[11px] font-medium text-foreground"
+                    className="rounded-md bg-card px-2 py-0.5 text-xs font-medium text-foreground"
                   >
                     {inc}
                   </span>
@@ -1133,7 +1135,7 @@ function UmrahOptionBookingForm({
                 {drawerGiftedInclusions.map((gift) => (
                   <span
                     key={gift}
-                    className="inline-flex items-center gap-1 rounded-md border border-gold-border/60 bg-accent/65 px-2 py-0.5 text-[11px] font-semibold text-primary"
+                    className="inline-flex items-center gap-1 rounded-md border border-gold-border/60 bg-accent/65 px-2 py-0.5 text-xs font-semibold text-primary"
                   >
                     <Gift
                       className="size-3 shrink-0 text-gold-text"
@@ -1326,7 +1328,7 @@ function UmrahOptionBookingForm({
                       : "On Request"}
                   </span>
                   {childWithoutBedUnitPkr > 0 ? (
-                    <span className="block text-[11px] text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground">
                       1 bed, 1 seat
                     </span>
                   ) : null}
@@ -1376,7 +1378,7 @@ function UmrahOptionBookingForm({
                     <span className="block font-mono text-xs text-muted-foreground tabular-nums">
                       {formatPkr(childWithoutBedUnitPkr)}
                     </span>
-                    <span className="block text-[11px] text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground">
                       0 beds, 1 seat
                     </span>
                   </div>
@@ -1427,7 +1429,7 @@ function UmrahOptionBookingForm({
                       ? formatPkr(infantUnitPkr)
                       : "On Request"}
                   </span>
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     0 beds, 0 seats
                   </span>
                 </div>

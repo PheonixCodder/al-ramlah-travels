@@ -206,7 +206,7 @@ function compareAsciiAsc(a: string, b: string): number {
 }
 
 function formatFlightDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return "TBA"
+  if (!isoDate) return "Schedule pending"
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
   if (!match) return isoDate
   const date = new Date(
@@ -1735,7 +1735,7 @@ export function GroupTicketsExplorer({
                   )}
                 >
                   <span>All Months</span>
-                  <span className="text-[11px] tabular-nums opacity-80">
+                  <span className="text-xs tabular-nums opacity-80">
                     ({dateStripItems.length})
                   </span>
                 </button>
@@ -1762,7 +1762,7 @@ export function GroupTicketsExplorer({
                       )}
                     >
                       <span>{month.label}</span>
-                      <span className="text-[11px] tabular-nums opacity-80">
+                      <span className="text-xs tabular-nums opacity-80">
                         ({month.dateCount})
                       </span>
                     </button>
@@ -1961,7 +1961,7 @@ export function GroupTicketsExplorer({
                     </span>
                     <span
                       className={cn(
-                        "text-[11px] whitespace-nowrap tabular-nums",
+                        "text-xs whitespace-nowrap tabular-nums",
                         selectedDate === ""
                           ? "text-primary-foreground/80"
                           : "text-muted-foreground"
@@ -2015,7 +2015,7 @@ export function GroupTicketsExplorer({
                           {isBestFare ? (
                             <span
                               className={cn(
-                                "rounded px-1 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap",
+                                "rounded px-1 py-0.5 text-xs leading-none font-semibold whitespace-nowrap",
                                 isSelected
                                   ? "bg-gold/20 text-gold"
                                   : "bg-status-success-bg text-status-success"
@@ -2028,7 +2028,7 @@ export function GroupTicketsExplorer({
 
                         <span
                           className={cn(
-                            "text-[11px] whitespace-nowrap tabular-nums",
+                            "text-xs whitespace-nowrap tabular-nums",
                             isSelected
                               ? "text-primary-foreground/80"
                               : "text-muted-foreground"
@@ -2133,13 +2133,18 @@ export function GroupTicketsExplorer({
               })
             }}
             aria-label="Sort confirmed group air tickets"
-            className="grid w-full grid-cols-1 rounded-2xl border border-border bg-card p-1.5 shadow-xs sm:grid-cols-3"
+            className="grid w-full grid-cols-3 gap-1 rounded-2xl border border-border bg-card p-1 shadow-xs sm:gap-1.5 sm:p-1.5"
           >
             {(
               [
                 {
                   key: "lowest_fare",
+                  mobileLabel: "Cheapest",
                   label: "Cheapest",
+                  mobileSummary:
+                    lowestFilteredAdultPkr !== null
+                      ? formatPkr(lowestFilteredAdultPkr)
+                      : "On Request",
                   summary:
                     lowestFilteredAdultPkr !== null
                       ? formatPkr(lowestFilteredAdultPkr)
@@ -2147,14 +2152,21 @@ export function GroupTicketsExplorer({
                 },
                 {
                   key: "earliest",
+                  mobileLabel: "Earliest",
                   label: "Earliest Departure",
+                  mobileSummary: earliestDateSummary
+                    ? formatFlightDate(earliestDateSummary)
+                    : "Any Date",
                   summary: earliestDateSummary
                     ? formatFlightDate(earliestDateSummary)
                     : "Any Date",
                 },
                 {
                   key: "most_seats",
+                  mobileLabel: "Most Seats",
                   label: "Most Seats",
+                  mobileSummary:
+                    mostSeatsCount > 0 ? `${mostSeatsCount} seats` : "Check",
                   summary:
                     mostSeatsCount > 0
                       ? `Up to ${mostSeatsCount} seats`
@@ -2168,16 +2180,21 @@ export function GroupTicketsExplorer({
                   key={option.key}
                   value={option.key}
                   className={cn(
-                    "flex h-auto min-h-12 flex-col items-start justify-center gap-0.5 rounded-xl border px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                    "flex h-auto min-h-12 min-w-0 flex-col items-start justify-center gap-0.5 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:px-3.5",
                     isSelected
                       ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground"
                       : "border-transparent text-foreground hover:bg-secondary/70"
                   )}
                 >
-                  <span className="flex w-full items-center justify-between gap-2">
-                    <span className="text-xs font-bold">{option.label}</span>
+                  <span className="flex w-full min-w-0 items-center justify-between gap-1.5">
+                    <span className="truncate text-xs font-bold whitespace-nowrap sm:hidden">
+                      {option.mobileLabel}
+                    </span>
+                    <span className="hidden text-xs font-bold whitespace-nowrap sm:inline">
+                      {option.label}
+                    </span>
                     {isSelected ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[11px] leading-none font-bold text-gold-foreground">
+                      <span className="hidden shrink-0 items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-xs leading-none font-bold text-gold-foreground sm:inline-flex">
                         <Check className="size-3" aria-hidden="true" />
                         <span>Active</span>
                       </span>
@@ -2185,13 +2202,14 @@ export function GroupTicketsExplorer({
                   </span>
                   <span
                     className={cn(
-                      "text-xs tabular-nums",
+                      "w-full truncate text-xs tabular-nums",
                       isSelected
                         ? "text-primary-foreground/85"
                         : "text-muted-foreground"
                     )}
                   >
-                    {option.summary}
+                    <span className="sm:hidden">{option.mobileSummary}</span>
+                    <span className="hidden sm:inline">{option.summary}</span>
                   </span>
                 </ToggleGroupItem>
               )
@@ -2322,11 +2340,19 @@ export function GroupTicketsExplorer({
                                 </span>
                               ) : isFillingFast ? (
                                 <span className="rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-bold text-status-warning tabular-nums">
-                                  {ticket.seatsRemaining} Seats Left
+                                  {ticket.seatsRemaining}{" "}
+                                  {ticket.seatsRemaining === 1
+                                    ? "Seat"
+                                    : "Seats"}{" "}
+                                  Left
                                 </span>
                               ) : (
                                 <span className="rounded-full bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success tabular-nums">
-                                  {ticket.seatsRemaining} Seats Open
+                                  {ticket.seatsRemaining}{" "}
+                                  {ticket.seatsRemaining === 1
+                                    ? "Seat"
+                                    : "Seats"}{" "}
+                                  Open
                                 </span>
                               )}
                             </div>

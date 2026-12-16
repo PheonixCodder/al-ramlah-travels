@@ -537,7 +537,7 @@ function SearchDockCell({
         <label
           htmlFor={htmlFor}
           className={cn(
-            "text-[11px] leading-none transition-colors duration-150 select-none motion-reduce:transition-none",
+            "text-xs leading-none transition-colors duration-150 select-none motion-reduce:transition-none",
             !disabled && "cursor-pointer",
             isActive
               ? "font-semibold text-primary"
@@ -665,7 +665,7 @@ function DockAirportPicker({
           {selectedOption?.cityName ?? placeholder}
         </span>
         {!disabled && selectedOption && selectedOption.code !== "ALL" ? (
-          <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary tabular-nums">
+          <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs font-bold text-primary tabular-nums">
             {selectedOption.code}
           </span>
         ) : (
@@ -768,7 +768,7 @@ function DockAirportPicker({
                     {opt.code !== "ALL" ? (
                       <span
                         className={cn(
-                          "rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums",
+                          "rounded-md border px-2 py-0.5 font-mono text-xs font-bold tabular-nums",
                           isSelected
                             ? "border-primary/30 bg-card text-primary"
                             : "border-border bg-surface text-primary"
@@ -1648,37 +1648,40 @@ export function HomeSearchHero({
               <TabsTrigger
                 id="hero-tab-packages"
                 value="packages"
-                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
+                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-1.5 py-1.5 text-xs leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
                 <Compass
                   className="size-3.5 shrink-0 sm:size-4"
                   aria-hidden="true"
                 />
-                <span className="truncate">Umrah Packages</span>
+                <span className="whitespace-nowrap sm:hidden">Umrah</span>
+                <span className="hidden sm:inline">Umrah Packages</span>
               </TabsTrigger>
 
               <TabsTrigger
                 id="hero-tab-tickets"
                 value="tickets"
-                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
+                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-1.5 py-1.5 text-xs leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
                 <Plane
                   className="size-3.5 shrink-0 sm:size-4"
                   aria-hidden="true"
                 />
-                <span className="truncate">Group Flights</span>
+                <span className="whitespace-nowrap sm:hidden">Flights</span>
+                <span className="hidden sm:inline">Group Flights</span>
               </TabsTrigger>
 
               <TabsTrigger
                 id="hero-tab-custom"
                 value="custom"
-                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
+                className="min-h-9 min-w-0 justify-center gap-1 rounded-lg px-1.5 py-1.5 text-xs leading-tight font-semibold text-white/85 transition-colors select-none hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none sm:flex-initial sm:gap-2 sm:px-4 sm:py-2 sm:text-sm data-active:bg-card data-active:text-primary data-active:shadow-none data-active:hover:text-primary"
               >
                 <Sparkles
                   className="size-3.5 shrink-0 sm:size-4"
                   aria-hidden="true"
                 />
-                <span className="truncate">Custom Umrah</span>
+                <span className="whitespace-nowrap sm:hidden">Custom</span>
+                <span className="hidden sm:inline">Custom Umrah</span>
               </TabsTrigger>
             </TabsList>
 
@@ -1824,13 +1827,13 @@ export function HomeSearchHero({
                                 value="all"
                                 className="min-h-8 cursor-pointer rounded-lg border border-border bg-secondary/60 px-3 py-1 text-xs font-semibold text-foreground transition-colors select-none hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                               >
-                                All Flights
+                                All packages
                               </ToggleGroupItem>
                               <ToggleGroupItem
                                 value="land_only"
                                 className="min-h-8 cursor-pointer rounded-lg border border-border bg-secondary/60 px-3 py-1 text-xs font-semibold text-foreground transition-colors select-none hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                               >
-                                Without Flight
+                                Land only (no flight)
                               </ToggleGroupItem>
                             </ToggleGroup>
                           </div>

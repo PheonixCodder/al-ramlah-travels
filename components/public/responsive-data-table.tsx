@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ChevronDown, ChevronUp } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 export interface ResponsiveDataTableProps extends React.ComponentProps<"table"> {
@@ -120,6 +121,9 @@ export function ResponsiveTableBody({
     mobileInitialRows > 0 &&
     totalRows > mobileInitialRows
   const hiddenCount = hasDisclosure ? totalRows - mobileInitialRows : 0
+  const toggleLabel = isExpanded
+    ? `Show first ${mobileInitialRows} ${mobileItemLabel}`
+    : `Show all ${totalRows} ${mobileItemLabel} (+${hiddenCount} more)`
 
   const mappedChildren = hasDisclosure
     ? childArray.map((child, idx) => {
@@ -155,32 +159,28 @@ export function ResponsiveTableBody({
         >
           <tr className="block">
             <td colSpan={20} className="block p-3">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 aria-expanded={isExpanded}
                 onClick={() => setIsExpanded((prev) => !prev)}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                className="min-h-11 w-full rounded-xl border-border bg-card px-4 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
               >
+                <span>{toggleLabel}</span>
                 {isExpanded ? (
-                  <>
-                    <span>
-                      Show first {mobileInitialRows} {mobileItemLabel}
-                    </span>
-                    <ChevronUp className="size-4 shrink-0" aria-hidden="true" />
-                  </>
+                  <ChevronUp
+                    data-icon="inline-end"
+                    className="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <>
-                    <span>
-                      Show all {totalRows} {mobileItemLabel} (+{hiddenCount}{" "}
-                      more)
-                    </span>
-                    <ChevronDown
-                      className="size-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                  </>
+                  <ChevronDown
+                    data-icon="inline-end"
+                    className="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
-              </button>
+              </Button>
             </td>
           </tr>
         </tfoot>

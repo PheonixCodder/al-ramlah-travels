@@ -32,7 +32,6 @@ import {
   buildUmrahVisaFaqs,
   normalizePublicVisaTierRows,
   SAUDI_BIO_ENROLLMENT_STEPS,
-  SAUDI_BIO_QUICK_STEPS,
   toVisaServiceJsonLdInputs,
   VACCINATION_AND_ENTRY_RULES,
   VISA_BUILDER_FALLBACK_RATE_LABEL,
@@ -316,7 +315,7 @@ export function GuidesVisaSpokeView({
                       aria-hidden="true"
                     />
                     <h3 className="text-base font-bold tracking-[-0.01em] text-primary">
-                      4-Step Saudi Visa Bio Smartphone Enrollment
+                      Saudi Visa Bio Smartphone Enrollment
                     </h3>
                   </div>
                   <Badge
@@ -331,24 +330,19 @@ export function GuidesVisaSpokeView({
                   <strong className="font-semibold text-foreground tabular-nums">
                     6+
                   </strong>{" "}
-                  complete remote fingerprint and facial biometric enrollment
-                  via the official Saudi Visa Bio mobile app, reducing routine
-                  embassy and Tasheer center visits.
+                  complete passport MRZ scanning, facial capture, and 10-finger
+                  enrollment on the official Saudi Visa Bio mobile app before
+                  filing, reducing routine embassy and Tasheer visits. Children
+                  under 6 and seniors over 80 hold age-based exceptions.
                 </p>
-                <ol className="flex flex-col gap-2 border-t border-border pt-3">
-                  {SAUDI_BIO_QUICK_STEPS.map((step) => (
-                    <li
-                      key={step.stepNumber}
-                      className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground"
-                    >
-                      <span className="font-mono font-bold text-gold-text tabular-nums">
-                        {step.stepNumber}
-                      </span>
-                      <span>{step.label}</span>
-                    </li>
-                  ))}
-                </ol>
               </div>
+              <a
+                href="#saudi-bio-fingerprint-guide"
+                className="inline-flex min-h-7 items-center gap-1.5 border-t border-border pt-3 text-xs font-semibold text-primary underline decoration-gold-text/55 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+              >
+                <span>View step-by-step Saudi Visa Bio checklist</span>
+                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+              </a>
             </Card>
 
             <Card className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs ring-0">
@@ -427,7 +421,10 @@ export function GuidesVisaSpokeView({
       <section className="py-10 lg:py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-            <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
+            <div
+              id="saudi-bio-fingerprint-guide"
+              className="flex min-w-0 scroll-mt-24 flex-col gap-4 lg:col-span-7"
+            >
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-start gap-2">
                   <Fingerprint
@@ -631,8 +628,14 @@ export function GuidesVisaSpokeView({
                     aria-hidden="true"
                   />
                   <span className="min-w-0">
-                    In-person passport review and Saudi Bio support (
-                    <ArabicText>{BRAND_ARABIC_NAME}</ArabicText>)
+                    In-person passport review and Saudi Bio support{" "}
+                    <span className="whitespace-nowrap">
+                      (
+                      <ArabicText className="whitespace-nowrap">
+                        {BRAND_ARABIC_NAME}
+                      </ArabicText>
+                      )
+                    </span>
                   </span>
                 </p>
               </div>

@@ -62,6 +62,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
 import { MIN_HOTEL_BEDS_BY_ROOM_TYPE } from "@/lib/domain/vendor-sync"
 import { readStoredAttribution } from "@/lib/seo/utm"
+import { formatPublicHotelDistanceLabel } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
 
 export interface BookingModalHotelOption {
@@ -910,6 +911,12 @@ export function GroupBookingModal({
                       const lowestOptPrice = getLowestPositiveOptionPrice(opt)
                       const isAllZero = lowestOptPrice <= 0
                       const radioId = `gb-hotel-${pkg.id}-${codeKey.replace(/[^a-zA-Z0-9_-]/g, "")}`
+                      const makkahDist = formatPublicHotelDistanceLabel(
+                        opt.makkahDistance
+                      )
+                      const madinahDist = formatPublicHotelDistanceLabel(
+                        opt.madinahDistance
+                      )
                       return (
                         <FieldLabel
                           key={codeKey}
@@ -933,8 +940,10 @@ export function GroupBookingModal({
                                 {opt.label}
                               </span>
                               <span className="block text-xs text-muted-foreground">
-                                {opt.makkahHotelName} ({opt.makkahDistance}) and{" "}
-                                {opt.madinahHotelName} ({opt.madinahDistance})
+                                {opt.makkahHotelName}
+                                {makkahDist ? ` (${makkahDist})` : ""} and{" "}
+                                {opt.madinahHotelName}
+                                {madinahDist ? ` (${madinahDist})` : ""}
                               </span>
                             </div>
                           </div>
@@ -1020,7 +1029,7 @@ export function GroupBookingModal({
                         Adults (12+ yrs)
                       </span>
                       {hasChildWithoutBedOption && pricePerPerson > 0 ? (
-                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <span className="block font-mono text-xs text-muted-foreground tabular-nums">
                           {formatPkr(pricePerPerson)} (1 bed, 1 seat)
                         </span>
                       ) : null}
@@ -1065,7 +1074,7 @@ export function GroupBookingModal({
                           : "Children (2 to 11 yrs)"}
                       </span>
                       {hasChildWithoutBedOption && pricePerPerson > 0 ? (
-                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <span className="block font-mono text-xs text-muted-foreground tabular-nums">
                           {formatPkr(pricePerPerson)} (1 bed, 1 seat)
                         </span>
                       ) : null}
@@ -1108,7 +1117,7 @@ export function GroupBookingModal({
                         <span className="block text-xs font-semibold text-foreground">
                           Children (No Bed, 2-11 yrs)
                         </span>
-                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <span className="block font-mono text-xs text-muted-foreground tabular-nums">
                           {formatPkr(childWithoutBedRate)} (0 beds, 1 seat)
                         </span>
                       </div>
@@ -1151,7 +1160,7 @@ export function GroupBookingModal({
                         Infants (&lt;2 yrs)
                       </span>
                       {hasChildWithoutBedOption ? (
-                        <span className="block font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <span className="block font-mono text-xs text-muted-foreground tabular-nums">
                           {infantPrice > 0 ? formatPkr(infantPrice) : "On Request"} (0 beds, 0 seats)
                         </span>
                       ) : null}

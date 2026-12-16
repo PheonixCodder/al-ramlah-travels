@@ -117,10 +117,26 @@ export function formatAirlineShortName(
   iataCode?: string | null
 ): string {
   const name = (raw ?? "").trim()
-  if (!name) return iataCode ? iataCode.toUpperCase() : "Confirmed Carrier"
+  if (!name) return iataCode ? iataCode.toUpperCase() : "Airline TBA on ticket"
   if (/pakistan\s+international/i.test(name)) return "PIA"
   if (/saudi\s+arabian\s+airlines/i.test(name)) return "Saudia"
   return name.replace(/\s*\([^)]*\)\s*/g, "").trim() || name
+}
+
+const DISTANCE_NOT_SPECIFIED_RE = /^distance\s+not\s+specified$/i
+
+/**
+ * Filters internal `"Distance Not Specified"` sync sentinels out of public
+ * hotel displays while preserving verified distances and landmarks.
+ */
+export function formatPublicHotelDistanceLabel(
+  raw: string | null | undefined
+): string | null {
+  const trimmed = (raw ?? "").trim()
+  if (!trimmed || DISTANCE_NOT_SPECIFIED_RE.test(trimmed)) {
+    return null
+  }
+  return trimmed
 }
 
 /**

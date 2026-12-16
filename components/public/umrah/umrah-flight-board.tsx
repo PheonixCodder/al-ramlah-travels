@@ -121,6 +121,7 @@ import type {
 import {
   formatAirlineShortName,
   formatHotelDisplayName,
+  formatPublicHotelDistanceLabel,
   formatPublicUmrahTitle,
 } from "@/lib/umrah/display-formatters"
 import { cn } from "@/lib/utils"
@@ -210,21 +211,25 @@ function sanitizeAirlineIataBadge(
   return fallback.length >= 2 ? fallback : null
 }
 
+const TIME_PENDING_LABEL = "Time confirmed on ticket"
+
 function formatArrivalTimeDisplay(
   rawTime: string | null | undefined,
   arrivesNextDay?: boolean
-): { timeText: string; isNextDay: boolean } {
+): { timeText: string; isNextDay: boolean; isPending: boolean } {
   const trimmed = (rawTime ?? "").trim()
   if (!trimmed) {
-    return { timeText: "TBA", isNextDay: false }
+    return { timeText: TIME_PENDING_LABEL, isNextDay: false, isPending: true }
   }
   const hasPlusOneText = /\(\s*\+1\s*\)|\+1\b/.test(trimmed)
-  const cleanTime = trimmed.replace(/\s*\(?\s*\+1\s*\)?/g, "").trim() || "TBA"
+  const cleanTime = trimmed.replace(/\s*\(?\s*\+1\s*\)?/g, "").trim()
+  if (!cleanTime || /^tba$/i.test(cleanTime)) {
+    return { timeText: TIME_PENDING_LABEL, isNextDay: false, isPending: true }
+  }
   return {
     timeText: cleanTime,
-    isNextDay: Boolean(
-      (arrivesNextDay || hasPlusOneText) && cleanTime !== "TBA"
-    ),
+    isNextDay: Boolean(arrivesNextDay || hasPlusOneText),
+    isPending: false,
   }
 }
 
@@ -269,6 +274,7 @@ const HotelCellSummary = React.memo(function HotelCellSummary({
   const thumbUrl = sanitizeOptionThumbnailUrl(hotelImageUrl)
   const safeMapUrl = sanitizeGoogleMapsUrl(googleMapsUrl)
   const cleanSlug = hotelSlug?.trim()
+  const cleanDistanceLabel = formatPublicHotelDistanceLabel(distanceLabel)
 
   return (
     <div className="flex items-start gap-2.5">
@@ -298,18 +304,18 @@ const HotelCellSummary = React.memo(function HotelCellSummary({
             <span className="font-semibold text-foreground">{displayName}</span>
           )}
           {orSimilar ? (
-            <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="rounded bg-secondary px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
               or similar
             </span>
           ) : null}
           {isPinned ? (
-            <Badge className="bg-primary text-[11px] font-semibold text-primary-foreground">
+            <Badge className="bg-primary text-xs font-semibold text-primary-foreground">
               Selected
             </Badge>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span className="font-semibold text-primary tabular-nums">
             <span className="font-mono">{nights}</span>N
           </span>
@@ -319,7 +325,7 @@ const HotelCellSummary = React.memo(function HotelCellSummary({
               {stars}
             </span>
           ) : null}
-          {distanceLabel ? <span>{distanceLabel}</span> : null}
+          {cleanDistanceLabel ? <span>{cleanDistanceLabel}</span> : null}
           {safeMapUrl ? (
             <a
               href={safeMapUrl}
@@ -444,7 +450,7 @@ const MobileFlightOptionCard = React.memo(function MobileFlightOptionCard({
                 <span className="flex w-full items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
                   <span>{col.label}</span>
                   {cheapestTier === col.key ? (
-                    <span className="rounded bg-accent px-1.5 py-0.5 text-[11px] leading-none font-bold text-gold-text">
+                    <span className="rounded bg-accent px-1.5 py-0.5 text-xs leading-none font-bold text-gold-text">
                       Lowest
                     </span>
                   ) : null}
@@ -884,12 +890,70 @@ function buildPageNumbers(
   return pages
 }
 
+interface SecondaryFilterDisclosureProps {
+  title: string
+  activeCount: number
+  headingId?: string
+  children: React.ReactNode
+}
+
+function SecondaryFilterDisclosure({
+  title,
+  activeCount,
+  headingId,
+  children,
+}: SecondaryFilterDisclosureProps): React.ReactElement {
+  const hasActive = activeCount > 0
+  const [userOverride, setUserOverride] = useState<{
+    forActive: boolean
+    open: boolean
+  } | null>(null)
+  const isOpen =
+    userOverride !== null && userOverride.forActive === hasActive
+      ? userOverride.open
+      : hasActive
+
+  return (
+    <details
+      open={isOpen}
+      onToggle={(e) => {
+        const nextOpen = e.currentTarget.open
+        setUserOverride((prev) => {
+          if (!prev && nextOpen === hasActive) return null
+          return { forActive: hasActive, open: nextOpen }
+        })
+      }}
+      className="group py-3.5"
+    >
+      <summary
+        id={headingId}
+        className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 rounded-md text-xs font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+      >
+        <span className="truncate">{title}</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {activeCount > 0 ? (
+            <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs leading-none font-bold text-primary-foreground tabular-nums">
+              {activeCount}
+            </span>
+          ) : null}
+          <ChevronDown
+            className="size-3.5 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+        </span>
+      </summary>
+      <div className="mt-2.5 flex flex-col gap-2">{children}</div>
+    </details>
+  )
+}
+
 interface ExpandableCheckboxGroupProps {
   title: string
   items: ReadonlyArray<{ value: string; label: string; count: number }>
   selectedValues: ReadonlyArray<string>
   onToggle: (val: string) => void
   limit?: number
+  hideTitle?: boolean
 }
 
 function ExpandableCheckboxGroup({
@@ -898,6 +962,7 @@ function ExpandableCheckboxGroup({
   selectedValues,
   onToggle,
   limit = 6,
+  hideTitle = false,
 }: ExpandableCheckboxGroupProps): React.ReactElement | null {
   const [expanded, setExpanded] = useState(false)
   if (items.length === 0) return null
@@ -906,8 +971,15 @@ function ExpandableCheckboxGroup({
   const remaining = items.length - limit
 
   return (
-    <div className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0">
-      <h3 className="text-xs font-semibold text-foreground">{title}</h3>
+    <div
+      className={cn(
+        "flex flex-col gap-2",
+        !hideTitle && "py-3.5 first:pt-0 last:pb-0"
+      )}
+    >
+      {!hideTitle ? (
+        <h3 className="text-xs font-semibold text-foreground">{title}</h3>
+      ) : null}
       <div className="flex flex-col gap-1.5">
         {visibleItems.map((item) => {
           const checked = selectedValues.includes(item.value)
@@ -1415,7 +1487,7 @@ function ExpandedFlightMatrixPanel({
                                 {formatPkr(val)}
                               </button>
                             ) : (
-                              <span className="text-[11px] font-medium text-muted-foreground">
+                              <span className="text-xs font-medium text-muted-foreground">
                                 On Request
                               </span>
                             )}
@@ -2730,7 +2802,50 @@ export function UmrahFlightBoard({
         </ToggleGroup>
       </div>
 
-      {/* 3. Hotel search */}
+      {/* Core 3. Package length (Always open) */}
+      {initialBoard.facets.durations.length > 0 ? (
+        <div className="flex flex-col gap-2 py-3.5">
+          <h3
+            id="umrah-package-length-heading"
+            className="text-xs font-semibold text-foreground"
+          >
+            Package length
+          </h3>
+          <ToggleGroup
+            multiple
+            spacing={1}
+            value={filters.durations.map(String)}
+            onValueChange={(vals) =>
+              updateFilters((prev) => ({
+                ...prev,
+                durations: vals
+                  .map((v) => Number.parseInt(v, 10))
+                  .filter((n) => Number.isFinite(n) && n > 0),
+              }))
+            }
+            aria-labelledby="umrah-package-length-heading"
+            className="w-full flex-wrap"
+          >
+            {initialBoard.facets.durations.map((dur) => {
+              const daysNum = Number.parseInt(dur.value, 10)
+              return (
+                <ToggleGroupItem
+                  key={dur.value}
+                  value={String(daysNum)}
+                  className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                >
+                  <span className="tabular-nums">{daysNum} days</span>
+                  <span className="text-xs tabular-nums opacity-75">
+                    {dur.count}
+                  </span>
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </div>
+      ) : null}
+
+      {/* Core 4. Hotel search (Always open) */}
       <div className="flex flex-col gap-2 py-3.5">
         <label
           htmlFor="umrah-board-hotel-search"
@@ -2775,15 +2890,13 @@ export function UmrahFlightBoard({
         </InputGroup>
       </div>
 
-      {/* 4. Makkah: distance to Haram */}
+      {/* Secondary 1. Makkah: distance to Haram */}
       {initialBoard.facets.makkahDistanceBands.length > 0 ? (
-        <div className="flex flex-col gap-2 py-3.5">
-          <h3
-            id="umrah-makkah-band-heading"
-            className="text-xs font-semibold text-foreground"
-          >
-            Makkah: distance to Haram
-          </h3>
+        <SecondaryFilterDisclosure
+          title="Makkah: distance to Haram"
+          headingId="umrah-makkah-band-heading"
+          activeCount={filters.makkahDistanceBands.length}
+        >
           <ToggleGroup
             multiple
             spacing={1}
@@ -2806,51 +2919,65 @@ export function UmrahFlightBoard({
                   className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                 >
                   <span>{SHORT_BAND_LABELS[bandKey] ?? band.label}</span>
-                  <span className="text-[11px] tabular-nums opacity-75">
+                  <span className="text-xs tabular-nums opacity-75">
                     {band.count}
                   </span>
                 </ToggleGroupItem>
               )
             })}
           </ToggleGroup>
-        </div>
+        </SecondaryFilterDisclosure>
       ) : null}
 
-      {/* 5. Makkah: road or side */}
-      <ExpandableCheckboxGroup
-        title="Makkah: road or side"
-        items={initialBoard.facets.makkahRoads}
-        selectedValues={filters.makkahRoads}
-        onToggle={(val) =>
-          updateFilters((prev) => ({
-            ...prev,
-            makkahRoads: toggleStringInList(prev.makkahRoads, val),
-          }))
-        }
-      />
+      {/* Secondary 2. Makkah: road or side */}
+      {initialBoard.facets.makkahRoads.length > 0 ? (
+        <SecondaryFilterDisclosure
+          title="Makkah: road or side"
+          activeCount={filters.makkahRoads.length}
+        >
+          <ExpandableCheckboxGroup
+            title="Makkah: road or side"
+            hideTitle
+            items={initialBoard.facets.makkahRoads}
+            selectedValues={filters.makkahRoads}
+            onToggle={(val) =>
+              updateFilters((prev) => ({
+                ...prev,
+                makkahRoads: toggleStringInList(prev.makkahRoads, val),
+              }))
+            }
+          />
+        </SecondaryFilterDisclosure>
+      ) : null}
 
-      {/* 6. Makkah hotel */}
-      <ExpandableCheckboxGroup
-        title="Makkah hotel"
-        items={makkahHotelFacetItems}
-        selectedValues={filters.makkahHotels}
-        onToggle={(val) =>
-          updateFilters((prev) => ({
-            ...prev,
-            makkahHotels: toggleStringInList(prev.makkahHotels, val),
-          }))
-        }
-      />
+      {/* Secondary 3. Makkah hotel */}
+      {makkahHotelFacetItems.length > 0 ? (
+        <SecondaryFilterDisclosure
+          title="Makkah hotel"
+          activeCount={filters.makkahHotels.length}
+        >
+          <ExpandableCheckboxGroup
+            title="Makkah hotel"
+            hideTitle
+            items={makkahHotelFacetItems}
+            selectedValues={filters.makkahHotels}
+            onToggle={(val) =>
+              updateFilters((prev) => ({
+                ...prev,
+                makkahHotels: toggleStringInList(prev.makkahHotels, val),
+              }))
+            }
+          />
+        </SecondaryFilterDisclosure>
+      ) : null}
 
-      {/* 7. Madinah: distance to Haram */}
+      {/* Secondary 4. Madinah: distance to Haram */}
       {initialBoard.facets.madinahDistanceBands.length > 0 ? (
-        <div className="flex flex-col gap-2 py-3.5">
-          <h3
-            id="umrah-madinah-band-heading"
-            className="text-xs font-semibold text-foreground"
-          >
-            Madinah: distance to Haram
-          </h3>
+        <SecondaryFilterDisclosure
+          title="Madinah: distance to Haram"
+          headingId="umrah-madinah-band-heading"
+          activeCount={filters.madinahDistanceBands.length}
+        >
           <ToggleGroup
             multiple
             spacing={1}
@@ -2873,46 +3000,64 @@ export function UmrahFlightBoard({
                   className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                 >
                   <span>{SHORT_BAND_LABELS[bandKey] ?? band.label}</span>
-                  <span className="text-[11px] tabular-nums opacity-75">
+                  <span className="text-xs tabular-nums opacity-75">
                     {band.count}
                   </span>
                 </ToggleGroupItem>
               )
             })}
           </ToggleGroup>
-        </div>
+        </SecondaryFilterDisclosure>
       ) : null}
 
-      {/* 8. Madinah: road or side */}
-      <ExpandableCheckboxGroup
-        title="Madinah: road or side"
-        items={initialBoard.facets.madinahRoads}
-        selectedValues={filters.madinahRoads}
-        onToggle={(val) =>
-          updateFilters((prev) => ({
-            ...prev,
-            madinahRoads: toggleStringInList(prev.madinahRoads, val),
-          }))
-        }
-      />
+      {/* Secondary 5. Madinah: road or side */}
+      {initialBoard.facets.madinahRoads.length > 0 ? (
+        <SecondaryFilterDisclosure
+          title="Madinah: road or side"
+          activeCount={filters.madinahRoads.length}
+        >
+          <ExpandableCheckboxGroup
+            title="Madinah: road or side"
+            hideTitle
+            items={initialBoard.facets.madinahRoads}
+            selectedValues={filters.madinahRoads}
+            onToggle={(val) =>
+              updateFilters((prev) => ({
+                ...prev,
+                madinahRoads: toggleStringInList(prev.madinahRoads, val),
+              }))
+            }
+          />
+        </SecondaryFilterDisclosure>
+      ) : null}
 
-      {/* 9. Madinah hotel */}
-      <ExpandableCheckboxGroup
-        title="Madinah hotel"
-        items={madinahHotelFacetItems}
-        selectedValues={filters.madinahHotels}
-        onToggle={(val) =>
-          updateFilters((prev) => ({
-            ...prev,
-            madinahHotels: toggleStringInList(prev.madinahHotels, val),
-          }))
-        }
-      />
+      {/* Secondary 6. Madinah hotel */}
+      {madinahHotelFacetItems.length > 0 ? (
+        <SecondaryFilterDisclosure
+          title="Madinah hotel"
+          activeCount={filters.madinahHotels.length}
+        >
+          <ExpandableCheckboxGroup
+            title="Madinah hotel"
+            hideTitle
+            items={madinahHotelFacetItems}
+            selectedValues={filters.madinahHotels}
+            onToggle={(val) =>
+              updateFilters((prev) => ({
+                ...prev,
+                madinahHotels: toggleStringInList(prev.madinahHotels, val),
+              }))
+            }
+          />
+        </SecondaryFilterDisclosure>
+      ) : null}
 
-      {/* 10. Airlines */}
+      {/* Secondary 7. Airlines */}
       {initialBoard.facets.airlines.length > 0 ? (
-        <div className="flex flex-col gap-2 py-3.5">
-          <h3 className="text-xs font-semibold text-foreground">Airlines</h3>
+        <SecondaryFilterDisclosure
+          title="Airlines"
+          activeCount={filters.airlines.length}
+        >
           <div className="flex flex-col gap-1.5">
             {initialBoard.facets.airlines.map((airline) => {
               const checked = filters.airlines.includes(airline.value)
@@ -2954,18 +3099,16 @@ export function UmrahFlightBoard({
               )
             })}
           </div>
-        </div>
+        </SecondaryFilterDisclosure>
       ) : null}
 
-      {/* 11. Arrival airport */}
+      {/* Secondary 8. Arrival airport */}
       {initialBoard.facets.arrivalAirports.length > 0 ? (
-        <div className="flex flex-col gap-2 py-3.5">
-          <h3
-            id="umrah-arrival-airport-heading"
-            className="text-xs font-semibold text-foreground"
-          >
-            Arrival airport
-          </h3>
+        <SecondaryFilterDisclosure
+          title="Arrival airport"
+          headingId="umrah-arrival-airport-heading"
+          activeCount={filters.arrivalAirports.length}
+        >
           <ToggleGroup
             multiple
             spacing={1}
@@ -3002,23 +3145,21 @@ export function UmrahFlightBoard({
                 className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
               >
                 <span>{ap.label}</span>
-                <span className="text-[11px] tabular-nums opacity-75">
+                <span className="text-xs tabular-nums opacity-75">
                   {ap.count}
                 </span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-        </div>
+        </SecondaryFilterDisclosure>
       ) : null}
 
-      {/* 12. Departure time */}
-      <div className="flex flex-col gap-2 py-3.5">
-        <h3
-          id="umrah-departure-time-heading"
-          className="text-xs font-semibold text-foreground"
-        >
-          Departure time
-        </h3>
+      {/* Secondary 9. Departure time */}
+      <SecondaryFilterDisclosure
+        title="Departure time"
+        headingId="umrah-departure-time-heading"
+        activeCount={filters.departureTimes.length}
+      >
         <ToggleGroup
           multiple
           spacing={1}
@@ -3046,57 +3187,14 @@ export function UmrahFlightBoard({
                 className="flex h-auto min-h-12 flex-col items-start justify-center rounded-lg border border-border bg-background px-2.5 py-1.5 text-left text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary data-pressed:border-primary data-pressed:bg-primary/10 data-pressed:text-primary motion-reduce:transition-none"
               >
                 <span className="text-xs font-semibold">{tile.title}</span>
-                <span className="text-[11px] text-muted-foreground tabular-nums">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {tile.hours} ({facetCount})
                 </span>
               </ToggleGroupItem>
             )
           })}
         </ToggleGroup>
-      </div>
-
-      {/* 13. Package length */}
-      {initialBoard.facets.durations.length > 0 ? (
-        <div className="flex flex-col gap-2 py-3.5">
-          <h3
-            id="umrah-package-length-heading"
-            className="text-xs font-semibold text-foreground"
-          >
-            Package length
-          </h3>
-          <ToggleGroup
-            multiple
-            spacing={1}
-            value={filters.durations.map(String)}
-            onValueChange={(vals) =>
-              updateFilters((prev) => ({
-                ...prev,
-                durations: vals
-                  .map((v) => Number.parseInt(v, 10))
-                  .filter((n) => Number.isFinite(n) && n > 0),
-              }))
-            }
-            aria-labelledby="umrah-package-length-heading"
-            className="w-full flex-wrap"
-          >
-            {initialBoard.facets.durations.map((dur) => {
-              const daysNum = Number.parseInt(dur.value, 10)
-              return (
-                <ToggleGroupItem
-                  key={dur.value}
-                  value={String(daysNum)}
-                  className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
-                >
-                  <span className="tabular-nums">{daysNum} days</span>
-                  <span className="text-[11px] tabular-nums opacity-75">
-                    {dur.count}
-                  </span>
-                </ToggleGroupItem>
-              )
-            })}
-          </ToggleGroup>
-        </div>
-      ) : null}
+      </SecondaryFilterDisclosure>
     </div>
   )
 
@@ -3114,7 +3212,7 @@ export function UmrahFlightBoard({
       {/* Top Control Row */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Segmented Toggle: All flights | Without flight */}
+          {/* Segmented Toggle: All packages | Land only (no flight) */}
           <ToggleGroup
             multiple={false}
             spacing={1}
@@ -3137,14 +3235,14 @@ export function UmrahFlightBoard({
               className="min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
             >
               <Plane data-icon="inline-start" aria-hidden="true" />
-              <span>All flights</span>
+              <span>All packages</span>
             </ToggleGroupItem>
             <ToggleGroupItem
               value="land_only"
               className="min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
             >
               <Building2 data-icon="inline-start" aria-hidden="true" />
-              <span>Without flight</span>
+              <span>Land only (no flight)</span>
             </ToggleGroupItem>
           </ToggleGroup>
 
@@ -3185,7 +3283,7 @@ export function UmrahFlightBoard({
             />
             <span>Filters</span>
             {activeFilterCount > 0 ? (
-              <span className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground tabular-nums">
+              <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground tabular-nums">
                 {activeFilterCount}
               </span>
             ) : null}
@@ -3290,7 +3388,7 @@ export function UmrahFlightBoard({
                 )}
               >
                 <span>All Months</span>
-                <span className="text-[11px] tabular-nums opacity-80">
+                <span className="text-xs tabular-nums opacity-80">
                   ({groupedDateStrip.length})
                 </span>
               </button>
@@ -3317,7 +3415,7 @@ export function UmrahFlightBoard({
                     )}
                   >
                     <span>{month.label}</span>
-                    <span className="text-[11px] tabular-nums opacity-80">
+                    <span className="text-xs tabular-nums opacity-80">
                       ({month.dateCount})
                     </span>
                   </button>
@@ -3502,7 +3600,7 @@ export function UmrahFlightBoard({
                 </span>
                 <span
                   className={cn(
-                    "text-[11px] whitespace-nowrap tabular-nums",
+                    "text-xs whitespace-nowrap tabular-nums",
                     filters.dateWindow === null
                       ? "text-primary-foreground/80"
                       : "text-muted-foreground"
@@ -3546,7 +3644,7 @@ export function UmrahFlightBoard({
                       {item.durationRangeLabel ? (
                         <span
                           className={cn(
-                            "text-[11px] font-medium whitespace-nowrap tabular-nums",
+                            "text-xs font-medium whitespace-nowrap tabular-nums",
                             active
                               ? "text-primary-foreground/80"
                               : "text-muted-foreground"
@@ -3575,7 +3673,7 @@ export function UmrahFlightBoard({
                       {isBestFare ? (
                         <span
                           className={cn(
-                            "rounded px-1 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap",
+                            "rounded px-1 py-0.5 text-xs leading-none font-semibold whitespace-nowrap",
                             active
                               ? "bg-gold/20 text-gold"
                               : "bg-status-success-bg text-status-success"
@@ -3588,7 +3686,7 @@ export function UmrahFlightBoard({
 
                     <span
                       className={cn(
-                        "text-[11px] whitespace-nowrap tabular-nums",
+                        "text-xs whitespace-nowrap tabular-nums",
                         active
                           ? "text-primary-foreground/80"
                           : "text-muted-foreground"
@@ -3748,6 +3846,31 @@ export function UmrahFlightBoard({
               const giftedInclusions = (flight.giftedInclusions ?? [])
                 .map((item) => item.trim())
                 .filter(Boolean)
+              const combinedInclusions = [
+                ...serviceInclusions.map((label) => ({
+                  key: `svc:${label}`,
+                  label,
+                  isGift: false,
+                })),
+                ...giftedInclusions.map((label) => ({
+                  key: `gift:${label}`,
+                  label,
+                  isGift: true,
+                })),
+              ]
+              const visibleInclusions = combinedInclusions.slice(0, 3)
+              const extraInclusionCount = Math.max(
+                0,
+                combinedInclusions.length - 3
+              )
+              const outboundDepTrimmed = (flight.outboundDepartureTime ?? "").trim()
+              const hasOutboundDepTime = Boolean(
+                outboundDepTrimmed && !/^tba$/i.test(outboundDepTrimmed)
+              )
+              const returnDepTrimmed = (flight.returnDepartureTime ?? "").trim()
+              const hasReturnDepTime = Boolean(
+                returnDepTrimmed && !/^tba$/i.test(returnDepTrimmed)
+              )
 
               return (
                 <article
@@ -3814,9 +3937,15 @@ export function UmrahFlightBoard({
                           {/* Outbound Row */}
                           <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-3">
                             <div className="flex min-w-[72px] flex-col sm:min-w-[90px]">
-                              <span className="font-mono text-base font-bold text-foreground tabular-nums">
-                                {flight.outboundDepartureTime ?? "TBA"}
-                              </span>
+                              {hasOutboundDepTime ? (
+                                <span className="font-mono text-base font-bold text-foreground tabular-nums">
+                                  {outboundDepTrimmed}
+                                </span>
+                              ) : (
+                                <span className="max-w-[105px] text-xs leading-snug font-medium text-muted-foreground sm:max-w-[140px]">
+                                  {TIME_PENDING_LABEL}
+                                </span>
+                              )}
                               <span className="text-xs font-medium text-foreground">
                                 {flight.gatewayCityName} (
                                 <span className="font-mono">
@@ -3824,13 +3953,13 @@ export function UmrahFlightBoard({
                                 </span>
                                 )
                               </span>
-                              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              <span className="font-mono text-xs text-muted-foreground tabular-nums">
                                 {formatShortFlightDate(flight.outboundDate)}
                               </span>
                             </div>
 
                             <div className="flex min-w-0 flex-col items-center gap-1 px-1 text-center">
-                              <span className="text-[11px] font-medium text-muted-foreground">
+                              <span className="text-xs font-medium text-muted-foreground">
                                 {flight.isDirect ? "Non-stop" : "Connecting"}
                               </span>
                               <div className="flex w-full items-center gap-1">
@@ -3842,7 +3971,7 @@ export function UmrahFlightBoard({
                                 <span className="h-px flex-1 bg-border" />
                               </div>
                               {flight.baggageAllowance ? (
-                                <span className="inline-flex max-w-full items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                <span className="inline-flex max-w-full items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                                   <Luggage
                                     className="size-3 shrink-0"
                                     aria-hidden="true"
@@ -3855,18 +3984,24 @@ export function UmrahFlightBoard({
                             </div>
 
                             <div className="flex min-w-[72px] flex-col items-end text-right sm:min-w-[90px]">
-                              <span className="font-mono text-base font-bold text-foreground tabular-nums">
-                                {outboundArrival.timeText}
-                                {outboundArrival.isNextDay ? (
-                                  <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-[10px] font-bold text-gold-text tabular-nums">
-                                    (+1)
-                                  </span>
-                                ) : null}
-                              </span>
+                              {outboundArrival.isPending ? (
+                                <span className="max-w-[105px] text-xs leading-snug font-medium text-muted-foreground sm:max-w-[140px]">
+                                  {outboundArrival.timeText}
+                                </span>
+                              ) : (
+                                <span className="font-mono text-base font-bold text-foreground tabular-nums">
+                                  {outboundArrival.timeText}
+                                  {outboundArrival.isNextDay ? (
+                                    <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-xs font-bold text-gold-text tabular-nums">
+                                      (+1)
+                                    </span>
+                                  ) : null}
+                                </span>
+                              )}
                               <span className="text-xs font-medium text-foreground">
                                 {formatAirportLabel(flight.arrivalAirportCode)}
                               </span>
-                              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              <span className="font-mono text-xs text-muted-foreground tabular-nums">
                                 {formatShortFlightDate(flight.outboundDate)}
                               </span>
                             </div>
@@ -3876,22 +4011,28 @@ export function UmrahFlightBoard({
                           {flight.returnDate ? (
                             <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 border-t border-dashed border-border pt-2.5 sm:gap-3">
                               <div className="flex min-w-[72px] flex-col sm:min-w-[90px]">
-                                <span className="font-mono text-base font-bold text-foreground tabular-nums">
-                                  {flight.returnDepartureTime ?? "TBA"}
-                                </span>
+                                {hasReturnDepTime ? (
+                                  <span className="font-mono text-base font-bold text-foreground tabular-nums">
+                                    {returnDepTrimmed}
+                                  </span>
+                                ) : (
+                                  <span className="max-w-[105px] text-xs leading-snug font-medium text-muted-foreground sm:max-w-[140px]">
+                                    {TIME_PENDING_LABEL}
+                                  </span>
+                                )}
                                 <span className="text-xs font-medium text-foreground">
                                   {formatAirportLabel(
                                     flight.returnAirportCode ??
                                       flight.arrivalAirportCode
                                   )}
                                 </span>
-                                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                <span className="font-mono text-xs text-muted-foreground tabular-nums">
                                   {formatShortFlightDate(flight.returnDate)}
                                 </span>
                               </div>
 
                               <div className="flex min-w-0 flex-col items-center gap-1 px-1 text-center">
-                                <span className="text-[11px] font-medium text-muted-foreground">
+                                <span className="text-xs font-medium text-muted-foreground">
                                   Return
                                 </span>
                                 <div className="flex w-full items-center gap-1">
@@ -3905,14 +4046,20 @@ export function UmrahFlightBoard({
                               </div>
 
                               <div className="flex min-w-[72px] flex-col items-end text-right sm:min-w-[90px]">
-                                <span className="font-mono text-base font-bold text-foreground tabular-nums">
-                                  {returnArrival.timeText}
-                                  {returnArrival.isNextDay ? (
-                                    <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-[10px] font-bold text-gold-text tabular-nums">
-                                      (+1)
-                                    </span>
-                                  ) : null}
-                                </span>
+                                {returnArrival.isPending ? (
+                                  <span className="max-w-[105px] text-xs leading-snug font-medium text-muted-foreground sm:max-w-[140px]">
+                                    {returnArrival.timeText}
+                                  </span>
+                                ) : (
+                                  <span className="font-mono text-base font-bold text-foreground tabular-nums">
+                                    {returnArrival.timeText}
+                                    {returnArrival.isNextDay ? (
+                                      <span className="ml-1 rounded bg-accent px-1 py-0.5 font-mono text-xs font-bold text-gold-text tabular-nums">
+                                        (+1)
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                )}
                                 <span className="text-xs font-medium text-foreground">
                                   {flight.gatewayCityName} (
                                   <span className="font-mono">
@@ -3920,7 +4067,7 @@ export function UmrahFlightBoard({
                                   </span>
                                   )
                                 </span>
-                                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                <span className="font-mono text-xs text-muted-foreground tabular-nums">
                                   {formatShortFlightDate(flight.returnDate)}
                                 </span>
                               </div>
@@ -3975,29 +4122,34 @@ export function UmrahFlightBoard({
                         </div>
                       )}
 
-                      {serviceInclusions.length > 0 ||
-                      giftedInclusions.length > 0 ? (
+                      {visibleInclusions.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {serviceInclusions.map((inc) => (
-                            <span
-                              key={inc}
-                              className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground"
-                            >
-                              {inc}
+                          {visibleInclusions.map((item) =>
+                            item.isGift ? (
+                              <span
+                                key={item.key}
+                                className="inline-flex items-center gap-1 rounded-md border border-gold-border/60 bg-accent/65 px-2 py-0.5 text-xs font-semibold text-primary"
+                              >
+                                <Gift
+                                  className="size-3 shrink-0 text-gold-text"
+                                  aria-hidden="true"
+                                />
+                                <span>{item.label}</span>
+                              </span>
+                            ) : (
+                              <span
+                                key={item.key}
+                                className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-foreground"
+                              >
+                                {item.label}
+                              </span>
+                            )
+                          )}
+                          {extraInclusionCount > 0 ? (
+                            <span className="rounded-md bg-secondary/75 px-2 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
+                              +{extraInclusionCount} more
                             </span>
-                          ))}
-                          {giftedInclusions.map((gift) => (
-                            <span
-                              key={gift}
-                              className="inline-flex items-center gap-1 rounded-md border border-gold-border/60 bg-accent/65 px-2 py-0.5 text-[11px] font-semibold text-primary"
-                            >
-                              <Gift
-                                className="size-3 shrink-0 text-gold-text"
-                                aria-hidden="true"
-                              />
-                              <span>{gift}</span>
-                            </span>
-                          ))}
+                          ) : null}
                         </div>
                       ) : null}
                     </div>

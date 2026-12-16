@@ -317,7 +317,7 @@ export function UmrahCityGatewayView({
     <div className="min-h-screen bg-background">
       <JsonLd data={schemas} />
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <h1 className="sr-only">
           Umrah Packages from {gateway.cityName} ({gateway.airportCode})
         </h1>
@@ -985,7 +985,7 @@ export function UmrahCityGatewayView({
             </footer>
           </div>
         </HaramainSectionReveal>
-      </main>
+      </div>
     </div>
   )
 }

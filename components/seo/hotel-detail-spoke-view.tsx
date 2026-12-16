@@ -362,7 +362,7 @@ export function HotelDetailSpokeView({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {/* Promoted Section 1: Active Group Umrah Packages Featuring This Hotel */}
         <section
           aria-labelledby="hotel-packages-heading"
@@ -764,7 +764,7 @@ export function HotelDetailSpokeView({
             </Link>
           </nav>
         </footer>
-      </main>
+      </div>
     </div>
   )
 }

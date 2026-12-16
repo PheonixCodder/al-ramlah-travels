@@ -94,7 +94,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 78  | Spec 0054 · Hotel detail pages, directory rows, and quick room quote drawer                                                                                                                 | Slice 74   | done        |
 | 79  | Spec 0055 · Guided progressive custom Umrah builder wizard                                                                                                                                  | Slice 75   | done        |
 | 80  | Spec 0056 · Package feeds, home hero, and editorial spoke cleanup                                                                                                                           | Slice 76   | done        |
-| 81  | Spec 0057 · Public storefront post critique polish                                                                                                                                          | Slice 77   | in-progress |
+| 81  | Spec 0057 · Public storefront post critique polish                                                                                                                                          | Slice 77   | done        |
 
 ## Foundations
 
@@ -1302,7 +1302,7 @@ spec [0056](docs/specs/0056-package-feeds-home-hero-and-editorial-cleanup.md) ·
 
 ## Slice 77: Public storefront post critique polish
 
-### 81. Slice 77 · Spec 0057 · Public storefront post critique polish · in-progress
+### 81. Slice 77 · Spec 0057 · Public storefront post critique polish · done
 
 Resolve the highest impact findings from the post overhaul dual agent critique across the public storefront: switch the home page header to the same solid sticky bar used on sub pages, move popular flight corridors below the live group tickets list while fixing mobile date strip clipping, restore primary button contrast and walking distance cues on Umrah package cards, tighten hotel directory pills, fix the custom builder progress bar scrollbar glyph and mobile sticky bar, replace technical wording and remaining pluralization glitches, and remove nested main landmarks.
 **Done when:** the home header never flashes transparent over scrolled cards, group tickets show live departures near the top with readable baggage and times, the remaining seven seat counts handle singular grammar, the custom builder progress bar has no scrollbar arrow and offers a mobile continue button, all fourteen child pages avoid nested main landmarks, and all checks pass.
@@ -1313,7 +1313,7 @@ spec [0057](docs/specs/0057-public-storefront-post-critique-polish.md) · code i
   - [x] Milestone 1 (`77A`: Solid sticky home header, builder progress and mobile bar polish, plain English copy, and tighter hotel rows)
   - [x] Milestone 2 (`77B`: Group tickets above the fold layout, Umrah CTA contrast and distance cues, seven seat plurals, and fourteen nested main fixes)
   - [x] Milestone 3 (`77C`: Unit regression suite, build verification, and live smoke check)
-- [ ] Verify it: `/check verify public storefront post critique polish`
+- [x] Verify it: `/check verify public storefront post critique polish`
 
 ## Deferred
 

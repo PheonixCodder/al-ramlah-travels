@@ -253,7 +253,7 @@ export function UmrahFacetSpokeView({
         }
       />
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {/* 1. Live Interactive Flight-Matrix Board OR Custom Fallback */}
         <section id="facet-live-board" aria-label="Filtered departure schedule">
           {stats.matchingFlightsCount > 0 ? (
@@ -635,7 +635,7 @@ export function UmrahFacetSpokeView({
             </footer>
           </div>
         </HaramainSectionReveal>
-      </main>
+      </div>
     </div>
   )
 }

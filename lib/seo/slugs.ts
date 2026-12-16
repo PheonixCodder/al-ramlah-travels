@@ -373,6 +373,21 @@ export const AIRPORT_DIRECTORY: Readonly<
     airportName: "Abha International Airport",
     country: "Saudi Arabia",
   },
+  // satisfies AC-2
+  HAS: {
+    code: "HAS",
+    citySlug: "hail",
+    cityName: "Hail",
+    airportName: "Hail International Airport",
+    country: "Saudi Arabia",
+  },
+  ABT: {
+    code: "ABT",
+    citySlug: "al-baha",
+    cityName: "Al Baha",
+    airportName: "Al-Baha Domestic Airport",
+    country: "Saudi Arabia",
+  },
   DXB: {
     code: "DXB",
     citySlug: "dubai",
@@ -394,11 +409,46 @@ export const AIRPORT_DIRECTORY: Readonly<
     airportName: "Zayed International Airport",
     country: "United Arab Emirates",
   },
+  RKT: {
+    code: "RKT",
+    citySlug: "ras-al-khaimah",
+    cityName: "Ras Al Khaimah",
+    airportName: "Ras Al Khaimah International Airport",
+    country: "United Arab Emirates",
+  },
+  AAN: {
+    code: "AAN",
+    citySlug: "al-ain",
+    cityName: "Al Ain",
+    airportName: "Al Ain International Airport",
+    country: "United Arab Emirates",
+  },
+  FJR: {
+    code: "FJR",
+    citySlug: "fujairah",
+    cityName: "Fujairah",
+    airportName: "Fujairah International Airport",
+    country: "United Arab Emirates",
+  },
   MCT: {
     code: "MCT",
     citySlug: "muscat",
     cityName: "Muscat",
     airportName: "Muscat International Airport",
+    country: "Oman",
+  },
+  SLL: {
+    code: "SLL",
+    citySlug: "salalah",
+    cityName: "Salalah",
+    airportName: "Salalah International Airport",
+    country: "Oman",
+  },
+  OHS: {
+    code: "OHS",
+    citySlug: "sohar",
+    cityName: "Sohar",
+    airportName: "Sohar Airport",
     country: "Oman",
   },
   BAH: {
@@ -563,6 +613,19 @@ export function buildCorridorRouteSlug(
   const destPart =
     destEntry?.citySlug ?? (normalizeRouteSlug(destCode, 24) || "destination")
   return `${originPart}-to-${destPart}`
+}
+
+/**
+ * Builds a corridor slug only when both endpoints resolve to distinct known airports
+ * in `AIRPORT_DIRECTORY` (`parseCorridorRouteSlug` guard). Returns `null` otherwise.
+ */
+// satisfies AC-3
+export function buildValidCorridorRouteSlug(
+  originCode: string,
+  destCode: string
+): string | null {
+  const candidate = buildCorridorRouteSlug(originCode, destCode)
+  return parseCorridorRouteSlug(candidate)?.routeSlug ?? null
 }
 
 export interface ParsedCorridorRouteSlug {

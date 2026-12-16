@@ -98,7 +98,7 @@ import type {
   PublicGroupTicketDto,
 } from "@/lib/seo/public-queries"
 import {
-  buildCorridorRouteSlug,
+  buildValidCorridorRouteSlug,
   resolveAirportDirectoryEntry,
 } from "@/lib/seo/slugs"
 import { formatAirlineShortName } from "@/lib/umrah/display-formatters"
@@ -2296,7 +2296,8 @@ export function GroupTicketsExplorer({
                       lowestFilteredAdultPkr !== null &&
                       ticket.adultPricePkr === lowestFilteredAdultPkr
                     const isExpanded = Boolean(expandedTicketIds[ticket.id])
-                    const corridorSlug = buildCorridorRouteSlug(
+                    // satisfies AC-5
+                    const corridorSlug = buildValidCorridorRouteSlug(
                       ticket.originCode,
                       ticket.destinationCode
                     )
@@ -2523,19 +2524,26 @@ export function GroupTicketsExplorer({
                               )}
                             </CollapsibleTrigger>
 
-                            <Link
-                              href={`/group-tickets/${corridorSlug}`}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-gold-text hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80"
-                            >
-                              <span>
-                                All {ticket.originCode} to{" "}
-                                {ticket.destinationCode} flights
+                            {corridorSlug ? (
+                              <Link
+                                href={`/group-tickets/${corridorSlug}`}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-gold-text hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80"
+                              >
+                                <span>
+                                  All {ticket.originCode} to{" "}
+                                  {ticket.destinationCode} flights
+                                </span>
+                                <ArrowRight
+                                  className="size-3"
+                                  aria-hidden="true"
+                                />
+                              </Link>
+                            ) : (
+                              <span className="text-xs font-medium text-muted-foreground">
+                                {ticket.originCode} to {ticket.destinationCode}{" "}
+                                flights
                               </span>
-                              <ArrowRight
-                                className="size-3"
-                                aria-hidden="true"
-                              />
-                            </Link>
+                            )}
                           </div>
 
                           <CollapsibleContent

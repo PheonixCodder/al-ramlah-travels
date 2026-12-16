@@ -421,6 +421,35 @@ vi.mock("@/db", async () => {
         }
         return [{ count: mockControls.hajjCountBehavior.count }]
       }
+      if (
+        table === mockedSchema.applicationPayments &&
+        columns &&
+        "verifiedTotal" in columns
+      ) {
+        const rows = (mockControls.selectResponses.get(table) ?? []) as Array<{
+          verifiedTotal?: number
+          amountPkr?: number
+          entryType?: string | null
+          verifiedAt?: Date | string | null
+          voidedAt?: Date | string | null
+        }>
+        const verifiedTotal = rows.reduce((sum, row) => {
+          if (typeof row.verifiedTotal === "number") {
+            return sum + row.verifiedTotal
+          }
+          if (row.voidedAt !== null && row.voidedAt !== undefined) {
+            return sum
+          }
+          if (row.verifiedAt === null || row.verifiedAt === undefined) {
+            return sum
+          }
+          const amount = Math.max(0, Math.floor(Number(row.amountPkr ?? 0)))
+          return row.entryType === "refund"
+            ? Math.max(0, sum - amount)
+            : sum + amount
+        }, 0)
+        return [{ verifiedTotal }]
+      }
       return mockControls.selectResponses.get(table) ?? []
     }
 
@@ -1489,9 +1518,15 @@ describe("Spec 0034 AC-4: Group Voucher Hydration, Strict verifiedLedgerPaid > 0
       },
     ]
 
+    // covers: AC-7
     // 1. verifiedTotal === 0 -> strictly 403 awaiting_deposit despite application.paymentStatus='deposit_paid'
     mockControls.selectResponses.set(schema.applicationPayments, [
-      { verifiedTotal: 0 },
+      {
+        amountPkr: 0,
+        entryType: "payment",
+        verifiedAt: null,
+        voidedAt: null,
+      },
     ])
     const blockedRes = await resolvePublicVoucherByToken(validToken)
     expect(blockedRes).toMatchObject({
@@ -1502,7 +1537,12 @@ describe("Spec 0034 AC-4: Group Voucher Hydration, Strict verifiedLedgerPaid > 0
 
     // 2. verifiedTotal === 120,000 (< depositRequiredPkr 150,000) -> exact recordedPaid=120,000 (never inflated!)
     mockControls.selectResponses.set(schema.applicationPayments, [
-      { verifiedTotal: 120_000 },
+      {
+        amountPkr: 120_000,
+        entryType: "payment",
+        verifiedAt: new Date("2026-12-01T00:00:00.000Z"),
+        voidedAt: null,
+      },
     ])
     const unlockedRes = await resolvePublicVoucherByToken(validToken)
     expect(unlockedRes.allowed).toBe(true)

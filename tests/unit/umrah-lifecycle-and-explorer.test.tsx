@@ -463,7 +463,8 @@ describe("Spec 0031 / 0032: Image-Free Umrah Package Lifecycle, Explorer & Stick
     )
     expect(groupsActionsSrc).toContain("withTransaction(")
     expect(groupsActionsSrc).toContain("recordAuditLog(")
-    expect(groupsActionsSrc).toContain("revalidatePublicSeoPaths(")
+    // covers: AC-7
+    expect(groupsActionsSrc).toContain("revalidateInventorySeoPaths(")
   })
 
   // covers: AC-5, AC-6, AC-9, AC-10

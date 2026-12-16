@@ -232,7 +232,10 @@ export const getPopularPublicTicketCorridors = cache(
     const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)))
     try {
       const corridors = await loadAllPopularTicketCorridorsCached()
-      return corridors.slice(0, safeLimit)
+      // satisfies AC-4
+      return corridors
+        .filter((corridor) => parseCorridorRouteSlug(corridor.routeSlug) !== null)
+        .slice(0, safeLimit)
     } catch {
       return []
     }
@@ -357,17 +360,22 @@ export const getTicketCorridorPageData = cache(
       airlineMap.values()
     ).sort((a, b) => a.lowestAdultPkr - b.lowestAdultPkr)
 
+    // satisfies AC-4
     const relatedFromOrigin = allCorridors
       .filter(
         (c) =>
-          c.originCode === parsed.originCode && c.routeSlug !== parsed.routeSlug
+          c.originCode === parsed.originCode &&
+          c.routeSlug !== parsed.routeSlug &&
+          parseCorridorRouteSlug(c.routeSlug) !== null
       )
       .slice(0, 8)
 
     const relatedToDestination = allCorridors
       .filter(
         (c) =>
-          c.destCode === parsed.destCode && c.routeSlug !== parsed.routeSlug
+          c.destCode === parsed.destCode &&
+          c.routeSlug !== parsed.routeSlug &&
+          parseCorridorRouteSlug(c.routeSlug) !== null
       )
       .slice(0, 8)
 

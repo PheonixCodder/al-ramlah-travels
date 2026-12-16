@@ -95,6 +95,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 79  | Spec 0055 · Guided progressive custom Umrah builder wizard                                                                                                                                  | Slice 75   | done        |
 | 80  | Spec 0056 · Package feeds, home hero, and editorial spoke cleanup                                                                                                                           | Slice 76   | done        |
 | 81  | Spec 0057 · Public storefront post critique polish                                                                                                                                          | Slice 77   | done        |
+| 82  | Spec 0058 · Repository housekeeping, corridor route guard, and hotel image validation                                                                                                       | Slice 78   | done        |
 
 ## Foundations
 
@@ -1314,6 +1315,21 @@ spec [0057](docs/specs/0057-public-storefront-post-critique-polish.md) · code i
   - [x] Milestone 2 (`77B`: Group tickets above the fold layout, Umrah CTA contrast and distance cues, seven seat plurals, and fourteen nested main fixes)
   - [x] Milestone 3 (`77C`: Unit regression suite, build verification, and live smoke check)
 - [x] Verify it: `/check verify public storefront post critique polish`
+
+## Slice 78: Repository housekeeping, corridor route guard, and hotel image validation
+
+### 82. Slice 78 · Spec 0058 · Repository housekeeping, corridor route guard, and hotel image validation · done
+
+Land the seven pending vendor sync hardening files in their own verified commit without altering local sync settings, add the seven missing regional Gulf airport codes including Ras Al Khaimah, guard corridor queries and ticket cards so unmapped airport pairs never emit broken links, align admin hotel image URL checks with public storefront display rules, and reconcile three stale automated tests with a new regression suite.
+**Done when:** the seven vendor sync files live in their own verified commit, all seven regional Gulf airport codes resolve cleanly, unmapped airport pairs are omitted from sitemaps and rendered as plain text on ticket cards, admin hotel image saves reject insecure or placeholder links, and all checks pass.
+spec [0058](docs/specs/0058-repo-housekeeping-corridor-guard-and-hotel-media-validation.md) · code in `lib/seo/`, `components/public/group-tickets-explorer.tsx`, `app/actions/catalog.ts`, `components/admin/catalog/hotel-dialog.tsx`
+
+- [x] Design it (spec): `/architect repository housekeeping and corridor guard` ([0058](docs/specs/0058-repo-housekeeping-corridor-guard-and-hotel-media-validation.md))
+- [x] Build it: `/develop repository housekeeping and corridor guard`
+  - [x] Milestone 1 (Dedicated commit `bd55fd5` for seven verified vendor sync files, local sync config left untouched)
+  - [x] Milestone 2 (Seven missing Gulf airport codes, validated corridor slug helper, sitemap and card missing page guards)
+  - [x] Milestone 3 (Admin hotel photo URL alignment, three stale unit test updates, and regression suite)
+- [x] Verify it: `/check verify repository housekeeping and corridor guard`
 
 ## Deferred
 

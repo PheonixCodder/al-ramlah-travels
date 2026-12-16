@@ -27,6 +27,7 @@ import {
   buildFallbackGoogleMapsUrl,
   computeHaramDistanceMeters,
   isAllowedGoogleMapsUrl,
+  sanitizeSafeHotelPhotoUrl,
 } from "@/lib/domain/hotel-canonical"
 import {
   Building2,
@@ -82,21 +83,9 @@ function resolveHotelImageMime(file: File): string | null {
   return null
 }
 
-function isRenderablePreviewUrl(raw: string): boolean {
-  const trimmed = raw.trim()
-  if (!trimmed) return false
-  if (trimmed.startsWith("/")) {
-    return !trimmed.startsWith("//") && !trimmed.startsWith("/\\")
-  }
-  try {
-    const parsed = new URL(trimmed)
-    return (
-      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-      Boolean(parsed.hostname)
-    )
-  } catch {
-    return false
-  }
+// satisfies AC-6
+export function isRenderablePreviewUrl(raw: string): boolean {
+  return sanitizeSafeHotelPhotoUrl(raw) !== null
 }
 
 async function uploadHotelImageViaPresign(params: {
@@ -1237,6 +1226,12 @@ function HotelFormBody({
                 placeholder="https://example.com/hotel-cover.jpg"
                 className="bg-background text-xs"
               />
+              {trimmedImageUrl.length > 0 && !hasPreviewCover && (
+                <p className="text-xs text-status-danger">
+                  Hotel image URL must use https:// (or a safe site-relative
+                  path) and point to a real property photo.
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -177,7 +177,12 @@ describe("Spec 0037 — Slice E PII-Safe Production Observability & Funnel Analy
     const usConfig = buildNextConfig({ NODE_ENV: "development" })
     expect(usConfig.skipTrailingSlashRedirect).toBe(true)
     const usRewrites = await usConfig.rewrites!()
+    // covers: AC-7
     expect(usRewrites).toEqual([
+      {
+        source: "/:key([A-Za-z0-9-]{16,128}).txt",
+        destination: "/api/indexnow-key?key=:key",
+      },
       {
         source: "/ingest/static/:path*",
         destination: "https://us-assets.i.posthog.com/static/:path*",
@@ -193,7 +198,12 @@ describe("Spec 0037 — Slice E PII-Safe Production Observability & Funnel Analy
       NEXT_PUBLIC_POSTHOG_REGION: "eu",
     })
     const euRewrites = await euConfig.rewrites!()
+    // covers: AC-7
     expect(euRewrites).toEqual([
+      {
+        source: "/:key([A-Za-z0-9-]{16,128}).txt",
+        destination: "/api/indexnow-key?key=:key",
+      },
       {
         source: "/ingest/static/:path*",
         destination: "https://eu-assets.i.posthog.com/static/:path*",

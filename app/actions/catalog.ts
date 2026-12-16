@@ -38,6 +38,7 @@ import { requireSuperAdmin } from "@/lib/auth-guard"
 import {
   canonicalizeHotelName,
   sanitizeGoogleMapsUrl,
+  sanitizeSafeHotelPhotoUrl,
 } from "@/lib/domain/hotel-canonical"
 import {
   computeVendorInfantRetailPricePkr,
@@ -276,20 +277,17 @@ async function resolveAuditClientIp(): Promise<string | null> {
 // HOTELS & PROPERTY GALLERY ACTIONS
 // ==========================================
 
+// satisfies AC-6
 const hardenedHotelSchema = hotelSchema.safeExtend({
   imageUrl: z
     .string()
     .trim()
     .max(2048, "Primary hotel image URL cannot exceed 2048 characters.")
     .refine(
-      (val) =>
-        val === "" ||
-        (isSafeUrlOrPath(val, true) &&
-          !val.startsWith("#") &&
-          !val.startsWith("//") &&
-          !val.startsWith("/\\")),
+      (val) => val === "" || sanitizeSafeHotelPhotoUrl(val) !== null,
       {
-        message: "Primary hotel image must be a valid http(s) or relative URL.",
+        message:
+          "Hotel image URL must use https:// (or a safe site-relative path) and point to a real property photo.",
       }
     )
     .default(""),
@@ -299,9 +297,10 @@ const hardenedHotelSchema = hotelSchema.safeExtend({
         .string()
         .trim()
         .min(1)
-        .refine((val) => isSafeUrlOrPath(val, true), {
+        .max(2048)
+        .refine((val) => sanitizeSafeHotelPhotoUrl(val) !== null, {
           message:
-            "Gallery image URL must use http://, https://, or a relative path.",
+            "Hotel image URL must use https:// (or a safe site-relative path) and point to a real property photo.",
         })
     )
     .max(30)
@@ -800,15 +799,17 @@ export async function mergeHotelsAction(rawInput: unknown) {
   }
 }
 
+// satisfies AC-6
 const updateHotelGallerySchema = z.object({
   hotelId: z.string().uuid("Invalid hotel ID."),
   imageUrl: z
     .string()
     .trim()
     .min(1)
-    .refine((val) => isSafeUrlOrPath(val, true), {
+    .max(2048)
+    .refine((val) => sanitizeSafeHotelPhotoUrl(val) !== null, {
       message:
-        "Cover image URL must use http://, https://, or a relative path.",
+        "Hotel image URL must use https:// (or a safe site-relative path) and point to a real property photo.",
     })
     .optional(),
   galleryUrls: z
@@ -817,9 +818,10 @@ const updateHotelGallerySchema = z.object({
         .string()
         .trim()
         .min(1)
-        .refine((val) => isSafeUrlOrPath(val, true), {
+        .max(2048)
+        .refine((val) => sanitizeSafeHotelPhotoUrl(val) !== null, {
           message:
-            "Gallery image URL must use http://, https://, or a relative path.",
+            "Hotel image URL must use https:// (or a safe site-relative path) and point to a real property photo.",
         })
     )
     .max(30),

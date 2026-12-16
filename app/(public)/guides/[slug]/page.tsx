@@ -113,13 +113,13 @@ export default async function GuideDetailPage({
   const siblingGuides = getSiblingGuides(guide.slug, 3)
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <GuideArticleView
         guide={guide}
         rateSnapshot={rateSnapshot}
         companyInfo={companyInfo}
         siblingGuides={siblingGuides}
       />
-    </main>
+    </div>
   )
 }

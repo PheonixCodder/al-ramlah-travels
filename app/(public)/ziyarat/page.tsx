@@ -26,13 +26,13 @@ export default async function ZiyaratHubPage(): Promise<React.ReactElement> {
   ])
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <GuidesZiyaratHubView
         places={places}
         vehicles={vehicles}
         companyInfo={companyInfo}
       />
       <RelatedGuidesStrip spokeKey="ziyarat" />
-    </main>
+    </div>
   )
 }

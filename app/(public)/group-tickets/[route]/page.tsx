@@ -429,7 +429,7 @@ export default async function GroupTicketCorridorPage({
     <div className="min-h-screen bg-background">
       <JsonLd data={jsonLdGraphs} />
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <h1 className="sr-only">
           {corridor.originCityName} to {corridor.destCityName} Flights (
           {corridor.originCode} to {corridor.destCode})
@@ -1082,7 +1082,7 @@ export default async function GroupTicketCorridorPage({
             </nav>
           </Card>
         </section>
-      </main>
+      </div>
     </div>
   )
 }

@@ -205,14 +205,59 @@ function compareAsciiAsc(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
+function formatFlightTime(rawTime: string | null | undefined): string {
+  const trimmed = (rawTime ?? "").trim()
+  if (!trimmed) return ""
+  return trimmed.replace(/(\b\d{1,2}:\d{2}):00\b/g, "$1")
+}
+
 function formatFlightDate(isoDate: string | null | undefined): string {
   if (!isoDate) return "Schedule pending"
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return isoDate
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
-  )
-  return PK_FLIGHT_DATE_FMT.format(date)
+  const trimmed = isoDate.trim()
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+  if (match) {
+    const date = new Date(
+      Date.UTC(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        12,
+        0,
+        0
+      )
+    )
+    return PK_FLIGHT_DATE_FMT.format(date)
+  }
+  const dmyMatch =
+    /^(\d{1,2})-([A-Za-z]{3})-(\d{4})(?:\s+(\d{1,2}:\d{2})(?::00)?)?$/.exec(
+      trimmed
+    )
+  if (dmyMatch) {
+    const day = dmyMatch[1]!.padStart(2, "0")
+    const month = dmyMatch[2]!
+    const year = dmyMatch[3]!
+    const time = dmyMatch[4]
+    return time
+      ? `${day} ${month} ${year} · ${time}`
+      : `${day} ${month} ${year}`
+  }
+  return trimmed.replace(/(\b\d{1,2}:\d{2}):00\b/g, "$1")
+}
+
+function formatTicketBaggageLabel(
+  allowance: string | null | undefined
+): string {
+  const trimmed = (allowance ?? "").trim()
+  if (!trimmed) return "Standard Baggage"
+  const match = /^\s*(\d+)\s*\+\s*(\d+)\s*(?:kg)?\s*$/i.exec(trimmed)
+  if (!match) return trimmed
+  const first = Number(match[1])
+  const second = Number(match[2])
+  if (!Number.isFinite(first) || !Number.isFinite(second)) return trimmed
+  if (second <= 10) {
+    return `${first} kg checked + ${second} kg cabin`
+  }
+  return `${first} + ${second} kg`
 }
 
 function formatRibbonDateParts(isoDate: string): {
@@ -1711,66 +1756,72 @@ export function GroupTicketsExplorer({
         {dateStripItems.length > 0 ? (
           <div className="flex flex-col gap-2.5 border-t border-border pt-3">
             {/* Mini-Header: Month Quick-Jump Pills + Calendar Date Picker */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                role="group"
-                aria-label="Jump to departure month"
-                className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
-              >
-                <button
-                  type="button"
-                  aria-pressed={effectiveRibbonMonth === null}
-                  onClick={() => {
-                    setActiveRibbonMonth(null)
-                    dateStripRef.current?.scrollTo({
-                      left: 0,
-                      behavior: "smooth",
-                    })
-                  }}
-                  className={cn(
-                    "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
-                    effectiveRibbonMonth === null
-                      ? "bg-primary text-primary-foreground shadow-2xs"
-                      : "bg-secondary/70 text-foreground hover:bg-secondary"
-                  )}
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="relative min-w-0 flex-1">
+                <div
+                  role="group"
+                  aria-label="Jump to departure month"
+                  className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pr-7 [&::-webkit-scrollbar]:hidden"
                 >
-                  <span>All Months</span>
-                  <span className="text-xs tabular-nums opacity-80">
-                    ({dateStripItems.length})
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={effectiveRibbonMonth === null}
+                    onClick={() => {
+                      setActiveRibbonMonth(null)
+                      dateStripRef.current?.scrollTo({
+                        left: 0,
+                        behavior: "smooth",
+                      })
+                    }}
+                    className={cn(
+                      "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                      effectiveRibbonMonth === null
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "bg-secondary/70 text-foreground hover:bg-secondary"
+                    )}
+                  >
+                    <span>All Months</span>
+                    <span className="text-xs tabular-nums opacity-80">
+                      ({dateStripItems.length})
+                    </span>
+                  </button>
 
-                {ribbonMonths.map((month) => {
-                  const isMonthActive = effectiveRibbonMonth === month.key
-                  return (
-                    <button
-                      key={month.key}
-                      type="button"
-                      aria-pressed={isMonthActive}
-                      onClick={() => {
-                        setActiveRibbonMonth(month.key)
-                        dateStripRef.current?.scrollTo({
-                          left: 0,
-                          behavior: "smooth",
-                        })
-                      }}
-                      className={cn(
-                        "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
-                        isMonthActive
-                          ? "bg-primary text-primary-foreground shadow-2xs"
-                          : "bg-secondary/70 text-foreground hover:bg-secondary"
-                      )}
-                    >
-                      <span>{month.label}</span>
-                      <span className="text-xs tabular-nums opacity-80">
-                        ({month.dateCount})
-                      </span>
-                    </button>
-                  )
-                })}
+                  {ribbonMonths.map((month) => {
+                    const isMonthActive = effectiveRibbonMonth === month.key
+                    return (
+                      <button
+                        key={month.key}
+                        type="button"
+                        aria-pressed={isMonthActive}
+                        onClick={() => {
+                          setActiveRibbonMonth(month.key)
+                          dateStripRef.current?.scrollTo({
+                            left: 0,
+                            behavior: "smooth",
+                          })
+                        }}
+                        className={cn(
+                          "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                          isMonthActive
+                            ? "bg-primary text-primary-foreground shadow-2xs"
+                            : "bg-secondary/70 text-foreground hover:bg-secondary"
+                        )}
+                      >
+                        <span>{month.label}</span>
+                        <span className="text-xs tabular-nums opacity-80">
+                          ({month.dateCount})
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-card via-card/85 to-transparent"
+                />
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1 border-l border-border/75 pl-2.5">
                 <Popover
                   open={ribbonDatePopoverOpen}
                   onOpenChange={(nextOpen) => {
@@ -1895,28 +1946,22 @@ export function GroupTicketsExplorer({
             </div>
 
             {/* Scrollbar-Free Fare Cards Track */}
-            <div className="relative">
+            <div className="flex items-center gap-1.5">
               {stripScrollState.left ? (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-card via-card/85 to-transparent"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Scroll dates left"
-                    onClick={() => scrollDateStrip(-1)}
-                    className="absolute top-1/2 left-1.5 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                  >
-                    <ChevronLeft className="size-4" aria-hidden="true" />
-                  </button>
-                </>
+                <button
+                  type="button"
+                  aria-label="Scroll dates left"
+                  onClick={() => scrollDateStrip(-1)}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                </button>
               ) : null}
 
               <div
                 ref={dateStripRef}
                 onScroll={updateStripScrollState}
-                className="[scrollbar-width:none] overflow-x-auto scroll-smooth py-1 [&::-webkit-scrollbar]:hidden"
+                className="min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto scroll-smooth py-1 [&::-webkit-scrollbar]:hidden"
               >
                 <ToggleGroup
                   multiple={false}
@@ -2043,20 +2088,14 @@ export function GroupTicketsExplorer({
               </div>
 
               {stripScrollState.right ? (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-card via-card/85 to-transparent"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Scroll dates right"
-                    onClick={() => scrollDateStrip(1)}
-                    className="absolute top-1/2 right-1.5 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                  >
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </button>
-                </>
+                <button
+                  type="button"
+                  aria-label="Scroll dates right"
+                  onClick={() => scrollDateStrip(1)}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                >
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </button>
               ) : null}
             </div>
           </div>
@@ -2261,6 +2300,10 @@ export function GroupTicketsExplorer({
                       ticket.originCode,
                       ticket.destinationCode
                     )
+                    const outboundTimeLabel = formatFlightTime(
+                      ticket.outboundTime
+                    )
+                    const returnTimeLabel = formatFlightTime(ticket.returnTime)
                     const estimatedGroupTotalPkr =
                       requestedPassengers.hasUrlOverride &&
                       ticket.adultPricePkr > 0
@@ -2362,8 +2405,8 @@ export function GroupTicketsExplorer({
                                 Out:{" "}
                                 <span className="font-medium">
                                   {formatFlightDate(ticket.outboundDate)}
-                                  {ticket.outboundTime
-                                    ? ` ${ticket.outboundTime}`
+                                  {outboundTimeLabel
+                                    ? ` · ${outboundTimeLabel}`
                                     : ""}
                                 </span>
                               </span>
@@ -2372,8 +2415,8 @@ export function GroupTicketsExplorer({
                                   Return:{" "}
                                   <span className="font-medium">
                                     {formatFlightDate(ticket.returnDate)}
-                                    {ticket.returnTime
-                                      ? ` ${ticket.returnTime}`
+                                    {returnTimeLabel
+                                      ? ` · ${returnTimeLabel}`
                                       : ""}
                                   </span>
                                 </span>
@@ -2391,8 +2434,9 @@ export function GroupTicketsExplorer({
                                   aria-hidden="true"
                                 />
                                 <span>
-                                  {ticket.baggageAllowance ||
-                                    "Standard Baggage"}
+                                  {formatTicketBaggageLabel(
+                                    ticket.baggageAllowance
+                                  )}
                                 </span>
                               </span>
                               <span className="inline-flex items-center gap-1.5 rounded-lg bg-secondary/75 px-2.5 py-1 font-medium text-foreground">
@@ -2807,7 +2851,9 @@ export function GroupTicketsExplorer({
                               className="md:px-3.5 md:py-3.5 md:align-top md:text-xs md:whitespace-normal md:text-muted-foreground"
                             >
                               <span className="block text-foreground">
-                                {ticket.baggageAllowance || "Standard Baggage"}
+                                {formatTicketBaggageLabel(
+                                  ticket.baggageAllowance
+                                )}
                               </span>
                               <span className="text-muted-foreground">
                                 {ticket.mealIncluded

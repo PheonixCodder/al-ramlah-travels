@@ -46,7 +46,7 @@ export default async function FaqPage() {
   )
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <JsonLd data={faqPageJsonLd} />
       <JsonLd data={breadcrumbJsonLd} />
       <FaqKnowledgeHubClient
@@ -56,6 +56,6 @@ export default async function FaqPage() {
         whatsappNumber={company.primaryWhatsapp}
         secondaryPhone={company.secondaryPhone}
       />
-    </main>
+    </div>
   )
 }

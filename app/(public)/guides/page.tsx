@@ -36,13 +36,13 @@ export default async function GuidesHubPage(): Promise<React.ReactElement> {
     positivePrices.length > 0 ? Math.min(...positivePrices) : null
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <GuidesHubView
         visaRates={visaRates}
         lahoreLowestPackagePkr={lahoreLowestPackagePkr}
         lahoreUpcomingFlightsCount={lahoreBoard?.totalFlights ?? 0}
         companyInfo={companyInfo}
       />
-    </main>
+    </div>
   )
 }

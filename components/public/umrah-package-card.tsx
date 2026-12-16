@@ -209,7 +209,8 @@ function resolveHotelSummary(
       : typeof snapshotMeters === "number"
         ? snapshotMeters
         : null
-  const distanceLabel = formatPublicHotelDistanceLabel(hotel?.distanceLabel) ?? ""
+  const distanceLabel =
+    formatPublicHotelDistanceLabel(hotel?.distanceLabel) ?? ""
   const isShuttle =
     hotel?.accessType === "shuttle" ||
     snapshotShuttle === true ||
@@ -346,7 +347,9 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
   const detailHref = buildPackageDetailHref(pkg.slug, linkQuery)
 
   const tierPrices = resolveEffectivePackageTierPrices(pkg, primaryBatch)
-  const activeFormatted = formatTierPriceOrOnRequest(tierPrices[activeOccupancy])
+  const activeFormatted = formatTierPriceOrOnRequest(
+    tierPrices[activeOccupancy]
+  )
   const infantRate =
     typeof pkg.infantPricePkr === "number" && pkg.infantPricePkr > 0
       ? pkg.infantPricePkr
@@ -376,9 +379,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
   )
 
   const airlineName =
-    typeof pkg.airline === "string"
-      ? pkg.airline
-      : pkg.airline?.name || null
+    typeof pkg.airline === "string" ? pkg.airline : pkg.airline?.name || null
   const airlineIata =
     typeof pkg.airline === "object" && pkg.airline !== null
       ? pkg.airline.iataCode || null
@@ -511,7 +512,9 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                 }
               >
                 <span>
-                  {primarySeatsRemaining <= 5 ? "Filling Fast" : "Limited Seats"}
+                  {primarySeatsRemaining <= 5
+                    ? "Filling Fast"
+                    : "Limited Seats"}
                 </span>
                 <span className="font-bold tabular-nums">
                   <span className="font-mono">{primarySeatsRemaining}</span>{" "}
@@ -542,7 +545,11 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                 >
                   <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Makkah (<span className="font-mono tabular-nums">{pkg.makkahNights}</span>N)
+                    Makkah (
+                    <span className="font-mono tabular-nums">
+                      {pkg.makkahNights}
+                    </span>
+                    N)
                   </span>
                 </Link>
                 {makkah.stars ? (
@@ -590,7 +597,11 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                 >
                   <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Madinah (<span className="font-mono tabular-nums">{pkg.madinahNights}</span>N)
+                    Madinah (
+                    <span className="font-mono tabular-nums">
+                      {pkg.madinahNights}
+                    </span>
+                    N)
                   </span>
                 </Link>
                 {madinah.stars ? (
@@ -665,7 +676,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                   {primarySeatsRemaining <= 0 ||
                   primaryBatch.status === "sold_out"
                     ? "Sold Out"
-                    : `${primarySeatsRemaining} seats left`}
+                    : `${primarySeatsRemaining} ${primarySeatsRemaining === 1 ? "seat" : "seats"} left`}
                 </span>
               </div>
 
@@ -754,10 +765,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                   key={gift}
                   className="inline-flex items-center gap-1 rounded-lg bg-accent/55 px-2.5 py-1 text-xs font-medium text-foreground"
                 >
-                  <Gift
-                    className="size-3 text-gold-text"
-                    aria-hidden="true"
-                  />
+                  <Gift className="size-3 text-gold-text" aria-hidden="true" />
                   <span>{gift}</span>
                 </span>
               ))}
@@ -818,9 +826,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
               {activeFormatted.label}
             </span>
           ) : (
-            <span className="text-lg font-bold text-gold-text">
-              On Request
-            </span>
+            <span className="text-lg font-bold text-gold-text">On Request</span>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
             <span>
@@ -830,9 +836,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                   {infantFormatted.label}
                 </span>
               ) : (
-                <span className="font-semibold text-gold-text">
-                  On Request
-                </span>
+                <span className="font-semibold text-gold-text">On Request</span>
               )}{" "}
               (0 bed, 0 seat)
             </span>

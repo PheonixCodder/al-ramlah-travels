@@ -57,21 +57,21 @@ export function WizardStepperHeader({
 
   const stepGridClass =
     totalSteps === 6
-      ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+      ? "flex flex-nowrap overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 lg:grid-cols-6"
       : totalSteps === 5
-        ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        ? "flex flex-nowrap overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 lg:grid-cols-5"
         : totalSteps === 4
-          ? "grid grid-cols-2 sm:grid-cols-4"
+          ? "flex flex-nowrap overflow-x-auto pb-1 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-0"
           : totalSteps === 3
-            ? "grid grid-cols-3"
+            ? "flex flex-nowrap overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0"
             : totalSteps === 2
-              ? "grid grid-cols-2"
+              ? "flex flex-nowrap overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0"
               : "flex flex-wrap items-center"
 
   return (
-    <div className="mb-6 w-full border-b border-border pb-6">
+    <div className="mb-4 w-full border-b border-border pb-4">
       {/* Top Progress Info */}
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Badge
             variant="outline"
@@ -100,7 +100,7 @@ export function WizardStepperHeader({
       />
 
       {/* Clickable Step Pills / Tabs */}
-      <div className={cn("mt-4 gap-1.5 pt-0.5 sm:gap-2", stepGridClass)}>
+      <div className={cn("mt-3 gap-1.5 pt-0.5 sm:gap-2", stepGridClass)}>
         {wizardSteps.map((step, idx) => {
           const isCompleted = idx < currentStepIndex
           const isActive = idx === currentStepIndex
@@ -116,7 +116,7 @@ export function WizardStepperHeader({
               aria-current={isActive ? "step" : undefined}
               onClick={() => goToStep(step.id)}
               className={cn(
-                "h-auto min-h-9 w-full justify-center gap-1 rounded-full px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors motion-reduce:transition-none sm:gap-1.5 sm:px-2.5",
+                "h-auto min-h-9 w-auto shrink-0 justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:w-full sm:gap-1.5 sm:px-2.5",
                 isActive &&
                   "border-gold-border bg-primary text-primary-foreground hover:bg-primary-hover",
                 isCompleted &&
@@ -156,7 +156,7 @@ export function WizardStepperHeader({
       </div>
 
       {/* Active Step Banner */}
-      <div className="mt-5 flex items-center gap-3">
+      <div className="mt-3.5 flex items-center gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-gold-text">
           <StepIconRenderer id={activeStep.id} className="size-5" />
         </div>
@@ -207,7 +207,7 @@ export function WizardBottomNav() {
               type="button"
               variant="outline"
               onClick={goToPrevStep}
-              className="h-auto min-h-11 rounded-xl border-border bg-card px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:border-gold-border hover:bg-secondary motion-reduce:transition-none sm:px-4 sm:text-sm"
+              className="h-auto min-h-11 rounded-xl border-border bg-card px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:border-gold-border hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:px-4 sm:text-sm"
             >
               <ArrowLeft
                 className="size-4 text-gold-text"
@@ -239,7 +239,7 @@ export function WizardBottomNav() {
             <Button
               type="button"
               onClick={goToNextStep}
-              className="group h-auto min-h-11 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover motion-reduce:transition-none sm:px-5 sm:text-sm"
+              className="group h-auto min-h-11 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:px-5 sm:text-sm"
             >
               <span>Continue to {nextStep.shortTitle}</span>
               <ArrowRight
@@ -252,7 +252,7 @@ export function WizardBottomNav() {
               variant="outline"
               nativeButton={false}
               render={<a href="#lead-contact-form" />}
-              className="h-auto min-h-11 rounded-xl border-gold-border bg-card px-3.5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-secondary motion-reduce:transition-none sm:px-4 sm:text-sm"
+              className="h-auto min-h-11 rounded-xl border-gold-border bg-card px-3.5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:px-4 sm:text-sm"
             >
               <Sparkles
                 className="size-3.5 text-gold-text"

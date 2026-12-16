@@ -56,12 +56,12 @@ export default async function ZiyaratCitySpokePage({
   ])
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <GuidesZiyaratCitySpokeView
         city={normalized}
         places={places}
         companyInfo={companyInfo}
       />
-    </main>
+    </div>
   )
 }

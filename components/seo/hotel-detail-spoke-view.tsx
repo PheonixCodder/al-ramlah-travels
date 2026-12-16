@@ -52,6 +52,33 @@ export interface HotelDetailSpokeViewProps {
   companyInfo?: Partial<CompanyInfo> | null
 }
 
+function formatHotelLocationClause(formattedDistance: string): string {
+  const trimmed = formattedDistance.trim()
+  if (!trimmed) return ""
+  if (
+    !/^24\/7\b/i.test(trimmed) &&
+    (/^\d/.test(trimmed) ||
+      /^(?:near|steps|adjacent|opposite|across|next)\b/i.test(trimmed))
+  ) {
+    return `located ${trimmed}`
+  }
+  const normalized = trimmed
+    .replace(/^Shuttle Service\b/i, "shuttle service")
+    .replace(/^Walking Access\b/i, "walking access")
+    .replace(/^Direct Access\b/i, "direct access")
+    .replace(/^Courtyard Access\b/i, "courtyard access")
+    .replace(/^Distance on request\b/i, "distance on request")
+  const shouldLowercaseFirst =
+    /^[A-Z][a-z]+\b/.test(normalized) &&
+    !/^(?:Haram|Masjid|Makkah|Madinah|Abraj|Clock|Markaziyah|Jabal|Ajyad|Kudai|King)\b/.test(
+      normalized
+    )
+  const finalPhrase = shouldLowercaseFirst
+    ? `${normalized.charAt(0).toLowerCase()}${normalized.slice(1)}`
+    : normalized
+  return `with ${finalPhrase}`
+}
+
 function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
   const { hotel, cityLabel, canonicalUrl, displayName, sacredMosqueName } = data
   const galleryImages = collectSafeHotelGalleryUrls(
@@ -76,6 +103,7 @@ function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
     distanceMetricDisplay,
     sacredMosqueName
   )
+  const locationClause = formatHotelLocationClause(formattedDistance)
 
   return {
     "@context": "https://schema.org",
@@ -85,8 +113,8 @@ function buildHotelJsonLd(data: HotelDetailSpokeData): Record<string, unknown> {
     url: canonicalUrl,
     description:
       starRating >= 1
-        ? `${starRating}-star ${cityLabel} pilgrimage hotel located ${formattedDistance} (${data.accessSummary}).`
-        : `${cityLabel} pilgrimage hotel located ${formattedDistance} (${data.accessSummary}).`,
+        ? `${starRating}-star ${cityLabel} pilgrimage hotel ${locationClause} (${data.accessSummary}).`
+        : `${cityLabel} pilgrimage hotel ${locationClause} (${data.accessSummary}).`,
     address: {
       "@type": "PostalAddress",
       addressLocality: cityLabel,
@@ -229,7 +257,8 @@ export function HotelDetailSpokeView({
               </div>
 
               <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Verified {cityLabel} stay located {formattedDistance} (
+                Verified {cityLabel} stay{" "}
+                {formatHotelLocationClause(formattedDistance)} (
                 {data.accessSummary}).
               </p>
 
@@ -622,7 +651,7 @@ export function HotelDetailSpokeView({
                   <dt className="text-sm font-bold text-primary sm:text-base">
                     {faq.question}
                   </dt>
-                  <dd className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  <dd className="text-xs leading-relaxed text-pretty text-muted-foreground sm:text-sm">
                     {faq.answer}
                   </dd>
                 </div>

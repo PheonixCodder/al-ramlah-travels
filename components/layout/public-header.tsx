@@ -144,7 +144,6 @@ export function PublicHeader({
 }: PublicHeaderProps = {}) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = React.useState(false)
-  const [isDocked, setIsDocked] = React.useState(false)
   const [prayerSchedule, setPrayerSchedule] = React.useState(() =>
     computeHaramainPrayerTimes()
   )
@@ -156,17 +155,6 @@ export function PublicHeader({
     return () => window.clearInterval(timer)
   }, [])
 
-  React.useEffect(() => {
-    const syncScrollState = () => {
-      setIsDocked(window.scrollY > 24)
-    }
-
-    syncScrollState()
-    window.addEventListener("scroll", syncScrollState, { passive: true })
-    return () => window.removeEventListener("scroll", syncScrollState)
-  }, [pathname])
-
-  const isHome = pathname === "/"
   const isOnCustomBuilder =
     pathname === "/custom-umrah" || Boolean(pathname?.startsWith("/custom-umrah/"))
   const isExploreActive =
@@ -190,19 +178,7 @@ export function PublicHeader({
   )
 
   return (
-    <header
-      className={cn(
-        "z-40 h-20 w-full border-b transition-[background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none",
-        isHome
-          ? cn(
-              "fixed inset-x-0 top-0",
-              isDocked
-                ? "border-white/10 bg-sidebar/92 shadow-lg backdrop-blur-md"
-                : "border-transparent bg-transparent shadow-none"
-            )
-          : "sticky top-0 border-white/10 bg-sidebar shadow-sm"
-      )}
-    >
+    <header className="sticky top-0 z-40 h-20 w-full border-b border-white/10 bg-sidebar shadow-sm">
       {/* Screen-reader Haramain Salah schedule & keyboard-focusable Lahore Desk shortcut */}
       <span className="sr-only" suppressHydrationWarning>
         <ArabicText>{BRAND_ARABIC_NAME}</ArabicText> Next Haramain Salah:{" "}

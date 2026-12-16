@@ -1006,7 +1006,9 @@ function UmrahOptionBookingForm({
                         : "bg-status-success-bg text-status-success"
                   )}
                 >
-                  {isSoldOut ? "Sold Out" : `${seatsRemaining} seats left`}
+                  {isSoldOut
+                    ? "Sold Out"
+                    : `${seatsRemaining} ${seatsRemaining === 1 ? "seat" : "seats"} left`}
                 </Badge>
               )}
             </div>

@@ -363,7 +363,7 @@ export function UmrahDeparturesSchedule({
                       <span className="font-mono font-medium text-muted-foreground">
                         {dep.totalSeats}
                       </span>{" "}
-                      seats left
+                      {dep.seatsRemaining === 1 ? "seat" : "seats"} left
                     </span>
                   </div>
                   <div

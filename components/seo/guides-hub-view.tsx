@@ -151,6 +151,10 @@ export function GuidesHubView({
       (g) => !featuredSlugSet.has(g.slug)
     ),
   })).filter((entry) => entry.guides.length > 0)
+  const categoryTotal = visibleCategories.reduce(
+    (sum, entry) => sum + entry.guides.length,
+    0
+  )
 
   return (
     <div className="bg-background text-foreground">
@@ -220,7 +224,7 @@ export function GuidesHubView({
                 </dd>
               </div>
               <div className="flex flex-col gap-0.5">
-                <dt className="text-muted-foreground">Visa-Only (&lt;= 30d)</dt>
+                <dt className="text-muted-foreground">Visa-Only (&le; 30d)</dt>
                 <dd className="font-mono text-sm font-bold text-primary tabular-nums">
                   {shortTermRate
                     ? formatPkr(shortTermRate.pricePkr)
@@ -269,7 +273,8 @@ export function GuidesHubView({
           </nav>
 
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            15 Desk-Verified Guides Updated December 2026
+            {UMRAH_AUTHORITY_GUIDES.length} Desk-Verified Guides ·{" "}
+            {featuredGuides.length} featured, {categoryTotal} by topic
           </span>
         </div>
       </section>

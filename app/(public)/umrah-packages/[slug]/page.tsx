@@ -99,12 +99,12 @@ function sanitizeAirlineIataBadge(
   if (cleaned.length >= 2 && cleaned.length <= 3) {
     return cleaned
   }
-  const nameTokens = (airlineName ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
+  const nameTokens = (airlineName ?? "").trim().split(/\s+/).filter(Boolean)
   if (nameTokens.length >= 2) {
-    return `${nameTokens[0]![0] ?? ""}${nameTokens[1]![0] ?? ""}`.toUpperCase() || null
+    return (
+      `${nameTokens[0]![0] ?? ""}${nameTokens[1]![0] ?? ""}`.toUpperCase() ||
+      null
+    )
   }
   const fallback = (airlineName ?? "")
     .replace(/[^a-zA-Z0-9]/g, "")
@@ -673,7 +673,7 @@ export default async function UmrahPackageDetailPage({
                     }`}
                   >
                     {flight.seatsRemaining > 0
-                      ? `${flight.seatsRemaining} seats left`
+                      ? `${flight.seatsRemaining} ${flight.seatsRemaining === 1 ? "seat" : "seats"} left`
                       : "Sold Out"}
                   </span>
                 ) : (
@@ -794,7 +794,7 @@ export default async function UmrahPackageDetailPage({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 lg:px-8">
         {/* 2. 4-Column Key Facts Strip */}
         <section aria-label="Package key specifications">
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
@@ -1091,7 +1091,7 @@ export default async function UmrahPackageDetailPage({
             </section>
           </div>
         </HaramainSectionReveal>
-      </main>
+      </div>
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react"
 import dynamic from "next/dynamic"
-import { ReceiptText } from "lucide-react"
+import { ArrowRight, ReceiptText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -11,7 +11,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
 import {
   PlannerProvider,
   type PlannerAirlineItem,
@@ -108,25 +107,38 @@ function CustomJourneyWizardLayout({
 }: {
   headingLevel?: "h1" | "h2"
 }) {
-  const { activeStepId, presetMode, dates, travellers, derived } = usePlanner()
+  const {
+    wizardSteps,
+    currentStepIndex,
+    activeStepId,
+    presetMode,
+    dates,
+    travellers,
+    derived,
+    goToNextStep,
+  } = usePlanner()
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false)
 
   const HeadingTag = headingLevel
   const sectionHeadingLevel: "h2" | "h3" = headingLevel === "h1" ? "h2" : "h3"
   const activeModeLabel = formatPresetModeLabel(presetMode)
+  const hasNextStep =
+    activeStepId !== "review" &&
+    currentStepIndex >= 0 &&
+    currentStepIndex < wizardSteps.length - 1
 
   return (
     <section
       id="custom-journey"
-      className="w-full scroll-mt-20 pt-8 pb-24 sm:pt-12 lg:pb-12"
+      className="w-full scroll-mt-20 pt-5 pb-24 sm:pt-7 lg:pb-12"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="mb-6 text-center sm:mb-8 sm:text-left">
+        <div className="mb-4 text-center sm:mb-5 sm:text-left">
           <HeadingTag className="font-heading text-2xl leading-snug font-extrabold tracking-tight text-primary sm:text-3xl lg:text-4xl">
             Design Your Custom Umrah Pilgrimage
           </HeadingTag>
-          <p className="mt-2 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
+          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
             Configure your bespoke sacred journey step-by-step across visas,
             Pakistani &amp; international flights, Haram courtyard hotels,
             private transport fleets, and historical ziyarat sanctuaries.
@@ -167,32 +179,51 @@ function CustomJourneyWizardLayout({
       </div>
 
       {/* Pinned Compact Mobile Summary Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-2.5 backdrop-blur-sm lg:hidden">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-3 py-2 backdrop-blur-sm sm:px-4 lg:hidden">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-              <span className="font-bold text-primary">{activeModeLabel}</span>
-              <span className="text-muted-foreground tabular-nums">
+            <div className="flex flex-col text-xs leading-snug">
+              <span className="truncate font-bold text-primary">
+                {activeModeLabel}
+              </span>
+              <span className="truncate text-muted-foreground tabular-nums">
                 {dates.totalKsaDays} {dates.totalKsaDays === 1 ? "Day" : "Days"}
                 , {travellers.totalPassportCount}{" "}
                 {travellers.totalPassportCount === 1 ? "Pilgrim" : "Pilgrims"}
               </span>
             </div>
-            <p className="truncate text-xs leading-snug font-semibold text-gold-text tabular-nums">
+            <p className="text-xs leading-snug font-semibold text-gold-text tabular-nums">
               {derived.isVisaOnly && derived.visaCalc
                 ? `PKR ${derived.visaCalc.totalVisaCostPkr.toLocaleString()}`
-                : LIVE_RATE_CONFIRMATION_LABEL}
+                : "Live Rate"}
             </p>
           </div>
 
-          <Button
-            type="button"
-            onClick={() => setMobileSummaryOpen(true)}
-            className="min-h-11 shrink-0 rounded-xl bg-primary px-3.5 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover motion-reduce:transition-none"
-          >
-            <ReceiptText className="size-4 text-gold" aria-hidden="true" />
-            <span>View summary</span>
-          </Button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMobileSummaryOpen(true)}
+              className="min-h-11 shrink-0 rounded-xl border-border bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-gold-border hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:px-3"
+            >
+              <ReceiptText
+                className="hidden size-3.5 text-gold-text min-[420px]:inline-block"
+                aria-hidden="true"
+              />
+              <span>View summary</span>
+            </Button>
+
+            {hasNextStep ? (
+              <Button
+                type="button"
+                onClick={goToNextStep}
+                className="min-h-11 shrink-0 rounded-xl bg-primary px-3 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:px-3.5"
+              >
+                <span>Continue</span>
+                <ArrowRight className="size-3.5 text-gold" aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 

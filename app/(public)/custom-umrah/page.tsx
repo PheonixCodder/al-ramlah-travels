@@ -145,7 +145,7 @@ export default async function CustomUmrahBuilderPage(): Promise<React.ReactEleme
       <JsonLd data={buildTravelAgencyJsonLd(companyInfo)} />
       <JsonLd data={breadcrumbJsonLd} />
 
-      <main id="journey-builder" className="scroll-mt-20">
+      <div id="journey-builder" className="scroll-mt-20">
         <Suspense fallback={<BuilderLoadingFallback />}>
           <CustomJourneyBuilder
             headingLevel="h1"
@@ -159,7 +159,7 @@ export default async function CustomUmrahBuilderPage(): Promise<React.ReactEleme
             sarToPkrRate={companyInfo.sarToPkrRate}
           />
         </Suspense>
-      </main>
+      </div>
     </div>
   )
 }

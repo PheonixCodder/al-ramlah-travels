@@ -252,11 +252,22 @@ function buildHotelFaqs(
     hotel.accessType === "shuttle"
       ? `24/7 dedicated Haram shuttle loop (${formattedDistance})`
       : `direct pedestrian walking corridor (${formattedDistance})`
+  const hasNumericOrLocation =
+    !/^24\/7\b/i.test(formattedDistance) &&
+    (/^\d/.test(formattedDistance) ||
+      /^(?:near|steps|adjacent|opposite|across|next)\b/i.test(
+        formattedDistance
+      ))
+  const firstSentence = hasNumericOrLocation
+    ? `${displayName} sits ${formattedDistance} with ${accessPhrase}.`
+    : hotel.accessType === "shuttle"
+      ? `${displayName} connects pilgrims via a ${accessPhrase}.`
+      : `${displayName} offers ${accessPhrase}.`
 
   return [
     {
       question: `How far is ${displayName} from ${cityInfo.sacredMosqueName} in ${cityInfo.cityName}?`,
-      answer: `${displayName} sits ${formattedDistance} with ${accessPhrase}.${hotel.locationNotes ? ` ${hotel.locationNotes}` : ""}`,
+      answer: `${firstSentence}${hotel.locationNotes ? ` ${hotel.locationNotes}` : ""}`,
     },
     {
       question: `How are standalone ${displayName} room bookings priced in PKR?`,

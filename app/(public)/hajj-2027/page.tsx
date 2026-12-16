@@ -44,9 +44,7 @@ export default async function Hajj2027Page(): Promise<React.ReactElement> {
   // Respect deliberate closed-season deactivation (`totalHajjCount > 0` with `0` active rows)
   // while keeping offline static builds & unseeded SEO tests falling back cleanly (`S15-005`).
   const isClosedSeason =
-    hajjPackages.length === 0 &&
-    totalHajjCount !== null &&
-    totalHajjCount > 0
+    hajjPackages.length === 0 && totalHajjCount !== null && totalHajjCount > 0
 
   const effectivePackages =
     hajjPackages.length > 0
@@ -63,12 +61,12 @@ export default async function Hajj2027Page(): Promise<React.ReactElement> {
   }
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <GuidesHajjSpokeView
         packages={effectivePackages}
         companyInfo={companyInfo}
         inquirySection={<HajjInquirySection {...inquiryProps} />}
       />
-    </main>
+    </div>
   )
 }

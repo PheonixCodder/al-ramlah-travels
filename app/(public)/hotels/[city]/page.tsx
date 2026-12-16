@@ -56,12 +56,12 @@ export default async function HotelCitySpokePage({
   ])
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <GuidesHotelsSpokeView
         city={normalized}
         hotels={hotels}
         companyInfo={companyInfo}
       />
-    </main>
+    </div>
   )
 }

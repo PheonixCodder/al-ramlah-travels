@@ -110,7 +110,7 @@ export default async function ContactPage() {
     url: `${CANONICAL_ORIGIN}/contact`,
     name: "Contact Lahore Cantt Desk",
     description:
-      "Official Askari 10, Airport Road, Lahore Cantt headquarters address, E.164 phone and WhatsApp lines, PKT office hours, directions from LHE Airport, and inquiry desk for Al Ramlah Travels.",
+      "Official Askari 10, Airport Road, Lahore Cantt headquarters address, international phone and WhatsApp lines, PKT office hours, directions from LHE Airport, and inquiry desk for Al Ramlah Travels.",
     inLanguage: "en-PK",
     mainEntity: {
       "@id": ORGANIZATION_JSONLD_ID,
@@ -218,7 +218,7 @@ export default async function ContactPage() {
                     {secondaryDisplay}
                   </a>
                   <p className="text-xs text-muted-foreground">
-                    Direct international E.164 calling supported
+                    Direct international dialing supported
                   </p>
                 </div>
               ) : null}
@@ -236,7 +236,7 @@ export default async function ContactPage() {
                   {company.supportEmail}
                 </a>
                 <p className="text-xs text-muted-foreground">
-                  24-hour written response SLA
+                  Written reply within 24 hours
                 </p>
               </div>
 

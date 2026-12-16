@@ -1608,7 +1608,7 @@ export function HomeSearchHero({
       />
 
       {/* Foreground Content & Single-Row Floating Search Dock */}
-      <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end gap-8 px-4 pt-30 pb-12 sm:px-6 sm:pt-36 sm:pb-16 lg:px-8 lg:pt-40 lg:pb-18">
+      <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end gap-8 px-4 pt-10 pb-12 sm:px-6 sm:pt-14 sm:pb-16 lg:px-8 lg:pt-18 lg:pb-18">
         <div
           data-hero-copy
           className="min-h-[124px] max-w-3xl sm:min-h-[140px]"

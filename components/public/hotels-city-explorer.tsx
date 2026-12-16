@@ -724,31 +724,35 @@ export function HotelsCityExplorer({
                           </p>
                         ) : null}
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="rounded-md bg-secondary px-2 py-1 font-medium text-foreground">
-                            <strong className="font-semibold text-primary">
-                              Occupancy:
-                            </strong>{" "}
-                            {formatRoomTypesSummary(
-                              hotel.availableRoomTypes,
-                              hotel.allowsSharedRooms
-                            )}
-                          </span>
-                          <span className="rounded-md bg-secondary px-2 py-1 font-medium text-foreground">
-                            <strong className="font-semibold text-primary">
-                              Dining:
-                            </strong>{" "}
-                            {formatMealPlansSummary(hotel.availableMealPlans)}
-                          </span>
-                          {hotel.amenities.slice(0, 3).map((amenity) => (
-                            <span
-                              key={amenity}
-                              className="rounded-md bg-background px-2 py-1 text-muted-foreground"
-                            >
-                              {amenity}
-                            </span>
-                          ))}
-                        </div>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          <span className="font-semibold text-foreground">
+                            Occupancy:
+                          </span>{" "}
+                          {formatRoomTypesSummary(
+                            hotel.availableRoomTypes,
+                            hotel.allowsSharedRooms
+                          )}{" "}
+                          <span aria-hidden="true">·</span>{" "}
+                          <span className="font-semibold text-foreground">
+                            Dining:
+                          </span>{" "}
+                          {hotel.offersDining
+                            ? formatMealPlansSummary(hotel.availableMealPlans)
+                            : "Room Only"}
+                        </p>
+
+                        {hotel.amenities.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            {hotel.amenities.slice(0, 3).map((amenity) => (
+                              <span
+                                key={amenity}
+                                className="rounded-md bg-secondary/75 px-2 py-0.5 text-xs text-muted-foreground"
+                              >
+                                {amenity}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
 
                       {/* Right Action & Tariff Column */}

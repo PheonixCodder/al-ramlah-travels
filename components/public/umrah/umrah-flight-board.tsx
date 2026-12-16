@@ -319,7 +319,7 @@ const HotelCellSummary = React.memo(function HotelCellSummary({
           <span className="font-semibold text-primary tabular-nums">
             <span className="font-mono">{nights}</span>N
           </span>
-          {stars ? (
+          {typeof stars === "number" && stars >= 1 ? (
             <span className="inline-flex items-center gap-0.5 font-mono text-gold-text tabular-nums">
               <Star className="size-3 fill-current" aria-hidden="true" />
               {stars}
@@ -3863,7 +3863,9 @@ export function UmrahFlightBoard({
                 0,
                 combinedInclusions.length - 3
               )
-              const outboundDepTrimmed = (flight.outboundDepartureTime ?? "").trim()
+              const outboundDepTrimmed = (
+                flight.outboundDepartureTime ?? ""
+              ).trim()
               const hasOutboundDepTime = Boolean(
                 outboundDepTrimmed && !/^tba$/i.test(outboundDepTrimmed)
               )
@@ -3871,6 +3873,18 @@ export function UmrahFlightBoard({
               const hasReturnDepTime = Boolean(
                 returnDepTrimmed && !/^tba$/i.test(returnDepTrimmed)
               )
+              const previewOption = flight.previewOption
+              const previewMakkahStars =
+                previewOption &&
+                typeof previewOption.makkahStars === "number" &&
+                previewOption.makkahStars >= 1
+                  ? previewOption.makkahStars
+                  : null
+              const previewMakkahDistance = previewOption
+                ? formatPublicHotelDistanceLabel(
+                    previewOption.makkahDistanceLabel
+                  )
+                : null
 
               return (
                 <article
@@ -3924,7 +3938,9 @@ export function UmrahFlightBoard({
                                 : "text-status-success"
                             )}
                           >
-                            {flight.seatsRemaining} seats left
+                            {flight.seatsRemaining}{" "}
+                            {flight.seatsRemaining === 1 ? "seat" : "seats"}{" "}
+                            left
                           </span>
                         )}
                       </div>
@@ -4074,19 +4090,44 @@ export function UmrahFlightBoard({
                             </div>
                           ) : null}
 
-                          {flight.previewOption ? (
-                            <p className="truncate border-t border-dashed border-border pt-2 text-xs text-muted-foreground">
-                              <span className="font-medium text-foreground">
-                                {formatHotelDisplayName(
-                                  flight.previewOption.makkahHotelName
-                                )}
+                          {previewOption ? (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-dashed border-border pt-2 text-xs text-muted-foreground">
+                              <span className="min-w-0 truncate">
+                                <span className="font-medium text-foreground">
+                                  {formatHotelDisplayName(
+                                    previewOption.makkahHotelName
+                                  )}
+                                </span>
+                                {previewOption.madinahHotelName
+                                  ? ` & ${formatHotelDisplayName(
+                                      previewOption.madinahHotelName
+                                    )}`
+                                  : ""}
                               </span>
-                              {flight.previewOption.madinahHotelName
-                                ? ` & ${formatHotelDisplayName(
-                                    flight.previewOption.madinahHotelName
-                                  )}`
-                                : ""}
-                            </p>
+                              {previewMakkahStars !== null ? (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-xs font-semibold text-gold-text tabular-nums">
+                                  <Star
+                                    className="size-3 fill-current"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    <span className="font-mono">
+                                      {previewMakkahStars}
+                                    </span>
+                                    -Star
+                                  </span>
+                                </span>
+                              ) : null}
+                              {previewMakkahDistance ? (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded bg-secondary/75 px-1.5 py-0.5 text-xs font-medium text-primary tabular-nums">
+                                  <MapPin
+                                    className="size-3 shrink-0 text-gold-text"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{previewMakkahDistance}</span>
+                                </span>
+                              ) : null}
+                            </div>
                           ) : null}
                         </>
                       ) : (
@@ -4106,18 +4147,45 @@ export function UmrahFlightBoard({
                                 : "Hotels Only (Flexible Arrival)"}
                             </span>
                           </div>
-                          {flight.previewOption ? (
-                            <p className="truncate text-muted-foreground">
-                              From{" "}
-                              {formatHotelDisplayName(
-                                flight.previewOption.makkahHotelName
-                              )}
-                              {flight.previewOption.madinahHotelName
-                                ? ` & ${formatHotelDisplayName(
-                                    flight.previewOption.madinahHotelName
-                                  )}`
-                                : ""}
-                            </p>
+                          {previewOption ? (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                              <span className="min-w-0 truncate">
+                                From{" "}
+                                <span className="font-medium text-foreground">
+                                  {formatHotelDisplayName(
+                                    previewOption.makkahHotelName
+                                  )}
+                                </span>
+                                {previewOption.madinahHotelName
+                                  ? ` & ${formatHotelDisplayName(
+                                      previewOption.madinahHotelName
+                                    )}`
+                                  : ""}
+                              </span>
+                              {previewMakkahStars !== null ? (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded bg-background px-1.5 py-0.5 text-xs font-semibold text-gold-text tabular-nums">
+                                  <Star
+                                    className="size-3 fill-current"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    <span className="font-mono">
+                                      {previewMakkahStars}
+                                    </span>
+                                    -Star
+                                  </span>
+                                </span>
+                              ) : null}
+                              {previewMakkahDistance ? (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded bg-background px-1.5 py-0.5 text-xs font-medium text-primary tabular-nums">
+                                  <MapPin
+                                    className="size-3 shrink-0 text-gold-text"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{previewMakkahDistance}</span>
+                                </span>
+                              ) : null}
+                            </div>
                           ) : null}
                         </div>
                       )}
@@ -4188,10 +4256,15 @@ export function UmrahFlightBoard({
                       <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                         <Button
                           type="button"
-                          variant="secondary"
+                          variant={isExpanded ? "outline" : "default"}
                           aria-expanded={isExpanded}
                           onClick={() => handleToggleExpandFlight(flight)}
-                          className="min-h-10 rounded-xl bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                          className={cn(
+                            "min-h-10 rounded-xl px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                            isExpanded
+                              ? "border-primary/30 bg-secondary text-primary hover:bg-secondary/80"
+                              : "bg-primary text-primary-foreground hover:bg-primary/90"
+                          )}
                         >
                           <span>
                             {isExpanded

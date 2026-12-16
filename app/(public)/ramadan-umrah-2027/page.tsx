@@ -19,8 +19,8 @@ export default async function RamadanUmrah2027Page(): Promise<React.ReactElement
   ])
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <Ramadan2027View packages={packages} companyInfo={companyInfo} />
-    </main>
+    </div>
   )
 }

@@ -24,9 +24,9 @@ export default async function UmrahVisaPage(): Promise<React.ReactElement> {
   ])
 
   return (
-    <main className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       <GuidesVisaSpokeView visaRates={visaRates} companyInfo={companyInfo} />
       <RelatedGuidesStrip spokeKey="visa" />
-    </main>
+    </div>
   )
 }

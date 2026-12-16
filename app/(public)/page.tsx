@@ -141,7 +141,7 @@ const QUICK_SERVICE_LINKS = [
   },
   {
     label: "Hajj 2027",
-    detail: "Guided guidance",
+    detail: "Maktab guidance",
     href: "/hajj-2027",
     icon: Landmark,
   },
@@ -533,7 +533,9 @@ export default async function HomePage(): Promise<React.ReactElement> {
                           </span>
                           {!isLandOnly ? (
                             <span className="font-medium text-primary">
-                              {flight.seatsRemaining} seats open
+                              {flight.seatsRemaining}{" "}
+                              {flight.seatsRemaining === 1 ? "seat" : "seats"}{" "}
+                              open
                             </span>
                           ) : (
                             <span>Flexible arrival</span>
@@ -801,7 +803,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                     height={420}
                     aria-hidden="true"
                     sizes="(max-width: 1024px) 100vw, 25vw"
-                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-10"
                   />
                   <div className="relative z-10 flex flex-col gap-1.5">
                     <ArabicText className="text-base font-bold text-gold">

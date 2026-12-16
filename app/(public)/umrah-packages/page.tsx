@@ -51,7 +51,7 @@ export default async function UmrahPackagesHubPage() {
       <JsonLd data={breadcrumbJsonLd} />
 
       {/* Main Interactive Flight-Matrix Board (Results-First Above the Fold) */}
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:gap-8 sm:px-6 sm:py-7 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:gap-8 sm:px-6 sm:py-7 lg:px-8">
         <header className="flex flex-col gap-1 border-b border-border pb-4">
           <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
             Umrah Packages from Pakistan
@@ -304,7 +304,7 @@ export default async function UmrahPackagesHubPage() {
             </div>
           </section>
         </HaramainSectionReveal>
-      </main>
+      </div>
       <RelatedGuidesStrip spokeKey="packages" />
     </div>
   )

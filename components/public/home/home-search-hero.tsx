@@ -1834,7 +1834,7 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
+                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl data-[side=top]:mb-4"
                       >
                         <div className="border-b border-border p-3 pb-2.5">
                           <p className="text-xs font-semibold text-muted-foreground">
@@ -2235,7 +2235,7 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
+                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl data-[side=top]:mb-4"
                       >
                         {/* satisfies AC-6: 2-month desktop / 1-month mobile PKT ticket calendar */}
                         <Calendar
@@ -2395,7 +2395,7 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
+                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl data-[side=top]:mb-4"
                       >
                         {/* satisfies AC-6: 2-month stay-window range preview up to 89 nights (90 inclusive visa days) */}
                         <Calendar

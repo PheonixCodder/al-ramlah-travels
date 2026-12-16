@@ -246,7 +246,7 @@ export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
 function Calendar({
   className,
   classNames,
-  showOutsideDays = true,
+  showOutsideDays,
   captionLayout = "label",
   buttonVariant = "ghost",
   density = "default",
@@ -278,10 +278,13 @@ function Calendar({
     [locale, density, dayMeta]
   )
 
+  const resolvedShowOutsideDays =
+    showOutsideDays ?? !((props.numberOfMonths ?? 1) > 1)
+
   return (
     <CalendarExtrasContext.Provider value={extrasValue}>
       <DayPicker
-        showOutsideDays={showOutsideDays}
+        showOutsideDays={resolvedShowOutsideDays}
         today={today ?? defaultToday}
         modifiers={mergedModifiers}
         className={cn(
@@ -491,18 +494,25 @@ function CalendarDayButton({
           ? "min-h-12 px-0.5 py-1 sm:min-h-[52px]"
           : "aspect-square p-0",
         "group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-[3px] group-data-[focused=true]/day:ring-ring/50",
-        "data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground data-[selected-single=true]:hover:bg-primary-hover data-[selected-single=true]:hover:text-primary-foreground",
-        "data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[range-start=true]:hover:bg-primary-hover data-[range-start=true]:hover:text-primary-foreground",
-        "data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-end=true]:hover:bg-primary-hover data-[range-end=true]:hover:text-primary-foreground",
-        "data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-primary/10 data-[range-middle=true]:font-medium data-[range-middle=true]:text-primary data-[range-middle=true]:hover:bg-primary/20 data-[range-middle=true]:hover:text-primary",
+        modifiers.outside &&
+          "text-muted-foreground/55 hover:bg-transparent hover:text-muted-foreground/75",
+        !modifiers.outside &&
+          "data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground data-[selected-single=true]:hover:bg-primary-hover data-[selected-single=true]:hover:text-primary-foreground",
+        !modifiers.outside &&
+          "data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[range-start=true]:hover:bg-primary-hover data-[range-start=true]:hover:text-primary-foreground",
+        !modifiers.outside &&
+          "data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-end=true]:hover:bg-primary-hover data-[range-end=true]:hover:text-primary-foreground",
+        !modifiers.outside &&
+          "data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-primary/10 data-[range-middle=true]:font-medium data-[range-middle=true]:text-primary data-[range-middle=true]:hover:bg-primary/20 data-[range-middle=true]:hover:text-primary",
         modifiers.today &&
+          !modifiers.outside &&
           !isSelectedEdge &&
           "ring-1 ring-inset ring-gold-border font-semibold",
         className
       )}
       {...props}
     >
-      {showFaresLayout || meta?.dot ? (
+      {!modifiers.outside && (showFaresLayout || meta?.dot) ? (
         <>
           <span className="leading-none tabular-nums">{children}</span>
           {meta?.label ? (

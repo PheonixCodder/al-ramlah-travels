@@ -75,7 +75,7 @@ export function CalendarFooterBar({
     <div
       data-slot="calendar-footer-bar"
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-2.5 py-2",
+        "sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-popover px-2.5 py-2",
         className
       )}
     >

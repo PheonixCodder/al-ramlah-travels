@@ -159,6 +159,21 @@ vi.mock("react", async () => {
     return fallbackCarrier._currentValue as T
   }
 
+  function useSyncExternalStore<T>(
+    subscribe: (onStoreChange: () => void) => () => void,
+    getSnapshot: () => T,
+    getServerSnapshot?: () => T
+  ): T {
+    if (!hookHarness.active) {
+      return actual.useSyncExternalStore(
+        subscribe,
+        getSnapshot,
+        getServerSnapshot
+      )
+    }
+    return getServerSnapshot ? getServerSnapshot() : getSnapshot()
+  }
+
   return {
     ...actual,
     default: {
@@ -169,6 +184,7 @@ vi.mock("react", async () => {
       useCallback,
       useEffect,
       useContext,
+      useSyncExternalStore,
     },
     useState,
     useRef,
@@ -176,6 +192,7 @@ vi.mock("react", async () => {
     useCallback,
     useEffect,
     useContext,
+    useSyncExternalStore,
   }
 })
 

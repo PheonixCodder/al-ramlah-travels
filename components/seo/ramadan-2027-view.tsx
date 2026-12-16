@@ -50,6 +50,7 @@ import {
   type CompanyInfo,
 } from "@/lib/company-info"
 import { toWaMeUrl } from "@/lib/phone"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import { buildFaqPageJsonLd, JsonLd } from "@/lib/seo/json-ld"
 import type { PublicGroupPackageDto } from "@/lib/seo/public-queries"
 import {
@@ -60,29 +61,6 @@ import {
 export interface Ramadan2027ViewProps {
   packages: ReadonlyArray<PublicGroupPackageDto>
   companyInfo?: Partial<CompanyInfo> | null
-}
-
-const SHORT_MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const
-
-function formatShortDepartureDate(isoDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return isoDate
-  const monthIdx = Number(match[2]) - 1
-  const monthName = SHORT_MONTHS[monthIdx]
-  return monthName ? `${monthName} ${match[3]}, ${match[1]}` : isoDate
 }
 
 function resolveHotelSummary(
@@ -462,7 +440,7 @@ export function Ramadan2027View({
                               <span>
                                 {primaryBatch.departureCity?.airportCode ??
                                   "PAK"}{" "}
-                                {formatShortDepartureDate(
+                                {formatDisplayDate(
                                   primaryBatch.departureDate
                                 )}
                               </span>

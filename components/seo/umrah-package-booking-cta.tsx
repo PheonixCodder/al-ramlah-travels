@@ -24,6 +24,7 @@ import {
   type BookingModalPackage,
   type GroupRoomOccupancyTier,
 } from "@/components/public/group-booking-modal"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import {
   formatPkr,
   getTodayPktIso,
@@ -424,7 +425,7 @@ export function UmrahPackageBookingCta({
       ? `${activeTierCard.label} (${activeTierCard.formatted.label})`
       : "custom room occupancy"
     const batchNote = activeBatch
-      ? ` on batch ${activeBatch.batchCode} (${activeBatch.departureDate})`
+      ? ` on batch ${activeBatch.batchCode} (${formatDisplayDate(activeBatch.departureDate)})`
       : ""
     return toWaMeUrl(
       agencyWhatsapp,
@@ -729,7 +730,7 @@ export function UmrahPackageBookingCta({
                             </span>
                           </span>
                           <span className="font-mono font-bold text-primary tabular-nums">
-                            {batch.departureDate}
+                            {formatDisplayDate(batch.departureDate)}
                           </span>
                         </span>
                         <span className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">

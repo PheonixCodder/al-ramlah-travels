@@ -20,6 +20,7 @@ import type {
   BookingModalHotelOption,
   GroupRoomOccupancyTier,
 } from "@/components/public/group-booking-modal"
+import { formatShortDisplayDate } from "@/lib/domain/date-formatters"
 import { formatPkr, getTodayPktIso } from "@/components/public/public-utils"
 import {
   formatTierPriceOrOnRequest,
@@ -32,21 +33,6 @@ import {
   formatHotelDisplayName,
   formatPublicHotelDistanceLabel,
 } from "@/lib/umrah/display-formatters"
-
-const SHORT_MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const
 
 const OCCUPANCY_LABELS: Record<GroupRoomOccupancyTier, string> = {
   sharing: "Sharing Bed",
@@ -171,15 +157,6 @@ function formatCardTierLabel(tier: string): string {
   }
   if (tier === "five_star") return "VIP 5-Star"
   return tier.replace(/_/g, " ")
-}
-
-function formatShortIsoDate(isoDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return isoDate
-  const monthIdx = Number(match[2]) - 1
-  const day = match[3]
-  const monthName = SHORT_MONTHS[monthIdx]
-  return monthName ? `${monthName} ${day}` : isoDate
 }
 
 function resolveHotelSummary(
@@ -702,7 +679,7 @@ export function UmrahPackageCard<T extends UmrahPackageCardItem>({
                       >
                         <span className="font-mono font-semibold">{code}</span>
                         <span className="text-muted-foreground">
-                          {formatShortIsoDate(batch.departureDate)}
+                          {formatShortDisplayDate(batch.departureDate)}
                         </span>
                         <span className="font-semibold text-primary">
                           <span className="font-mono tabular-nums">

@@ -31,6 +31,7 @@ import {
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import { sanitizeSafeHotelPhotoUrl } from "@/lib/domain/hotel-canonical"
 import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
 import { buildHotelDetailPath } from "@/lib/seo/hotel-spokes"
@@ -92,21 +93,6 @@ const StatusTracker = dynamic(
     ),
   }
 )
-
-function formatShortDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return "Flexible Dates"
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!m) return isoDate
-  const dt = new Date(
-    Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)
-  )
-  return new Intl.DateTimeFormat("en-PK", {
-    timeZone: "UTC",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(dt)
-}
 
 const QUICK_SERVICE_LINKS = [
   {
@@ -529,7 +515,12 @@ export default async function HomePage(): Promise<React.ReactElement> {
                               className="size-3.5 text-gold-text"
                               aria-hidden="true"
                             />
-                            <span>{formatShortDate(flight.outboundDate)}</span>
+                            <span>
+                              {formatDisplayDate(
+                                flight.outboundDate,
+                                "Flexible Dates"
+                              )}
+                            </span>
                           </span>
                           {!isLandOnly ? (
                             <span className="font-medium text-primary">

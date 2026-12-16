@@ -37,6 +37,7 @@ import {
   toWaMeUrl,
 } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
+import { formatWeekdayShortDate } from "@/lib/domain/date-formatters"
 import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -248,21 +249,6 @@ function createSubmissionId(): string {
     return `uopt_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`
   }
   return `uopt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
-}
-
-function formatShortDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return "Flexible"
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return isoDate
-  const dt = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
-  )
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(dt)
 }
 
 function getOptionTiers(
@@ -1084,9 +1070,9 @@ function UmrahOptionBookingForm({
                   <ArrowRight className="size-3" aria-hidden="true" />
                   <span>{flight.arrivalAirportCode ?? "JED"}</span>
                   <span className="text-muted-foreground">
-                    ({formatShortDate(flight.outboundDate)}
+                    ({formatWeekdayShortDate(flight.outboundDate, "Flexible")}
                     {flight.returnDate
-                      ? ` - ${formatShortDate(flight.returnDate)}`
+                      ? ` - ${formatWeekdayShortDate(flight.returnDate, "Flexible")}`
                       : ""}
                     )
                   </span>

@@ -2,8 +2,8 @@
 
 import * as React from "react"
 import { useState } from "react"
-import { format } from "date-fns"
-import { Calendar as CalendarIcon } from "lucide-react"
+import { CalendarDays } from "lucide-react"
+import type { Matcher } from "react-day-picker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -13,12 +13,22 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import {
+  formatDisplayDate as formatSharedDisplayDate,
+  getTodayPktDate,
+  parseIsoCalendarDate,
+  toIsoCalendarDate,
+} from "@/lib/domain/date-formatters"
 import { cn } from "@/lib/utils"
 
 export interface PlannerDatePickerProps {
   value: string // Format: YYYY-MM-DD
   onChange: (isoDate: string) => void
   minDate?: string // Format: YYYY-MM-DD
+  maxDate?: string // Format: YYYY-MM-DD
+  rangeStart?: string // Format: YYYY-MM-DD
+  rangeEnd?: string // Format: YYYY-MM-DD
+  numberOfMonths?: number
   label?: string
   badgeText?: string
   disabled?: boolean
@@ -31,45 +41,32 @@ export interface PlannerDatePickerProps {
  * Parses YYYY-MM-DD string into a local Date object without UTC timezone shifts.
  */
 export function parseLocalIsoDate(isoStr: string): Date {
-  const parts = isoStr.split("-").map(Number)
-  if (
-    parts.length === 3 &&
-    !isNaN(parts[0]) &&
-    !isNaN(parts[1]) &&
-    !isNaN(parts[2])
-  ) {
-    return new Date(parts[0], parts[1] - 1, parts[2])
-  }
-  return new Date()
+  return parseIsoCalendarDate(isoStr) ?? getTodayPktDate()
 }
 
 /**
  * Formats a local Date object into a YYYY-MM-DD string without UTC timezone shifts.
  */
 export function formatToLocalIso(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, "0")
-  const d = String(date.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
+  return toIsoCalendarDate(date)
 }
 
 /**
- * Formats a YYYY-MM-DD string into a clean display format (e.g. "15 Nov 2026").
+ * Formats a YYYY-MM-DD string into a deterministic display format (e.g. "15 Nov 2026").
  */
 export function formatDisplayDate(isoStr: string): string {
   if (!isoStr) return ""
-  try {
-    const d = parseLocalIsoDate(isoStr)
-    return format(d, "dd MMM yyyy")
-  } catch {
-    return isoStr
-  }
+  return formatSharedDisplayDate(isoStr, isoStr)
 }
 
 export function PlannerDatePicker({
   value,
   onChange,
   minDate,
+  maxDate,
+  rangeStart,
+  rangeEnd,
+  numberOfMonths = 1,
   label,
   badgeText,
   disabled = false,
@@ -78,24 +75,71 @@ export function PlannerDatePicker({
   id,
 }: PlannerDatePickerProps) {
   const [open, setOpen] = useState(false)
+  const todayPktDate = React.useMemo(() => getTodayPktDate(), [])
 
-  const selectedDate = React.useMemo(() => {
-    return value ? parseLocalIsoDate(value) : undefined
-  }, [value])
+  const selectedDate = React.useMemo(
+    () => parseIsoCalendarDate(value),
+    [value]
+  )
 
   const formattedDisplay = React.useMemo(() => {
     return value ? formatDisplayDate(value) : ""
   }, [value])
 
-  const minDateObj = React.useMemo(() => {
-    if (!minDate) return undefined
-    const d = parseLocalIsoDate(minDate)
-    d.setHours(0, 0, 0, 0)
-    return d
-  }, [minDate])
+  const minDateObj = React.useMemo(
+    () => parseIsoCalendarDate(minDate),
+    [minDate]
+  )
+
+  const maxDateObj = React.useMemo(
+    () => parseIsoCalendarDate(maxDate),
+    [maxDate]
+  )
+
+  // satisfies AC-10: anchor calendar viewport to selected date, minimum date, or PKT today
+  const anchorMonth = React.useMemo(
+    () => selectedDate ?? minDateObj ?? todayPktDate,
+    [selectedDate, minDateObj, todayPktDate]
+  )
+  const anchorKey = toIsoCalendarDate(anchorMonth)
+  const [monthState, setMonthState] = React.useState<{
+    anchorKey: string
+    month: Date
+  }>(() => ({
+    anchorKey,
+    month: anchorMonth,
+  }))
+
+  const displayedMonth =
+    monthState.anchorKey === anchorKey ? monthState.month : anchorMonth
+
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean) => {
+      if (nextOpen) {
+        setMonthState({ anchorKey, month: anchorMonth })
+      }
+      setOpen(nextOpen)
+    },
+    [anchorKey, anchorMonth]
+  )
+
+  const disabledMatcher = React.useMemo<Matcher | Matcher[] | undefined>(() => {
+    const matchers: Matcher[] = []
+    if (minDateObj) matchers.push({ before: minDateObj })
+    if (maxDateObj) matchers.push({ after: maxDateObj })
+    return matchers.length > 0 ? matchers : undefined
+  }, [minDateObj, maxDateObj])
+
+  const stayWindow = React.useMemo(
+    () =>
+      rangeStart || rangeEnd
+        ? { from: rangeStart, to: rangeEnd }
+        : undefined,
+    [rangeStart, rangeEnd]
+  )
 
   const datePickerContent = (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
         render={
           <Button
@@ -104,15 +148,15 @@ export function PlannerDatePicker({
             variant="outline"
             disabled={disabled}
             className={cn(
-              "h-9 w-full justify-between gap-2 rounded-lg border-border bg-secondary px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-gold-border hover:bg-card motion-reduce:transition-none",
+              "min-h-11 w-full justify-between gap-2 rounded-lg border-border bg-secondary px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-gold-border hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:text-sm",
               className
             )}
           />
         }
       >
-        <span className="flex items-center gap-1.5 truncate">
-          <CalendarIcon
-            className="size-3.5 shrink-0 text-gold-text"
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          <CalendarDays
+            className="size-4 shrink-0 text-gold-text"
             aria-hidden="true"
           />
           <span
@@ -124,7 +168,7 @@ export function PlannerDatePicker({
             {formattedDisplay || placeholder}
           </span>
         </span>
-        {badgeText && (
+        {!label && badgeText && (
           <Badge
             variant="outline"
             className="shrink-0 rounded border-border bg-card px-1.5 py-0 text-xs font-bold text-primary"
@@ -136,28 +180,30 @@ export function PlannerDatePicker({
       <PopoverContent
         align="start"
         sideOffset={6}
-        className="z-50 w-auto rounded-2xl border-border bg-card p-2.5 shadow-xl shadow-primary/10"
+        className="w-auto rounded-2xl border border-border bg-popover p-2.5 shadow-md"
       >
+        {/* satisfies AC-10: keep pagedNavigation false so J01 2-click Next crosses >30d predictably */}
         <Calendar
           mode="single"
           selected={selectedDate}
+          defaultMonth={anchorMonth}
+          month={displayedMonth}
+          onMonthChange={(nextMonth) =>
+            setMonthState({ anchorKey, month: nextMonth })
+          }
+          today={todayPktDate}
+          numberOfMonths={numberOfMonths}
+          stayWindow={stayWindow}
           onSelect={(day) => {
-            if (day) {
-              onChange(formatToLocalIso(day))
+            if (!day) return
+            const nextIso = toIsoCalendarDate(day)
+            if (nextIso) {
+              onChange(nextIso)
               setOpen(false)
             }
           }}
-          disabled={(date) => {
-            if (!minDateObj) return false
-            const target = new Date(date)
-            target.setHours(0, 0, 0, 0)
-            return target.getTime() < minDateObj.getTime()
-          }}
+          disabled={disabledMatcher}
           autoFocus
-          classNames={{
-            today:
-              "rounded-md bg-secondary font-bold text-gold-text border border-border",
-          }}
         />
       </PopoverContent>
     </Popover>

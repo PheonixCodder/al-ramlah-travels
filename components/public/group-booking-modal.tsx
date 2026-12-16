@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 import { submitGroupBookingApplication } from "@/app/actions/applications"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import {
   formatPkr,
   getTodayPktIso,
@@ -315,7 +316,7 @@ export function GroupBookingModal({
         const seatsLeft = d.totalSeats - d.bookedSeats
         return {
           value: d.id,
-          label: `${d.batchCode}: ${d.departureCity?.cityName || "Pakistan"} (${d.departureDate} to ${d.returnDate}), ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`,
+          label: `${d.batchCode}: ${d.departureCity?.cityName || "Pakistan"} (${formatDisplayDate(d.departureDate)} to ${formatDisplayDate(d.returnDate)}), ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`,
         }
       }),
     [availableBatches]

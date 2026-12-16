@@ -4,6 +4,7 @@ import * as React from "react"
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { Calendar, Check, Luggage, Plane } from "lucide-react"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import { getTodayPktIso } from "@/components/public/public-utils"
 import { formatTierPriceOrOnRequest } from "@/components/seo/umrah-pricing-helpers"
 import type { PublicGroupDepartureDto } from "@/lib/seo/public-queries"
@@ -321,11 +322,11 @@ export function UmrahDeparturesSchedule({
                     />
                     <span className="tabular-nums">
                       <span className="font-mono font-semibold">
-                        {dep.departureDate}
+                        {formatDisplayDate(dep.departureDate)}
                       </span>{" "}
                       <span className="text-muted-foreground">to</span>{" "}
                       <span className="font-mono font-semibold">
-                        {dep.returnDate}
+                        {formatDisplayDate(dep.returnDate)}
                       </span>
                     </span>
                   </div>

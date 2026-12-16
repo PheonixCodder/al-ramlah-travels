@@ -96,6 +96,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 80  | Spec 0056 · Package feeds, home hero, and editorial spoke cleanup                                                                                                                           | Slice 76   | done        |
 | 81  | Spec 0057 · Public storefront post critique polish                                                                                                                                          | Slice 77   | done        |
 | 82  | Spec 0058 · Repository housekeeping, corridor route guard, and hotel image validation                                                                                                       | Slice 78   | done        |
+| 83  | Spec 0059 · Travel grade calendars, date pickers, and consistent date formatting                                                                                                            | Slice 79   | done        |
 
 ## Foundations
 
@@ -1330,6 +1331,22 @@ spec [0058](docs/specs/0058-repo-housekeeping-corridor-guard-and-hotel-media-val
   - [x] Milestone 2 (Seven missing Gulf airport codes, validated corridor slug helper, sitemap and card missing page guards)
   - [x] Milestone 3 (Admin hotel photo URL alignment, three stale unit test updates, and regression suite)
 - [x] Verify it: `/check verify repository housekeeping and corridor guard`
+
+## Slice 79: Travel grade calendars, date pickers, and consistent date formatting
+
+### 83. Slice 79 · Spec 0059 · Travel grade calendars, date pickers, and consistent date formatting · done · Beta
+
+Upgrade every public calendar, date picker, and date fare ribbon across the storefront with shared Pakistan timezone date helpers, viewport safe popovers, tactile desktop two month and mobile one month calendars with compact lowest PKR fare hints, a jump to next available control, a departure month and date picker on the home Umrah search tab backed by a cached public flight departures endpoint, filter aware search ribbons, linked arrival to departure stay window highlighting with the ninety inclusive day visa cap, compound themed pickers replacing both native browser date inputs, and consistent day month year formatting across every card, drawer, tracker, portal, and voucher.
+**Done when:** every calendar cell meets comfortable touch targets with at least twelve pixel fare text, zero popovers clip on mobile or desktop viewports, empty and past dates are disabled consistently, the home Umrah departure picker filters full paginated inventory without adding query parameters to static pages, stay window ranges and the ninety inclusive day visa ceiling render clearly, zero native browser date inputs remain on public forms while keeping existing passport verification tests compatible, and all automated and live checks pass.
+spec [0059](docs/specs/0059-travel-grade-calendars-and-date-pickers.md) · code in `lib/domain/date-formatters.ts`, `app/api/public/umrah-flights/route.ts`, `components/ui/`, `components/public/`, `components/planner/`, `components/seo/`, `app/(public)/`
+
+- [x] Design it (spec): `/architect travel grade calendars and date pickers` ([0059](docs/specs/0059-travel-grade-calendars-and-date-pickers.md))
+- [x] Build it: `/develop travel grade calendars and date pickers`
+  - [x] Milestone 1 (`79A`: Shared Pakistan timezone date helpers, viewport safe popover, tactile calendar with fare hints, and reusable themed picker)
+  - [x] Milestone 2 (`79B`: Home hero departure and range pickers, cached flight departures endpoint, synchronized Umrah board, and filter aware group tickets ribbon)
+  - [x] Milestone 3 (`79C`: Linked planner and visa stay window ranges, ninety inclusive day visa cap, native date input replacements, and public date formatting sweep)
+- [x] Verify it: `/check verify travel grade calendars and date pickers`
+- [x] Test it: `/test travel grade calendars and date pickers` ([slice-79-calendars-and-date-pickers.test.tsx](tests/unit/slice-79-calendars-and-date-pickers.test.tsx))
 
 ## Deferred
 

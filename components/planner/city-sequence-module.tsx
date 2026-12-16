@@ -5,7 +5,7 @@ import {
   PlaneTakeoff,
   PlaneLanding,
   Check,
-  Calendar,
+  CalendarDays,
   Minus,
   Plus,
   ArrowRight,
@@ -20,9 +20,10 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
+import { useIsDesktopCalendar } from "@/components/ui/calendar"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { getTodayPktIso } from "@/components/public/public-utils"
 import { type CitySequence } from "@/lib/domain/date-chaining"
+import { getTodayPktIso } from "@/lib/domain/date-formatters"
 import { cn } from "@/lib/utils"
 import { usePlanner, addDaysToDateString } from "./planner-context"
 import { PlannerDatePicker, formatDisplayDate } from "./planner-date-picker"
@@ -90,6 +91,8 @@ export function CitySequenceModule({
     togglePillar,
   } = usePlanner()
 
+  const isDesktop = useIsDesktopCalendar()
+  const todayPktIso = React.useMemo(() => getTodayPktIso(), [])
   const { citySequence, entryAirport, exitAirport } = itinerary
 
   if (!hasCityLegs) {
@@ -100,7 +103,6 @@ export function CitySequenceModule({
   const SubHeadingTag = headingLevel === "h2" ? "h3" : "h4"
   const StayLegTag = headingLevel === "h2" ? "h4" : "span"
 
-  const todayPktIso = getTodayPktIso()
   const startsInMakkah = citySequence.startsWith("makkah")
   const showSelfTransferNotice = startsInMakkah && !pillars.transport
 
@@ -247,7 +249,7 @@ export function CitySequenceModule({
           <div className="mt-5 border-t border-border pt-5">
             <div className="mb-3 flex items-center gap-2.5">
               <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-gold">
-                <Calendar className="size-3.5" aria-hidden="true" />
+                <CalendarDays className="size-3.5" aria-hidden="true" />
               </div>
               <div>
                 <SubHeadingTag className="text-sm leading-snug font-bold text-primary">
@@ -284,7 +286,7 @@ export function CitySequenceModule({
                       </div>
                     </div>
 
-                    {/* Center: Check-In & Check-Out Date Pickers */}
+                    {/* Center: Check-In & Check-Out Date Pickers (satisfies AC-10) */}
                     <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
                       <PlannerDatePicker
                         label="Check-In Date"
@@ -294,6 +296,9 @@ export function CitySequenceModule({
                             ? todayPktIso
                             : addDaysToDateString(prevStay!.checkInDate, 1)
                         }
+                        rangeStart={stay.checkInDate}
+                        rangeEnd={stay.checkOutDate}
+                        numberOfMonths={isDesktop ? 2 : 1}
                         onChange={(iso) => {
                           if (isFirst) {
                             setArrivalDate(iso)
@@ -307,6 +312,9 @@ export function CitySequenceModule({
                         label="Check-Out Date"
                         value={stay.checkOutDate}
                         minDate={addDaysToDateString(stay.checkInDate, 1)}
+                        rangeStart={stay.checkInDate}
+                        rangeEnd={stay.checkOutDate}
+                        numberOfMonths={isDesktop ? 2 : 1}
                         onChange={(iso) =>
                           updateStay(stay.stayOrder, { checkOutDate: iso })
                         }
@@ -370,7 +378,7 @@ export function CitySequenceModule({
       <div className="w-full border-b border-border pb-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <MainHeadingTag className="flex items-center gap-2 font-heading text-base leading-snug font-bold text-primary sm:text-lg">
-            <Calendar className="size-4 text-gold-text" aria-hidden="true" />
+            <CalendarDays className="size-4 text-gold-text" aria-hidden="true" />
             <span>Travel Window</span>
           </MainHeadingTag>
           <Badge

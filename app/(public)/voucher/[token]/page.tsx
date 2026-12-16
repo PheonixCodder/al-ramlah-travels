@@ -15,6 +15,7 @@ import { ArabicText } from "@/components/public/arabic-text"
 import { GoogleReviewQrCard } from "@/components/public/google-review-qr-card"
 import { resolvePublicVoucherByToken } from "@/components/public/voucher-loader"
 import { VoucherPrintButton } from "@/components/public/voucher-print-button"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import { generateGoogleReviewQrSvg } from "@/lib/seo/google-review-qr"
 
 export const dynamic = "force-dynamic"
@@ -198,8 +199,8 @@ export default async function PublicVoucherPage({
                 Kingdom Travel Window
               </span>
               <p className="text-base font-bold text-primary tabular-nums">
-                {app.ksaArrivalDate ?? "Scheduled"} &rarr;{" "}
-                {app.ksaDepartureDate ?? "Scheduled"}
+                {formatDisplayDate(app.ksaArrivalDate, "Scheduled")} &rarr;{" "}
+                {formatDisplayDate(app.ksaDepartureDate, "Scheduled")}
               </p>
               <p className="text-xs text-muted-foreground">
                 {app.groupPackageTitle
@@ -255,7 +256,7 @@ export default async function PublicVoucherPage({
                     </span>
                     <span className="font-mono tabular-nums">
                       {app.groupTicket.outboundFlightNumber} ·{" "}
-                      {app.groupTicket.outboundDate}
+                      {formatDisplayDate(app.groupTicket.outboundDate)}
                       {app.groupTicket.outboundTime
                         ? ` (${app.groupTicket.outboundTime})`
                         : ""}
@@ -269,7 +270,7 @@ export default async function PublicVoucherPage({
                     </span>
                     <span className="font-mono tabular-nums">
                       {app.groupTicket.returnDate
-                        ? `${app.groupTicket.returnFlightNumber ?? "Confirmed"} · ${app.groupTicket.returnDate}${
+                        ? `${app.groupTicket.returnFlightNumber ?? "Confirmed"} · ${formatDisplayDate(app.groupTicket.returnDate)}${
                             app.groupTicket.returnTime
                               ? ` (${app.groupTicket.returnTime})`
                               : ""
@@ -323,7 +324,7 @@ export default async function PublicVoucherPage({
                         <span className="font-mono tabular-nums">
                           {app.groupItinerary.flight.outboundFlightNumber}
                           {app.groupItinerary.flight.departureDate
-                            ? ` · ${app.groupItinerary.flight.departureDate}`
+                            ? ` · ${formatDisplayDate(app.groupItinerary.flight.departureDate)}`
                             : ""}
                         </span>
                       </div>
@@ -340,7 +341,7 @@ export default async function PublicVoucherPage({
                           {app.groupItinerary.flight.returnFlightNumber
                             ? `${app.groupItinerary.flight.returnFlightNumber}${
                                 app.groupItinerary.flight.returnDate
-                                  ? ` · ${app.groupItinerary.flight.returnDate}`
+                                  ? ` · ${formatDisplayDate(app.groupItinerary.flight.returnDate)}`
                                   : ""
                               }`
                             : app.groupItinerary.flight.baggageAllowance}
@@ -436,7 +437,8 @@ export default async function PublicVoucherPage({
                           </div>
                           <div className="flex flex-col gap-1 text-left text-xs tabular-nums sm:text-right">
                             <p className="font-bold text-foreground">
-                              {stay.checkInDate} &rarr; {stay.checkOutDate} (
+                              {formatDisplayDate(stay.checkInDate)} &rarr;{" "}
+                              {formatDisplayDate(stay.checkOutDate)} (
                               {stay.nights}{" "}
                               {stay.nights === 1 ? "Night" : "Nights"})
                             </p>
@@ -514,7 +516,9 @@ export default async function PublicVoucherPage({
                     </div>
                     <p className="text-muted-foreground tabular-nums">
                       {seg.vehicleQuantity} &times; {seg.vehicleName}
-                      {seg.scheduledDate ? `, ${seg.scheduledDate}` : ""}
+                      {seg.scheduledDate
+                        ? `, ${formatDisplayDate(seg.scheduledDate)}`
+                        : ""}
                       {seg.pickupTime ? `, ${seg.pickupTime}` : ""}
                     </p>
                   </div>

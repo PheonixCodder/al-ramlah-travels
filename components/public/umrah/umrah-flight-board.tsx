@@ -19,7 +19,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   Building2,
-  Calendar as CalendarIcon,
+  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -50,7 +50,12 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
+import {
+  Calendar,
+  useIsDesktopCalendar,
+  type CalendarDayMeta,
+} from "@/components/ui/calendar"
+import { CalendarFooterBar } from "@/components/ui/themed-date-picker"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Empty,
@@ -124,6 +129,16 @@ import {
   formatPublicHotelDistanceLabel,
   formatPublicUmrahTitle,
 } from "@/lib/umrah/display-formatters"
+import {
+  diffDaysIso,
+  formatCompactPkrFare,
+  formatDisplayDate,
+  formatRibbonDayLabel,
+  getTodayPktDate,
+  getTodayPktIso,
+  parseIsoCalendarDate,
+  toIsoCalendarDate,
+} from "@/lib/domain/date-formatters"
 import { cn } from "@/lib/utils"
 
 const ROOM_TYPE_PILLS: ReadonlyArray<{
@@ -151,27 +166,6 @@ const SHORT_BAND_LABELS: Readonly<Record<UmrahDistanceBand, string>> = {
 const EXPANDED_MATRIX_BATCH_SIZE = 100
 const EXPANDED_PANEL_VISIBLE_STEP = 20
 const DETAIL_MATRIX_PAGE_SIZE = 25
-
-const GB_SHORT_FLIGHT_DATE_FMT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-})
-const GB_MONTH_LABEL_FMT = new Intl.DateTimeFormat("en-GB", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-})
-const GB_WEEKDAY_SHORT_FMT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  timeZone: "UTC",
-})
-const GB_DAY_MONTH_FMT = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-})
 
 function compareAsciiAsc(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
@@ -576,46 +570,6 @@ const MATRIX_SORT_ITEMS: ReadonlyArray<{
   { value: "stars_desc", label: "Highest Stars" },
 ]
 
-function formatShortFlightDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return "Flexible"
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return isoDate
-  const dt = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
-  )
-  return GB_SHORT_FLIGHT_DATE_FMT.format(dt)
-}
-
-function parseUtcIsoMiddayMs(isoDate: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return null
-  return Date.UTC(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    12,
-    0,
-    0
-  )
-}
-
-function parseIsoCalendarDate(isoDate: string): Date | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return undefined
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  if (!year || !month || !day) return undefined
-  return new Date(year, month - 1, day)
-}
-
-function toLocalIsoDate(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
 interface GroupedDepartureDateItem {
   departureDate: string
   monthKey: string
@@ -645,13 +599,14 @@ function groupDateStripByDeparture(
 
   for (const item of dateStrip) {
     const dep = item.departureDate.trim()
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dep)) continue
-    const depMs = parseUtcIsoMiddayMs(dep)
-    const retMs = item.returnDate ? parseUtcIsoMiddayMs(item.returnDate) : null
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dep) || !parseIsoCalendarDate(dep)) {
+      continue
+    }
+    const rawNights = item.returnDate
+      ? diffDaysIso(dep, item.returnDate)
+      : null
     const nights =
-      depMs !== null && retMs !== null && retMs > depMs
-        ? Math.round((retMs - depMs) / 86_400_000)
-        : null
+      rawNights !== null && rawNights > 0 && rawNights <= 90 ? rawNights : null
     const pipeKey = item.returnDate ? `${dep}|${item.returnDate}` : dep
 
     const existing = buckets.get(dep)
@@ -664,7 +619,7 @@ function groupDateStripByDeparture(
       ) {
         existing.lowestPkr = item.lowestPkr
       }
-      if (nights !== null && nights > 0 && nights <= 90) {
+      if (nights !== null) {
         existing.minNights =
           existing.minNights === null
             ? nights
@@ -688,10 +643,8 @@ function groupDateStripByDeparture(
         lowestPkr:
           item.lowestPkr !== null && item.lowestPkr > 0 ? item.lowestPkr : null,
         flightCount: item.flightCount,
-        minNights:
-          nights !== null && nights > 0 && nights <= 90 ? nights : null,
-        maxNights:
-          nights !== null && nights > 0 && nights <= 90 ? nights : null,
+        minNights: nights,
+        maxNights: nights,
         windowKeys,
       })
     }
@@ -700,12 +653,8 @@ function groupDateStripByDeparture(
   return Array.from(buckets.values())
     .sort((a, b) => compareAsciiAsc(a.departureDate, b.departureDate))
     .map((bucket) => {
-      const dtMs = parseUtcIsoMiddayMs(bucket.departureDate) ?? 0
-      const dt = new Date(dtMs)
-      const monthKey = bucket.departureDate.slice(0, 7)
-      const monthLabel = GB_MONTH_LABEL_FMT.format(dt)
-      const weekdayShort = GB_WEEKDAY_SHORT_FMT.format(dt)
-      const dayMonthLabel = GB_DAY_MONTH_FMT.format(dt)
+      const { monthKey, monthLabel, weekdayShort, dayMonthLabel } =
+        formatRibbonDayLabel(bucket.departureDate)
       const durationRangeLabel =
         bucket.minNights !== null && bucket.maxNights !== null
           ? bucket.minNights === bucket.maxNights
@@ -1870,7 +1819,7 @@ function areNumberArraysEqual(
   return true
 }
 
-function areBoardFiltersEqual(
+function areBoardFiltersEqualExceptPage(
   a: UmrahBoardFilterInput,
   b: UmrahBoardFilterInput
 ): boolean {
@@ -1883,7 +1832,6 @@ function areBoardFiltersEqual(
     a.hotelSearch === b.hotelSearch &&
     a.maxPricePkr === b.maxPricePkr &&
     a.sort === b.sort &&
-    a.page === b.page &&
     a.pageSize === b.pageSize &&
     areStringArraysEqual(a.departureCities, b.departureCities) &&
     areStringArraysEqual(a.makkahDistanceBands, b.makkahDistanceBands) &&
@@ -1897,6 +1845,33 @@ function areBoardFiltersEqual(
     areStringArraysEqual(a.departureTimes, b.departureTimes) &&
     areNumberArraysEqual(a.durations, b.durations)
   )
+}
+
+function areBoardFiltersEqual(
+  a: UmrahBoardFilterInput,
+  b: UmrahBoardFilterInput
+): boolean {
+  return a.page === b.page && areBoardFiltersEqualExceptPage(a, b)
+}
+
+function isUmrahBoardResultDto(val: unknown): val is UmrahBoardResultDto {
+  if (!val || typeof val !== "object") return false
+  const rec = val as Record<string, unknown>
+  return (
+    Array.isArray(rec.flights) &&
+    Array.isArray(rec.dateStrip) &&
+    typeof rec.totalFlights === "number" &&
+    typeof rec.totalAllFlights === "number"
+  )
+}
+
+function extractBoardResult(rawJson: unknown): UmrahBoardResultDto | null {
+  if (isUmrahBoardResultDto(rawJson)) return rawJson
+  if (rawJson && typeof rawJson === "object" && "board" in rawJson) {
+    const wrapped = (rawJson as { board?: unknown }).board
+    if (isUmrahBoardResultDto(wrapped)) return wrapped
+  }
+  return null
 }
 
 function filterAndSortBoardFlights(
@@ -1920,6 +1895,24 @@ function filterAndSortBoardFlights(
         )
       ),
       hasMore: initialBoard.hasMore,
+    }
+  }
+
+  if (
+    areBoardFiltersEqualExceptPage(activeFilters, initialFilters) &&
+    initialBoard.totalFlights > initialBoard.flights.length &&
+    activeFilters.page > 1
+  ) {
+    const pageSize = Math.max(1, activeFilters.pageSize || 20)
+    const totalPages = Math.max(
+      1,
+      Math.ceil(initialBoard.totalFlights / pageSize)
+    )
+    return {
+      flights: [],
+      totalFlights: initialBoard.totalFlights,
+      totalPages,
+      hasMore: activeFilters.page < totalPages,
     }
   }
 
@@ -1951,12 +1944,16 @@ function filterAndSortBoardFlights(
     ) {
       continue
     }
+    // satisfies AC-7: match YYYY-MM month windows and date ranges identically to server engine
     if (activeFilters.dateWindow) {
       const win = activeFilters.dateWindow.trim()
       const depDate = flight.outboundDate ?? ""
       const keyPipe = `${depDate}|${flight.returnDate ?? ""}`
       const keyColons = `${depDate}::${flight.returnDate ?? ""}`
+      const isMonthMatch =
+        /^\d{4}-\d{2}$/.test(win) && depDate.startsWith(`${win}-`)
       const dateMatch =
+        isMonthMatch ||
         depDate === win ||
         keyPipe === win ||
         keyColons === win ||
@@ -1965,15 +1962,15 @@ function filterAndSortBoardFlights(
     }
     if (
       activeFilters.departureDateFrom &&
-      flight.outboundDate &&
-      flight.outboundDate < activeFilters.departureDateFrom
+      (!flight.outboundDate ||
+        flight.outboundDate < activeFilters.departureDateFrom)
     ) {
       continue
     }
     if (
       activeFilters.departureDateTo &&
-      flight.outboundDate &&
-      flight.outboundDate > activeFilters.departureDateTo
+      (!flight.outboundDate ||
+        flight.outboundDate > activeFilters.departureDateTo)
     ) {
       continue
     }
@@ -2157,20 +2154,30 @@ function UmrahBoardUrlHydrator({
   const lastHandledExternalQsRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!searchParams) return
     const wasHydrated = didHydrateInitialRef.current
+    const windowQs =
+      !wasHydrated && typeof window !== "undefined"
+        ? window.location.search.replace(/^\?/, "")
+        : ""
+    const effectiveQs = serialized || windowQs
+
     if (
       wasHydrated &&
-      (serialized === lastSyncedQsRef.current ||
-        serialized === lastHandledExternalQsRef.current)
+      (effectiveQs === lastSyncedQsRef.current ||
+        effectiveQs === lastHandledExternalQsRef.current)
     ) {
       return
     }
     didHydrateInitialRef.current = true
-    lastHandledExternalQsRef.current = serialized
+    lastHandledExternalQsRef.current = effectiveQs
 
-    const rawRecord = searchParamsToRecord(searchParams)
-    if (!serialized || !hasAnyParamKey(rawRecord, BOARD_URL_PARAM_KEYS)) {
+    const effectiveParams = serialized
+      ? searchParams
+      : new URLSearchParams(effectiveQs)
+    const rawRecord = effectiveParams
+      ? searchParamsToRecord(effectiveParams)
+      : {}
+    if (!effectiveQs || !hasAnyParamKey(rawRecord, BOARD_URL_PARAM_KEYS)) {
       if (wasHydrated && lastSyncedQsRef.current) {
         onHydrate(baseFilters)
       }
@@ -2341,10 +2348,26 @@ export function UmrahFlightBoard({
 
   const deferredFilters = useDeferredValue(filters)
 
+  const isDesktopCalendar = useIsDesktopCalendar()
+  const todayPktIso = useMemo(() => getTodayPktIso(), [])
+  const todayPktDate = useMemo(() => getTodayPktDate(), [])
+
+  const [serverBoardState, setServerBoardState] = useState<{
+    requestKey: string
+    board: UmrahBoardResultDto
+  } | null>(null)
+  const [syncStatus, setSyncStatus] = useState<{
+    requestKey: string
+    state: "ready" | "error"
+  }>({ requestKey: "", state: "ready" })
+
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
   const dateStripRef = useRef<HTMLDivElement | null>(null)
   const [activeMonthKey, setActiveMonthKey] = useState<string | null>(null)
+  const [calendarMonth, setCalendarMonth] = useState<Date | undefined>(
+    undefined
+  )
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [stripScrollState, setStripScrollState] = useState({
     left: false,
@@ -2398,6 +2421,8 @@ export function UmrahFlightBoard({
   const handleHydrateFromUrl = useCallback(
     (hydrated: UmrahBoardFilterInput) => {
       setHotelInputState({ baseKey: baseRouteKey, value: hydrated.hotelSearch })
+      setActiveMonthKey(null)
+      setCalendarMonth(undefined)
       startTransition(() => {
         setFilterState({ baseKey: baseRouteKey, filters: hydrated })
       })
@@ -2439,11 +2464,141 @@ export function UmrahFlightBoard({
     []
   )
 
-  const displayedBoard = useMemo(
+  const needsFullInventorySync = useMemo(() => {
+    if (initialBoard.totalAllFlights <= initialBoard.flights.length) {
+      return false
+    }
+    return (
+      !areBoardFiltersEqual(deferredFilters, initialFilters) ||
+      deferredFilters.page > 1
+    )
+  }, [
+    initialBoard.totalAllFlights,
+    initialBoard.flights.length,
+    deferredFilters,
+    initialFilters,
+  ])
+
+  const activeApiQueryString = useMemo(() => {
+    const apiFilters: UmrahBoardFilterInput =
+      deferredFilters.pageSize > 50 || deferredFilters.pageSize < 1
+        ? {
+            ...deferredFilters,
+            pageSize: Math.min(50, Math.max(1, deferredFilters.pageSize)),
+          }
+        : deferredFilters
+    return serializeBoardFiltersToQueryString(apiFilters)
+  }, [deferredFilters])
+
+  const activeSyncKey = `${baseRouteKey}::${activeApiQueryString}`
+
+  // satisfies AC-7: fetch full paginated/filtered inventory on demand without extra SSR load calls
+  useEffect(() => {
+    if (!needsFullInventorySync) {
+      return
+    }
+    if (
+      serverBoardState?.requestKey === activeSyncKey ||
+      (syncStatus.requestKey === activeSyncKey &&
+        syncStatus.state === "error")
+    ) {
+      return
+    }
+
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      const apiUrl = activeApiQueryString
+        ? `/api/public/umrah-flights?${activeApiQueryString}`
+        : "/api/public/umrah-flights"
+
+      void fetch(apiUrl, {
+        method: "GET",
+        signal: controller.signal,
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`)
+          }
+          const json: unknown = await res.json()
+          const nextBoard = extractBoardResult(json)
+          if (!nextBoard) {
+            throw new Error("Invalid Umrah flight board payload")
+          }
+          if (!controller.signal.aborted) {
+            setServerBoardState({
+              requestKey: activeSyncKey,
+              board: nextBoard,
+            })
+            setSyncStatus({
+              requestKey: activeSyncKey,
+              state: "ready",
+            })
+          }
+        })
+        .catch((err: unknown) => {
+          if (
+            controller.signal.aborted ||
+            (err instanceof DOMException && err.name === "AbortError")
+          ) {
+            return
+          }
+          setSyncStatus({
+            requestKey: activeSyncKey,
+            state: "error",
+          })
+        })
+    }, 40)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [
+    needsFullInventorySync,
+    activeSyncKey,
+    activeApiQueryString,
+    serverBoardState?.requestKey,
+    syncStatus.requestKey,
+    syncStatus.state,
+  ])
+
+  const activeServerBoard =
+    needsFullInventorySync && serverBoardState?.requestKey === activeSyncKey
+      ? serverBoardState.board
+      : null
+
+  const syncError =
+    needsFullInventorySync &&
+    syncStatus.requestKey === activeSyncKey &&
+    syncStatus.state === "error"
+
+  const isSyncPending =
+    needsFullInventorySync && activeServerBoard === null && !syncError
+
+  const optimisticBoard = useMemo(
     () =>
       filterAndSortBoardFlights(initialBoard, initialFilters, deferredFilters),
     [initialBoard, initialFilters, deferredFilters]
   )
+
+  const displayedBoard = useMemo(() => {
+    if (activeServerBoard) {
+      const pageSize = Math.max(1, activeServerBoard.pageSize || 20)
+      return {
+        flights: activeServerBoard.flights,
+        totalFlights: activeServerBoard.totalFlights,
+        totalPages: Math.max(
+          1,
+          Math.ceil(activeServerBoard.totalFlights / pageSize)
+        ),
+        hasMore: activeServerBoard.hasMore,
+      }
+    }
+    return optimisticBoard
+  }, [activeServerBoard, optimisticBoard])
+
+  const activeTotalAllFlights =
+    activeServerBoard?.totalAllFlights ?? initialBoard.totalAllFlights
 
   const makkahHotelFacetItems = useMemo(
     () =>
@@ -2469,6 +2624,18 @@ export function UmrahFlightBoard({
       count += filters.departureCities.length
     }
     if (filters.dateWindow) count += 1
+    if (
+      filters.departureDateFrom &&
+      filters.departureDateFrom !== initialFilters.departureDateFrom
+    ) {
+      count += 1
+    }
+    if (
+      filters.departureDateTo &&
+      filters.departureDateTo !== initialFilters.departureDateTo
+    ) {
+      count += 1
+    }
     if (filters.roomType !== "any") count += 1
     if (filters.hotelSearch.trim()) count += 1
     if (filters.maxPricePkr && filters.maxPricePkr > 0) count += 1
@@ -2486,10 +2653,141 @@ export function UmrahFlightBoard({
     }
     if (filters.packageMode !== "all") count += 1
     return count
-  }, [filters, initialFilters.durations, lockedGatewayCode])
+  }, [
+    filters,
+    initialFilters.departureDateFrom,
+    initialFilters.departureDateTo,
+    initialFilters.durations,
+    lockedGatewayCode,
+  ])
+
+  const activeDateStripSource =
+    activeServerBoard && activeServerBoard.dateStrip.length > 0
+      ? activeServerBoard.dateStrip
+      : initialBoard.dateStrip
+
+  const groupedDateStrip = useMemo(
+    () => groupDateStripByDeparture(activeDateStripSource),
+    [activeDateStripSource]
+  )
+
+  const nextAvailableIso = useMemo(
+    () =>
+      groupedDateStrip.find((item) => item.departureDate >= todayPktIso)
+        ?.departureDate ?? null,
+    [groupedDateStrip, todayPktIso]
+  )
+
+  const dayMeta = useMemo<Readonly<Record<string, CalendarDayMeta>>>(() => {
+    let minPkr = Number.POSITIVE_INFINITY
+    for (const item of groupedDateStrip) {
+      if (
+        item.lowestPkr !== null &&
+        item.lowestPkr > 0 &&
+        item.lowestPkr < minPkr
+      ) {
+        minPkr = item.lowestPkr
+      }
+    }
+    const hasLowest = Number.isFinite(minPkr)
+    const map: Record<string, CalendarDayMeta> = {}
+    for (const item of groupedDateStrip) {
+      const hasFare = item.lowestPkr !== null && item.lowestPkr > 0
+      const compactFare = hasFare ? formatCompactPkrFare(item.lowestPkr!) : ""
+      const isLowest = Boolean(hasFare && hasLowest && item.lowestPkr === minPkr)
+      const countLabel = `${item.flightCount} ${item.flightCount === 1 ? "departure" : "departures"}`
+      const ariaHint = hasFare
+        ? `${isLowest ? "lowest fare " : ""}from ${formatPkr(item.lowestPkr!)}, ${countLabel}`
+        : countLabel
+      map[item.departureDate] = {
+        ...(compactFare ? { label: compactFare } : { dot: true }),
+        count: item.flightCount,
+        isLowest,
+        ariaHint,
+      }
+    }
+    return map
+  }, [groupedDateStrip])
+
+  const availableDateSet = useMemo(
+    () => new Set(groupedDateStrip.map((d) => d.departureDate)),
+    [groupedDateStrip]
+  )
+
+  const ribbonMonths = useMemo(() => {
+    const months = new Map<
+      string,
+      { key: string; label: string; dateCount: number; flightCount: number }
+    >()
+    for (const item of groupedDateStrip) {
+      const existing = months.get(item.monthKey)
+      if (existing) {
+        existing.dateCount += 1
+        existing.flightCount += item.flightCount
+      } else {
+        months.set(item.monthKey, {
+          key: item.monthKey,
+          label: item.monthLabel,
+          dateCount: 1,
+          flightCount: item.flightCount,
+        })
+      }
+    }
+    return Array.from(months.values())
+  }, [groupedDateStrip])
+
+  const urlMonthWindow = useMemo(() => {
+    const win = filters.dateWindow?.trim() ?? ""
+    return /^\d{4}-\d{2}$/.test(win) ? win : null
+  }, [filters.dateWindow])
+
+  const effectiveMonthKey = useMemo(() => {
+    const candidate = activeMonthKey ?? urlMonthWindow
+    if (!candidate) return null
+    return ribbonMonths.some((m) => m.key === candidate) ? candidate : null
+  }, [activeMonthKey, ribbonMonths, urlMonthWindow])
+
+  const visibleDateBuckets = useMemo(
+    () =>
+      effectiveMonthKey
+        ? groupedDateStrip.filter((d) => d.monthKey === effectiveMonthKey)
+        : groupedDateStrip,
+    [groupedDateStrip, effectiveMonthKey]
+  )
+
+  const selectedDepartureDate = useMemo(() => {
+    const win = filters.dateWindow?.trim()
+    if (!win) return null
+    if (/^\d{4}-\d{2}-\d{2}$/.test(win)) return win
+    const matched = groupedDateStrip.find((bucket) =>
+      bucket.windowKeys.includes(win)
+    )
+    if (matched) return matched.departureDate
+    const prefixMatch = /^(\d{4}-\d{2}-\d{2})(?:::|\|)/.exec(win)
+    return prefixMatch ? prefixMatch[1] : null
+  }, [filters.dateWindow, groupedDateStrip])
+
+  const defaultCalendarMonth = useMemo(() => {
+    const anchorIso =
+      selectedDepartureDate ??
+      (effectiveMonthKey ? `${effectiveMonthKey}-01` : null) ??
+      nextAvailableIso ??
+      groupedDateStrip[0]?.departureDate ??
+      todayPktIso
+    return parseIsoCalendarDate(anchorIso) ?? todayPktDate
+  }, [
+    selectedDepartureDate,
+    effectiveMonthKey,
+    nextAvailableIso,
+    groupedDateStrip,
+    todayPktIso,
+    todayPktDate,
+  ])
 
   const clearAllFilters = () => {
     setHotelSearchInput("")
+    setActiveMonthKey(null)
+    setCalendarMonth(undefined)
     pushFilterUpdate({
       departureCities: lockedGatewayCode ? [lockedGatewayCode] : [],
       dateWindow: null,
@@ -2529,73 +2827,6 @@ export function UmrahFlightBoard({
     []
   )
 
-  const groupedDateStrip = useMemo(
-    () => groupDateStripByDeparture(initialBoard.dateStrip),
-    [initialBoard.dateStrip]
-  )
-
-  const availableDateSet = useMemo(
-    () => new Set(groupedDateStrip.map((d) => d.departureDate)),
-    [groupedDateStrip]
-  )
-
-  const ribbonMonths = useMemo(() => {
-    const months = new Map<
-      string,
-      { key: string; label: string; dateCount: number; flightCount: number }
-    >()
-    for (const item of groupedDateStrip) {
-      const existing = months.get(item.monthKey)
-      if (existing) {
-        existing.dateCount += 1
-        existing.flightCount += item.flightCount
-      } else {
-        months.set(item.monthKey, {
-          key: item.monthKey,
-          label: item.monthLabel,
-          dateCount: 1,
-          flightCount: item.flightCount,
-        })
-      }
-    }
-    return Array.from(months.values())
-  }, [groupedDateStrip])
-
-  const effectiveMonthKey =
-    activeMonthKey && ribbonMonths.some((m) => m.key === activeMonthKey)
-      ? activeMonthKey
-      : null
-
-  const visibleDateBuckets = useMemo(
-    () =>
-      effectiveMonthKey
-        ? groupedDateStrip.filter((d) => d.monthKey === effectiveMonthKey)
-        : groupedDateStrip,
-    [groupedDateStrip, effectiveMonthKey]
-  )
-
-  const selectedDepartureDate = useMemo(() => {
-    const win = filters.dateWindow?.trim()
-    if (!win) return null
-    if (/^\d{4}-\d{2}-\d{2}$/.test(win)) return win
-    const matched = groupedDateStrip.find((bucket) =>
-      bucket.windowKeys.includes(win)
-    )
-    if (matched) return matched.departureDate
-    const prefixMatch = /^(\d{4}-\d{2}-\d{2})(?:::|\|)/.exec(win)
-    return prefixMatch ? prefixMatch[1] : null
-  }, [filters.dateWindow, groupedDateStrip])
-
-  const selectedBucket = useMemo(
-    () =>
-      selectedDepartureDate
-        ? (groupedDateStrip.find(
-            (d) => d.departureDate === selectedDepartureDate
-          ) ?? null)
-        : null,
-    [groupedDateStrip, selectedDepartureDate]
-  )
-
   const cheapestTierMaxPkr = useMemo(() => {
     const prices: number[] = []
     for (const item of visibleDateBuckets) {
@@ -2609,11 +2840,6 @@ export function UmrahFlightBoard({
     if (max <= min) return null
     return min * 1.05
   }, [visibleDateBuckets])
-
-  const [calendarMonth, setCalendarMonth] = useState<Date | undefined>(() => {
-    const first = groupedDateStrip[0]?.departureDate
-    return first ? parseIsoCalendarDate(first) : undefined
-  })
 
   const updateStripScrollState = useCallback(() => {
     const el = dateStripRef.current
@@ -3252,18 +3478,21 @@ export function UmrahFlightBoard({
             className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
           >
             <span className="text-sm font-bold text-foreground tabular-nums">
-              Showing {displayedBoard.totalFlights} of{" "}
-              {initialBoard.totalAllFlights}
+              Showing {displayedBoard.totalFlights} of {activeTotalAllFlights}
             </span>
             <span>confirmed departures</span>
             <span className="hidden sm:inline">
               with transparent PKR pricing
             </span>
-            {isPending ? (
+            {isPending || isSyncPending ? (
               <Spinner
                 className="ml-1 size-3.5 text-primary motion-reduce:animate-none"
                 aria-label="Updating flight board"
               />
+            ) : syncError ? (
+              <span className="text-xs text-muted-foreground">
+                (showing loaded departures)
+              </span>
             ) : null}
           </div>
         </div>
@@ -3365,76 +3594,113 @@ export function UmrahFlightBoard({
         >
           {/* Top Mini-Header: Month Quick-Jump Pills + Calendar Date Picker */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-secondary/35 px-3 py-2.5 sm:px-4">
-            <div
-              role="group"
-              aria-label="Jump to departure month"
-              className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
-            >
-              <button
-                type="button"
-                aria-pressed={effectiveMonthKey === null}
-                onClick={() => {
-                  setActiveMonthKey(null)
-                  dateStripRef.current?.scrollTo({
-                    left: 0,
-                    behavior: "smooth",
-                  })
-                }}
-                className={cn(
-                  "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
-                  effectiveMonthKey === null
-                    ? "bg-primary text-primary-foreground shadow-2xs"
-                    : "bg-secondary/70 text-foreground hover:bg-secondary"
-                )}
+            <div className="relative min-w-0 flex-1">
+              <div
+                role="group"
+                aria-label="Jump to departure month"
+                className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pr-7 [&::-webkit-scrollbar]:hidden"
               >
-                <span>All Months</span>
-                <span className="text-xs tabular-nums opacity-80">
-                  ({groupedDateStrip.length})
-                </span>
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={effectiveMonthKey === null}
+                  onClick={() => {
+                    setActiveMonthKey(null)
+                    const resetMonthDate = parseIsoCalendarDate(
+                      nextAvailableIso ??
+                        groupedDateStrip[0]?.departureDate ??
+                        todayPktIso
+                    )
+                    if (resetMonthDate) {
+                      setCalendarMonth(resetMonthDate)
+                    }
+                    if (urlMonthWindow) {
+                      updateFilters((prev) => ({ ...prev, dateWindow: null }))
+                    }
+                    dateStripRef.current?.scrollTo({
+                      left: 0,
+                      behavior: "smooth",
+                    })
+                  }}
+                  className={cn(
+                    "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                    effectiveMonthKey === null
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "bg-secondary/70 text-foreground hover:bg-secondary"
+                  )}
+                >
+                  <span>All Months</span>
+                  <span className="text-xs tabular-nums opacity-80">
+                    ({groupedDateStrip.length})
+                  </span>
+                </button>
 
-              {ribbonMonths.map((month) => {
-                const isMonthActive = effectiveMonthKey === month.key
-                return (
-                  <button
-                    key={month.key}
-                    type="button"
-                    aria-pressed={isMonthActive}
-                    onClick={() => {
-                      setActiveMonthKey(month.key)
-                      dateStripRef.current?.scrollTo({
-                        left: 0,
-                        behavior: "smooth",
-                      })
-                    }}
-                    className={cn(
-                      "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
-                      isMonthActive
-                        ? "bg-primary text-primary-foreground shadow-2xs"
-                        : "bg-secondary/70 text-foreground hover:bg-secondary"
-                    )}
-                  >
-                    <span>{month.label}</span>
-                    <span className="text-xs tabular-nums opacity-80">
-                      ({month.dateCount})
-                    </span>
-                  </button>
-                )
-              })}
+                {ribbonMonths.map((month) => {
+                  const isMonthActive = effectiveMonthKey === month.key
+                  return (
+                    <button
+                      key={month.key}
+                      type="button"
+                      aria-pressed={isMonthActive}
+                      onClick={() => {
+                        setActiveMonthKey(month.key)
+                        const firstInMonth = groupedDateStrip.find(
+                          (d) => d.monthKey === month.key
+                        )
+                        const nextCalMonth = parseIsoCalendarDate(
+                          firstInMonth?.departureDate ?? `${month.key}-01`
+                        )
+                        if (nextCalMonth) {
+                          setCalendarMonth(nextCalMonth)
+                        }
+                        if (urlMonthWindow && urlMonthWindow !== month.key) {
+                          updateFilters((prev) => ({
+                            ...prev,
+                            dateWindow: month.key,
+                          }))
+                        }
+                        dateStripRef.current?.scrollTo({
+                          left: 0,
+                          behavior: "smooth",
+                        })
+                      }}
+                      className={cn(
+                        "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none",
+                        isMonthActive
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "bg-secondary/70 text-foreground hover:bg-secondary"
+                      )}
+                    >
+                      <span>{month.label}</span>
+                      <span className="text-xs tabular-nums opacity-80">
+                        ({month.dateCount})
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-card via-card/85 to-transparent"
+              />
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1 border-l border-border/75 pl-2.5">
               <Popover
                 open={datePickerOpen}
                 onOpenChange={(nextOpen) => {
                   if (nextOpen) {
                     const targetIso =
                       selectedDepartureDate ??
-                      visibleDateBuckets[0]?.departureDate ??
+                      (effectiveMonthKey
+                        ? (visibleDateBuckets[0]?.departureDate ??
+                          `${effectiveMonthKey}-01`)
+                        : null) ??
+                      nextAvailableIso ??
                       groupedDateStrip[0]?.departureDate
-                    if (targetIso) {
-                      setCalendarMonth(parseIsoCalendarDate(targetIso))
-                    }
+                    const parsedTarget = targetIso
+                      ? parseIsoCalendarDate(targetIso)
+                      : undefined
+                    setCalendarMonth(parsedTarget ?? defaultCalendarMonth)
                   }
                   setDatePickerOpen(nextOpen)
                 }}
@@ -3447,7 +3713,7 @@ export function UmrahFlightBoard({
                       size="sm"
                       aria-label={
                         selectedDepartureDate
-                          ? `Selected departure date ${selectedBucket?.dayMonthLabel ?? selectedDepartureDate}`
+                          ? `Selected departure date ${formatDisplayDate(selectedDepartureDate, selectedDepartureDate)}`
                           : "Pick departure date from calendar"
                       }
                       className={cn(
@@ -3459,32 +3725,42 @@ export function UmrahFlightBoard({
                     />
                   }
                 >
-                  <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+                  <CalendarDays data-icon="inline-start" aria-hidden="true" />
                   <span className="tabular-nums">
-                    {selectedBucket
-                      ? selectedBucket.dayMonthLabel
-                      : selectedDepartureDate
-                        ? formatShortFlightDate(selectedDepartureDate)
-                        : "Pick Date"}
+                    {selectedDepartureDate
+                      ? formatDisplayDate(selectedDepartureDate, "Pick Date")
+                      : "Pick Date"}
                   </span>
                 </PopoverTrigger>
                 <PopoverContent
                   side="bottom"
                   align="end"
-                  className="w-auto p-0"
+                  className="w-auto rounded-2xl bg-popover p-0 shadow-xl"
                 >
                   <Calendar
                     mode="single"
-                    month={calendarMonth}
+                    density="fares"
+                    dayMeta={dayMeta}
+                    numberOfMonths={isDesktopCalendar ? 2 : 1}
+                    today={todayPktDate}
+                    defaultMonth={defaultCalendarMonth}
+                    month={calendarMonth ?? defaultCalendarMonth}
                     onMonthChange={setCalendarMonth}
                     selected={
                       selectedDepartureDate
                         ? parseIsoCalendarDate(selectedDepartureDate)
                         : undefined
                     }
-                    disabled={(date) =>
-                      !availableDateSet.has(toLocalIsoDate(date))
-                    }
+                    disabled={(date) => {
+                      const iso = toIsoCalendarDate(date)
+                      if (!iso || iso < todayPktIso) return true
+                      const meta = dayMeta[iso]
+                      return (
+                        !availableDateSet.has(iso) ||
+                        !meta ||
+                        (meta.count ?? 0) <= 0
+                      )
+                    }}
                     onSelect={(day) => {
                       if (!day) {
                         updateFilters((prev) => ({
@@ -3494,8 +3770,14 @@ export function UmrahFlightBoard({
                         setDatePickerOpen(false)
                         return
                       }
-                      const iso = toLocalIsoDate(day)
-                      if (!availableDateSet.has(iso)) return
+                      const iso = toIsoCalendarDate(day)
+                      if (
+                        !iso ||
+                        iso < todayPktIso ||
+                        !availableDateSet.has(iso)
+                      ) {
+                        return
+                      }
                       const pickedMonth = iso.slice(0, 7)
                       if (
                         effectiveMonthKey !== null &&
@@ -3507,26 +3789,31 @@ export function UmrahFlightBoard({
                       setDatePickerOpen(false)
                       scrollDateCardIntoView(iso)
                     }}
+                    footer={
+                      nextAvailableIso || selectedDepartureDate ? (
+                        <CalendarFooterBar
+                          nextAvailableIso={nextAvailableIso}
+                          onJumpToNextAvailable={(iso) => {
+                            const target = parseIsoCalendarDate(iso)
+                            if (target) {
+                              setCalendarMonth(target)
+                            }
+                          }}
+                          clearable
+                          hasValue={Boolean(selectedDepartureDate)}
+                          clearLabel="Clear"
+                          onClear={() => {
+                            updateFilters((prev) => ({
+                              ...prev,
+                              dateWindow: null,
+                            }))
+                            setDatePickerOpen(false)
+                          }}
+                          className="border-t-0 p-0"
+                        />
+                      ) : undefined
+                    }
                   />
-                  {selectedDepartureDate ? (
-                    <div className="border-t border-border p-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          updateFilters((prev) => ({
-                            ...prev,
-                            dateWindow: null,
-                          }))
-                          setDatePickerOpen(false)
-                        }}
-                        className="w-full text-xs font-semibold text-primary"
-                      >
-                        Show all dates
-                      </Button>
-                    </div>
-                  ) : null}
                 </PopoverContent>
               </Popover>
 
@@ -3546,175 +3833,177 @@ export function UmrahFlightBoard({
           </div>
 
           {/* Scrollbar-Free Fare Cards Track */}
-          <div className="relative">
+          <div className="flex items-center gap-1.5 px-2.5 py-2.5 sm:px-3">
             {stripScrollState.left ? (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-card via-card/85 to-transparent"
-                />
-                <button
-                  type="button"
-                  aria-label="Scroll dates left"
-                  onClick={() => scrollDateStrip(-1)}
-                  className="absolute top-1/2 left-2 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                >
-                  <ChevronLeft className="size-4" aria-hidden="true" />
-                </button>
-              </>
-            ) : null}
-
-            <div
-              ref={dateStripRef}
-              onScroll={updateStripScrollState}
-              className="flex [scrollbar-width:none] items-stretch gap-2 overflow-x-auto scroll-smooth px-3 py-3 [&::-webkit-scrollbar]:hidden"
-            >
               <button
                 type="button"
-                aria-pressed={filters.dateWindow === null}
-                onClick={() =>
-                  updateFilters((prev) => ({ ...prev, dateWindow: null }))
-                }
-                className={cn(
-                  "flex min-w-[112px] shrink-0 flex-col justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
-                  filters.dateWindow === null
-                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                    : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50"
-                )}
+                aria-label="Scroll dates left"
+                onClick={() => scrollDateStrip(-1)}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
               >
-                <span className="text-xs font-bold whitespace-nowrap">
-                  All dates
-                </span>
-                <span
-                  className={cn(
-                    "text-xs font-bold whitespace-nowrap tabular-nums",
-                    filters.dateWindow === null
-                      ? "text-primary-foreground"
-                      : "text-primary"
-                  )}
-                >
-                  {initialBoard.totalAllFlights}{" "}
-                  {initialBoard.totalAllFlights === 1
-                    ? "departure"
-                    : "departures"}
-                </span>
-                <span
-                  className={cn(
-                    "text-xs whitespace-nowrap tabular-nums",
-                    filters.dateWindow === null
-                      ? "text-primary-foreground/80"
-                      : "text-muted-foreground"
-                  )}
-                >
-                  {groupedDateStrip.length} dates
-                </span>
+                <ChevronLeft className="size-4" aria-hidden="true" />
               </button>
+            ) : null}
 
-              {visibleDateBuckets.map((item) => {
-                const active = selectedDepartureDate === item.departureDate
-                const isBestFare =
-                  cheapestTierMaxPkr !== null &&
-                  item.lowestPkr !== null &&
-                  item.lowestPkr > 0 &&
-                  item.lowestPkr <= cheapestTierMaxPkr
+            <div className="relative min-w-0 flex-1">
+              {stripScrollState.left ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-card via-card/75 to-transparent"
+                />
+              ) : null}
 
-                return (
-                  <button
-                    key={item.departureDate}
-                    type="button"
-                    data-date-card={item.departureDate}
-                    aria-pressed={active}
-                    onClick={() =>
-                      updateFilters((prev) => ({
-                        ...prev,
-                        dateWindow: active ? null : item.departureDate,
-                      }))
-                    }
+              <div
+                ref={dateStripRef}
+                onScroll={updateStripScrollState}
+                className="flex min-w-0 flex-1 snap-x snap-mandatory [scrollbar-width:none] items-stretch gap-2 overflow-x-auto scroll-smooth py-0.5 [&::-webkit-scrollbar]:hidden"
+              >
+                <button
+                  type="button"
+                  aria-pressed={filters.dateWindow === null}
+                  onClick={() =>
+                    updateFilters((prev) => ({ ...prev, dateWindow: null }))
+                  }
+                  className={cn(
+                    "flex min-w-[112px] shrink-0 snap-start flex-col justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                    filters.dateWindow === null
+                      ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                      : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50"
+                  )}
+                >
+                  <span className="text-xs font-bold whitespace-nowrap">
+                    All dates
+                  </span>
+                  <span
                     className={cn(
-                      "flex min-w-[132px] shrink-0 flex-col justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
-                      active
-                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                        : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50"
+                      "text-xs font-bold whitespace-nowrap tabular-nums",
+                      filters.dateWindow === null
+                        ? "text-primary-foreground"
+                        : "text-primary"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold whitespace-nowrap">
-                        {item.weekdayShort}, {item.dayMonthLabel}
-                      </span>
-                      {item.durationRangeLabel ? (
-                        <span
-                          className={cn(
-                            "text-xs font-medium whitespace-nowrap tabular-nums",
-                            active
-                              ? "text-primary-foreground/80"
-                              : "text-muted-foreground"
-                          )}
-                        >
-                          {item.durationRangeLabel}
-                        </span>
-                      ) : null}
-                    </div>
+                    {activeTotalAllFlights}{" "}
+                    {activeTotalAllFlights === 1 ? "departure" : "departures"}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-xs whitespace-nowrap tabular-nums",
+                      filters.dateWindow === null
+                        ? "text-primary-foreground/80"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {groupedDateStrip.length} dates
+                  </span>
+                </button>
 
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span
-                        className={cn(
-                          "text-xs font-bold whitespace-nowrap tabular-nums",
-                          active
-                            ? "text-primary-foreground"
-                            : isBestFare
-                              ? "text-status-success"
-                              : "text-foreground"
-                        )}
-                      >
-                        {item.lowestPkr !== null
-                          ? formatPkr(item.lowestPkr)
-                          : "Check rates"}
-                      </span>
-                      {isBestFare ? (
-                        <span
-                          className={cn(
-                            "rounded px-1 py-0.5 text-xs leading-none font-semibold whitespace-nowrap",
-                            active
-                              ? "bg-gold/20 text-gold"
-                              : "bg-status-success-bg text-status-success"
-                          )}
-                        >
-                          Best
-                        </span>
-                      ) : null}
-                    </div>
+                {visibleDateBuckets.map((item) => {
+                  const active = selectedDepartureDate === item.departureDate
+                  const isBestFare =
+                    cheapestTierMaxPkr !== null &&
+                    item.lowestPkr !== null &&
+                    item.lowestPkr > 0 &&
+                    item.lowestPkr <= cheapestTierMaxPkr
 
-                    <span
+                  return (
+                    <button
+                      key={item.departureDate}
+                      type="button"
+                      data-date-card={item.departureDate}
+                      aria-pressed={active}
+                      onClick={() =>
+                        updateFilters((prev) => ({
+                          ...prev,
+                          dateWindow: active ? null : item.departureDate,
+                        }))
+                      }
                       className={cn(
-                        "text-xs whitespace-nowrap tabular-nums",
+                        "flex min-w-[132px] shrink-0 snap-start flex-col justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
                         active
-                          ? "text-primary-foreground/80"
-                          : "text-muted-foreground"
+                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                          : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50"
                       )}
                     >
-                      {item.flightCount}{" "}
-                      {item.flightCount === 1 ? "departure" : "departures"}
-                    </span>
-                  </button>
-                )
-              })}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold whitespace-nowrap tabular-nums">
+                          {item.weekdayShort}, {item.dayMonthLabel}
+                        </span>
+                        {item.durationRangeLabel ? (
+                          <span
+                            className={cn(
+                              "text-xs font-medium whitespace-nowrap tabular-nums",
+                              active
+                                ? "text-primary-foreground/80"
+                                : "text-muted-foreground"
+                            )}
+                          >
+                            {item.durationRangeLabel}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className={cn(
+                            "text-xs font-bold whitespace-nowrap tabular-nums",
+                            active
+                              ? "text-primary-foreground"
+                              : isBestFare
+                                ? "text-status-success"
+                                : "text-foreground"
+                          )}
+                        >
+                          {item.lowestPkr !== null
+                            ? formatPkr(item.lowestPkr)
+                            : "Check rates"}
+                        </span>
+                        {isBestFare ? (
+                          <span
+                            className={cn(
+                              "rounded px-1 py-0.5 text-xs leading-none font-semibold whitespace-nowrap",
+                              active
+                                ? "bg-gold/20 text-gold"
+                                : "bg-status-success-bg text-status-success"
+                            )}
+                          >
+                            Best
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <span
+                        className={cn(
+                          "text-xs whitespace-nowrap tabular-nums",
+                          active
+                            ? "text-primary-foreground/80"
+                            : "text-muted-foreground"
+                        )}
+                      >
+                        {item.flightCount}{" "}
+                        {item.flightCount === 1 ? "departure" : "departures"}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {stripScrollState.right ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-card via-card/75 to-transparent"
+                />
+              ) : null}
             </div>
 
             {stripScrollState.right ? (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-card via-card/85 to-transparent"
-                />
-                <button
-                  type="button"
-                  aria-label="Scroll dates right"
-                  onClick={() => scrollDateStrip(1)}
-                  className="absolute top-1/2 right-2 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                >
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </button>
-              </>
+              <button
+                type="button"
+                aria-label="Scroll dates right"
+                onClick={() => scrollDateStrip(1)}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+              >
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
             ) : null}
           </div>
         </section>
@@ -3752,7 +4041,36 @@ export function UmrahFlightBoard({
 
         {/* Flight Group Cards Column */}
         <div className="flex min-w-0 flex-1 flex-col gap-3.5">
-          {displayedBoard.flights.length === 0 ? (
+          {displayedBoard.flights.length === 0 && isSyncPending ? (
+            <div
+              aria-busy="true"
+              aria-label="Loading matching Umrah departures"
+              className="flex flex-col gap-3.5"
+            >
+              {Array.from({ length: 3 }, (_, idx) => (
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs lg:grid-cols-12"
+                >
+                  <div className="flex items-center gap-3 lg:col-span-3">
+                    <Skeleton className="h-10 w-16 rounded-xl" />
+                    <div className="flex flex-col gap-1.5">
+                      <Skeleton className="h-4 w-28" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2 lg:col-span-6">
+                    <Skeleton className="h-5 w-full" />
+                    <Skeleton className="h-4 w-3/4" />
+                  </div>
+                  <div className="flex flex-col items-end gap-2 lg:col-span-3">
+                    <Skeleton className="h-6 w-28" />
+                    <Skeleton className="h-10 w-36 rounded-xl" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : displayedBoard.flights.length === 0 ? (
             <Empty className="border bg-card p-7 shadow-2xs sm:p-9">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -3970,7 +4288,10 @@ export function UmrahFlightBoard({
                                 )
                               </span>
                               <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                {formatShortFlightDate(flight.outboundDate)}
+                                {formatDisplayDate(
+                                  flight.outboundDate,
+                                  "Flexible"
+                                )}
                               </span>
                             </div>
 
@@ -4018,7 +4339,10 @@ export function UmrahFlightBoard({
                                 {formatAirportLabel(flight.arrivalAirportCode)}
                               </span>
                               <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                {formatShortFlightDate(flight.outboundDate)}
+                                {formatDisplayDate(
+                                  flight.outboundDate,
+                                  "Flexible"
+                                )}
                               </span>
                             </div>
                           </div>
@@ -4043,7 +4367,10 @@ export function UmrahFlightBoard({
                                   )}
                                 </span>
                                 <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                  {formatShortFlightDate(flight.returnDate)}
+                                  {formatDisplayDate(
+                                    flight.returnDate,
+                                    "Flexible"
+                                  )}
                                 </span>
                               </div>
 
@@ -4084,7 +4411,10 @@ export function UmrahFlightBoard({
                                   )
                                 </span>
                                 <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                  {formatShortFlightDate(flight.returnDate)}
+                                  {formatDisplayDate(
+                                    flight.returnDate,
+                                    "Flexible"
+                                  )}
                                 </span>
                               </div>
                             </div>
@@ -4868,7 +5198,7 @@ export function UmrahFlightOptionsMatrix({
             >
               {activeFlight.batchCode ?? activeFlight.gatewayCode}
               {activeFlight.outboundDate
-                ? ` (${formatShortFlightDate(activeFlight.outboundDate)})`
+                ? ` (${formatDisplayDate(activeFlight.outboundDate)})`
                 : ""}
             </Badge>
           ) : null}

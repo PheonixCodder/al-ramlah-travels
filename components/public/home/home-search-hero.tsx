@@ -12,7 +12,6 @@ import {
 import Link from "next/link"
 import NextImage, { type ImageProps } from "next/image"
 import { useRouter } from "next/navigation"
-import { format } from "date-fns"
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -41,11 +40,10 @@ import {
   useGSAP,
 } from "@/components/motion"
 import type { PublicHeroSlide } from "@/components/public/hero-slider"
-import { getTodayPktIso } from "@/components/public/public-utils"
 import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
-import { Calendar } from "@/components/ui/calendar"
+import { Calendar, useIsDesktopCalendar } from "@/components/ui/calendar"
 import {
   Popover,
   PopoverContent,
@@ -60,7 +58,18 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { CalendarFooterBar } from "@/components/ui/themed-date-picker"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  addDaysIso,
+  diffDaysIso,
+  formatDisplayDate,
+  formatMonthYearLabel,
+  getRollingPktMonthOptions,
+  getTodayPktDate,
+  parseIsoCalendarDate,
+  toIsoCalendarDate,
+} from "@/lib/domain/date-formatters"
 import { cn } from "@/lib/utils"
 
 const Image = (
@@ -446,16 +455,6 @@ function useSafeAppRouter() {
   }
 }
 
-function parseIsoCalendarDate(isoDate: string): Date | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return undefined
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  if (!year || !month || !day) return undefined
-  return new Date(year, month - 1, day)
-}
-
 function formatPassengerSummary(
   adults: number,
   children: number,
@@ -679,7 +678,6 @@ function DockAirportPicker({
         side="bottom"
         align="start"
         sideOffset={10}
-        collisionAvoidance={{ side: "none" }}
         className="w-[320px] rounded-2xl bg-popover p-2.5 shadow-2xl sm:w-[360px]"
       >
         <div className="flex items-center gap-2 rounded-xl border border-border bg-surface/70 px-3 py-2 focus-within:border-primary focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/15">
@@ -852,7 +850,6 @@ function TravellersPopover({
         side="bottom"
         align="start"
         sideOffset={10}
-        collisionAvoidance={{ side: "none" }}
         className="w-72 rounded-2xl bg-popover p-4 shadow-2xl"
       >
         <div className="flex flex-col gap-3.5">
@@ -1321,11 +1318,9 @@ export function HomeSearchHero({
     }
   }, [navigateTo])
 
-  const todayPkt = useMemo(() => getTodayPktIso(), [])
-  const minCalendarDate = useMemo(
-    () => parseIsoCalendarDate(todayPkt),
-    [todayPkt]
-  )
+  const minCalendarDate = useMemo(() => getTodayPktDate(), [])
+  const isDesktopCalendar = useIsDesktopCalendar()
+  const rollingMonthOptions = useMemo(() => getRollingPktMonthOptions(6), [])
 
   const [activeTab, setActiveTab] = useState<HeroSearchTab>("packages")
   const [hoveredDockCell, setHoveredDockCell] = useState<string | null>(null)
@@ -1336,6 +1331,10 @@ export function HomeSearchHero({
   // Tab 1: Umrah Packages
   const [umrahCity, setUmrahCity] = useState<string>("ALL")
   const [umrahOriginOpen, setUmrahOriginOpen] = useState(false)
+  const [umrahDeparture, setUmrahDeparture] = useState<string>("")
+  const [umrahDepartureOpen, setUmrahDepartureOpen] = useState(false)
+  const [umrahCalendarMonth, setUmrahCalendarMonth] =
+    useState<Date>(minCalendarDate)
   const [umrahDuration, setUmrahDuration] = useState<string>("__any__")
   const [umrahDurationOpen, setUmrahDurationOpen] = useState(false)
   const [umrahMode, setUmrahMode] = useState<UmrahFlightMode>("all")
@@ -1351,6 +1350,8 @@ export function HomeSearchHero({
   const [ticketDestOpen, setTicketDestOpen] = useState(false)
   const [ticketDate, setTicketDate] = useState<string>("")
   const [ticketDatePopoverOpen, setTicketDatePopoverOpen] = useState(false)
+  const [ticketCalendarMonth, setTicketCalendarMonth] =
+    useState<Date>(minCalendarDate)
   const [ticketAdults, setTicketAdults] = useState(1)
   const [ticketChildren, setTicketChildren] = useState(0)
   const [ticketInfants, setTicketInfants] = useState(0)
@@ -1361,12 +1362,29 @@ export function HomeSearchHero({
   const [customGatewayOpen, setCustomGatewayOpen] = useState(false)
   const [customArrivalDate, setCustomArrivalDate] = useState<string>("")
   const [customDatePopoverOpen, setCustomDatePopoverOpen] = useState(false)
+  const [customCalendarMonth, setCustomCalendarMonth] =
+    useState<Date>(minCalendarDate)
   const [customNights, setCustomNights] = useState<string>("14")
   const [customNightsOpen, setCustomNightsOpen] = useState(false)
   const [customAdults, setCustomAdults] = useState(2)
   const [customChildren, setCustomChildren] = useState(0)
   const [customInfants, setCustomInfants] = useState(0)
   const [customPaxPopoverOpen, setCustomPaxPopoverOpen] = useState(false)
+
+  const selectedUmrahDateObj = useMemo(
+    () =>
+      /^\d{4}-\d{2}-\d{2}$/.test(umrahDeparture)
+        ? parseIsoCalendarDate(umrahDeparture)
+        : undefined,
+    [umrahDeparture]
+  )
+  const umrahCalendarDefaultMonth = useMemo(() => {
+    if (selectedUmrahDateObj) return selectedUmrahDateObj
+    if (/^\d{4}-\d{2}$/.test(umrahDeparture)) {
+      return parseIsoCalendarDate(`${umrahDeparture}-01`) ?? minCalendarDate
+    }
+    return minCalendarDate
+  }, [minCalendarDate, selectedUmrahDateObj, umrahDeparture])
 
   const selectedTicketDateObj = useMemo(
     () => (ticketDate ? parseIsoCalendarDate(ticketDate) : undefined),
@@ -1377,6 +1395,30 @@ export function HomeSearchHero({
       customArrivalDate ? parseIsoCalendarDate(customArrivalDate) : undefined,
     [customArrivalDate]
   )
+  const customStayEndIso = useMemo(() => {
+    if (!customArrivalDate) return ""
+    const nightsNum = Number(customNights)
+    if (!Number.isFinite(nightsNum) || nightsNum < 1) {
+      return customArrivalDate
+    }
+    return addDaysIso(customArrivalDate, Math.min(89, Math.trunc(nightsNum)))
+  }, [customArrivalDate, customNights])
+  const customNightsSelectItems = useMemo(() => {
+    const hasPreset = CUSTOM_NIGHTS_ITEMS.some(
+      (opt) => opt.value === customNights
+    )
+    if (hasPreset) {
+      return [...CUSTOM_NIGHTS_ITEMS]
+    }
+    const parsed = Number(customNights)
+    const label =
+      Number.isFinite(parsed) && parsed === 1
+        ? "1 Night"
+        : `${customNights} Nights`
+    return [...CUSTOM_NIGHTS_ITEMS, { value: customNights, label }].sort(
+      (a, b) => Number(a.value) - Number(b.value)
+    )
+  }, [customNights])
 
   const roomAndHaramSummary = useMemo(() => {
     const roomLabel =
@@ -1419,8 +1461,14 @@ export function HomeSearchHero({
     const params = new URLSearchParams()
     if (umrahMode === "land_only") {
       params.set("mode", "land_only")
-    } else if (umrahCity && umrahCity !== "ALL") {
-      params.set("city", umrahCity)
+    } else {
+      if (umrahCity && umrahCity !== "ALL") {
+        params.set("city", umrahCity)
+      }
+      // satisfies AC-5: serialize chosen month (YYYY-MM) or exact date (YYYY-MM-DD) to UmrahFlightBoard
+      if (umrahDeparture) {
+        params.set("dateWindow", umrahDeparture)
+      }
     }
     if (umrahRoom !== "any") {
       params.set("room", umrahRoom)
@@ -1686,13 +1734,13 @@ export function HomeSearchHero({
             </TabsList>
 
             {/* ONE Unified White Floating Search Bar (Inset Pill Hover + Active Open State + Flush CTA Cap) */}
-            <div className="min-h-[252px] w-full rounded-2xl bg-card text-card-foreground shadow-2xl shadow-sidebar/40 lg:min-h-[68px]">
+            <div className="min-h-[344px] w-full rounded-2xl bg-card text-card-foreground shadow-2xl shadow-sidebar/40 lg:min-h-[68px]">
               {/* Tab 1: Umrah Packages */}
               <TabsContent value="packages" className="mt-0">
                 <form
                   id="hero-panel-packages"
                   onSubmit={handleUmrahSearch}
-                  className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.25fr_1fr_1.4fr_auto] lg:items-stretch lg:divide-y-0"
+                  className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.05fr_1.05fr_0.9fr_1.2fr_auto] lg:items-stretch lg:divide-y-0"
                 >
                   <SearchDockCell
                     htmlFor="hero-umrah-origin"
@@ -1716,14 +1764,152 @@ export function HomeSearchHero({
                     />
                   </SearchDockCell>
 
+                  {/* satisfies AC-5: Umrah Departure month pills + exact-date calendar */}
+                  <SearchDockCell
+                    htmlFor="hero-umrah-departure"
+                    label="Departure"
+                    isActive={
+                      umrahDepartureOpen && umrahMode !== "land_only"
+                    }
+                    disabled={umrahMode === "land_only"}
+                    showDivider
+                    fadeDivider={
+                      hoveredDockCell === "pkg-origin" ||
+                      (umrahOriginOpen && umrahMode !== "land_only")
+                    }
+                    onHoverChange={(h) => setCellHovered("pkg-departure", h)}
+                  >
+                    <Popover
+                      open={umrahMode !== "land_only" && umrahDepartureOpen}
+                      onOpenChange={(nextOpen) => {
+                        if (umrahMode === "land_only") {
+                          setUmrahDepartureOpen(false)
+                          return
+                        }
+                        if (nextOpen) {
+                          setUmrahCalendarMonth(umrahCalendarDefaultMonth)
+                        }
+                        setUmrahDepartureOpen(nextOpen)
+                      }}
+                    >
+                      <PopoverTrigger
+                        render={
+                          <button
+                            id="hero-umrah-departure"
+                            type="button"
+                            disabled={umrahMode === "land_only"}
+                            className={cn(
+                              "flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold select-none focus-visible:outline-none active:opacity-85 disabled:cursor-not-allowed disabled:opacity-55 sm:text-[15px]",
+                              umrahMode !== "land_only" && umrahDeparture
+                                ? "text-foreground"
+                                : "text-muted-foreground"
+                            )}
+                          />
+                        }
+                      >
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <CalendarDays
+                            className="size-3.5 shrink-0 text-gold-text"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate tabular-nums">
+                            {umrahMode === "land_only"
+                              ? "Flexible Dates"
+                              : selectedUmrahDateObj
+                                ? formatDisplayDate(umrahDeparture, "Any Month")
+                                : umrahDeparture
+                                  ? formatMonthYearLabel(
+                                      umrahDeparture,
+                                      "Any Month"
+                                    )
+                                  : "Any Month"}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          className="size-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      </PopoverTrigger>
+                      <PopoverContent
+                        side="bottom"
+                        align="start"
+                        sideOffset={10}
+                        className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
+                      >
+                        <div className="border-b border-border p-3 pb-2.5">
+                          <p className="text-xs font-semibold text-muted-foreground">
+                            Departure Month
+                          </p>
+                          <div
+                            role="group"
+                            aria-label="Departure month quick picks"
+                            className="mt-2 grid grid-cols-3 gap-1.5"
+                          >
+                            {rollingMonthOptions.map((opt) => {
+                              const isSelected = umrahDeparture === opt.key
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  onClick={() => {
+                                    setUmrahDeparture(opt.key)
+                                    const monthDate = parseIsoCalendarDate(
+                                      `${opt.key}-01`
+                                    )
+                                    if (monthDate) {
+                                      setUmrahCalendarMonth(monthDate)
+                                    }
+                                    setUmrahDepartureOpen(false)
+                                  }}
+                                  className={cn(
+                                    "min-h-9 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                                    isSelected
+                                      ? "border-primary bg-primary text-primary-foreground"
+                                      : "border-border bg-secondary/60 text-foreground hover:bg-secondary"
+                                  )}
+                                >
+                                  {opt.label}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                        <Calendar
+                          mode="single"
+                          numberOfMonths={1}
+                          today={minCalendarDate}
+                          disabled={{ before: minCalendarDate }}
+                          selected={selectedUmrahDateObj}
+                          defaultMonth={umrahCalendarDefaultMonth}
+                          month={umrahCalendarMonth}
+                          onMonthChange={setUmrahCalendarMonth}
+                          onSelect={(day) => {
+                            setUmrahDeparture(day ? toIsoCalendarDate(day) : "")
+                            setUmrahDepartureOpen(false)
+                          }}
+                        />
+                        <CalendarFooterBar
+                          clearable
+                          hasValue={Boolean(umrahDeparture)}
+                          clearLabel="Any Month"
+                          onClear={() => {
+                            setUmrahDeparture("")
+                            setUmrahDepartureOpen(false)
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </SearchDockCell>
+
                   <SearchDockCell
                     htmlFor="hero-umrah-duration"
                     label="Duration"
                     isActive={umrahDurationOpen}
                     showDivider
                     fadeDivider={
-                      hoveredDockCell === "pkg-origin" ||
-                      (umrahOriginOpen && umrahMode !== "land_only")
+                      hoveredDockCell === "pkg-departure" ||
+                      (umrahDepartureOpen && umrahMode !== "land_only")
                     }
                     onHoverChange={(h) => setCellHovered("pkg-duration", h)}
                   >
@@ -1747,7 +1933,6 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        collisionAvoidance={{ side: "none" }}
                         className="min-w-56 rounded-2xl bg-popover p-1.5 shadow-2xl"
                       >
                         <SelectGroup>
@@ -1799,7 +1984,6 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        collisionAvoidance={{ side: "none" }}
                         className="w-80 rounded-2xl bg-popover p-4 shadow-2xl"
                       >
                         <div className="flex flex-col gap-4">
@@ -1818,6 +2002,9 @@ export function HomeSearchHero({
                                 const next = vals[0]
                                 if (next === "all" || next === "land_only") {
                                   setUmrahMode(next)
+                                  if (next === "land_only") {
+                                    setUmrahDepartureOpen(false)
+                                  }
                                 }
                               }}
                               aria-labelledby="hero-umrah-flight-inclusion-label"
@@ -2005,7 +2192,14 @@ export function HomeSearchHero({
                   >
                     <Popover
                       open={ticketDatePopoverOpen}
-                      onOpenChange={setTicketDatePopoverOpen}
+                      onOpenChange={(nextOpen) => {
+                        if (nextOpen) {
+                          setTicketCalendarMonth(
+                            selectedTicketDateObj ?? minCalendarDate
+                          )
+                        }
+                        setTicketDatePopoverOpen(nextOpen)
+                      }}
                     >
                       <PopoverTrigger
                         render={
@@ -2027,8 +2221,8 @@ export function HomeSearchHero({
                             aria-hidden="true"
                           />
                           <span className="truncate tabular-nums">
-                            {selectedTicketDateObj
-                              ? format(selectedTicketDateObj, "dd MMM yyyy")
+                            {ticketDate
+                              ? formatDisplayDate(ticketDate, "Any Date")
                               : "Any Date"}
                           </span>
                         </span>
@@ -2041,38 +2235,38 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        collisionAvoidance={{ side: "none" }}
                         className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
                       >
+                        {/* satisfies AC-6: 2-month desktop / 1-month mobile PKT ticket calendar */}
                         <Calendar
                           mode="single"
+                          numberOfMonths={isDesktopCalendar ? 2 : 1}
+                          today={minCalendarDate}
                           selected={selectedTicketDateObj}
+                          defaultMonth={
+                            selectedTicketDateObj ?? minCalendarDate
+                          }
+                          month={ticketCalendarMonth}
+                          onMonthChange={setTicketCalendarMonth}
                           disabled={
                             minCalendarDate
                               ? { before: minCalendarDate }
                               : undefined
                           }
                           onSelect={(day) => {
-                            setTicketDate(day ? format(day, "yyyy-MM-dd") : "")
+                            setTicketDate(day ? toIsoCalendarDate(day) : "")
                             setTicketDatePopoverOpen(false)
                           }}
                         />
-                        {ticketDate ? (
-                          <div className="border-t border-border p-2">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setTicketDate("")
-                                setTicketDatePopoverOpen(false)
-                              }}
-                              className="w-full text-xs text-muted-foreground"
-                            >
-                              Clear date filter
-                            </Button>
-                          </div>
-                        ) : null}
+                        <CalendarFooterBar
+                          clearable
+                          hasValue={Boolean(ticketDate)}
+                          clearLabel="Clear date filter"
+                          onClear={() => {
+                            setTicketDate("")
+                            setTicketDatePopoverOpen(false)
+                          }}
+                        />
                       </PopoverContent>
                     </Popover>
                   </SearchDockCell>
@@ -2155,7 +2349,14 @@ export function HomeSearchHero({
                   >
                     <Popover
                       open={customDatePopoverOpen}
-                      onOpenChange={setCustomDatePopoverOpen}
+                      onOpenChange={(nextOpen) => {
+                        if (nextOpen) {
+                          setCustomCalendarMonth(
+                            selectedCustomDateObj ?? minCalendarDate
+                          )
+                        }
+                        setCustomDatePopoverOpen(nextOpen)
+                      }}
                     >
                       <PopoverTrigger
                         render={
@@ -2177,8 +2378,11 @@ export function HomeSearchHero({
                             aria-hidden="true"
                           />
                           <span className="truncate tabular-nums">
-                            {selectedCustomDateObj
-                              ? format(selectedCustomDateObj, "dd MMM yyyy")
+                            {customArrivalDate
+                              ? formatDisplayDate(
+                                  customArrivalDate,
+                                  "Flexible Date"
+                                )
                               : "Flexible Date"}
                           </span>
                         </span>
@@ -2191,40 +2395,75 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        collisionAvoidance={{ side: "none" }}
                         className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
                       >
+                        {/* satisfies AC-6: 2-month stay-window range preview up to 89 nights (90 inclusive visa days) */}
                         <Calendar
                           mode="single"
+                          numberOfMonths={isDesktopCalendar ? 2 : 1}
+                          today={minCalendarDate}
                           selected={selectedCustomDateObj}
-                          disabled={
-                            minCalendarDate
-                              ? { before: minCalendarDate }
+                          defaultMonth={
+                            selectedCustomDateObj ?? minCalendarDate
+                          }
+                          month={customCalendarMonth}
+                          onMonthChange={setCustomCalendarMonth}
+                          disabled={{ before: minCalendarDate }}
+                          stayWindow={
+                            customArrivalDate
+                              ? {
+                                  from: customArrivalDate,
+                                  to: customStayEndIso,
+                                }
                               : undefined
                           }
                           onSelect={(day) => {
-                            setCustomArrivalDate(
-                              day ? format(day, "yyyy-MM-dd") : ""
+                            if (!day) return
+                            const pickedIso = toIsoCalendarDate(day)
+                            if (!pickedIso) return
+                            if (!customArrivalDate) {
+                              setCustomArrivalDate(pickedIso)
+                              return
+                            }
+                            const nightsDiff = diffDaysIso(
+                              customArrivalDate,
+                              pickedIso
                             )
+                            if (nightsDiff <= 0 || nightsDiff > 89) {
+                              setCustomArrivalDate(pickedIso)
+                              return
+                            }
+                            setCustomNights(String(nightsDiff))
                             setCustomDatePopoverOpen(false)
                           }}
                         />
-                        {customArrivalDate ? (
-                          <div className="border-t border-border p-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-2.5 py-2">
+                          <CalendarFooterBar
+                            hint={
+                              customArrivalDate && customStayEndIso
+                                ? `${formatDisplayDate(customArrivalDate)} to ${formatDisplayDate(customStayEndIso)} (${customNights}N)`
+                                : "Pick arrival, then optional return (max 89 nights)"
+                            }
+                            clearable
+                            hasValue={Boolean(customArrivalDate)}
+                            clearLabel="Clear date"
+                            onClear={() => {
+                              setCustomArrivalDate("")
+                              setCustomDatePopoverOpen(false)
+                            }}
+                            className="flex-1 border-t-0 px-0 py-0"
+                          />
+                          {customArrivalDate ? (
                             <Button
                               type="button"
-                              variant="ghost"
                               size="sm"
-                              onClick={() => {
-                                setCustomArrivalDate("")
-                                setCustomDatePopoverOpen(false)
-                              }}
-                              className="w-full text-xs text-muted-foreground"
+                              onClick={() => setCustomDatePopoverOpen(false)}
+                              className="min-h-9 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
                             >
-                              Clear date
+                              Done
                             </Button>
-                          </div>
-                        ) : null}
+                          ) : null}
+                        </div>
                       </PopoverContent>
                     </Popover>
                   </SearchDockCell>
@@ -2240,7 +2479,7 @@ export function HomeSearchHero({
                     onHoverChange={(h) => setCellHovered("cst-nights", h)}
                   >
                     <Select
-                      items={CUSTOM_NIGHTS_ITEMS}
+                      items={customNightsSelectItems}
                       value={customNights}
                       open={customNightsOpen}
                       onOpenChange={setCustomNightsOpen}
@@ -2259,11 +2498,10 @@ export function HomeSearchHero({
                         side="bottom"
                         align="start"
                         sideOffset={10}
-                        collisionAvoidance={{ side: "none" }}
                         className="min-w-48 rounded-2xl bg-popover p-1.5 shadow-2xl"
                       >
                         <SelectGroup>
-                          {CUSTOM_NIGHTS_ITEMS.map((opt) => (
+                          {customNightsSelectItems.map((opt) => (
                             <SelectItem
                               key={opt.value}
                               value={opt.value}

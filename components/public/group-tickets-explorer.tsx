@@ -13,11 +13,10 @@ import {
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { format } from "date-fns"
 import {
   ArrowLeftRight,
   ArrowRight,
-  Calendar as CalendarIcon,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -51,7 +50,11 @@ import {
 import { useTrackedWaMeUrl } from "@/components/seo/utm-tracker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
+import {
+  Calendar,
+  type CalendarDayMeta,
+  useIsDesktopCalendar,
+} from "@/components/ui/calendar"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Collapsible,
@@ -92,7 +95,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { CalendarFooterBar } from "@/components/ui/themed-date-picker"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  formatCompactPkrFare,
+  formatDisplayDate,
+  formatRibbonDayLabel,
+  getTodayPktDate,
+  getTodayPktIso,
+  parseIsoCalendarDate,
+  toIsoCalendarDate,
+} from "@/lib/domain/date-formatters"
 import type {
   PublicGroupTicketCategory,
   PublicGroupTicketDto,
@@ -163,44 +176,6 @@ const STANDARD_DEST_ORDER = [
   "MAN",
 ]
 
-function parseIsoCalendarDate(isoDate: string): Date | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return undefined
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  if (!year || !month || !day) return undefined
-  return new Date(year, month - 1, day)
-}
-
-function toLocalIsoDate(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
-const PK_FLIGHT_DATE_FMT = new Intl.DateTimeFormat("en-PK", {
-  timeZone: "UTC",
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-})
-const GB_MONTH_LABEL_FMT = new Intl.DateTimeFormat("en-GB", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-})
-const GB_WEEKDAY_SHORT_FMT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  timeZone: "UTC",
-})
-const GB_DAY_MONTH_FMT = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-})
-
 function compareAsciiAsc(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
@@ -214,19 +189,8 @@ function formatFlightTime(rawTime: string | null | undefined): string {
 function formatFlightDate(isoDate: string | null | undefined): string {
   if (!isoDate) return "Schedule pending"
   const trimmed = isoDate.trim()
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
-  if (match) {
-    const date = new Date(
-      Date.UTC(
-        Number(match[1]),
-        Number(match[2]) - 1,
-        Number(match[3]),
-        12,
-        0,
-        0
-      )
-    )
-    return PK_FLIGHT_DATE_FMT.format(date)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return formatDisplayDate(trimmed, "Schedule pending")
   }
   const dmyMatch =
     /^(\d{1,2})-([A-Za-z]{3})-(\d{4})(?:\s+(\d{1,2}:\d{2})(?::00)?)?$/.exec(
@@ -258,32 +222,6 @@ function formatTicketBaggageLabel(
     return `${first} kg checked + ${second} kg cabin`
   }
   return `${first} + ${second} kg`
-}
-
-function formatRibbonDateParts(isoDate: string): {
-  monthKey: string
-  monthLabel: string
-  weekdayShort: string
-  dayMonthLabel: string
-} {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) {
-    return {
-      monthKey: isoDate.slice(0, 7),
-      monthLabel: isoDate.slice(0, 7),
-      weekdayShort: "",
-      dayMonthLabel: isoDate,
-    }
-  }
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
-  )
-  return {
-    monthKey: isoDate.slice(0, 7),
-    monthLabel: GB_MONTH_LABEL_FMT.format(date),
-    weekdayShort: GB_WEEKDAY_SHORT_FMT.format(date),
-    dayMonthLabel: GB_DAY_MONTH_FMT.format(date),
-  }
 }
 
 function hasCheckedBaggageIncluded(
@@ -415,6 +353,10 @@ export function GroupTicketsExplorer({
   initialTripType = "all",
   initialDate = "",
 }: GroupTicketsExplorerProps): React.ReactElement {
+  const todayPkt = useMemo(() => getTodayPktIso(), [])
+  const todayPktDate = useMemo(() => getTodayPktDate(), [])
+  const isDesktopCalendar = useIsDesktopCalendar()
+
   const normalizedLockedOrigin = lockedOrigin?.trim().toUpperCase() || undefined
   const normalizedLockedDest =
     lockedDestination?.trim().toUpperCase() || undefined
@@ -657,60 +599,128 @@ export function GroupTicketsExplorer({
     )
   }, [tickets])
 
+  const searchableTickets = useMemo(
+    () =>
+      tickets.map((ticket) => {
+        const carrierName = ticket.airline?.name ?? ticket.airlineNameSnapshot
+        return {
+          ticket,
+          originCode: ticket.originCode.trim().toUpperCase(),
+          destCode: ticket.destinationCode.trim().toUpperCase(),
+          carrier: carrierName.trim(),
+          hasBaggage: hasCheckedBaggageIncluded(ticket.baggageAllowance),
+          hay: [
+            carrierName,
+            ticket.airline?.iataCode ?? "",
+            ticket.ticketCode,
+            ticket.sector,
+            ticket.originCode,
+            ticket.destinationCode,
+            ticket.outboundFlightNumber,
+            ticket.returnFlightNumber ?? "",
+          ]
+            .join(" ")
+            .toLowerCase(),
+        }
+      }),
+    [tickets]
+  )
+
+  // satisfies AC-8: filter-aware date ribbon across all active filters (excluding only selectedDate) + outboundDate >= todayPkt
   const dateStripOptions = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase()
     const map = new Map<string, { count: number; lowestPkr: number }>()
-    for (const t of tickets) {
-      if (
-        normalizedLockedOrigin &&
-        t.originCode.trim().toUpperCase() !== normalizedLockedOrigin
-      ) {
+    for (const item of searchableTickets) {
+      const { ticket, originCode, destCode, carrier, hasBaggage, hay } = item
+      if (categoryFilter !== "all" && ticket.category !== categoryFilter) {
+        continue
+      }
+      if (tripTypeFilter === "return" && !ticket.isRoundTrip) {
+        continue
+      }
+      if (tripTypeFilter === "oneway" && ticket.isRoundTrip) {
+        continue
+      }
+      if (normalizedLockedOrigin && originCode !== normalizedLockedOrigin) {
         continue
       }
       if (
         !normalizedLockedOrigin &&
         selectedOrigins.length > 0 &&
-        !selectedOrigins.includes(t.originCode.trim().toUpperCase())
+        !selectedOrigins.includes(originCode)
       ) {
         continue
       }
-      if (
-        normalizedLockedDest &&
-        t.destinationCode.trim().toUpperCase() !== normalizedLockedDest
-      ) {
+      if (normalizedLockedDest && destCode !== normalizedLockedDest) {
         continue
       }
       if (
         !normalizedLockedDest &&
         selectedDestinations.length > 0 &&
-        !selectedDestinations.includes(t.destinationCode.trim().toUpperCase())
+        !selectedDestinations.includes(destCode)
       ) {
         continue
       }
-      if (!t.outboundDate) continue
-      const existing = map.get(t.outboundDate)
+      if (
+        selectedAirlines.length > 0 &&
+        !selectedAirlines.includes(carrier)
+      ) {
+        continue
+      }
+      if (baggageOnly && !hasBaggage) {
+        continue
+      }
+      if (mealOnly && !ticket.mealIncluded) {
+        continue
+      }
+      if (
+        deferredRequestedPassengers.hasUrlOverride &&
+        deferredRequestedSeatCount > 1 &&
+        ticket.seatsRemaining < deferredRequestedSeatCount
+      ) {
+        continue
+      }
+      if (normalizedQuery && !hay.includes(normalizedQuery)) {
+        continue
+      }
+      if (!ticket.outboundDate || ticket.outboundDate < todayPkt) {
+        continue
+      }
+      const existing = map.get(ticket.outboundDate)
       const price =
-        t.adultPricePkr > 0 ? t.adultPricePkr : Number.MAX_SAFE_INTEGER
+        ticket.adultPricePkr > 0
+          ? ticket.adultPricePkr
+          : Number.MAX_SAFE_INTEGER
       if (existing) {
         existing.count += 1
         if (price < existing.lowestPkr) existing.lowestPkr = price
       } else {
-        map.set(t.outboundDate, { count: 1, lowestPkr: price })
+        map.set(ticket.outboundDate, { count: 1, lowestPkr: price })
       }
     }
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]))
   }, [
-    tickets,
+    searchableTickets,
+    categoryFilter,
+    tripTypeFilter,
     normalizedLockedOrigin,
     normalizedLockedDest,
     selectedOrigins,
     selectedDestinations,
+    selectedAirlines,
+    baggageOnly,
+    mealOnly,
+    deferredRequestedPassengers.hasUrlOverride,
+    deferredRequestedSeatCount,
+    searchQuery,
+    todayPkt,
   ])
 
   const dateStripItems = useMemo(
     () =>
       dateStripOptions.map(([isoDate, info]) => ({
         isoDate,
-        ...formatRibbonDateParts(isoDate),
+        ...formatRibbonDayLabel(isoDate),
         count: info.count,
         lowestPkr:
           info.lowestPkr < Number.MAX_SAFE_INTEGER ? info.lowestPkr : null,
@@ -718,9 +728,64 @@ export function GroupTicketsExplorer({
     [dateStripOptions]
   )
 
+  const dateStripTotalFlights = useMemo(
+    () => dateStripItems.reduce((sum, item) => sum + item.count, 0),
+    [dateStripItems]
+  )
+
   const availableRibbonDateSet = useMemo(
     () => new Set(dateStripItems.map((item) => item.isoDate)),
     [dateStripItems]
+  )
+
+  const { calendarDayMeta, nextAvailableIso } = useMemo(() => {
+    let globalLowestPkr = Number.MAX_SAFE_INTEGER
+    for (const item of dateStripItems) {
+      if (
+        item.lowestPkr !== null &&
+        item.lowestPkr > 0 &&
+        item.lowestPkr < globalLowestPkr
+      ) {
+        globalLowestPkr = item.lowestPkr
+      }
+    }
+    const hasGlobalLowest = globalLowestPkr < Number.MAX_SAFE_INTEGER
+    const meta: Record<string, CalendarDayMeta> = {}
+    for (const item of dateStripItems) {
+      const isLowest = Boolean(
+        hasGlobalLowest &&
+          item.lowestPkr !== null &&
+          item.lowestPkr === globalLowestPkr
+      )
+      const compactLabel =
+        item.lowestPkr !== null && item.lowestPkr > 0
+          ? formatCompactPkrFare(item.lowestPkr)
+          : undefined
+      const fareHint =
+        item.lowestPkr !== null && item.lowestPkr > 0
+          ? `${isLowest ? "lowest fare from" : "from"} ${formatPkr(item.lowestPkr)}`
+          : undefined
+      const countHint = `${item.count} ${item.count === 1 ? "departure" : "departures"}`
+      meta[item.isoDate] = {
+        label: compactLabel,
+        count: item.count,
+        isLowest,
+        dot: !compactLabel,
+        ariaHint: fareHint ? `${fareHint}, ${countHint}` : countHint,
+      }
+    }
+    return {
+      calendarDayMeta: meta,
+      nextAvailableIso: dateStripItems[0]?.isoDate ?? null,
+    }
+  }, [dateStripItems])
+
+  const defaultCalendarMonth = useMemo(
+    () =>
+      selectedDateObj ??
+      (nextAvailableIso ? parseIsoCalendarDate(nextAvailableIso) : undefined) ??
+      todayPktDate,
+    [nextAvailableIso, selectedDateObj, todayPktDate]
   )
 
   const ribbonMonths = useMemo(() => {
@@ -782,12 +847,12 @@ export function GroupTicketsExplorer({
     return min * 1.05
   }, [visibleDateStripItems])
 
-  const [ribbonCalendarMonth, setRibbonCalendarMonth] = useState<
-    Date | undefined
-  >(() => {
-    const first = dateStripItems[0]?.isoDate
-    return first ? parseIsoCalendarDate(first) : undefined
-  })
+  const [quickCalendarMonth, setQuickCalendarMonth] = useState<Date>(
+    () => defaultCalendarMonth
+  )
+  const [ribbonCalendarMonth, setRibbonCalendarMonth] = useState<Date>(
+    () => defaultCalendarMonth
+  )
 
   const updateStripScrollState = useCallback(() => {
     const el = dateStripRef.current
@@ -849,31 +914,50 @@ export function GroupTicketsExplorer({
     })
   }, [])
 
-  const searchableTickets = useMemo(
-    () =>
-      tickets.map((ticket) => {
-        const carrierName = ticket.airline?.name ?? ticket.airlineNameSnapshot
-        return {
-          ticket,
-          originCode: ticket.originCode.trim().toUpperCase(),
-          destCode: ticket.destinationCode.trim().toUpperCase(),
-          carrier: carrierName.trim(),
-          hasBaggage: hasCheckedBaggageIncluded(ticket.baggageAllowance),
-          hay: [
-            carrierName,
-            ticket.airline?.iataCode ?? "",
-            ticket.ticketCode,
-            ticket.sector,
-            ticket.originCode,
-            ticket.destinationCode,
-            ticket.outboundFlightNumber,
-            ticket.returnFlightNumber ?? "",
-          ]
-            .join(" ")
-            .toLowerCase(),
+  const selectRibbonDate = useCallback(
+    (iso: string, closePopover: () => void) => {
+      if (!iso || iso < todayPkt || !availableRibbonDateSet.has(iso)) return
+      const parsed = parseIsoCalendarDate(iso)
+      if (parsed) {
+        setQuickCalendarMonth(parsed)
+        setRibbonCalendarMonth(parsed)
+      }
+      const pickedMonth = iso.slice(0, 7)
+      React.startTransition(() => {
+        if (
+          effectiveRibbonMonth !== null &&
+          effectiveRibbonMonth !== pickedMonth
+        ) {
+          setActiveRibbonMonth(pickedMonth)
         }
-      }),
-    [tickets]
+        setSelectedDate(iso)
+        setVisibleLimit(PAGE_BATCH_SIZE)
+      })
+      closePopover()
+      scrollDateCardIntoView(iso)
+    },
+    [
+      availableRibbonDateSet,
+      effectiveRibbonMonth,
+      scrollDateCardIntoView,
+      todayPkt,
+    ]
+  )
+
+  const clearRibbonDate = useCallback((closePopover?: () => void) => {
+    React.startTransition(() => {
+      setSelectedDate("")
+      setVisibleLimit(PAGE_BATCH_SIZE)
+    })
+    closePopover?.()
+  }, [])
+
+  const isCalendarDayDisabled = useCallback(
+    (date: Date) => {
+      const iso = toIsoCalendarDate(date)
+      return !iso || iso < todayPkt || !availableRibbonDateSet.has(iso)
+    },
+    [availableRibbonDateSet, todayPkt]
   )
 
   const matchingTickets = useMemo(() => {
@@ -1460,7 +1544,7 @@ export function GroupTicketsExplorer({
                 variant="outline"
                 className="border-border bg-secondary/75 text-xs font-semibold text-foreground tabular-nums"
               >
-                <CalendarIcon
+                <CalendarDays
                   data-icon="inline-start"
                   className="text-gold-text"
                   aria-hidden="true"
@@ -1694,7 +1778,15 @@ export function GroupTicketsExplorer({
               >
                 Departure Date
               </label>
-              <Popover open={datePopoverOpen} onOpenChange={setDatePopoverOpen}>
+              <Popover
+                open={datePopoverOpen}
+                onOpenChange={(nextOpen) => {
+                  if (nextOpen) {
+                    setQuickCalendarMonth(defaultCalendarMonth)
+                  }
+                  setDatePopoverOpen(nextOpen)
+                }}
+              >
                 <PopoverTrigger
                   render={
                     <Button
@@ -1708,44 +1800,63 @@ export function GroupTicketsExplorer({
                     />
                   }
                 >
-                  <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+                  <CalendarDays
+                    data-icon="inline-start"
+                    className="text-gold-text"
+                    aria-hidden="true"
+                  />
                   <span className="truncate tabular-nums">
-                    {selectedDateObj
-                      ? format(selectedDateObj, "dd MMM yyyy")
+                    {selectedDate
+                      ? formatDisplayDate(selectedDate, "Any Departure Date")
                       : "Any Departure Date"}
                   </span>
                 </PopoverTrigger>
-                <PopoverContent align="start" className="w-auto p-0">
+                <PopoverContent
+                  side="bottom"
+                  align="start"
+                  className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
+                >
+                  {/* satisfies AC-8: fares calendar with disabled past/empty dates and Jump to next available */}
                   <Calendar
                     mode="single"
+                    density="fares"
+                    dayMeta={calendarDayMeta}
+                    numberOfMonths={isDesktopCalendar ? 2 : 1}
+                    today={todayPktDate}
+                    month={quickCalendarMonth}
+                    defaultMonth={defaultCalendarMonth}
+                    onMonthChange={setQuickCalendarMonth}
                     selected={selectedDateObj}
+                    disabled={isCalendarDayDisabled}
                     onSelect={(day) => {
-                      React.startTransition(() => {
-                        setSelectedDate(day ? format(day, "yyyy-MM-dd") : "")
-                        setVisibleLimit(PAGE_BATCH_SIZE)
-                      })
-                      setDatePopoverOpen(false)
+                      if (!day) {
+                        clearRibbonDate(() => setDatePopoverOpen(false))
+                        return
+                      }
+                      selectRibbonDate(toIsoCalendarDate(day), () =>
+                        setDatePopoverOpen(false)
+                      )
                     }}
+                    footer={
+                      nextAvailableIso || selectedDate ? (
+                        <CalendarFooterBar
+                          nextAvailableIso={nextAvailableIso}
+                          onJumpToNextAvailable={(iso) =>
+                            selectRibbonDate(iso, () =>
+                              setDatePopoverOpen(false)
+                            )
+                          }
+                          clearable
+                          hasValue={Boolean(selectedDate)}
+                          clearLabel="Clear date filter"
+                          onClear={() =>
+                            clearRibbonDate(() => setDatePopoverOpen(false))
+                          }
+                          className="border-t-0 p-0"
+                        />
+                      ) : undefined
+                    }
                   />
-                  {selectedDate ? (
-                    <div className="border-t border-border p-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          React.startTransition(() => {
-                            setSelectedDate("")
-                            setVisibleLimit(PAGE_BATCH_SIZE)
-                          })
-                          setDatePopoverOpen(false)
-                        }}
-                        className="w-full text-xs text-muted-foreground"
-                      >
-                        Clear date filter
-                      </Button>
-                    </div>
-                  ) : null}
                 </PopoverContent>
               </Popover>
             </div>
@@ -1829,9 +1940,11 @@ export function GroupTicketsExplorer({
                       const targetIso =
                         selectedDate ||
                         visibleDateStripItems[0]?.isoDate ||
-                        dateStripItems[0]?.isoDate
-                      if (targetIso) {
-                        setRibbonCalendarMonth(parseIsoCalendarDate(targetIso))
+                        nextAvailableIso ||
+                        todayPkt
+                      const parsed = parseIsoCalendarDate(targetIso)
+                      if (parsed) {
+                        setRibbonCalendarMonth(parsed)
                       }
                     }
                     setRibbonDatePopoverOpen(nextOpen)
@@ -1857,7 +1970,7 @@ export function GroupTicketsExplorer({
                       />
                     }
                   >
-                    <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+                    <CalendarDays data-icon="inline-start" aria-hidden="true" />
                     <span className="tabular-nums">
                       {selectedRibbonItem
                         ? selectedRibbonItem.dayMonthLabel
@@ -1869,61 +1982,52 @@ export function GroupTicketsExplorer({
                   <PopoverContent
                     side="bottom"
                     align="end"
-                    className="w-auto p-0"
+                    className="w-auto rounded-2xl bg-popover p-0 shadow-2xl"
                   >
                     <Calendar
                       mode="single"
+                      density="fares"
+                      dayMeta={calendarDayMeta}
+                      numberOfMonths={isDesktopCalendar ? 2 : 1}
+                      today={todayPktDate}
                       month={ribbonCalendarMonth}
+                      defaultMonth={defaultCalendarMonth}
                       onMonthChange={setRibbonCalendarMonth}
                       selected={selectedDateObj}
-                      disabled={(date) =>
-                        !availableRibbonDateSet.has(toLocalIsoDate(date))
-                      }
+                      disabled={isCalendarDayDisabled}
                       onSelect={(day) => {
                         if (!day) {
-                          React.startTransition(() => {
-                            setSelectedDate("")
-                            setVisibleLimit(PAGE_BATCH_SIZE)
-                          })
-                          setRibbonDatePopoverOpen(false)
+                          clearRibbonDate(() =>
+                            setRibbonDatePopoverOpen(false)
+                          )
                           return
                         }
-                        const iso = toLocalIsoDate(day)
-                        if (!availableRibbonDateSet.has(iso)) return
-                        const pickedMonth = iso.slice(0, 7)
-                        React.startTransition(() => {
-                          if (
-                            effectiveRibbonMonth !== null &&
-                            effectiveRibbonMonth !== pickedMonth
-                          ) {
-                            setActiveRibbonMonth(pickedMonth)
-                          }
-                          setSelectedDate(iso)
-                          setVisibleLimit(PAGE_BATCH_SIZE)
-                        })
-                        setRibbonDatePopoverOpen(false)
-                        scrollDateCardIntoView(iso)
+                        selectRibbonDate(toIsoCalendarDate(day), () =>
+                          setRibbonDatePopoverOpen(false)
+                        )
                       }}
+                      footer={
+                        nextAvailableIso || selectedDate ? (
+                          <CalendarFooterBar
+                            nextAvailableIso={nextAvailableIso}
+                            onJumpToNextAvailable={(iso) =>
+                              selectRibbonDate(iso, () =>
+                                setRibbonDatePopoverOpen(false)
+                              )
+                            }
+                            clearable
+                            hasValue={Boolean(selectedDate)}
+                            clearLabel="Clear date filter"
+                            onClear={() =>
+                              clearRibbonDate(() =>
+                                setRibbonDatePopoverOpen(false)
+                              )
+                            }
+                            className="border-t-0 p-0"
+                          />
+                        ) : undefined
+                      }
                     />
-                    {selectedDate ? (
-                      <div className="border-t border-border p-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            React.startTransition(() => {
-                              setSelectedDate("")
-                              setVisibleLimit(PAGE_BATCH_SIZE)
-                            })
-                            setRibbonDatePopoverOpen(false)
-                          }}
-                          className="w-full text-xs font-semibold text-primary"
-                        >
-                          Show all dates
-                        </Button>
-                      </div>
-                    ) : null}
                   </PopoverContent>
                 </Popover>
 
@@ -1961,7 +2065,7 @@ export function GroupTicketsExplorer({
               <div
                 ref={dateStripRef}
                 onScroll={updateStripScrollState}
-                className="min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto scroll-smooth py-1 [&::-webkit-scrollbar]:hidden"
+                className="min-w-0 flex-1 snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto scroll-smooth py-1 [&::-webkit-scrollbar]:hidden"
               >
                 <ToggleGroup
                   multiple={false}
@@ -1984,7 +2088,7 @@ export function GroupTicketsExplorer({
                   <ToggleGroupItem
                     value="__ALL__"
                     className={cn(
-                      "flex h-auto min-w-[112px] shrink-0 flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                      "flex h-auto min-w-[112px] shrink-0 snap-start flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
                       selectedDate === ""
                         ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground"
                         : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50 hover:text-foreground"
@@ -2001,8 +2105,8 @@ export function GroupTicketsExplorer({
                           : "text-primary"
                       )}
                     >
-                      {tickets.length}{" "}
-                      {tickets.length === 1 ? "flight" : "flights"}
+                      {dateStripTotalFlights}{" "}
+                      {dateStripTotalFlights === 1 ? "flight" : "flights"}
                     </span>
                     <span
                       className={cn(
@@ -2030,7 +2134,7 @@ export function GroupTicketsExplorer({
                         value={item.isoDate}
                         data-date-card={item.isoDate}
                         className={cn(
-                          "flex h-auto min-w-[132px] shrink-0 flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
+                          "flex h-auto min-w-[132px] shrink-0 snap-start flex-col items-stretch justify-between gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none",
                           isSelected
                             ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground"
                             : "border-border/80 bg-background/50 text-foreground hover:border-primary/40 hover:bg-secondary/50 hover:text-foreground"

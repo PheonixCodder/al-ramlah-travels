@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 import type { GroupRoomOccupancyTier } from "@/components/public/group-booking-modal"
 import { ArabicText } from "@/components/public/arabic-text"
-import { getTodayPktIso, toWaMeUrl } from "@/components/public/public-utils"
+import { toWaMeUrl } from "@/components/public/public-utils"
 import {
   resolveEffectivePackageTierPrices,
   UmrahPackageCard,
@@ -30,6 +30,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  formatMonthYearLabel,
+  getTodayPktIso,
+} from "@/lib/domain/date-formatters"
 import type { PublicGroupPackageDto } from "@/lib/seo/public-queries"
 import {
   UMRAH_GATEWAY_CITIES,
@@ -99,27 +103,15 @@ const SORT_OPTION_ITEMS: ReadonlyArray<{ value: SortOption; label: string }> = [
   { value: "closest_haram", label: "Sort: Closest to Haram" },
 ]
 
-const MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const
-
-function formatMonthLabel(ym: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(ym)
-  if (!match) return ym
-  const monthIdx = Number(match[2]) - 1
-  const name = MONTH_NAMES[monthIdx]
-  return name ? `${name} ${match[1]}` : ym
+function isBookableUpcomingDeparture(
+  dep: PublicGroupPackageDto["departures"][number],
+  todayPkt: string
+): boolean {
+  return (
+    (dep.status === "open" || dep.status === "filling_fast") &&
+    dep.departureDate >= todayPkt &&
+    dep.seatsRemaining > 0
+  )
 }
 
 function hasOpenUpcomingDeparture(
@@ -132,12 +124,7 @@ function hasOpenUpcomingDeparture(
     const matchesCity =
       !normalizedCode ||
       d.departureCity?.airportCode.toUpperCase() === normalizedCode
-    return (
-      matchesCity &&
-      (d.status === "open" || d.status === "filling_fast") &&
-      d.departureDate >= todayPkt &&
-      d.seatsRemaining > 0
-    )
+    return matchesCity && isBookableUpcomingDeparture(d, todayPkt)
   })
 }
 
@@ -165,11 +152,8 @@ function getEffectiveSortPrice(
   gatewayCode: string | null,
   todayPkt: string
 ): number {
-  const openBatches = pkg.departures.filter(
-    (d) =>
-      (d.status === "open" || d.status === "filling_fast") &&
-      d.departureDate >= todayPkt &&
-      d.seatsRemaining > 0
+  const openBatches = pkg.departures.filter((d) =>
+    isBookableUpcomingDeparture(d, todayPkt)
   )
   const batch =
     (gatewayCode
@@ -196,12 +180,7 @@ function getEarliestDepartureDate(
     const cityOk =
       !gatewayCode ||
       d.departureCity?.airportCode.toUpperCase() === gatewayCode
-    return (
-      cityOk &&
-      (d.status === "open" || d.status === "filling_fast") &&
-      d.departureDate >= todayPkt &&
-      d.seatsRemaining > 0
-    )
+    return cityOk && isBookableUpcomingDeparture(d, todayPkt)
   })
   if (matching.length === 0) return "9999-12-31"
   return matching[0]!.departureDate
@@ -268,24 +247,31 @@ export function UmrahPackagesExplorer({
     return counts
   }, [packages])
 
+  // satisfies AC-9: restrict month pills and month filtering strictly to open/filling_fast future batches with seats
   const availableMonths = useMemo(() => {
     const monthSet = new Set<string>()
     for (const pkg of packages) {
       for (const dep of pkg.departures) {
-        if (dep.departureDate >= todayPkt && /^\d{4}-\d{2}/.test(dep.departureDate)) {
+        if (
+          (!lockedGateway ||
+            dep.departureCity?.airportCode.toUpperCase() ===
+              lockedGateway.airportCode) &&
+          isBookableUpcomingDeparture(dep, todayPkt) &&
+          /^\d{4}-\d{2}/.test(dep.departureDate)
+        ) {
           monthSet.add(dep.departureDate.slice(0, 7))
         }
       }
     }
     return Array.from(monthSet).sort()
-  }, [packages, todayPkt])
+  }, [lockedGateway, packages, todayPkt])
 
   const monthSelectItems = useMemo(
     () => [
       { value: "all", label: "All Departure Months" },
       ...availableMonths.map((ym) => ({
         value: ym,
-        label: formatMonthLabel(ym),
+        label: formatMonthYearLabel(ym, ym),
       })),
     ],
     [availableMonths]
@@ -320,6 +306,7 @@ export function UmrahPackagesExplorer({
             (!effectiveGatewayCode ||
               d.departureCity?.airportCode.toUpperCase() ===
                 effectiveGatewayCode) &&
+            isBookableUpcomingDeparture(d, todayPkt) &&
             d.departureDate.startsWith(monthFilter)
         )
         if (!hasMonth) return false

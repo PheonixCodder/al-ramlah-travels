@@ -11,7 +11,6 @@ import {
 } from "lucide-react"
 import { submitPublicContactInquiryAction } from "@/app/actions/applications"
 import {
-  getTodayPktIso,
   normalizePublicPhone,
   toWaMeUrl,
 } from "@/components/public/public-utils"
@@ -30,8 +29,10 @@ import {
 } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { ThemedDatePicker } from "@/components/ui/themed-date-picker"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
+import { formatDisplayDate, getTodayPktIso } from "@/lib/domain/date-formatters"
 import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { readStoredAttribution } from "@/lib/seo/utm"
 import { cn } from "@/lib/utils"
@@ -84,9 +85,7 @@ export function QuickHotelQuoteDrawer({
   const cleanDistance = distanceLabel?.trim() || null
 
   const [open, setOpen] = useState(false)
-  const [minCheckInDate, setMinCheckInDate] = useState<string | undefined>(
-    undefined
-  )
+  const minCheckInDate = useMemo(() => getTodayPktIso(), [])
 
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
@@ -132,7 +131,6 @@ export function QuickHotelQuoteDrawer({
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen)
     if (nextOpen) {
-      setMinCheckInDate((prev) => prev ?? getTodayPktIso())
       setSubmittedSummary(null)
       resetTransientErrors()
       trackPublicEvent("hotel_quote_drawer_opened", {
@@ -149,9 +147,15 @@ export function QuickHotelQuoteDrawer({
 
   const confirmationWaHref = useMemo(() => {
     if (!submittedSummary) return ""
+    const formattedCheckIn = submittedSummary.checkInDate
+      ? formatDisplayDate(
+          submittedSummary.checkInDate,
+          submittedSummary.checkInDate
+        )
+      : "Flexible"
     const lines = [
       `Assalamu Alaikum Al Ramlah Travels, I just requested a room rate for ${hotelName} (${cityLabel}).`,
-      `Check-in: ${submittedSummary.checkInDate || "Flexible"}, ${submittedSummary.nights} ${submittedSummary.nights === 1 ? "night" : "nights"}, ${submittedSummary.adults} Adults, ${submittedSummary.children} Children, ${submittedSummary.infants} Infants.`,
+      `Check-in: ${formattedCheckIn}, ${submittedSummary.nights} ${submittedSummary.nights === 1 ? "night" : "nights"}, ${submittedSummary.adults} Adults, ${submittedSummary.children} Children, ${submittedSummary.infants} Infants.`,
       submittedSummary.inquiryId
         ? `Inquiry Ref: ${submittedSummary.inquiryId}`
         : null,
@@ -334,7 +338,12 @@ export function QuickHotelQuoteDrawer({
                   Preferred Check-in
                 </dt>
                 <dd className="text-right font-semibold text-foreground tabular-nums">
-                  {submittedSummary.checkInDate || "Flexible"}
+                  {submittedSummary.checkInDate
+                    ? formatDisplayDate(
+                        submittedSummary.checkInDate,
+                        submittedSummary.checkInDate
+                      )
+                    : "Flexible"}
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-4 py-3.5">
@@ -575,8 +584,8 @@ export function QuickHotelQuoteDrawer({
                 </div>
               ) : null}
 
-              {/* Hairline Section: Stay Dates & Party Size */}
-              <div className="grid grid-cols-2 gap-3 border-t border-border pt-4">
+              {/* Hairline Section: Stay Dates & Party Size (satisfies AC-4) */}
+              <div className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <Label
                     htmlFor={`${uid}-checkin`}
@@ -584,14 +593,21 @@ export function QuickHotelQuoteDrawer({
                   >
                     Preferred Check-in
                   </Label>
-                  <Input
+                  <ThemedDatePicker
                     id={`${uid}-checkin`}
                     name="checkInDate"
-                    type="date"
-                    min={minCheckInDate}
                     value={checkInDate}
-                    onChange={(e) => setCheckInDate(e.target.value)}
-                    className="h-10 bg-background font-mono tabular-nums"
+                    onChange={setCheckInDate}
+                    minDate={minCheckInDate}
+                    defaultMonth={checkInDate || minCheckInDate}
+                    clearable
+                    placeholder="Select date"
+                    aria-label={
+                      checkInDate
+                        ? `Preferred Check-in: ${formatDisplayDate(checkInDate, checkInDate)}`
+                        : "Preferred Check-in"
+                    }
+                    triggerClassName="bg-background"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -610,7 +626,7 @@ export function QuickHotelQuoteDrawer({
                     value={nightsInput}
                     onChange={(e) => setNightsInput(e.target.value)}
                     onBlur={() => setNightsInput(String(parsedNights))}
-                    className="h-10 bg-background font-mono tabular-nums"
+                    className="h-11 bg-background font-mono tabular-nums"
                   />
                 </div>
               </div>

@@ -11,6 +11,7 @@ import {
 } from "@/components/public/responsive-data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import type { PublicGroupPackageDto } from "@/lib/seo/public-queries"
 import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 import {
@@ -332,7 +333,7 @@ export function UmrahPackageComparisonTable({
                         {nextBatch ? (
                           <>
                             <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                              {nextBatch.departureDate}
+                              {formatDisplayDate(nextBatch.departureDate)}
                             </span>
                             <span className="text-xs text-muted-foreground tabular-nums">
                               {nextBatch.departureCity?.airportCode ?? "PAK"} ·{" "}

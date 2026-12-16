@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import {
   AlertCircle,
   ArrowLeft,
-  Calendar,
+  CalendarDays,
   CheckCircle2,
   ExternalLink,
   FileCheck2,
@@ -50,6 +50,12 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
+import { ThemedDatePicker } from "@/components/ui/themed-date-picker"
+import {
+  formatDisplayDate,
+  getTodayPktIso,
+  parseFlexibleUserDateToIso,
+} from "@/lib/domain/date-formatters"
 import { cn } from "@/lib/utils"
 import {
   evaluatePassportExpiryValidity,
@@ -304,15 +310,25 @@ function PhoneVerificationGate({
 
             {(resolution.ksaArrivalDate || resolution.ksaDepartureDate) && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-sidebar-border bg-sidebar-accent px-3 py-1.5 text-sidebar-foreground">
-                <Calendar className="size-3.5 text-gold" aria-hidden="true" />
+                <CalendarDays className="size-3.5 text-gold" aria-hidden="true" />
                 <span>Travel Window:</span>
                 <span className="tabular-nums">
-                  <span className="font-mono">
-                    {resolution.ksaArrivalDate ?? "Confirmed"}
+                  <span className="font-medium text-gold">
+                    {resolution.ksaArrivalDate
+                      ? formatDisplayDate(
+                          resolution.ksaArrivalDate,
+                          "Confirmed"
+                        )
+                      : "Confirmed"}
                   </span>{" "}
                   to{" "}
-                  <span className="font-mono">
-                    {resolution.ksaDepartureDate ?? "Confirmed"}
+                  <span className="font-medium text-gold">
+                    {resolution.ksaDepartureDate
+                      ? formatDisplayDate(
+                          resolution.ksaDepartureDate,
+                          "Confirmed"
+                        )
+                      : "Confirmed"}
                   </span>
                 </span>
               </span>
@@ -652,16 +668,22 @@ function AuthenticatedDocumentPortal({
             </span>
 
             <span className="inline-flex items-center gap-1.5 rounded-full border border-sidebar-border bg-sidebar-accent px-3 py-1.5 text-sidebar-foreground">
-              <Calendar className="size-3.5 text-gold" aria-hidden="true" />
+              <CalendarDays className="size-3.5 text-gold" aria-hidden="true" />
               <span>Travel Window:</span>
               {application.ksaArrivalDate && application.ksaDepartureDate ? (
                 <span className="tabular-nums">
-                  <span className="font-mono">
-                    {application.ksaArrivalDate}
+                  <span className="font-medium text-gold">
+                    {formatDisplayDate(
+                      application.ksaArrivalDate,
+                      application.ksaArrivalDate
+                    )}
                   </span>{" "}
                   to{" "}
-                  <span className="font-mono">
-                    {application.ksaDepartureDate}
+                  <span className="font-medium text-gold">
+                    {formatDisplayDate(
+                      application.ksaDepartureDate,
+                      application.ksaDepartureDate
+                    )}
                   </span>
                 </span>
               ) : (
@@ -785,12 +807,18 @@ function AuthenticatedDocumentPortal({
                 application.anchorReturnDateIso ? (
                   <p>
                     Every pilgrim passport must remain valid until at least{" "}
-                    <strong className="font-mono font-bold text-primary tabular-nums">
-                      {application.minimumPassportExpiryDateIso}
+                    <strong className="font-bold text-primary tabular-nums">
+                      {formatDisplayDate(
+                        application.minimumPassportExpiryDateIso,
+                        application.minimumPassportExpiryDateIso
+                      )}
                     </strong>{" "}
                     (6 calendar months after return date{" "}
-                    <span className="font-mono font-semibold text-foreground tabular-nums">
-                      {application.anchorReturnDateIso}
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {formatDisplayDate(
+                        application.anchorReturnDateIso,
+                        application.anchorReturnDateIso
+                      )}
                     </span>
                     ).
                   </p>
@@ -1068,6 +1096,28 @@ function TravellerIdentityFormFields({
     string | null
   >(null)
 
+  const pktYear = React.useMemo(
+    () => Number(getTodayPktIso().slice(0, 4)),
+    []
+  )
+  const passportStartMonth = React.useMemo(
+    () => new Date(pktYear, 0, 1),
+    [pktYear]
+  )
+  const passportEndMonth = React.useMemo(
+    () => new Date(pktYear + 15, 11, 31),
+    [pktYear]
+  )
+
+  const validExpiryIso = React.useMemo(
+    () =>
+      parseFlexibleUserDateToIso(passportExpiryDate, {
+        minYear: 2000,
+        maxYear: 2100,
+      }) ?? "",
+    [passportExpiryDate]
+  )
+
   const isPurgedLocked =
     Boolean(traveller.piiPurgedAt) ||
     traveller.documents.some((d) => d.status === "purged")
@@ -1076,12 +1126,12 @@ function TravellerIdentityFormFields({
   const willResetOverride =
     traveller.expiryOverrideByStaff &&
     traveller.passportExpiryDate !== null &&
-    passportExpiryDate.length === 10 &&
-    passportExpiryDate < traveller.passportExpiryDate
+    Boolean(validExpiryIso) &&
+    validExpiryIso < traveller.passportExpiryDate
 
-  const liveExpiryEval = /^\d{4}-\d{2}-\d{2}$/.test(passportExpiryDate)
+  const liveExpiryEval = validExpiryIso
     ? evaluatePassportExpiryValidity({
-        passportExpiryDate,
+        passportExpiryDate: validExpiryIso,
         anchorReturnDateIso,
         expiryOverrideByStaff: willResetOverride
           ? false
@@ -1123,16 +1173,25 @@ function TravellerIdentityFormFields({
       )
       return
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(passportExpiryDate)) {
-      setLocalValidationError("Enter a valid passport expiry date (YYYY-MM-DD).")
+    const normalizedExpiry = parseFlexibleUserDateToIso(passportExpiryDate, {
+      minYear: 2000,
+      maxYear: 2100,
+    })
+    if (!normalizedExpiry) {
+      setLocalValidationError(
+        "Enter a valid passport expiry date (DD MMM YYYY or YYYY-MM-DD)."
+      )
       return
+    }
+    if (normalizedExpiry !== passportExpiryDate) {
+      setPassportExpiryDate(normalizedExpiry)
     }
 
     setLocalValidationError(null)
     await onSubmit({
       fullName: trimmedName,
       passportNumber: normalizedPassport,
-      passportExpiryDate,
+      passportExpiryDate: normalizedExpiry,
       nationalIdNumber: nationalIdNumber.trim(),
     })
   }
@@ -1181,21 +1240,64 @@ function TravellerIdentityFormFields({
           />
         </Field>
 
+        {/* satisfies AC-4: compound passport expiry input preserving J24 name selector + dropdown calendar */}
         <Field data-invalid={Boolean(liveExpiryEval && !liveExpiryEval.valid)}>
           <FieldLabel htmlFor={passportExpiryInputId}>
             Passport Expiry Date
           </FieldLabel>
-          <Input
-            id={passportExpiryInputId}
-            name="passportExpiryDate"
-            type="date"
-            required
-            disabled={isLocked || isSaving}
-            value={passportExpiryDate}
-            onChange={(e) => setPassportExpiryDate(e.target.value)}
-            aria-invalid={Boolean(liveExpiryEval && !liveExpiryEval.valid)}
-            className="h-11 bg-card px-3 font-mono text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-          />
+          <div className="flex items-center gap-2">
+            <Input
+              id={passportExpiryInputId}
+              name="passportExpiryDate"
+              type="text"
+              inputMode="numeric"
+              required
+              disabled={isLocked || isSaving}
+              placeholder="DD MMM YYYY or YYYY-MM-DD"
+              value={passportExpiryDate}
+              onChange={(e) => setPassportExpiryDate(e.target.value)}
+              onBlur={(e) => {
+                const normalized = parseFlexibleUserDateToIso(e.target.value, {
+                  minYear: 2000,
+                  maxYear: 2100,
+                })
+                if (normalized) {
+                  setPassportExpiryDate(normalized)
+                }
+              }}
+              aria-invalid={Boolean(liveExpiryEval && !liveExpiryEval.valid)}
+              aria-describedby={
+                validExpiryIso ? `${passportExpiryInputId}-preview` : undefined
+              }
+              className="h-11 min-h-11 flex-1 bg-card px-3 font-mono text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+            />
+            <ThemedDatePicker
+              triggerVariant="icon"
+              value={validExpiryIso}
+              onChange={(iso) => {
+                setPassportExpiryDate(iso)
+                setLocalValidationError(null)
+              }}
+              captionLayout="dropdown"
+              startMonth={passportStartMonth}
+              endMonth={passportEndMonth}
+              disabled={isLocked || isSaving}
+              aria-label="Open passport expiry calendar"
+              clearable={false}
+              align="end"
+            />
+          </div>
+          {validExpiryIso ? (
+            <FieldDescription
+              id={`${passportExpiryInputId}-preview`}
+              className="text-xs text-muted-foreground tabular-nums"
+            >
+              Formatted expiry:{" "}
+              <span className="font-semibold text-foreground">
+                {formatDisplayDate(validExpiryIso)}
+              </span>
+            </FieldDescription>
+          ) : null}
           {liveExpiryEval && !liveExpiryEval.valid ? (
             <FieldError>{liveExpiryEval.message}</FieldError>
           ) : traveller.expiryOverrideByStaff && !willResetOverride ? (

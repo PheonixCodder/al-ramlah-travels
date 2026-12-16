@@ -1,11 +1,12 @@
 "use client"
 
 import React from "react"
-import { Calendar, Users, Plus, Minus, ArrowRight } from "lucide-react"
+import { CalendarDays, Users, Plus, Minus, ArrowRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
-import { getTodayPktIso } from "@/components/public/public-utils"
+import { useIsDesktopCalendar } from "@/components/ui/calendar"
+import { getTodayPktIso } from "@/lib/domain/date-formatters"
 import { usePlanner, addDaysToDateString } from "./planner-context"
 import { PlannerDatePicker, formatDisplayDate } from "./planner-date-picker"
 
@@ -32,6 +33,7 @@ export function DatesAndTravellersBar({
   const { adults, children, infants, totalPassportCount, bedAndSeatCount } =
     travellers
 
+  const isDesktop = useIsDesktopCalendar()
   const todayPktIso = React.useMemo(() => getTodayPktIso(), [])
 
   return (
@@ -196,7 +198,7 @@ export function DatesAndTravellersBar({
         <div className="w-full border-b border-border pb-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <HeadingTag className="flex items-center gap-2 font-heading text-base leading-snug font-bold text-primary sm:text-lg">
-              <Calendar
+              <CalendarDays
                 className="size-4 text-gold-text"
                 aria-hidden="true"
               />
@@ -234,12 +236,16 @@ export function DatesAndTravellersBar({
             </div>
           ) : (
             <div className="flex flex-col gap-3">
+              {/* satisfies AC-10: linked stayWindow highlighting and responsive 2-month desktop calendar */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <PlannerDatePicker
                   id="travel-arrival-date"
                   label="KSA Arrival Date *"
                   value={dates.arrivalDate}
                   minDate={todayPktIso}
+                  rangeStart={dates.arrivalDate}
+                  rangeEnd={dates.departureDate}
+                  numberOfMonths={isDesktop ? 2 : 1}
                   onChange={(d) => setArrivalDate(d)}
                 />
                 <PlannerDatePicker
@@ -247,6 +253,9 @@ export function DatesAndTravellersBar({
                   label="KSA Departure Date *"
                   value={dates.departureDate}
                   minDate={addDaysToDateString(dates.arrivalDate, 1)}
+                  rangeStart={dates.arrivalDate}
+                  rangeEnd={dates.departureDate}
+                  numberOfMonths={isDesktop ? 2 : 1}
                   onChange={(d) => setDepartureDate(d)}
                 />
               </div>

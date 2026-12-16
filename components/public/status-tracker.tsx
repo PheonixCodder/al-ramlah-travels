@@ -58,6 +58,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
+import {
+  formatDisplayDate,
+  formatPktTimestampDisplayDate,
+} from "@/lib/domain/date-formatters"
 import { formatCitySequence } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
@@ -605,11 +609,9 @@ export function StatusTracker({
                     {app.customerName}
                   </strong>{" "}
                   ({app.customerCity}), submitted on{" "}
-                  {new Date(app.createdAt).toLocaleDateString("en-GB", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
+                  <span className="tabular-nums">
+                    {formatPktTimestampDisplayDate(app.createdAt)}
+                  </span>
                 </p>
               </div>
 
@@ -1089,7 +1091,7 @@ export function StatusTracker({
                       {app.groupTicket.outboundFlightNumber}
                     </span>
                     <span className="font-mono text-muted-foreground tabular-nums">
-                      {app.groupTicket.outboundDate}
+                      {formatDisplayDate(app.groupTicket.outboundDate)}
                       {app.groupTicket.outboundTime
                         ? ` at ${app.groupTicket.outboundTime}`
                         : ""}
@@ -1104,7 +1106,7 @@ export function StatusTracker({
                         {app.groupTicket.returnFlightNumber ?? "Confirmed"}
                       </span>
                       <span className="font-mono text-muted-foreground tabular-nums">
-                        {app.groupTicket.returnDate}
+                        {formatDisplayDate(app.groupTicket.returnDate)}
                         {app.groupTicket.returnTime
                           ? ` at ${app.groupTicket.returnTime}`
                           : ""}
@@ -1170,11 +1172,11 @@ export function StatusTracker({
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           <span className="font-mono tabular-nums">
-                            {stay.checkInDate}
+                            {formatDisplayDate(stay.checkInDate)}
                           </span>{" "}
                           to{" "}
                           <span className="font-mono tabular-nums">
-                            {stay.checkOutDate}
+                            {formatDisplayDate(stay.checkOutDate)}
                           </span>
                           {stay.hotel?.distanceLabel
                             ? ` (${stay.hotel.distanceLabel})`
@@ -1267,7 +1269,8 @@ export function StatusTracker({
                       </span>
                       <span className="text-right font-semibold text-foreground tabular-nums">
                         {app.totalKsaDays ? `${app.totalKsaDays} Days ` : ""}(
-                        {app.ksaArrivalDate} to {app.ksaDepartureDate})
+                        {formatDisplayDate(app.ksaArrivalDate)} to{" "}
+                        {formatDisplayDate(app.ksaDepartureDate, "Scheduled")})
                       </span>
                     </div>
                   )}

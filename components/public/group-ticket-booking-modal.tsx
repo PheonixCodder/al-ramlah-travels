@@ -55,6 +55,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { DEFAULT_COMPANY_INFO } from "@/lib/company-info"
+import { formatDisplayDate } from "@/lib/domain/date-formatters"
 import type { PublicGroupTicketDto } from "@/lib/seo/public-queries"
 import { readStoredAttribution } from "@/lib/seo/utm"
 
@@ -115,21 +116,6 @@ function createSubmissionKey(prefix: string): string {
     return `${prefix}_${crypto.randomUUID().replace(/-/g, "")}`
   }
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
-}
-
-function formatFlightDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return "TBA"
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
-  if (!match) return isoDate
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
-  )
-  return new Intl.DateTimeFormat("en-PK", {
-    timeZone: "UTC",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date)
 }
 
 const groupTicketFormSchema = z
@@ -572,7 +558,7 @@ export function GroupTicketBookingModal({
                   </span>{" "}
                   on{" "}
                   <span className="font-mono">
-                    {formatFlightDate(ticket.outboundDate)}
+                    {formatDisplayDate(ticket.outboundDate, "TBA")}
                   </span>
                   {ticket.outboundTime ? (
                     <>
@@ -593,7 +579,7 @@ export function GroupTicketBookingModal({
                     </span>{" "}
                     on{" "}
                     <span className="font-mono">
-                      {formatFlightDate(ticket.returnDate)}
+                      {formatDisplayDate(ticket.returnDate, "TBA")}
                     </span>
                     {ticket.returnTime ? (
                       <>
@@ -710,7 +696,10 @@ export function GroupTicketBookingModal({
                   ? ` (${ticket.airline.iataCode})`
                   : ""}{" "}
                 with outbound {ticket.outboundFlightNumber} on{" "}
-                {formatFlightDate(ticket.outboundDate)} (
+                <span className="tabular-nums">
+                  {formatDisplayDate(ticket.outboundDate, "TBA")}
+                </span>{" "}
+                (
                 <span className="font-mono font-semibold text-primary tabular-nums">
                   {remainingSeats}
                 </span>{" "}
@@ -759,9 +748,9 @@ export function GroupTicketBookingModal({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
                     <Plane className="size-3.5" aria-hidden="true" />
-                    <span>
+                    <span className="tabular-nums">
                       {ticket.outboundFlightNumber}:{" "}
-                      {formatFlightDate(ticket.outboundDate)}
+                      {formatDisplayDate(ticket.outboundDate, "TBA")}
                       {ticket.outboundTime ? ` (${ticket.outboundTime})` : ""}
                     </span>
                   </span>
@@ -775,7 +764,7 @@ export function GroupTicketBookingModal({
                       ) : null}
                       :{" "}
                       <span className="font-mono">
-                        {formatFlightDate(ticket.returnDate)}
+                        {formatDisplayDate(ticket.returnDate, "TBA")}
                       </span>
                       {ticket.returnTime ? (
                         <>

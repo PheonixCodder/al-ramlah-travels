@@ -2,19 +2,16 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { format } from "date-fns"
 import {
   AlertTriangle,
   ArrowRight,
-  Calendar as CalendarIcon,
+  CalendarDays,
   MessageCircle,
   Minus,
   Plus,
 } from "lucide-react"
-import {
-  formatPkr,
-  getTodayPktIso,
-} from "@/components/public/public-utils"
+import type { Matcher } from "react-day-picker"
+import { formatPkr } from "@/components/public/public-utils"
 import { useTrackedWaMeUrl } from "@/components/seo/utm-tracker"
 import {
   VISA_BUILDER_FALLBACK_RATE_LABEL,
@@ -23,7 +20,11 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
-import { Calendar } from "@/components/ui/calendar"
+import {
+  Calendar,
+  useIsDesktopCalendar,
+  type CalendarStayWindow,
+} from "@/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { FieldLabel } from "@/components/ui/field"
 import {
@@ -31,7 +32,15 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { addDays } from "@/lib/domain/date-chaining"
+import { CalendarFooterBar } from "@/components/ui/themed-date-picker"
+import {
+  addDaysIso,
+  formatDisplayDate,
+  getTodayPktDate,
+  getTodayPktIso,
+  parseIsoCalendarDate,
+  toIsoCalendarDate,
+} from "@/lib/domain/date-formatters"
 import {
   calculateVisaTierAndCost,
   departureDateFromDurationDays,
@@ -45,44 +54,23 @@ export interface VisaEstimatorCardProps {
 
 const MAX_ADULTS = 20
 const MAX_CHILDREN = 15
+/** Maximum inclusive Saudi Umrah visa duration (`totalKsaDays = stayNights + 1` in `visa-calc.ts`; not exported there). */
 const MAX_UMRAH_VISA_DAYS = 90
+/** Maximum stay nights (`90 - 1 = 89`) matching `departureDateFromDurationDays(arrivalDate, 90)`. */
+const MAX_UMRAH_STAY_NIGHTS = MAX_UMRAH_VISA_DAYS - 1
 const DEFAULT_START_OFFSET_DAYS = 10
 const DEFAULT_STAY_DAYS = 14
-
-function parseLocalIsoDate(isoStr: string): Date {
-  const parts = isoStr.split("-").map(Number)
-  if (
-    parts.length === 3 &&
-    Number.isFinite(parts[0]) &&
-    Number.isFinite(parts[1]) &&
-    Number.isFinite(parts[2])
-  ) {
-    return new Date(parts[0]!, parts[1]! - 1, parts[2]!)
-  }
-  return new Date()
-}
-
-function formatToLocalIso(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, "0")
-  const d = String(date.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
-}
-
-function formatDisplayDate(isoStr: string): string {
-  if (!isoStr) return ""
-  try {
-    return format(parseLocalIsoDate(isoStr), "dd MMM yyyy")
-  } catch {
-    return isoStr
-  }
-}
 
 interface VisaDateFieldProps {
   id: string
   label: string
   value: string
   minDate: string
+  maxDate?: string
+  stayWindow?: CalendarStayWindow
+  numberOfMonths?: number
+  footerHint?: string
+  todayPktDate: Date
   onChange: (nextIso: string) => void
 }
 
@@ -91,16 +79,59 @@ function VisaDateField({
   label,
   value,
   minDate,
+  maxDate,
+  stayWindow,
+  numberOfMonths = 1,
+  footerHint,
+  todayPktDate,
   onChange,
 }: VisaDateFieldProps): React.ReactElement {
   const [open, setOpen] = React.useState(false)
 
-  const selectedDate = React.useMemo(() => parseLocalIsoDate(value), [value])
-  const minDateObj = React.useMemo(() => {
-    const parsed = parseLocalIsoDate(minDate)
-    parsed.setHours(0, 0, 0, 0)
-    return parsed
-  }, [minDate])
+  const selectedDate = React.useMemo(
+    () => parseIsoCalendarDate(value),
+    [value]
+  )
+  const minDateObj = React.useMemo(
+    () => parseIsoCalendarDate(minDate),
+    [minDate]
+  )
+  const maxDateObj = React.useMemo(
+    () => parseIsoCalendarDate(maxDate),
+    [maxDate]
+  )
+
+  const anchorMonth = React.useMemo(
+    () => selectedDate ?? minDateObj ?? todayPktDate,
+    [selectedDate, minDateObj, todayPktDate]
+  )
+  const anchorKey = toIsoCalendarDate(anchorMonth)
+  const [monthState, setMonthState] = React.useState<{
+    anchorKey: string
+    month: Date
+  }>(() => ({
+    anchorKey,
+    month: anchorMonth,
+  }))
+  const displayedMonth =
+    monthState.anchorKey === anchorKey ? monthState.month : anchorMonth
+
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean) => {
+      if (nextOpen) {
+        setMonthState({ anchorKey, month: anchorMonth })
+      }
+      setOpen(nextOpen)
+    },
+    [anchorKey, anchorMonth]
+  )
+
+  const disabledMatcher = React.useMemo<Matcher | Matcher[] | undefined>(() => {
+    const matchers: Matcher[] = []
+    if (minDateObj) matchers.push({ before: minDateObj })
+    if (maxDateObj) matchers.push({ after: maxDateObj })
+    return matchers.length > 0 ? matchers : undefined
+  }, [minDateObj, maxDateObj])
 
   return (
     <div className="flex w-full flex-col gap-1.5">
@@ -110,7 +141,7 @@ function VisaDateField({
       >
         {label}
       </FieldLabel>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger
           render={
             <Button
@@ -124,9 +155,9 @@ function VisaDateField({
           }
         >
           <span className="truncate tabular-nums">
-            {formatDisplayDate(value)}
+            {formatDisplayDate(value, value)}
           </span>
-          <CalendarIcon
+          <CalendarDays
             className="size-4 shrink-0 text-gold-text"
             aria-hidden="true"
           />
@@ -134,29 +165,32 @@ function VisaDateField({
         <PopoverContent
           align="start"
           sideOffset={6}
-          className="z-50 w-auto rounded-2xl border border-border bg-card p-2.5 shadow-md"
+          className="w-auto rounded-2xl border border-border bg-popover p-0 shadow-md"
         >
+          {/* satisfies AC-11: linked stayWindow, PKT today, and no today <td> collision */}
           <Calendar
             mode="single"
             selected={selectedDate}
-            defaultMonth={selectedDate}
+            defaultMonth={anchorMonth}
+            month={displayedMonth}
+            onMonthChange={(nextMonth) =>
+              setMonthState({ anchorKey, month: nextMonth })
+            }
+            today={todayPktDate}
+            numberOfMonths={numberOfMonths}
+            stayWindow={stayWindow}
             onSelect={(day) => {
-              if (day) {
-                onChange(formatToLocalIso(day))
+              if (!day) return
+              const nextIso = toIsoCalendarDate(day)
+              if (nextIso) {
+                onChange(nextIso)
                 setOpen(false)
               }
             }}
-            disabled={(date) => {
-              const target = new Date(date)
-              target.setHours(0, 0, 0, 0)
-              return target.getTime() < minDateObj.getTime()
-            }}
+            disabled={disabledMatcher}
             autoFocus
-            classNames={{
-              today:
-                "rounded-md bg-secondary font-bold text-gold-text border border-border",
-            }}
           />
+          <CalendarFooterBar hint={footerHint} />
         </PopoverContent>
       </Popover>
     </div>
@@ -229,15 +263,26 @@ export function VisaEstimatorCard({
   tierRows,
   whatsappNumber,
 }: VisaEstimatorCardProps): React.ReactElement {
+  const isDesktop = useIsDesktopCalendar()
   const todayPktIso = React.useMemo(() => getTodayPktIso(), [])
+  const todayPktDate = React.useMemo(() => getTodayPktDate(), [])
   const [arrivalDate, setArrivalDate] = React.useState<string>(() =>
-    addDays(todayPktIso, DEFAULT_START_OFFSET_DAYS)
+    addDaysIso(todayPktIso, DEFAULT_START_OFFSET_DAYS)
   )
   const [departureDate, setDepartureDate] = React.useState<string>(() =>
     departureDateFromDurationDays(
-      addDays(todayPktIso, DEFAULT_START_OFFSET_DAYS),
+      addDaysIso(todayPktIso, DEFAULT_START_OFFSET_DAYS),
       DEFAULT_STAY_DAYS
     )
+  )
+
+  const maxDepartureDate = React.useMemo(
+    () => addDaysIso(arrivalDate, MAX_UMRAH_STAY_NIGHTS),
+    [arrivalDate]
+  )
+  const stayWindow = React.useMemo<CalendarStayWindow>(
+    () => ({ from: arrivalDate, to: departureDate }),
+    [arrivalDate, departureDate]
   )
 
   const [adults, setAdults] = React.useState(1)
@@ -298,6 +343,10 @@ export function VisaEstimatorCard({
       setDepartureDate(arrivalDate)
       return
     }
+    if (maxDepartureDate && nextDeparture > maxDepartureDate) {
+      setDepartureDate(maxDepartureDate)
+      return
+    }
     setDepartureDate(nextDeparture)
   }
 
@@ -353,7 +402,7 @@ export function VisaEstimatorCard({
       ? departureDateFromDurationDays(arrivalDate, MAX_UMRAH_VISA_DAYS)
       : departureDate > arrivalDate
         ? departureDate
-        : addDays(arrivalDate, 1)
+        : addDaysIso(arrivalDate, 1)
     if (arrivalDate) {
       params.set("arrivalDate", arrivalDate)
     }
@@ -389,6 +438,9 @@ export function VisaEstimatorCard({
             label="KSA Arrival Date"
             value={arrivalDate}
             minDate={todayPktIso}
+            stayWindow={stayWindow}
+            numberOfMonths={isDesktop ? 2 : 1}
+            todayPktDate={todayPktDate}
             onChange={handleArrivalChange}
           />
           <VisaDateField
@@ -396,6 +448,11 @@ export function VisaEstimatorCard({
             label="KSA Departure Date"
             value={departureDate}
             minDate={arrivalDate}
+            maxDate={maxDepartureDate}
+            stayWindow={stayWindow}
+            numberOfMonths={isDesktop ? 2 : 1}
+            footerHint="90 inclusive KSA days maximum"
+            todayPktDate={todayPktDate}
             onChange={handleDepartureChange}
           />
         </div>

@@ -198,7 +198,7 @@ export function LiveSummaryCard({
   const bodyContent = (
     <>
       {/* Travel Parameters Summary */}
-      <div className="mb-4 flex flex-col gap-2 rounded-xl border border-border bg-secondary p-3">
+      <div className="mb-4 flex flex-col gap-2 border-b border-border pb-3">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="flex items-center gap-1.5 text-muted-foreground">
             <Calendar className="size-3 text-gold-text" aria-hidden="true" />
@@ -447,8 +447,8 @@ export function LiveSummaryCard({
       <div
         className={
           activeStepId === "review"
-            ? "mb-5 rounded-xl border border-border bg-secondary p-4 text-center"
-            : "mb-2.5 rounded-xl border border-border bg-secondary p-4 text-center"
+            ? "mb-5 border-t border-border pt-4 text-center"
+            : "mb-2.5 border-t border-border pt-4 text-center"
         }
       >
         {isVisaOnly ? (

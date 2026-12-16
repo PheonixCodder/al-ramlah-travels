@@ -93,7 +93,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 77  | Spec 0053 · Brand trust, accurate Haramain photos, calm WhatsApp restraint, and clean analytics                                                                                             | Slice 73   | done        |
 | 78  | Spec 0054 · Hotel detail pages, directory rows, and quick room quote drawer                                                                                                                 | Slice 74   | done        |
 | 79  | Spec 0055 · Guided progressive custom Umrah builder wizard                                                                                                                                  | Slice 75   | done        |
-| 80  | Spec 0056 · Package feeds, home hero, and editorial spoke cleanup                                                                                                                           | Slice 76   | in-progress |
+| 80  | Spec 0056 · Package feeds, home hero, and editorial spoke cleanup                                                                                                                           | Slice 76   | done        |
 
 ## Foundations
 
@@ -1286,7 +1286,7 @@ spec [0055](docs/specs/0055-guided-progressive-custom-umrah-builder-wizard.md) �
 
 ## Slice 76: Package feeds, home hero, and editorial spoke cleanup
 
-### 80. Slice 76 · Spec 0056 · Package feeds, home hero, and editorial spoke cleanup · in-progress
+### 80. Slice 76 · Spec 0056 · Package feeds, home hero, and editorial spoke cleanup · done
 
 Trim leftover friction across `/group-tickets`, `/umrah-packages`, `/`, and editorial guide and contact pages by tightening flight corridors, fixing seat wording, collapsing secondary sidebar filters, lifting tiny public text to at least 12px, fixing mobile home tabs, clarifying facet snapshots, and removing duplicated guide and policy sections.
 **Done when:** `/group-tickets` shows one corridor row, a visible main heading, and correct singular seat wording, `/umrah-packages` keeps core filters visible with cleaner cards and readable labels, home tabs fit on narrow phones, duplicated guide and Visa Bio blocks are removed, and the contact form includes a WhatsApp same as phone toggle.
@@ -1297,7 +1297,7 @@ spec [0056](docs/specs/0056-package-feeds-home-hero-and-editorial-cleanup.md) ·
   - [x] Milestone 1 (`76A`: Display helpers, group tickets header and corridor strip, Umrah board disclosures, and twelve pixel floor)
   - [x] Milestone 2 (`76B`: Home hero mobile tabs, upcoming departures cards, and deduplicated guides, visa, and contact pages)
   - [x] Milestone 3 (`76C`: Unit tests, responsive table warning fix, and regression verification)
-- [ ] Verify it: `/check verify package feeds and editorial cleanup`
+- [x] Verify it: `/check verify package feeds and editorial cleanup`
 
 ## Deferred
 

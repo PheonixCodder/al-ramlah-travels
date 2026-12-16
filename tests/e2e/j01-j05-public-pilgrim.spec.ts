@@ -125,7 +125,7 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
   test("J2: Custom Planner — Full Volatile Itinerary enforces Makkah->JED lock, MED->JED route, infant 0-bed/1-passport math, and Live Rate summary", async ({
     page,
   }) => {
-    await page.goto("/")
+    await page.goto("/custom-umrah")
     const planner = page.locator("#custom-journey")
     await expect(planner).toBeVisible()
 
@@ -133,7 +133,7 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
     await expect(async () => {
       await planner.getByRole("button", { name: /Complete Umrah/i }).first().click()
       await planner
-        .getByRole("button", { name: /^Makkah → Madinah Land/i })
+        .getByRole("button", { name: /^Makkah → Madinah(?!\s*→)/i })
         .click()
       await expect(
         planner.getByText(/Entry Airport \(Makkah-First Locked\)/i)
@@ -143,7 +143,7 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
 
     // Switch to Madinah -> Makkah (`MED` entry -> `JED` exit preserved)
     await planner
-      .getByRole("button", { name: /^Madinah → Makkah Land/i })
+      .getByRole("button", { name: /^Madinah → Makkah(?!\s*→)/i })
       .click()
     await expect(planner.getByText("Madinah Airport (MED)").first()).toBeVisible()
     await expect(planner.getByText("Jeddah Airport (JED)").first()).toBeVisible()
@@ -153,11 +153,52 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
     await expect(planner.getByText("2 Beds & Seats").first()).toBeVisible()
     await expect(planner.getByText("3 Passports").first()).toBeVisible()
 
+    // Navigate to Hotels step and actively pick Stay 1 (Madinah) & Stay 2 (Makkah) hotels
+    await planner
+      .getByRole("button", { name: /^(?:\d+\s+)?Hotels$/i })
+      .first()
+      .click()
+    const hotelsRoot = planner.locator("#haramain-hotels-top")
+    await expect(hotelsRoot).toBeVisible({ timeout: 10_000 })
+    await expect(
+      hotelsRoot.getByText(/Choose Your Madinah Hotel/i)
+    ).toBeVisible()
+    await hotelsRoot.getByRole("button", { name: /Select Hotel/i }).first().click()
+    await expect(
+      hotelsRoot.getByText("Selected Property").first()
+    ).toBeVisible()
+
+    await hotelsRoot.getByRole("button", { name: /Next: Stay 2/i }).click()
+    await expect(
+      hotelsRoot.getByText(/Choose Your Makkah Hotel/i)
+    ).toBeVisible()
+    await hotelsRoot.getByRole("button", { name: /Select Hotel/i }).first().click()
+    await expect(
+      hotelsRoot.getByText("Selected Property").first()
+    ).toBeVisible()
+
+    // Navigate to Transport step and actively select a road vehicle
+    await planner
+      .getByRole("button", { name: /^(?:\d+\s+)?Transport$/i })
+      .first()
+      .click()
+    await expect(
+      planner.getByText(/Select Your Preferred Vehicle Fleet/i)
+    ).toBeVisible({ timeout: 10_000 })
+    const roadVehicleCard = planner
+      .getByRole("button", { name: /\d+\s*Seats.*\d+\s*Bags/i })
+      .first()
+    await roadVehicleCard.click()
+    await expect(roadVehicleCard).toHaveAttribute("aria-pressed", "true")
+
     // Jump to Review step and verify "Live Rate — Confirmed upon submission" (never fake fixed PKR total)
-    await planner.getByRole("button", { name: /Review/i }).first().click()
+    await planner
+      .getByRole("button", { name: /^(?:\d+\s+)?Review(?:\s*&\s*Submit)?$/i })
+      .first()
+      .click()
     await expect(
       planner.getByText("Live Rate — Confirmed upon submission").first()
-    ).toBeVisible()
+    ).toBeVisible({ timeout: 10_000 })
 
     await planner.locator("#lead-full-name").fill("E2E J2 Volatile Family")
     await planner.locator("#lead-phone").fill("0321 5556677")
@@ -193,7 +234,9 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
       where: eq(schema.applicationTransportSegments.applicationId, savedApp!.id),
     })
     expect(stays.length).toBeGreaterThanOrEqual(2)
+    expect(stays.every((stay) => Boolean(stay.hotelId))).toBe(true)
     expect(segments.length).toBeGreaterThanOrEqual(1)
+    expect(segments.every((seg) => Boolean(seg.vehicleId))).toBe(true)
   })
 
   test("J3: Fixed Group Departure Booking books open batch via modal and enforces sold-out / cross-package integrity", async ({

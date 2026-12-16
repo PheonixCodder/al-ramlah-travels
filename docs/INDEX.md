@@ -1,7 +1,7 @@
 # Al Ramlah Travels — Evergreen Capability Atlas & Traceability Index
 
 **Governance Anchors**: [`CONSTITUTION.md`](CONSTITUTION.md) · [`scope.md`](scope/scope.md) · [`_TEMPLATE.md`](specs/_TEMPLATE.md) · [`test-preferences.json`](../test-preferences.json)  
-**Certification Baseline**: [`PRODUCTION_READINESS.md`](audit/PRODUCTION_READINESS.md) (Gate A) · [`SEO_READINESS.md`](audit/SEO_READINESS.md) (Gate B, `90.2/100` Grade `A`) · [`FINAL_REPORT.md`](audit/FINAL_REPORT.md) · [`OWNER_DECISIONS.md`](audit/OWNER_DECISIONS.md) (`OD-01`–`OD-14`)
+**Certification Baseline**: [`PRODUCTION_READINESS.md`](audit/PRODUCTION_READINESS.md) (Gate A) · [`SEO_READINESS.md`](audit/SEO_READINESS.md) (Gate B, `90.2/100` Grade `A`) · [`FINAL_REPORT.md`](audit/FINAL_REPORT.md) · [`OWNER_DECISIONS.md`](audit/OWNER_DECISIONS.md) (`OD-01`–`OD-15`)
 
 > [!NOTE]
 > Every relative path in this atlas resolves from `web/docs/` and maps each of Al Ramlah Travels' **9 Core Capabilities** to its authoritative runtime code, nested `AGENTS.md` rulebook, governing specs, Owner Decisions (`OD-*`), operational runbooks (`RB-*`), and verification suites.
@@ -18,9 +18,9 @@
   - Domain math & invariants: [`lib/domain/visa-calc.ts`](../lib/domain/visa-calc.ts) · [`lib/domain/date-chaining.ts`](../lib/domain/date-chaining.ts) · [`lib/domain/room-splitter.ts`](../lib/domain/room-splitter.ts) · [`lib/domain/vehicle-capacity.ts`](../lib/domain/vehicle-capacity.ts) · [`lib/domain/quote-hints.ts`](../lib/domain/quote-hints.ts)
   - Validation & persistence: [`lib/validations/application.ts`](../lib/validations/application.ts) · [`app/actions/applications.ts`](../app/actions/applications.ts)
 - **Nested Context (`AGENTS.md`)**: [`components/AGENTS.md`](../components/AGENTS.md) · [`app/(public)/AGENTS.md`](../app/(public)/AGENTS.md)
-- **Governing Specs & Owner Decisions**: [`0005`](specs/0005-custom-journey-builder-modules.md) · [`0006`](specs/0006-admin-quoting-worksheet-and-status-tracker.md) · [`0024`](specs/0024-production-readiness-audit-and-hardening.md) · [`0025`](specs/0025-public-site-seo-readiness.md) · `CONST-DOM-01`–`06`, `CONST-SEC-08` · [`OD-04`, `OD-05`, `OD-09` (`09a`, `09c`, `09d`)](audit/OWNER_DECISIONS.md)
+- **Governing Specs & Owner Decisions**: [`0005`](specs/0005-custom-journey-builder-modules.md) · [`0006`](specs/0006-admin-quoting-worksheet-and-status-tracker.md) · [`0024`](specs/0024-production-readiness-audit-and-hardening.md) · [`0025`](specs/0025-public-site-seo-readiness.md) · [`0055`](specs/0055-guided-progressive-custom-umrah-builder-wizard.md) · `CONST-DOM-01`–`06`, `CONST-SEC-08` · [`OD-04`, `OD-05`, `OD-09` (`09a`, `09c`, `09d`)](audit/OWNER_DECISIONS.md)
 - **Runbooks**: [`RB-01`](audit/runbooks/RB-01-incident-response.md) · [`RB-09`](audit/runbooks/RB-09-peak-ramadan-and-hajj-scaling.md)
-- **Verification Suites**: [`tests/domain-and-validation.test.ts`](../tests/domain-and-validation.test.ts) · [`tests/ziyarat-scope-sync.test.ts`](../tests/ziyarat-scope-sync.test.ts) · [`tests/w3/f-dom/`](../tests/w3/f-dom/) · [`tests/w3/f-pub/`](../tests/w3/f-pub/) · [`tests/e2e/j01-j05-public-pilgrim.spec.ts`](../tests/e2e/j01-j05-public-pilgrim.spec.ts)
+- **Verification Suites**: [`tests/domain-and-validation.test.ts`](../tests/domain-and-validation.test.ts) · [`tests/ziyarat-scope-sync.test.ts`](../tests/ziyarat-scope-sync.test.ts) · [`tests/unit/slice-75-custom-umrah-wizard.test.tsx`](../tests/unit/slice-75-custom-umrah-wizard.test.tsx) · [`tests/w3/f-dom/`](../tests/w3/f-dom/) · [`tests/w3/f-pub/`](../tests/w3/f-pub/) · [`tests/e2e/j01-j05-public-pilgrim.spec.ts`](../tests/e2e/j01-j05-public-pilgrim.spec.ts)
 
 ---
 
@@ -132,7 +132,7 @@
 
 ## Complete Governance & Runbook Directory
 
-- **Specs (`0001`–`0054`)**: [`docs/specs/`](specs/) (Template for `0026+`: [`_TEMPLATE.md`](specs/_TEMPLATE.md))
+- **Specs (`0001`–`0055`)**: [`docs/specs/`](specs/) (Template for `0026+`: [`_TEMPLATE.md`](specs/_TEMPLATE.md))
 - **Runbooks (`RB-01`–`RB-13`)**:
   - [`RB-01`](audit/runbooks/RB-01-incident-response.md) · [`RB-02`](audit/runbooks/RB-02-db-pitr-and-restore.md) · [`RB-03`](audit/runbooks/RB-03-key-and-token-rotation.md) · [`RB-04`](audit/runbooks/RB-04-whatsapp-waba-and-webhook-recovery.md) *(archived `OD-12`)* · [`RB-05`](audit/runbooks/RB-05-social-oauth-and-quota-ops.md)
   - [`RB-06`](audit/runbooks/RB-06-oracle-gotenberg-vm-recovery.md) *(archived `OD-12`)* · [`RB-07`](audit/runbooks/RB-07-trigger-dev-worker-and-cron-ops.md) · [`RB-08`](audit/runbooks/RB-08-dsar-and-pii-retention-purge.md) · [`RB-09`](audit/runbooks/RB-09-peak-ramadan-and-hajj-scaling.md) · [`RB-10`](audit/runbooks/RB-10-deployment-rollback-and-ci-triage.md) · [`RB-11`](audit/runbooks/RB-11-vendor-drip-sync-ops.md) · [`RB-12`](audit/runbooks/RB-12-gsc-mcp-and-seo-ops.md) · [`RB-13`](audit/runbooks/RB-13-gbp-citations-and-backlinks-playbook.md)

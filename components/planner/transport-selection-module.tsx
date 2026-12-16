@@ -61,8 +61,9 @@ export function TransportSelectionModule() {
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   }, [vehicles])
 
-  const selectedGlobalVehicle =
-    roadVehicles.find((v) => v.id === globalVehicleId) ?? roadVehicles[0]
+  const selectedGlobalVehicle = globalVehicleId
+    ? roadVehicles.find((v) => v.id === globalVehicleId)
+    : undefined
 
   const activeSegments = useMemo(() => {
     return segments.filter(
@@ -108,14 +109,16 @@ export function TransportSelectionModule() {
   return (
     <div className="flex w-full flex-col gap-5">
       {/* CARD 1: Ground Transport & Fleet Assignment Mode Card */}
-      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+      <Card className="w-full rounded-2xl border border-border py-0 ring-0">
         <CardHeader className="flex flex-col justify-between gap-2.5 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
-              <Car className="size-4 text-gold-text" aria-hidden="true" />
-              <span>Ground Transport &amp; Airport Transfers</span>
+            <CardTitle>
+              <h3 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-primary sm:text-base">
+                <Car className="size-4 text-gold-text" aria-hidden="true" />
+                <span>Ground Transport &amp; Airport Transfers</span>
+              </h3>
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs leading-snug">
               Select your vehicle fleet and pickup schedule for each transfer leg
             </CardDescription>
           </div>
@@ -145,7 +148,7 @@ export function TransportSelectionModule() {
               className={cn(
                 "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
                 useSameVehicle
-                  ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
+                  ? "border-primary bg-secondary ring-1 ring-primary aria-pressed:bg-secondary"
                   : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
               )}
             >
@@ -162,7 +165,7 @@ export function TransportSelectionModule() {
                 )}
               </span>
               <div>
-                <div className="text-xs font-bold text-primary">
+                <div className="text-xs leading-snug font-bold text-primary">
                   Same Vehicle for All Transfers
                 </div>
                 <p className="mt-0.5 text-xs leading-snug font-normal text-muted-foreground">
@@ -177,7 +180,7 @@ export function TransportSelectionModule() {
               className={cn(
                 "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
                 !useSameVehicle
-                  ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
+                  ? "border-primary bg-secondary ring-1 ring-primary aria-pressed:bg-secondary"
                   : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
               )}
             >
@@ -194,7 +197,7 @@ export function TransportSelectionModule() {
                 )}
               </span>
               <div>
-                <div className="text-xs font-bold text-primary">
+                <div className="text-xs leading-snug font-bold text-primary">
                   Customize Vehicle Per Leg
                 </div>
                 <p className="mt-0.5 text-xs leading-snug font-normal text-muted-foreground">
@@ -207,12 +210,12 @@ export function TransportSelectionModule() {
 
           {/* Point-to-Point Sector Route Selector Grid in transport_only mode */}
           {presetMode === "transport_only" && (
-            <div className="mt-5 space-y-4 rounded-xl border border-border bg-secondary/60 p-4">
+            <div className="mt-5 flex flex-col gap-4 rounded-xl border border-border bg-secondary/60 p-4">
               <div>
-                <h4 className="text-xs font-bold text-primary">
+                <h4 className="text-xs leading-snug font-bold text-primary">
                   Point-to-Point Sector Route Selector
                 </h4>
-                <p className="mt-0.5 text-xs text-muted-foreground">
+                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                   Select which transfer sectors to include in your customized
                   Saudi transit package:
                 </p>
@@ -234,11 +237,14 @@ export function TransportSelectionModule() {
               ].map((group) => {
                 if (group.sectors.length === 0) return null
                 return (
-                  <div key={group.title} className="space-y-2">
-                    <h5 className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                      <span className="size-1.5 rounded-full bg-gold" />
+                  <div key={group.title} className="flex flex-col gap-2">
+                    <p className="flex items-center gap-1.5 text-xs leading-snug font-bold text-primary">
+                      <span
+                        className="size-1.5 rounded-full bg-gold"
+                        aria-hidden="true"
+                      />
                       <span>{group.title}</span>
-                    </h5>
+                    </p>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
                       {group.sectors.map((sec) => {
                         const seg = segments.find(
@@ -252,8 +258,8 @@ export function TransportSelectionModule() {
                             className={cn(
                               "flex cursor-pointer items-start gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
                               isEnabled
-                                ? "border-primary bg-secondary/40 shadow-2xs"
-                                : "border-border opacity-75 hover:border-gold-border hover:opacity-100"
+                                ? "border-primary bg-secondary/40"
+                                : "border-border hover:border-gold-border"
                             )}
                           >
                             <Checkbox
@@ -264,12 +270,12 @@ export function TransportSelectionModule() {
                               className="mt-0.5"
                             />
                             <div className="min-w-0">
-                              <span className="block text-xs leading-tight font-bold text-primary">
+                              <span className="block text-xs leading-snug font-bold text-primary">
                                 {sec.label}
                               </span>
-                              <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
-                                {sec.approxDistanceKm} km,{" "}
-                                {sec.approxDurationMinutes} mins
+                              <span className="mt-0.5 block text-xs leading-snug text-muted-foreground tabular-nums">
+                                {sec.approxDistanceKm ?? 80} km,{" "}
+                                {sec.approxDurationMinutes ?? 60} mins
                               </span>
                             </div>
                           </label>
@@ -286,27 +292,36 @@ export function TransportSelectionModule() {
 
       {/* CARD 2: Select Your Preferred Vehicle (when useSameVehicle) */}
       {useSameVehicle && (
-        <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+        <Card className="w-full rounded-2xl border border-border py-0 ring-0">
           <CardHeader className="flex flex-col justify-between gap-2.5 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
             <div>
-              <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
-                <Sparkles
-                  className="size-4 text-gold-text"
-                  aria-hidden="true"
-                />
-                <span>Select Your Preferred Vehicle Fleet</span>
+              <CardTitle>
+                <h3 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-primary sm:text-base">
+                  <Sparkles
+                    className="size-4 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>Select Your Preferred Vehicle Fleet</span>
+                </h3>
               </CardTitle>
-              <CardDescription className="text-xs">
+              <CardDescription className="text-xs leading-snug">
                 This vehicle fleet will be assigned to all private transport
                 legs of your journey
               </CardDescription>
             </div>
-            {selectedGlobalVehicle && (
+            {selectedGlobalVehicle ? (
               <Badge
                 variant="outline"
                 className="self-start border-border bg-secondary px-3 py-1 text-xs font-semibold text-primary sm:self-auto"
               >
                 Selected: <strong>{selectedGlobalVehicle.name}</strong>
+              </Badge>
+            ) : (
+              <Badge
+                variant="outline"
+                className="self-start border-border bg-secondary px-3 py-1 text-xs font-medium text-muted-foreground sm:self-auto"
+              >
+                Not selected yet
               </Badge>
             )}
           </CardHeader>
@@ -324,7 +339,9 @@ export function TransportSelectionModule() {
               className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
             >
               {roadVehicles.map((v) => {
-                const isSelected = v.id === selectedGlobalVehicle?.id
+                const isSelected = Boolean(
+                  selectedGlobalVehicle && v.id === selectedGlobalVehicle.id
+                )
                 const fitsAll = bedAndSeatCount <= v.seatCapacity
                 const requiredQty = Math.max(
                   1,
@@ -340,7 +357,7 @@ export function TransportSelectionModule() {
                     className={cn(
                       "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
                       isSelected
-                        ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
+                        ? "border-primary bg-secondary ring-1 ring-primary aria-pressed:bg-secondary"
                         : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
                     )}
                   >
@@ -348,7 +365,7 @@ export function TransportSelectionModule() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-xs font-bold text-primary sm:text-sm">
+                          <span className="truncate text-xs leading-snug font-bold text-primary sm:text-sm">
                             {v.name}
                           </span>
                           <Badge
@@ -451,14 +468,16 @@ export function TransportSelectionModule() {
       )}
 
       {/* CARD 3: Your Transfer Schedule & Pickup Times Card */}
-      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+      <Card className="w-full rounded-2xl border border-border py-0 ring-0">
         <CardHeader className="flex flex-col justify-between gap-2.5 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
-              <Route className="size-4 text-gold-text" aria-hidden="true" />
-              <span>Transfer Legs &amp; Pickup Schedule</span>
+            <CardTitle>
+              <h3 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-primary sm:text-base">
+                <Route className="size-4 text-gold-text" aria-hidden="true" />
+                <span>Transfer Legs &amp; Pickup Schedule</span>
+              </h3>
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs leading-snug">
               Confirm pickup times and route options for each leg of your
               journey
             </CardDescription>
@@ -479,10 +498,10 @@ export function TransportSelectionModule() {
                 className="mx-auto mb-2 size-8 text-gold-text opacity-60"
                 aria-hidden="true"
               />
-              <p className="text-xs font-semibold text-primary">
+              <p className="text-xs leading-snug font-semibold text-primary">
                 No route sectors selected yet
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-xs leading-snug text-muted-foreground">
                 Select one or more transfer sectors from the route selector
                 above to schedule pickup times.
               </p>

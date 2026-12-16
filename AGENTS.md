@@ -61,7 +61,7 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - **Constitution & Invariants (`CONST-*`, `OD-01`–`OD-15`)**: [docs/CONSTITUTION.md](docs/CONSTITUTION.md)
 - **Capability-to-Code-to-Test Atlas**: [docs/INDEX.md](docs/INDEX.md)
 - **Product & Visual System Truth**: [PRODUCT.md](PRODUCT.md) & [DESIGN.md](DESIGN.md)
-- **Living Scope, Spec Template & Test Config**: [docs/scope/scope.md](docs/scope/scope.md), [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md) (`0001`–`0054` in [docs/specs/](docs/specs/)), [test-preferences.json](test-preferences.json)
+- **Living Scope, Spec Template & Test Config**: [docs/scope/scope.md](docs/scope/scope.md), [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md) (`0001`–`0055` in [docs/specs/](docs/specs/)), [test-preferences.json](test-preferences.json)
 - **Certifications & Runbooks (`RB-01`–`RB-13`)**: [docs/audit/PRODUCTION_READINESS.md](docs/audit/PRODUCTION_READINESS.md), [docs/audit/SEO_READINESS.md](docs/audit/SEO_READINESS.md), [docs/audit/FINAL_REPORT.md](docs/audit/FINAL_REPORT.md), [docs/audit/runbooks/](docs/audit/runbooks/)
 
 ## Core Rules (Summary — Full Registry in `docs/CONSTITUTION.md`)
@@ -100,4 +100,4 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 - [lib/social/AGENTS.md](lib/social/AGENTS.md): Core 5 Social OAuth, PKCE/HKDF state, `OD-11` vendor audit gates & live-only analytics
 - [trigger/AGENTS.md](trigger/AGENTS.md): Trigger.dev Cloud v4 (`1` `schemaTask`, `2` bounded queues, `5` PKT crons & realtime hooks)
 
-_Synchronized with Specs 0038–0052 (Slices 58–72 Entity Graph, Facets/Hotels, 15 Guides, GBP/Reviews/NAP Kit, GSC Hygiene, Drip Vendor Sync, Jinnah MCP, Platform/MCP/Storefront Hardening, Live GSC MCP `mcp-gsc`/`RB-12`, Ephemeral Consolidation/`RB-13`, 404/Rich Results/Sentry Repair & `sin1` Edge ISR/CWV/INP)._
+_Synchronized with Specs 0038–0055 (Slices 58–75 Entity Graph, Facets/Hotels, 15 Guides, GBP/Reviews/NAP Kit, GSC Hygiene, Drip Vendor Sync, Jinnah MCP, Platform/MCP/Storefront Hardening, Live GSC MCP `mcp-gsc`/`RB-12`, Ephemeral Consolidation/`RB-13`, 404/Rich Results/Sentry Repair, `sin1` Edge ISR/CWV/INP, Brand Trust/`OD-15`/Telemetry, Hotel Spokes & Quick Quote Drawer, and Guided Progressive Custom Umrah Wizard)._

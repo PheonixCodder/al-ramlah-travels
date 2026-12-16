@@ -138,15 +138,15 @@ export function SegmentCard({
   const effectiveVehicles =
     availableVehicles.length > 0 ? availableVehicles : vehicles
 
-  const selectedVehicle =
-    effectiveVehicles.find((v) => v.id === segment.vehicleId) ??
-    effectiveVehicles[0]
+  const selectedVehicle = segment.vehicleId
+    ? effectiveVehicles.find((v) => v.id === segment.vehicleId)
+    : undefined
 
   const isBadrRoute = sector.code === "MAK_BADR_MED"
   const isStandardMakMed = sector.code === "MAK_MED"
 
   return (
-    <Card className="rounded-xl border border-border py-0 shadow-2xs ring-0 transition-colors hover:border-gold-border motion-reduce:transition-none">
+    <Card className="rounded-xl border border-border py-0 ring-0 transition-colors hover:border-gold-border motion-reduce:transition-none">
       <CardContent className="p-4">
         {/* 1. Card Top Header */}
         <div className="flex flex-col gap-2.5 border-b border-border pb-3">
@@ -156,7 +156,7 @@ export function SegmentCard({
               <Badge className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground tabular-nums">
                 Leg {segment.segmentOrder}
               </Badge>
-              <h4 className="truncate text-sm leading-tight font-bold text-primary sm:text-base sm:whitespace-normal">
+              <h4 className="truncate text-sm leading-snug font-bold text-primary sm:text-base sm:whitespace-normal">
                 {sector.label}
               </h4>
             </div>
@@ -175,11 +175,12 @@ export function SegmentCard({
                         v.bookingMode !== "shared_only" &&
                         (v.isActive === undefined || v.isActive)
                     )
-                    const fallbackVehicle =
-                      validVehicles[0]?.id ?? segment.vehicleId
+                    const keepsCurrent = validVehicles.some(
+                      (v) => v.id === segment.vehicleId
+                    )
                     onUpdate({
                       serviceType: "private",
-                      vehicleId: fallbackVehicle,
+                      vehicleId: keepsCurrent ? segment.vehicleId : "",
                       pickupTime: segment.pickupTime || "10:00",
                     })
                   } else if (next === "shared") {
@@ -195,11 +196,12 @@ export function SegmentCard({
                         (v.isActive === undefined || v.isActive)
                       )
                     })
-                    const fallbackVehicle =
-                      validVehicles[0]?.id ?? segment.vehicleId
+                    const keepsCurrent = validVehicles.some(
+                      (v) => v.id === segment.vehicleId
+                    )
                     onUpdate({
                       serviceType: "shared",
-                      vehicleId: fallbackVehicle,
+                      vehicleId: keepsCurrent ? segment.vehicleId : "",
                       pickupTime: "",
                     })
                   }
@@ -212,7 +214,7 @@ export function SegmentCard({
                   className={cn(
                     "gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none",
                     isPrivate
-                      ? "bg-primary text-primary-foreground shadow-2xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                      ? "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -225,7 +227,7 @@ export function SegmentCard({
                   className={cn(
                     "gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none",
                     !isPrivate
-                      ? "bg-primary text-primary-foreground shadow-2xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                      ? "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -294,7 +296,7 @@ export function SegmentCard({
         {isStandardMakMed && onSwitchRoute && (
           <Alert className="my-3 rounded-xl border-gold-border/50 bg-secondary p-3 pr-3 sm:pr-48">
             <Sparkles className="size-4 text-gold-text" aria-hidden="true" />
-            <AlertDescription className="text-xs">
+            <AlertDescription className="text-xs leading-snug">
               <span className="font-bold text-primary">
                 Historical Ziyarat Detour Available:
               </span>{" "}
@@ -311,7 +313,7 @@ export function SegmentCard({
                 onClick={() =>
                   onSwitchRoute(segment.segmentOrder, "MAK_BADR_MED")
                 }
-                className="border-gold-border bg-card text-xs font-bold whitespace-nowrap text-gold-text shadow-2xs hover:bg-muted"
+                className="border-gold-border bg-card text-xs font-bold whitespace-nowrap text-gold-text hover:bg-muted"
               >
                 <Sparkles
                   className="size-3 text-gold-text"
@@ -326,7 +328,7 @@ export function SegmentCard({
         {isBadrRoute && onSwitchRoute && (
           <Alert className="my-3 rounded-xl border-primary/30 bg-primary/5 p-3 pr-3 sm:pr-48">
             <Check className="size-4 text-primary" aria-hidden="true" />
-            <AlertDescription className="text-xs">
+            <AlertDescription className="text-xs leading-snug">
               <span className="font-bold text-primary">
                 Badr Battlefield Detour Selected:
               </span>{" "}
@@ -340,7 +342,7 @@ export function SegmentCard({
                 variant="outline"
                 size="sm"
                 onClick={() => onSwitchRoute(segment.segmentOrder, "MAK_MED")}
-                className="border-border bg-card text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs hover:bg-secondary"
+                className="border-border bg-card text-xs font-semibold whitespace-nowrap text-foreground hover:bg-secondary"
               >
                 Switch to Direct Highway
               </Button>
@@ -362,13 +364,20 @@ export function SegmentCard({
                     className="size-4 shrink-0 text-primary"
                     aria-hidden="true"
                   />
-                  <span className="truncate font-bold text-primary">
-                    {selectedVehicle?.name ?? "Private Vehicle"}
+                  <span
+                    className={cn(
+                      "truncate font-bold",
+                      selectedVehicle ? "text-primary" : "text-muted-foreground"
+                    )}
+                  >
+                    {selectedVehicle?.name ?? "Not selected yet"}
                   </span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                    ({selectedVehicle?.seatCapacity} Seats,{" "}
-                    {selectedVehicle?.luggageCapacity} Bags)
-                  </span>
+                  {selectedVehicle && (
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      ({selectedVehicle.seatCapacity} Seats,{" "}
+                      {selectedVehicle.luggageCapacity} Bags)
+                    </span>
+                  )}
                 </div>
                 {onEnableCustomPerLeg && (
                   <Button
@@ -437,6 +446,9 @@ export function SegmentCard({
                 onChange={(e) => onUpdate({ vehicleId: e.target.value })}
                 className="w-full *:data-[slot=native-select]:h-9 *:data-[slot=native-select]:bg-card *:data-[slot=native-select]:text-xs *:data-[slot=native-select]:font-medium"
               >
+                <NativeSelectOption value="" disabled>
+                  {isPrivate ? "Select a vehicle..." : "Select rail or bus..."}
+                </NativeSelectOption>
                 {effectiveVehicles.map((v) => (
                   <NativeSelectOption key={v.id} value={v.id}>
                     {v.name} ({v.seatCapacity} Seats, {v.luggageCapacity} Bags)
@@ -511,6 +523,9 @@ export function SegmentCard({
                 onChange={(e) => onUpdate({ vehicleId: e.target.value })}
                 className="w-full *:data-[slot=native-select]:h-9 *:data-[slot=native-select]:bg-card *:data-[slot=native-select]:text-xs *:data-[slot=native-select]:font-medium"
               >
+                <NativeSelectOption value="" disabled>
+                  {isPrivate ? "Select a vehicle..." : "Select rail or bus..."}
+                </NativeSelectOption>
                 {effectiveVehicles.map((v) => (
                   <NativeSelectOption key={v.id} value={v.id}>
                     {v.name} ({v.seatCapacity} Seats, {v.luggageCapacity} Bags)
@@ -570,7 +585,7 @@ export function SegmentCard({
         {selectedVehicle?.category === "train" && (
           <Alert className="mt-4 rounded-xl border-gold-border/50 bg-secondary p-3.5 pr-3 sm:pr-52">
             <Sparkles className="size-4 text-gold-text" aria-hidden="true" />
-            <AlertDescription className="space-y-1">
+            <AlertDescription className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-primary">
                 <span>Haramain High-Speed Rail Station Connection</span>
                 <Badge
@@ -582,7 +597,7 @@ export function SegmentCard({
                     : "Station Transfers Not Added"}
                 </Badge>
               </div>
-              <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">
+              <p className="max-w-xl text-xs leading-snug text-muted-foreground">
                 The Haramain High-Speed Rail drops passengers at Makkah
                 Rusaifah Station and Madinah Knowledge Economic City Station.
                 {hasStationTransfers
@@ -597,7 +612,7 @@ export function SegmentCard({
                   size="sm"
                   variant={hasStationTransfers ? "outline" : "default"}
                   onClick={onToggleStationTransfers}
-                  className="whitespace-nowrap shadow-2xs"
+                  className="whitespace-nowrap"
                 >
                   {hasStationTransfers ? (
                     <>

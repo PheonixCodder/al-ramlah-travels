@@ -30,7 +30,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
@@ -42,6 +41,7 @@ import {
 } from "@/app/actions/applications"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
 import { formatCitySequence } from "@/lib/domain"
+import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { readStoredAttribution } from "@/lib/seo/utm"
 import {
   usePlanner,
@@ -143,6 +143,7 @@ export function ReviewAndSubmitStep() {
   const [copied, setCopied] = useState(false)
   const [visaBrnConfirmed, setVisaBrnConfirmed] = useState(false)
   const inFlightRef = useRef(false)
+  const errorAlertRef = useRef<HTMLDivElement>(null)
 
   const requiresVisaBrnQualification =
     presetMode === "visa_only" || (pillars.visa && !pillars.hotels)
@@ -151,14 +152,26 @@ export function ReviewAndSubmitStep() {
     (s) => presetMode !== "transport_only" || s.enabled !== false
   )
 
+  const missingHotelStays = pillars.hotels
+    ? itinerary.stays.filter((s) => !s.hotelId)
+    : []
+  const hasMissingHotels =
+    pillars.hotels &&
+    (itinerary.stays.length === 0 || missingHotelStays.length > 0)
+  const hasMissingTransport =
+    pillars.transport &&
+    (activeSegments.length === 0 || activeSegments.some((s) => !s.vehicleId))
+  const hasIncompleteRequiredSteps = hasMissingHotels || hasMissingTransport
+
   const roadVehicles = vehicles.filter(
     (v) => v.category !== "train" && (v.isActive === undefined || v.isActive)
   )
   const ziyaratVehicle =
     pillars.transport && leadVehicle && leadVehicle.category !== "train"
       ? leadVehicle
-      : roadVehicles.find((v) => v.id === ziyarat.fallbackVehicleId) ||
-        roadVehicles[0]
+      : ziyarat.fallbackVehicleId
+        ? roadVehicles.find((v) => v.id === ziyarat.fallbackVehicleId)
+        : undefined
 
   const selectedLandmarks = ziyaratPlaces.filter((p) =>
     ziyarat.selectedPlaceIds.includes(p.id)
@@ -169,10 +182,33 @@ export function ReviewAndSubmitStep() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (inFlightRef.current || isLoading) return
+    if (hasMissingHotels || hasMissingTransport) {
+      const missingParts: string[] = []
+      if (hasMissingHotels) missingParts.push("hotel stay selection")
+      if (hasMissingTransport) missingParts.push("ground transport vehicle")
+      setError(
+        `Please select your ${missingParts.join(" and ")} before submitting your inquiry.`
+      )
+      if (typeof window !== "undefined") {
+        window.requestAnimationFrame(() => {
+          errorAlertRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          })
+          errorAlertRef.current?.focus()
+        })
+      }
+      return
+    }
     if (requiresVisaBrnQualification && !visaBrnConfirmed) {
       setError(
         "Please confirm qualifying residency/visa eligibility or a pre-arranged Nusuk-verified hotel BRN before submitting a visa-only request, or switch to Visa + Hotels."
       )
+      if (typeof window !== "undefined") {
+        window.requestAnimationFrame(() => {
+          errorAlertRef.current?.focus()
+        })
+      }
       return
     }
     inFlightRef.current = true
@@ -267,6 +303,18 @@ export function ReviewAndSubmitStep() {
 
       const res = await submitCustomApplication(fullPayload)
       if (res.success) {
+        trackPublicEvent("custom_builder_submitted", {
+          preset_mode: presetMode,
+          total_ksa_days: dates.totalKsaDays,
+          adults: travellers.adults,
+          children: travellers.children,
+          infants: travellers.infants,
+          include_visa: pillars.visa,
+          include_flights: pillars.flights,
+          include_hotels: pillars.hotels,
+          include_transport: pillars.transport,
+          include_ziyarat: pillars.ziyarat,
+        })
         setResult(res)
         if (typeof window !== "undefined") {
           document
@@ -329,16 +377,13 @@ export function ReviewAndSubmitStep() {
               <CheckCircle2 className="size-9" aria-hidden="true" />
             </div>
 
-            <span className="text-xs font-semibold text-gold-text">
-              Official Pilgrimage Dispatch
-            </span>
-            <h2 className="mt-1 font-heading text-2xl font-extrabold text-primary sm:text-3xl">
+            <h2 className="font-heading text-2xl font-extrabold text-primary sm:text-3xl">
               Alhamdulillah! Inquiry Dispatched Successfully
             </h2>
             <p className="mt-2 max-w-lg text-xs leading-relaxed text-muted-foreground sm:text-sm">
               Your customized pilgrimage inquiry has been registered with our
-              senior quoting desk. A dedicated Haramain specialist will lock in
-              wholesale rates for you.
+              senior quoting desk. A dedicated Haramain specialist will prepare
+              and confirm your official quote.
             </p>
 
             {/* Reference Number Card */}
@@ -401,7 +446,7 @@ export function ReviewAndSubmitStep() {
                       href={result.whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      data-wa-surface="custom_builder_submitted"
+                      data-wa-surface="custom_builder_success"
                     />
                   }
                   className="h-auto w-full rounded-xl bg-primary px-5 py-3.5 text-xs font-bold whitespace-nowrap text-primary-foreground shadow-md shadow-primary/20 transition-colors hover:bg-primary-hover motion-reduce:transition-none sm:text-sm"
@@ -459,13 +504,10 @@ export function ReviewAndSubmitStep() {
       <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
         <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
           <div>
-            <span className="text-xs font-semibold text-gold-text">
-              Final Verification
-            </span>
-            <CardTitle className="text-base font-bold text-primary sm:text-lg">
+            <h3 className="font-heading text-base leading-snug font-bold text-primary sm:text-lg">
               Review Your Configured Pilgrimage
-            </CardTitle>
-            <CardDescription className="text-xs">
+            </h3>
+            <CardDescription className="text-xs leading-snug">
               Verify your travel dates, pilgrims, and selected services before
               submitting
             </CardDescription>
@@ -685,9 +727,39 @@ export function ReviewAndSubmitStep() {
                 </div>
 
                 <div className="flex flex-col gap-2 pl-0 sm:pl-12">
+                  {hasMissingHotels && (
+                    <div
+                      role="status"
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-xs sm:flex-row sm:items-center"
+                    >
+                      <span className="font-medium text-foreground">
+                        {itinerary.stays.length === 0
+                          ? "No hotel stay configured yet."
+                          : `Please select a hotel for ${missingHotelStays
+                              .map((s) =>
+                                s.city === "makkah" ? "Makkah" : "Madinah"
+                              )
+                              .join(" and ")} before submitting.`}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => goToStep("hotels")}
+                        className="shrink-0 self-start border-gold-border bg-card text-xs font-bold whitespace-nowrap text-primary hover:bg-secondary sm:self-auto"
+                      >
+                        Select Hotels
+                      </Button>
+                    </div>
+                  )}
+
                   {itinerary.stays.map((stay) => {
-                    const hotel = hotels.find((h) => h.id === stay.hotelId)
+                    const hotel = stay.hotelId
+                      ? hotels.find((h) => h.id === stay.hotelId)
+                      : undefined
                     const roomLabel = formatRoomAllocationLabel(stay)
+                    const cityName =
+                      stay.city === "makkah" ? "Makkah" : "Madinah"
 
                     return (
                       <div
@@ -701,20 +773,25 @@ export function ReviewAndSubmitStep() {
                           <div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-bold text-primary">
-                                {stay.city === "makkah" ? "Makkah" : "Madinah"}:{" "}
-                                {hotel?.name ??
-                                  (stay.city === "makkah"
-                                    ? "Makkah Hotel"
-                                    : "Madinah Hotel")}
+                                {cityName}:{" "}
+                                {hotel ? (
+                                  hotel.name
+                                ) : (
+                                  <span className="font-semibold text-status-warning">
+                                    Not selected yet
+                                  </span>
+                                )}
                               </span>
-                              {hotel?.starRating && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-gold-border/40 bg-secondary px-1.5 py-0 text-xs font-bold text-gold-text"
-                                >
-                                  {hotel.starRating}-Star
-                                </Badge>
-                              )}
+                              {hotel &&
+                                typeof hotel.starRating === "number" &&
+                                hotel.starRating >= 1 && (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-gold-border/40 bg-secondary px-1.5 py-0 text-xs font-bold text-gold-text"
+                                  >
+                                    {hotel.starRating}-Star
+                                  </Badge>
+                                )}
                             </div>
                             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                               {stay.nights}{" "}
@@ -777,54 +854,90 @@ export function ReviewAndSubmitStep() {
                 </div>
 
                 <div className="flex flex-col gap-2 pl-0 sm:pl-12">
-                  {activeSegments.map((seg, idx) => {
-                    const sector = transportSectors.find(
-                      (s) => s.id === seg.sectorId
-                    )
-                    const veh = vehicles.find((v) => v.id === seg.vehicleId)
-                    const isPrivate = seg.serviceType === "private"
-
-                    return (
-                      <div
-                        key={`${seg.segmentOrder}-${seg.sectorId}-${idx}`}
-                        className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-2xs sm:flex-row sm:items-center"
+                  {hasMissingTransport && (
+                    <div
+                      role="status"
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-xs sm:flex-row sm:items-center"
+                    >
+                      <span className="font-medium text-foreground">
+                        {activeSegments.length === 0
+                          ? "No ground transport transfer legs selected yet."
+                          : "Please select a vehicle for your transfer leg(s) before submitting."}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => goToStep("transport")}
+                        className="shrink-0 self-start border-gold-border bg-card text-xs font-bold whitespace-nowrap text-primary hover:bg-secondary sm:self-auto"
                       >
-                        <div className="flex items-start gap-2.5">
-                          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-gold-border/50 bg-secondary text-xs font-bold text-gold-text tabular-nums">
-                            {idx + 1}
-                          </span>
-                          <div>
-                            <span className="font-bold text-primary">
-                              {sector?.label ?? "Transfer Sector"}
+                        Select Transport
+                      </Button>
+                    </div>
+                  )}
+
+                  {activeSegments.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Not selected yet
+                    </p>
+                  ) : (
+                    activeSegments.map((seg, idx) => {
+                      const sector = transportSectors.find(
+                        (s) => s.id === seg.sectorId
+                      )
+                      const veh = seg.vehicleId
+                        ? vehicles.find((v) => v.id === seg.vehicleId)
+                        : undefined
+                      const isPrivate = seg.serviceType === "private"
+
+                      return (
+                        <div
+                          key={`${seg.segmentOrder}-${seg.sectorId}-${idx}`}
+                          className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-2xs sm:flex-row sm:items-center"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-gold-border/50 bg-secondary text-xs font-bold text-gold-text tabular-nums">
+                              {idx + 1}
                             </span>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
-                              <span>
-                                {formatDisplayDate(seg.scheduledDate)}
+                            <div>
+                              <span className="font-bold text-primary">
+                                {sector?.label ?? "Transfer Sector"}
                               </span>
-                              <span className="font-medium text-foreground">
-                                {veh?.name ?? "Private Vehicle"}
-                              </span>
-                              <span className="font-semibold text-gold-text">
-                                {isPrivate
-                                  ? formatPickupTime(seg.pickupTime)
-                                  : "Fixed Schedule"}
-                              </span>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                                <span>
+                                  {formatDisplayDate(seg.scheduledDate)}
+                                </span>
+                                <span
+                                  className={
+                                    veh
+                                      ? "font-medium text-foreground"
+                                      : "font-semibold text-status-warning"
+                                  }
+                                >
+                                  {veh?.name ?? "Not selected yet"}
+                                </span>
+                                <span className="font-semibold text-gold-text">
+                                  {isPrivate
+                                    ? formatPickupTime(seg.pickupTime)
+                                    : "Fixed Schedule"}
+                                </span>
+                              </div>
                             </div>
                           </div>
+                          <div className="self-start pl-7 sm:self-auto sm:pl-0">
+                            <Badge
+                              variant="outline"
+                              className="border-gold-border/50 bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text"
+                            >
+                              {isPrivate
+                                ? "Private Fleet"
+                                : "Shared Coach / Rail"}
+                            </Badge>
+                          </div>
                         </div>
-                        <div className="self-start pl-7 sm:self-auto sm:pl-0">
-                          <Badge
-                            variant="outline"
-                            className="border-gold-border/50 bg-secondary px-2 py-0.5 text-xs font-semibold text-gold-text"
-                          >
-                            {isPrivate
-                              ? "Private Fleet"
-                              : "Shared Coach / Rail"}
-                          </Badge>
-                        </div>
-                      </div>
-                    )
-                  })}
+                      )
+                    })
+                  )}
                 </div>
               </div>
             )}
@@ -839,20 +952,29 @@ export function ReviewAndSubmitStep() {
                     <div>
                       <h4 className="text-xs font-bold text-foreground tabular-nums">
                         Sacred Historical Ziyarat (
-                        {ziyarat.selectedPlaceIds.length}{" "}
-                        {ziyarat.selectedPlaceIds.length === 1
-                          ? "Site"
-                          : "Sites"}
+                        {ziyarat.selectedPlaceIds.length === 0
+                          ? "Not selected yet"
+                          : `${ziyarat.selectedPlaceIds.length} ${
+                              ziyarat.selectedPlaceIds.length === 1
+                                ? "Site"
+                                : "Sites"
+                            }`}
                         )
                       </h4>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs leading-snug text-muted-foreground">
                         Scope:{" "}
                         <strong className="text-primary">
                           {formatZiyaratScope(ziyarat.scope)}
                         </strong>{" "}
                         | Dedicated Vehicle:{" "}
-                        <strong className="text-primary">
-                          {ziyaratVehicle?.name ?? "Private Vehicle"}
+                        <strong
+                          className={
+                            ziyaratVehicle
+                              ? "text-primary"
+                              : "text-muted-foreground"
+                          }
+                        >
+                          {ziyaratVehicle?.name ?? "Not selected yet"}
                         </strong>
                       </p>
                     </div>
@@ -869,7 +991,7 @@ export function ReviewAndSubmitStep() {
                   </Button>
                 </div>
 
-                {selectedLandmarks.length > 0 && (
+                {selectedLandmarks.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5 pt-1 pl-0 sm:pl-12">
                     {selectedLandmarks.map((place) => (
                       <Badge
@@ -885,6 +1007,10 @@ export function ReviewAndSubmitStep() {
                       </Badge>
                     ))}
                   </div>
+                ) : (
+                  <p className="pl-0 text-xs text-muted-foreground sm:pl-12">
+                    Landmarks: Not selected yet
+                  </p>
                 )}
               </div>
             )}
@@ -898,15 +1024,12 @@ export function ReviewAndSubmitStep() {
         className="w-full rounded-2xl border border-gold-border py-0 shadow-md ring-0"
       >
         <CardHeader className="px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
-          <span className="text-xs font-semibold text-gold-text">
-            Contact &amp; Submission
-          </span>
-          <CardTitle className="text-base font-bold text-primary sm:text-lg">
+          <h3 className="font-heading text-base leading-snug font-bold text-primary sm:text-lg">
             {isVisaOnly
               ? "Confirm Visa Applicant Information"
               : "Your Contact Details"}
-          </CardTitle>
-          <CardDescription className="text-xs">
+          </h3>
+          <CardDescription className="text-xs leading-snug">
             Enter your contact information to receive your official quotation on
             WhatsApp and email.
           </CardDescription>
@@ -915,12 +1038,14 @@ export function ReviewAndSubmitStep() {
         <CardContent className="p-5 pt-1 sm:p-6 sm:pt-1">
           {error && (
             <Alert
+              ref={errorAlertRef}
+              tabIndex={-1}
               role="alert"
               variant="destructive"
-              className="mb-4 rounded-xl border-status-danger-border bg-status-danger-bg p-3 text-status-danger"
+              className="mb-4 rounded-xl border-status-danger-border bg-status-danger-bg p-3 text-status-danger focus:outline-none"
             >
               <AlertCircle className="size-4" aria-hidden="true" />
-              <AlertDescription className="text-xs text-status-danger">
+              <AlertDescription className="text-xs leading-snug text-status-danger">
                 {error}
               </AlertDescription>
             </Alert>
@@ -1251,8 +1376,8 @@ export function ReviewAndSubmitStep() {
                     </div>
                     <p className="text-xs text-muted-foreground tabular-nums">
                       {travellers.totalPassportCount} &times; PKR{" "}
-                      {visaCalc.pricePerPassportPkr.toLocaleString()} — No
-                      hidden taxes or processing fees
+                      {visaCalc.pricePerPassportPkr.toLocaleString()}, no hidden
+                      taxes or processing fees
                     </p>
                   </div>
                 ) : (
@@ -1273,6 +1398,41 @@ export function ReviewAndSubmitStep() {
                 )}
               </div>
 
+              {hasIncompleteRequiredSteps && (
+                <div
+                  role="status"
+                  className="flex flex-col justify-between gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-xs sm:flex-row sm:items-center"
+                >
+                  <span className="leading-snug font-medium text-foreground">
+                    Complete your remaining selections before submitting:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {hasMissingHotels && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => goToStep("hotels")}
+                        className="border-gold-border bg-card text-xs font-bold whitespace-nowrap text-primary hover:bg-secondary"
+                      >
+                        Select Hotels
+                      </Button>
+                    )}
+                    {hasMissingTransport && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => goToStep("transport")}
+                        className="border-gold-border bg-card text-xs font-bold whitespace-nowrap text-primary hover:bg-secondary"
+                      >
+                        Select Transport
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Submit Button */}
               <Button
                 type="submit"
@@ -1292,9 +1452,7 @@ export function ReviewAndSubmitStep() {
                       className="size-4 text-gold motion-safe:animate-spin"
                       aria-hidden="true"
                     />
-                    <span>
-                      Securing Wholesale Allocation &amp; Generating Ref…
-                    </span>
+                    <span>Submitting Request &amp; Generating Reference…</span>
                   </>
                 ) : isVisaOnly ? (
                   <>

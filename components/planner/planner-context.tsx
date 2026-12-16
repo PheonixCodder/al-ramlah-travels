@@ -770,10 +770,8 @@ function buildChainedStaysForSequence(
   entryAirport: "JED" | "MED"
   exitAirport: "JED" | "MED"
 } {
-  const defaultMakkahHotel =
-    hotelsCatalog.find((h) => h.city === "makkah")?.id ?? ""
-  const defaultMadinahHotel =
-    hotelsCatalog.find((h) => h.city === "madinah")?.id ?? ""
+  const defaultMakkahHotel = ""
+  const defaultMadinahHotel = ""
 
   let stayCities: Array<{ city: "makkah" | "madinah"; nights: number }> = []
   if (seq === "makkah_madinah" || seq === "makkah_madinah_jeddah") {
@@ -1317,15 +1315,9 @@ export function PlannerProvider({
   const [entryAirport, setEntryAirportState] = useState<"JED" | "MED">("JED")
   const [exitAirport, setExitAirportState] = useState<"JED" | "MED">("MED")
 
-  // Hotels State
-  const defaultMakkahHotel = useMemo(
-    () => catalog.hotels.find((h) => h.city === "makkah")?.id ?? "",
-    [catalog.hotels]
-  )
-  const defaultMadinahHotel = useMemo(
-    () => catalog.hotels.find((h) => h.city === "madinah")?.id ?? "",
-    [catalog.hotels]
-  )
+  // Hotels State (remain unselected "" on fresh mount until actively picked or URL-hydrated)
+  const defaultMakkahHotel = ""
+  const defaultMadinahHotel = ""
 
   const [stays, setStays] = useState<StayConfig[]>([
     {
@@ -1374,18 +1366,15 @@ export function PlannerProvider({
     preferredAirlineId: "",
   })
 
-  // Transport State
-  const defaultVehicle = useMemo(
-    () => catalog.vehicles[0]?.id ?? "",
-    [catalog.vehicles]
-  )
-  const defaultRoadVehicle = useMemo(
+  // Transport State (remain unselected "" on fresh mount until actively picked)
+  const firstRoadVehicleId = useMemo(
     () =>
       catalog.vehicles.find((v) => v.category !== "train")?.id ??
       catalog.vehicles[0]?.id ??
       "",
     [catalog.vehicles]
   )
+  const defaultRoadVehicle = ""
 
   const [useSameVehicle, setUseSameVehicleState] = useState<boolean>(true)
   const [globalVehicleId, setGlobalVehicleIdState] =
@@ -1421,16 +1410,12 @@ export function PlannerProvider({
     StationTransferPref[]
   >([])
 
-  // Ziyarat State
+  // Ziyarat State (starts empty [] until actively chosen or URL-hydrated)
   const [ziyaratScopeState, setZiyaratScopeState] = useState<
     "makkah_only" | "madinah_only" | "both"
   >("both")
-  const [selectedPlaceIdsState, setSelectedPlaceIdsState] = useState<
-    string[] | null
-  >(() =>
-    catalog.ziyaratPlaces.length > 0
-      ? catalog.ziyaratPlaces.map((p) => p.id)
-      : null
+  const [selectedPlaceIdsState, setSelectedPlaceIdsState] = useState<string[]>(
+    []
   )
   const [fallbackVehicleId, setFallbackVehicleId] =
     useState<string>(defaultRoadVehicle)
@@ -1485,30 +1470,16 @@ export function PlannerProvider({
           ? ["makkah"]
           : ["madinah"]
 
-    if (selectedPlaceIdsState === null || selectedPlaceIdsState.length === 0) {
-      return catalog.ziyaratPlaces
-        .filter((p) => activeCities.includes(p.city))
-        .map((p) => p.id)
-    }
-
-    const scoped = selectedPlaceIdsState.filter((id) => {
+    return selectedPlaceIdsState.filter((id) => {
       const place = catalog.ziyaratPlaces.find((p) => p.id === id)
       return place ? activeCities.includes(place.city) : true
     })
-
-    if (scoped.length === 0) {
-      return catalog.ziyaratPlaces
-        .filter((p) => activeCities.includes(p.city))
-        .map((p) => p.id)
-    }
-
-    return scoped
   }, [selectedPlaceIdsState, catalog.ziyaratPlaces, effectiveZiyaratScope])
 
   const segments = useMemo<TransportSegmentConfig[]>(() => {
     const sectors = catalog.transportSectors
     if (sectors.length === 0) return []
-    const vehicleToUse = globalVehicleId || defaultVehicle
+    const vehicleToUse = globalVehicleId
 
     if (presetMode === "transport_only") {
       return sectors.map((sector, idx) => {
@@ -1650,7 +1621,7 @@ export function PlannerProvider({
         segmentOrder: combined.length + 1,
         sectorId: sec.id,
         serviceType: "private",
-        vehicleId: st.vehicleId || defaultRoadVehicle,
+        vehicleId: st.vehicleId || firstRoadVehicleId,
         pickupTime: st.pickupTime || "08:00",
         enabled: true,
         scheduledDate: st.scheduledDate || arrivalDate,
@@ -1670,8 +1641,7 @@ export function PlannerProvider({
     entryAirport,
     exitAirport,
     presetMode,
-    defaultVehicle,
-    defaultRoadVehicle,
+    firstRoadVehicleId,
     stays,
     arrivalDate,
     departureDate,
@@ -2054,32 +2024,10 @@ export function PlannerProvider({
               ? ["makkah"]
               : ["madinah"]
 
-        const nextSelected: string[] = []
-        const prevList = prev ?? []
-
-        for (const city of activeCities) {
-          const cityPlaces = catalog.ziyaratPlaces.filter(
-            (p) => p.city === city
-          )
-          const existingInCity = prevList.filter((id) =>
-            cityPlaces.some((p) => p.id === id)
-          )
-
-          if (existingInCity.length > 0) {
-            nextSelected.push(...existingInCity)
-          } else {
-            nextSelected.push(...cityPlaces.map((p) => p.id))
-          }
-        }
-
-        if (nextSelected.length === 0) {
-          const scopePlaces = catalog.ziyaratPlaces.filter((p) =>
-            activeCities.includes(p.city)
-          )
-          return scopePlaces.map((p) => p.id)
-        }
-
-        return nextSelected
+        return prev.filter((id) => {
+          const place = catalog.ziyaratPlaces.find((p) => p.id === id)
+          return place ? activeCities.includes(place.city) : false
+        })
       })
     },
     [catalog.ziyaratPlaces]
@@ -2252,7 +2200,7 @@ export function PlannerProvider({
     (id: string) => {
       const candidate = catalog.vehicles.find((v) => v.id === id)
       const validId =
-        candidate && candidate.category === "train" ? defaultRoadVehicle : id
+        candidate && candidate.category === "train" ? firstRoadVehicleId : id
 
       setGlobalVehicleIdState(validId)
       if (useSameVehicle) {
@@ -2285,7 +2233,7 @@ export function PlannerProvider({
         }
       }
     },
-    [catalog.vehicles, defaultRoadVehicle, presetMode, useSameVehicle]
+    [catalog.vehicles, firstRoadVehicleId, presetMode, useSameVehicle]
   )
 
   const setUseSameVehicle = useCallback(
@@ -2619,7 +2567,7 @@ export function PlannerProvider({
         (sec) => sec.id === next.sectorId
       )
 
-      if (sector) {
+      if (sector && next.vehicleId) {
         const isPrivate = next.serviceType === "private"
         const candidateVehicle = catalog.vehicles.find(
           (v) => v.id === next.vehicleId
@@ -2796,11 +2744,11 @@ export function PlannerProvider({
       const serviceType = isBadr
         ? "private"
         : (currentSeg?.serviceType ?? "private")
-      let vehicleId = currentSeg?.vehicleId ?? defaultRoadVehicle
+      let vehicleId = currentSeg?.vehicleId ?? ""
       if (isBadr) {
         const v = catalog.vehicles.find((veh) => veh.id === vehicleId)
         if (!v || v.category === "train" || v.bookingMode === "shared_only") {
-          vehicleId = defaultRoadVehicle
+          vehicleId = firstRoadVehicleId
         }
       }
       const pickupTime =
@@ -2832,7 +2780,7 @@ export function PlannerProvider({
     [
       catalog.transportSectors,
       catalog.vehicles,
-      defaultRoadVehicle,
+      firstRoadVehicleId,
       segments,
       stationTransferPrefs.length,
     ]
@@ -2866,7 +2814,7 @@ export function PlannerProvider({
             ...prev[makTrnSector.id],
             enabled: !isCurrentlyActive,
             serviceType: "private",
-            vehicleId: prev[makTrnSector.id]?.vehicleId || defaultRoadVehicle,
+            vehicleId: prev[makTrnSector.id]?.vehicleId || firstRoadVehicleId,
             pickupTime: prev[makTrnSector.id]?.pickupTime || "08:00",
             scheduledDate:
               scheduledDate ||
@@ -2877,7 +2825,7 @@ export function PlannerProvider({
             ...prev[medTrnSector.id],
             enabled: !isCurrentlyActive,
             serviceType: "private",
-            vehicleId: prev[medTrnSector.id]?.vehicleId || defaultRoadVehicle,
+            vehicleId: prev[medTrnSector.id]?.vehicleId || firstRoadVehicleId,
             pickupTime: prev[medTrnSector.id]?.pickupTime || "12:00",
             scheduledDate:
               scheduledDate ||
@@ -2894,13 +2842,13 @@ export function PlannerProvider({
         setStationTransferPrefs([
           {
             code: "MAK_TRN",
-            vehicleId: defaultRoadVehicle,
+            vehicleId: firstRoadVehicleId,
             pickupTime: "08:00",
             scheduledDate: scheduledDate || arrivalDate,
           },
           {
             code: "MED_TRN",
-            vehicleId: defaultRoadVehicle,
+            vehicleId: firstRoadVehicleId,
             pickupTime: "12:00",
             scheduledDate: scheduledDate || arrivalDate,
           },
@@ -2910,39 +2858,20 @@ export function PlannerProvider({
     [
       arrivalDate,
       catalog.transportSectors,
-      defaultRoadVehicle,
+      firstRoadVehicleId,
       presetMode,
       segments,
     ]
   )
 
-  const toggleZiyaratPlace = useCallback(
-    (id: string) => {
-      setSelectedPlaceIdsState((prev) => {
-        const activeCities: Array<"makkah" | "madinah"> =
-          effectiveZiyaratScope === "both"
-            ? ["makkah", "madinah"]
-            : effectiveZiyaratScope === "makkah_only"
-              ? ["makkah"]
-              : ["madinah"]
-        const current =
-          prev && prev.length > 0
-            ? prev
-            : catalog.ziyaratPlaces
-                .filter((p) => activeCities.includes(p.city))
-                .map((p) => p.id)
-
-        if (current.includes(id)) {
-          if (current.length <= 1) {
-            return current
-          }
-          return current.filter((p) => p !== id)
-        }
-        return [...current, id]
-      })
-    },
-    [catalog.ziyaratPlaces, effectiveZiyaratScope]
-  )
+  const toggleZiyaratPlace = useCallback((id: string) => {
+    setSelectedPlaceIdsState((prev) => {
+      if (prev.includes(id)) {
+        return prev.filter((p) => p !== id)
+      }
+      return [...prev, id]
+    })
+  }, [])
 
   const selectAllZiyaratPlaces = useCallback(
     (city?: "makkah" | "madinah") => {
@@ -3020,27 +2949,20 @@ export function PlannerProvider({
     [presetMode, pillars]
   )
 
-  const leadVehicle = useMemo(() => {
-    const vId = useSameVehicle ? globalVehicleId : segments[0]?.vehicleId
-    const candidate = catalog.vehicles.find((v) => v.id === vId)
-    if (candidate && candidate.category !== "train") {
-      return candidate
+  const leadVehicle = useMemo<PlannerVehicleItem | undefined>(() => {
+    if (useSameVehicle) {
+      if (!globalVehicleId) {
+        return undefined
+      }
+      const candidate = catalog.vehicles.find((v) => v.id === globalVehicleId)
+      return candidate && candidate.category !== "train" ? candidate : undefined
     }
-    return (
-      catalog.vehicles.find(
-        (v) => v.id === fallbackVehicleId && v.category !== "train"
-      ) ??
-      catalog.vehicles.find((v) => v.category !== "train") ??
-      candidate ??
-      catalog.vehicles[0]
-    )
-  }, [
-    catalog.vehicles,
-    useSameVehicle,
-    globalVehicleId,
-    segments,
-    fallbackVehicleId,
-  ])
+
+    return segments
+      .filter((s) => s.enabled !== false && Boolean(s.vehicleId))
+      .map((s) => catalog.vehicles.find((v) => v.id === s.vehicleId))
+      .find((v): v is PlannerVehicleItem => Boolean(v && v.category !== "train"))
+  }, [catalog.vehicles, useSameVehicle, globalVehicleId, segments])
 
   const goToStep = useCallback(
     (stepId: WizardStepId) => {

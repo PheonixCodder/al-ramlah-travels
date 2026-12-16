@@ -91,8 +91,8 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 75  | Spec 0051 · GSC Indexing Recovery, 17-Hotel Canonical Expansion & Sentry/Trigger.dev Repair                                                                                                 | Slice 71   | done        |
 | 76  | Spec 0052 · Core Web Vitals (FCP/LCP/INP), Singapore (`sin1`) Co-Location, Edge ISR Restoration & Payload/Rage-Click Optimization                                                          | Slice 72   | done        |
 | 77  | Spec 0053 · Brand trust, accurate Haramain photos, calm WhatsApp restraint, and clean analytics                                                                                             | Slice 73   | done        |
-| 78  | Spec 0054 · Hotel detail pages, directory rows, and quick room quote drawer                                                                                                                 | Slice 74   | in-progress |
-| 79  | Guided progressive custom Umrah builder wizard                                                                                                                                              | Slice 75   | planned     |
+| 78  | Spec 0054 · Hotel detail pages, directory rows, and quick room quote drawer                                                                                                                 | Slice 74   | done        |
+| 79  | Spec 0055 · Guided progressive custom Umrah builder wizard                                                                                                                                  | Slice 75   | in-progress |
 | 80  | Package feeds, home hero, and editorial spoke cleanup                                                                                                                                       | Slice 76   | planned     |
 
 ## Foundations
@@ -1254,7 +1254,7 @@ spec [0053](docs/specs/0053-brand-trust-haramain-photos-cta-restraint-and-teleme
 
 ## Slice 74: Hotel detail pages, directory rows, and quick room quote drawer
 
-### 78. Slice 74 · Spec 0054 · Hotel detail pages, directory rows, and quick room quote drawer · in-progress · Beta
+### 78. Slice 74 · Spec 0054 · Hotel detail pages, directory rows, and quick room quote drawer · done · Beta
 
 Turn sparse hotel pages and directory listings into fast, honest decision screens with real PKR packages first, nearby priced alternatives when none match, direct hotel links from the home page and directory, tight rows when photos are missing, and a single step room rate drawer wired to the existing admin inquiries inbox.
 **Done when:** non property banners never appear as hotel photos, distance text never repeats the mosque name, each hotel page shows one flat header band with one Google Maps link and packages or nearby priced alternatives right below, the quick drawer saves leads into `/admin/desk?tab=inquiries` with zero database migrations, and mobile detector warnings drop to zero.
@@ -1265,17 +1265,24 @@ spec [0054](docs/specs/0054-hotel-detail-pages-directory-and-quick-room-quote-dr
   - [x] Milestone 1 (`74A`: Photo sanitizer brand filter, distance phrase helper, nearby priced alternatives query, and quick room quote drawer)
   - [x] Milestone 2 (`74B`: Flat hotel detail header, active packages first, tight directory rows, and direct home hotel links)
   - [x] Milestone 3 (`74C`: Operational cleanup of stale hotel image URLs in PostgreSQL)
-- [ ] Verify it: `/check verify hotel pages and quick room quote drawer`
+- [x] Verify it: `/check verify hotel pages and quick room quote drawer`
 - [x] Test it: `/test hotel pages and quick room quote drawer` ([slice-74-hotels-and-quick-quote-drawer.test.tsx](tests/unit/slice-74-hotels-and-quick-quote-drawer.test.tsx))
 
 ## Slice 75: Guided progressive custom Umrah builder wizard
 
-### 79. Slice 75 · Guided progressive custom Umrah builder wizard · planned · needs a decision · Beta
+### 79. Slice 75 · Spec 0055 · Guided progressive custom Umrah builder wizard · in-progress · Beta
 
 Simplify `/custom-umrah` so families can pick one of four clear modes with optional services tucked behind one disclosure, see a flat scannable layout with no duplicate forward button or unchosen hotel and vehicle defaults, track direct submissions reliably, and keep a pinned compact summary bar on mobile while preserving every Haramain booking rule.
 **Done when:** step one fits comfortably without nested card stacks or skipped heading levels, internal wholesale wording and fake hotel fallback images are gone, unchosen hotels and vehicles stay empty until picked with clear review links, direct submissions emit analytics, and all booking rules and tests pass.
+spec [0055](docs/specs/0055-guided-progressive-custom-umrah-builder-wizard.md) · code in `components/planner/`, `tests/e2e/j01-j05-public-pilgrim.spec.ts`
 
-- [ ] Design it (spec): `/architect guided custom umrah builder wizard`
+- [x] Design it (spec): `/architect guided custom umrah builder wizard` ([0055](docs/specs/0055-guided-progressive-custom-umrah-builder-wizard.md))
+- [x] Build it: `/develop guided custom umrah builder wizard`
+  - [x] Milestone 1 (`75A`: Opt in planner state defaults, summary card restraint, review jump guards, analytics tracking, and journey two update)
+  - [x] Milestone 2 (`75B`: Four primary modes, collapsed service disclosure, flat step one hierarchy, and pinned mobile summary sheet)
+  - [x] Milestone 3 (`75C`: Photo safe hotel cards without unverified economy labels and honest unselected picker states)
+- [ ] Verify it: `/check verify guided custom umrah builder wizard`
+- [x] Test it: `/test guided custom umrah builder wizard` ([slice-75-custom-umrah-wizard.test.tsx](tests/unit/slice-75-custom-umrah-wizard.test.tsx))
 
 ## Slice 76: Package feeds, home hero, and editorial spoke cleanup
 

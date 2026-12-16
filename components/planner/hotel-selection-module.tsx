@@ -107,8 +107,9 @@ export function HotelSelectionModule() {
     return true
   })
 
-  const selectedHotel =
-    catalog.hotels.find((h) => h.id === activeStay.hotelId) ?? cityHotels[0]
+  const selectedHotel = activeStay.hotelId
+    ? catalog.hotels.find((h) => h.id === activeStay.hotelId)
+    : undefined
 
   return (
     <div
@@ -117,17 +118,19 @@ export function HotelSelectionModule() {
       className="flex w-full scroll-mt-24 flex-col gap-5"
     >
       {/* 1. Stay Selector & Header Card (Card 1) */}
-      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+      <Card className="w-full rounded-2xl border border-border py-0 ring-0">
         <CardHeader className="flex flex-col justify-between gap-2 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
-              <Building2
-                className="size-4 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>Haramain Hotels</span>
+            <CardTitle>
+              <h3 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-primary sm:text-base">
+                <Building2
+                  className="size-4 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Haramain Hotels</span>
+              </h3>
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs leading-snug">
               Select your hotel and room type for each city stay
             </CardDescription>
           </div>
@@ -160,7 +163,9 @@ export function HotelSelectionModule() {
           >
             {stays.map((stay, idx) => {
               const isActive = idx === activeStayIndex
-              const stayHotel = catalog.hotels.find((h) => h.id === stay.hotelId)
+              const stayHotel = stay.hotelId
+                ? catalog.hotels.find((h) => h.id === stay.hotelId)
+                : undefined
               const isConfigured = Boolean(stayHotel)
               const cityName =
                 stay.city === "makkah" ? "Makkah Hotel" : "Madinah Hotel"
@@ -184,7 +189,7 @@ export function HotelSelectionModule() {
                   className={cn(
                     "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 motion-reduce:transition-none",
                     isActive
-                      ? "border-primary bg-primary/5 shadow-xs ring-2 ring-primary aria-pressed:bg-primary/5"
+                      ? "border-primary bg-primary/5 ring-2 ring-primary aria-pressed:bg-primary/5"
                       : "border-border bg-secondary/50 hover:border-gold-border hover:bg-card"
                   )}
                 >
@@ -213,14 +218,14 @@ export function HotelSelectionModule() {
                       ) : null}
                     </div>
 
-                    <h4
+                    <span
                       className={cn(
-                        "text-sm font-bold tracking-tight transition-colors motion-reduce:transition-none",
+                        "block text-sm leading-snug font-bold tracking-tight transition-colors motion-reduce:transition-none",
                         isActive ? "text-primary" : "text-foreground"
                       )}
                     >
                       {cityName}
-                    </h4>
+                    </span>
 
                     {/* Read-only schedule pill from Step 1 */}
                     <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-gold-text tabular-nums">
@@ -240,12 +245,12 @@ export function HotelSelectionModule() {
 
                   {/* Currently selected hotel & room summary */}
                   <div className="mt-3 border-t border-border pt-2.5">
-                    <p className="truncate text-xs font-semibold text-primary">
+                    <p className="truncate text-xs leading-snug font-semibold text-primary">
                       {stayHotel?.name
                         ? formatHotelDisplayName(stayHotel.name)
-                        : "Select a Hotel"}
+                        : "Not selected yet"}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    <p className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">
                       {roomLabel}, {mealLabel}
                     </p>
                   </div>
@@ -257,23 +262,25 @@ export function HotelSelectionModule() {
       </Card>
 
       {/* 2. Room Type & Capacity Configuration Card (Card 2) */}
-      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+      <Card className="w-full rounded-2xl border border-border py-0 ring-0">
         <CardHeader className="flex flex-col justify-between gap-2 border-b border-border px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
-              <BedDouble
-                className="size-4 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>Room Type &amp; Capacity</span>
+            <CardTitle>
+              <h3 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-primary sm:text-base">
+                <BedDouble
+                  className="size-4 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>Room Type &amp; Capacity</span>
+              </h3>
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs leading-snug">
               Configure room allocation for Stay {activeStay.stayOrder} (
               {activeStay.city === "makkah" ? "Makkah" : "Madinah"})
             </CardDescription>
           </div>
 
-          {selectedHotel && (
+          {selectedHotel ? (
             <Badge
               variant="outline"
               className="self-start border-gold-border/60 bg-secondary px-3 py-1 text-xs font-semibold text-primary sm:self-auto"
@@ -282,13 +289,19 @@ export function HotelSelectionModule() {
               <span className="max-w-[200px] truncate font-bold sm:max-w-[280px]">
                 {formatHotelDisplayName(selectedHotel.name)}
               </span>
-              <span className="font-bold text-gold-text">
-                (
-                {selectedHotel.starRating === 1
-                  ? "Economy"
-                  : `${selectedHotel.starRating}-Star`}
-                )
-              </span>
+              {typeof selectedHotel.starRating === "number" &&
+                selectedHotel.starRating >= 1 && (
+                  <span className="font-bold text-gold-text">
+                    ({selectedHotel.starRating}-Star)
+                  </span>
+                )}
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className="self-start border-border bg-secondary px-3 py-1 text-xs font-medium text-muted-foreground sm:self-auto"
+            >
+              Hotel not selected yet
             </Badge>
           )}
         </CardHeader>
@@ -390,10 +403,10 @@ export function HotelSelectionModule() {
                         : "border-border bg-secondary/50 hover:border-gold-border hover:bg-card"
                     )}
                   >
-                    <span className="text-xs font-bold text-primary">
+                    <span className="text-xs leading-snug font-bold text-primary">
                       {option.title}
                     </span>
-                    <span className="mt-0.5 text-xs font-normal text-muted-foreground">
+                    <span className="mt-0.5 text-xs leading-snug font-normal text-muted-foreground">
                       {option.desc}
                     </span>
                   </ToggleGroupItem>
@@ -405,20 +418,22 @@ export function HotelSelectionModule() {
       </Card>
 
       {/* 3. Choose Your Hotel Catalog Card (Card 3) */}
-      <Card className="w-full rounded-2xl border border-border py-0 shadow-xs ring-0">
+      <Card className="w-full rounded-2xl border border-border py-0 ring-0">
         <CardHeader className="flex flex-col justify-between gap-3 border-b border-border px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pt-5">
           <div>
-            <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm">
-              <Building2
-                className="size-4 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>
-                Choose Your{" "}
-                {activeStay.city === "makkah" ? "Makkah" : "Madinah"} Hotel
-              </span>
+            <CardTitle>
+              <h3 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-primary sm:text-base">
+                <Building2
+                  className="size-4 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>
+                  Choose Your{" "}
+                  {activeStay.city === "makkah" ? "Makkah" : "Madinah"} Hotel
+                </span>
+              </h3>
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs leading-snug">
               Showing {cityHotels.length}{" "}
               {activeStay.city === "makkah" ? "Makkah" : "Madinah"} propert
               {cityHotels.length === 1 ? "y" : "ies"} matching your criteria
@@ -448,7 +463,7 @@ export function HotelSelectionModule() {
               { rating: 4, label: "4-Star", count: starCounts[4] },
               { rating: 3, label: "3-Star", count: starCounts[3] },
               { rating: 2, label: "2-Star", count: starCounts[2] },
-              { rating: 1, label: "Economy", count: starCounts[1] },
+              { rating: 1, label: "1-Star", count: starCounts[1] },
             ].map((f) => {
               const isSelected = currentStarFilter === f.rating
               return (
@@ -459,7 +474,7 @@ export function HotelSelectionModule() {
                   className={cn(
                     "rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none",
                     isSelected
-                      ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
+                      ? "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground aria-pressed:bg-primary"
                       : "border border-border bg-secondary text-foreground hover:border-gold-border hover:bg-card"
                   )}
                 >
@@ -477,10 +492,10 @@ export function HotelSelectionModule() {
                 className="mx-auto size-8 text-gold-text"
                 aria-hidden="true"
               />
-              <p className="mt-2 text-xs font-bold text-primary">
+              <p className="mt-2 text-xs leading-snug font-bold text-primary">
                 No properties found
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs leading-snug text-muted-foreground">
                 Try selecting &quot;All Hotels&quot; above.
               </p>
             </div>
@@ -528,7 +543,7 @@ export function HotelSelectionModule() {
                   type="button"
                   size="sm"
                   onClick={() => handleSelectStayAndScroll(activeStayIndex + 1)}
-                  className="h-auto rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground shadow-xs hover:bg-primary-hover"
+                  className="h-auto rounded-xl bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover"
                 >
                   <span>
                     Next: Stay {activeStayIndex + 2} (

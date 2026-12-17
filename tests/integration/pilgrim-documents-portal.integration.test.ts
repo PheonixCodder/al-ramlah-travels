@@ -593,7 +593,18 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
       true
     )
     expect(app1AfterQuote?.voucherToken).toBeTruthy()
-    expect(getSentMailOutboxForTests().length).toBe(1)
+    const outboxAfterFirstApprove = getSentMailOutboxForTests()
+    expect(outboxAfterFirstApprove.length).toBe(3)
+    const firstSubjects = outboxAfterFirstApprove.map((m) => m.subject)
+    expect(
+      firstSubjects.some((s) => s.includes("Upload Your Umrah Travel Documents"))
+    ).toBe(true)
+    expect(
+      firstSubjects.some((s) => s.includes("Booking Approved:"))
+    ).toBe(true)
+    expect(
+      firstSubjects.some((s) => s.includes("Confirmation Voucher Unlocked"))
+    ).toBe(true)
 
     const token1Path = decryptDocumentPortalPath(
       app1AfterQuote!.documentPortalTokenEncrypted
@@ -623,6 +634,7 @@ describe("Spec 0029 Integration: Pilgrim Document Upload Portal, Review, Securit
     expect(
       decryptDocumentPortalPath(app1AfterV2?.documentPortalTokenEncrypted)
     ).toBe(token1Path)
+    expect(getSentMailOutboxForTests().length).toBe(3)
 
     // Voucher token isolation: voucherToken MUST NOT resolve /documents/[token]
     const voucherProbe = await runInActionContext({}, () =>

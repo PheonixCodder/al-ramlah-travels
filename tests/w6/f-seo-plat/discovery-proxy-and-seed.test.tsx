@@ -50,7 +50,7 @@ describe("W6A F-SEO-PLAT: Discovery (robots/sitemap/llms.txt), Edge X-Robots-Tag
   it("serves canonical robots.txt, comprehensive sitemap.xml without private paths, and verified public/llms.txt", async () => {
     const robotsConfig = robots()
     expect(robotsConfig.sitemap).toBe("https://alramlahtravels.com/sitemap.xml")
-    expect(robotsConfig.host).toBe("https://alramlahtravels.com")
+    expect(robotsConfig.host).toBeUndefined()
     const rules = Array.isArray(robotsConfig.rules)
       ? robotsConfig.rules
       : [robotsConfig.rules]

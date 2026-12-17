@@ -393,7 +393,7 @@ describe("Spec 0035 AC-1: Schema Sync, Migration 0009 & Supplier ON DELETE RESTR
       })
     )
 
-    // groupPackageSchema accepts makkahStars 0..5 and rejects 6 / 7
+    // groupPackageSchema accepts makkahStars 1..5 / null and rejects 0 / 6 / 7 (chk_group_packages_net_non_negative)
     const basePkg = {
       title: "15 Days Gold Umrah",
       slug: "15-days-gold-umrah",
@@ -405,17 +405,17 @@ describe("Spec 0035 AC-1: Schema Sync, Migration 0009 & Supplier ON DELETE RESTR
       triplePricePkr: 310_000,
       doublePricePkr: 350_000,
     }
-    for (const stars of [0, 3, 5]) {
+    for (const stars of [null, 1, 3, 5]) {
       expect(
         groupPackageSchema.safeParse({ ...basePkg, makkahStars: stars }).success
       ).toBe(true)
     }
-    expect(
-      groupPackageSchema.safeParse({ ...basePkg, makkahStars: 6 }).success
-    ).toBe(false)
-    expect(
-      groupPackageSchema.safeParse({ ...basePkg, makkahStars: 7 }).success
-    ).toBe(false)
+    for (const invalidStars of [0, 6, 7]) {
+      expect(
+        groupPackageSchema.safeParse({ ...basePkg, makkahStars: invalidStars })
+          .success
+      ).toBe(false)
+    }
 
     // groupTicketSchema rejects isRoundTrip=true without returnDate or with returnDate < outboundDate
     const baseTicket = {
@@ -1605,7 +1605,14 @@ describe("Spec 0035 AC-5: Rate Hints, <=90d Visa Guard, CSV Export, Duplicate Pa
         return [{ paymentStatus: "deposit_paid" }]
       }
       if (table === schema.applicationPayments) {
-        return [{ verifiedTotal: 125_000 }]
+        return [
+          {
+            amountPkr: 125_000,
+            entryType: "payment",
+            verifiedAt: new Date("2027-01-05T10:00:00Z"),
+            voidedAt: null,
+          },
+        ]
       }
       if (table === schema.applicationDocuments) {
         return []

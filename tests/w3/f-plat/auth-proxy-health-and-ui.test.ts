@@ -41,6 +41,18 @@ function oklchToRelativeLuminance(l: number, c: number, hDeg: number): number {
   return 0.2126 * rLin + 0.7152 * gLin + 0.0722 * bLin
 }
 
+function extractOklchToken(
+  css: string,
+  tokenName: string
+): [number, number, number] {
+  const escaped = tokenName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const match = new RegExp(
+    `${escaped}:\\s*oklch\\(\\s*([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s*\\);`
+  ).exec(css)
+  assert.ok(match, `Expected oklch(...) declaration for ${tokenName} in app/globals.css`)
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
 function contrastRatio(lum1: number, lum2: number): number {
   const lighter = Math.max(lum1, lum2)
   const darker = Math.min(lum1, lum2)
@@ -246,16 +258,20 @@ describe("F-PLAT: Auth Lockdown, Proxy Security Headers, Health Probe & WCAG Lig
     )
     assert.match(css, /@custom-variant dark \(&:where\(\.never-dark \*\)\);/)
     assert.match(css, /color-scheme:\s*light;/)
-    assert.match(css, /--font-serif:\s*var\(--font-display\);/)
+    assert.match(css, /--font-serif:\s*var\(--font-display\)[^;]*;/)
     assert.match(css, /font-variant-numeric:\s*tabular-nums;/)
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
 
-    // Mathematical WCAG 2.2 AA contrast verification against Warm Ivory --background oklch(0.975 0.012 85) & White --card oklch(1 0 0)
-    const bgLum = oklchToRelativeLuminance(0.975, 0.012, 85)
-    const cardLum = oklchToRelativeLuminance(1, 0, 0)
-    const mutedFgLum = oklchToRelativeLuminance(0.42, 0.025, 150)
-    const goldTextLum = oklchToRelativeLuminance(0.46, 0.11, 80)
-    const inputBorderLum = oklchToRelativeLuminance(0.62, 0.025, 85)
+    // Mathematical WCAG 2.2 AA contrast verification from live app/globals.css tokens
+    const bgLum = oklchToRelativeLuminance(...extractOklchToken(css, "--background"))
+    const cardLum = oklchToRelativeLuminance(...extractOklchToken(css, "--card"))
+    const mutedFgLum = oklchToRelativeLuminance(
+      ...extractOklchToken(css, "--muted-foreground")
+    )
+    const goldTextLum = oklchToRelativeLuminance(
+      ...extractOklchToken(css, "--gold-text")
+    )
+    const inputBorderLum = oklchToRelativeLuminance(...extractOklchToken(css, "--input"))
 
     assert.ok(
       contrastRatio(bgLum, mutedFgLum) >= 4.5,

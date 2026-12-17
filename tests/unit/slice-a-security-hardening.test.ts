@@ -1208,15 +1208,25 @@ describe("Spec 0033 Slice A: Security Hardening, RBAC & Guardrails Regression Su
       isLocal: false,
     })
 
-    // 2. Zero literal ck_ Composio keys across all 4 MCP configs
-    const mcpPaths = [
+    // 2. Zero literal ck_ Composio keys across web/.mcp.json and (when in full monorepo workspace) parent MCP configs
+    const webMcpPath = path.join(WEB_ROOT, ".mcp.json")
+    const parentWorkspaceMcpPaths = [
       path.join(REPO_ROOT, ".mcp.json"),
       path.join(REPO_ROOT, ".gemini/settings.json"),
-      path.join(WEB_ROOT, ".mcp.json"),
       path.join(
         REPO_ROOT,
         ".agents/plugins/al-ramlah-workspace/mcp_config.json"
       ),
+    ]
+    const hasParentWorkspace =
+      fs.existsSync(path.join(REPO_ROOT, "AGENTS.md")) &&
+      fs.existsSync(path.join(REPO_ROOT, ".agents"))
+
+    const mcpPaths = [
+      webMcpPath,
+      ...(hasParentWorkspace
+        ? parentWorkspaceMcpPaths
+        : parentWorkspaceMcpPaths.filter((cfgPath) => fs.existsSync(cfgPath))),
     ]
     for (const cfgPath of mcpPaths) {
       expect(fs.existsSync(cfgPath), `Missing MCP config: ${cfgPath}`).toBe(

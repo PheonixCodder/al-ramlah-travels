@@ -191,6 +191,7 @@ describe("F-JOBS T-090 & OD-12: Realtime Tag/Entity Authorization, Scoped localP
       email: staffEmail,
       password,
       role: "staff",
+      mustChangePassword: false,
     })
     createdUserIds.push(staffUser.id)
 
@@ -199,6 +200,7 @@ describe("F-JOBS T-090 & OD-12: Realtime Tag/Entity Authorization, Scoped localP
       email: adminEmail,
       password,
       role: "super_admin",
+      mustChangePassword: false,
     })
     createdUserIds.push(superAdminUser.id)
 
@@ -265,7 +267,7 @@ describe("F-JOBS T-090 & OD-12: Realtime Tag/Entity Authorization, Scoped localP
         name: `RT Supplier ${suffix}`,
         slug: `rt-sup-${suffix}`,
         codePrefix: `RT${suffix.slice(0, 4).toUpperCase()}`,
-        vendorAdapter: "upsky_mcp",
+        vendorAdapter: "manual",
       })
       .returning({ id: suppliers.id })
     createdSupplierIds.push(supplier.id)

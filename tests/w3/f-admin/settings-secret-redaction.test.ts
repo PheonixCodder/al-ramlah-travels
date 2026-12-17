@@ -39,6 +39,31 @@ if (process.env.NODE_ENV === "test") {
 }
 assertAuditSafeEnvironment()
 
+function findReactPropValue<T>(node: unknown, propName: string): T | undefined {
+  if (!node || typeof node !== "object") {
+    return undefined
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const match = findReactPropValue<T>(child, propName)
+      if (match !== undefined) {
+        return match
+      }
+    }
+    return undefined
+  }
+  if ("props" in node && node.props && typeof node.props === "object") {
+    const props = node.props as Record<string, unknown>
+    if (propName in props && props[propName] !== undefined) {
+      return props[propName] as T
+    }
+    if ("children" in props) {
+      return findReactPropValue<T>(props.children, propName)
+    }
+  }
+  return undefined
+}
+
 async function signInAndExtractCookie(email: string, password: string): Promise<string> {
   const req = new NextRequest("http://localhost:3000/api/auth/sign-in/email", {
     method: "POST",
@@ -269,12 +294,18 @@ describe("F-ADMIN T-038: Settings Hub Secret & Ciphertext Redaction", () => {
       "Nested encryptedPageAccessToken must never appear in RSC client props"
     )
 
-    const socialAccounts = element.props.socialIntegrations as Array<{
-      id: string
-      hasAccessToken: boolean
-      hasRefreshToken: boolean
-      metadata: Record<string, unknown>
-    }>
+    const socialAccounts = findReactPropValue<
+      Array<{
+        id: string
+        hasAccessToken: boolean
+        hasRefreshToken: boolean
+        metadata: Record<string, unknown>
+      }>
+    >(element, "socialIntegrations")
+    assert.ok(
+      Array.isArray(socialAccounts),
+      "Expected socialIntegrations prop on AdminSettingsPage RSC tree"
+    )
     const targetSocial = socialAccounts.find((s) => s.id === insertedSocial!.id)
     assert.ok(targetSocial, "Inserted Social Integration DTO should be present")
     assert.equal(targetSocial.hasAccessToken, true)

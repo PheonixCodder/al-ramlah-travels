@@ -168,6 +168,7 @@ describe("F-DESK T-024 & OD-12: Cmd+K Lookup 1-Click Conversion Passenger Invari
       email,
       password,
       role: "staff",
+      mustChangePassword: false,
     })
     createdUserIds.push(staff.id)
     const cookie = await signInAndExtractCookie(email, password)
@@ -178,7 +179,7 @@ describe("F-DESK T-024 & OD-12: Cmd+K Lookup 1-Click Conversion Passenger Invari
         name: `T024 Supplier ${tag}`,
         slug: `t024-sup-${tag}`,
         codePrefix: `T24${tag.slice(0, 3).toUpperCase()}`,
-        vendorAdapter: "upsky_mcp",
+        vendorAdapter: "manual",
         isActive: true,
       })
       .returning()
@@ -267,6 +268,7 @@ describe("F-DESK T-024 & OD-12: Cmd+K Lookup 1-Click Conversion Passenger Invari
       email: superEmail,
       password: superPass,
       role: "super_admin",
+      mustChangePassword: false,
     })
     createdUserIds.push(superAdmin.id)
     const superCookie = await signInAndExtractCookie(superEmail, superPass)

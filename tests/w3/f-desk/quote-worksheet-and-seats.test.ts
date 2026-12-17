@@ -167,6 +167,7 @@ describe("F-DESK T-022 (OD-09d, OD-03): Group Quote Preservation, Atomic Seat Re
       email: adminEmail,
       password: adminPassword,
       role: "super_admin",
+      mustChangePassword: false,
     })
     createdUserIds.push(adminProvision.id)
     const cookie = await signInAndExtractCookie(adminEmail, adminPassword)

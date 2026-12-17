@@ -14,6 +14,10 @@ import {
   formatPktDateIso,
   formatPktMonthKey,
 } from "../../../components/admin/dashboard/overview-metrics"
+import {
+  INVENTORY_REVALIDATED_HUBS,
+  revalidateInventorySeoPaths,
+} from "../../../lib/seo/revalidate-public"
 import { queryAdminOverviewMetrics } from "../../../components/admin/dashboard/overview-queries"
 
 if (process.env.NODE_ENV === "test") {
@@ -199,7 +203,23 @@ describe("F-DESK T-086 (OD-08): Asia/Karachi PKT Analytics, Zero-Seat Occupancy 
       path.join(process.cwd(), "app/actions/groups.ts"),
       "utf8"
     )
-    assert.ok(groupsSrc.includes('revalidatePath("/")'))
+    const revalidatePublicSrc = await fs.readFile(
+      path.join(process.cwd(), "lib/seo/revalidate-public.ts"),
+      "utf8"
+    )
+    assert.equal(typeof revalidateInventorySeoPaths, "function")
+    assert.ok(
+      INVENTORY_REVALIDATED_HUBS.includes("/"),
+      "INVENTORY_REVALIDATED_HUBS must include root /"
+    )
+    assert.ok(
+      groupsSrc.includes("revalidateInventorySeoPaths("),
+      "groups.ts must delegate public inventory revalidation (including /) to revalidateInventorySeoPaths"
+    )
+    assert.ok(
+      revalidatePublicSrc.includes("revalidatePath(targetPath)"),
+      "revalidateInventorySeoPaths must revalidate all INVENTORY_REVALIDATED_HUBS including /"
+    )
     assert.ok(groupsSrc.includes('revalidatePath("/admin/catalog")'))
   })
 })

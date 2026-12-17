@@ -121,7 +121,7 @@ describe("T-040: Isolated PostgreSQL Migrations, Idempotent Seed, Constraints & 
   }, 60_000)
 
   it(
-    "applies all Drizzle SQL migrations cleanly onto a blank database and creates all 50 schema tables + unique indexes",
+    "applies all Drizzle SQL migrations cleanly onto a blank database and creates all 37 schema tables + unique indexes",
     async () => {
       await runMigrations({ connectionString: migTestUrl, argv: [] })
 
@@ -136,42 +136,77 @@ describe("T-040: Isolated PostgreSQL Migrations, Idempotent Seed, Constraints & 
           ORDER BY table_name ASC`
       )
       const tableNames = tablesRes.rows.map((r) => r.table_name)
-      expect(tableNames.length).toBe(50)
+      expect(tableNames.length).toBe(37)
 
       for (const expectedTable of [
-        "user",
-        "session",
         "account",
-        "verification",
-        "audit_logs",
-        "rate_limit_buckets",
         "agency_settings",
-        "visa_rates",
-        "hotels",
-        "group_packages",
-        "group_departures",
-        "applications",
-        "application_quotes",
-        "application_payments",
-        "application_travellers",
+        "airlines",
         "application_documents",
-        "marketing_channels",
-        "whatsapp_accounts",
-        "whatsapp_conversations",
-        "whatsapp_messages",
-        "scheduled_posts",
+        "application_hotel_stays",
+        "application_payments",
+        "application_transport_segments",
+        "application_travellers",
+        "applications",
+        "audit_logs",
+        "contact_messages",
+        "departure_cities",
+        "faqs",
+        "group_departures",
+        "group_packages",
+        "group_tickets",
+        "hajj_packages",
+        "hero_slides",
+        "hotel_aliases",
+        "hotels",
+        "rate_limit",
+        "rate_limit_buckets",
         "scheduled_post_targets",
+        "scheduled_posts",
+        "session",
+        "social_integrations",
+        "suppliers",
+        "testimonials",
+        "transport_rates",
+        "transport_sectors",
+        "user",
+        "vehicles",
+        "vendor_catalog_rates",
+        "vendor_sync_items",
+        "verification",
+        "visa_rates",
+        "ziyarat_places",
       ]) {
         expect(tableNames).toContain(expectedTable)
       }
 
+      const expectedUniqueIndexes = [
+        "idx_scheduled_post_targets_idempotency",
+        "idx_social_integrations_provider_acc",
+        "idx_transport_rate_sector_vehicle",
+        "uq_app_traveller_cat_ord",
+        "uq_app_traveller_slot",
+        "uq_app_travellers_passport_per_booking",
+        "uq_group_packages_supplier_ref",
+        "uq_group_tickets_supplier_ref",
+        "uq_hotel_aliases_city_normalized",
+        "uq_hotels_city_canonical_key",
+        "uq_suppliers_vendor_adapter_non_manual",
+        "uq_traveller_doc_type",
+        "uq_vendor_catalog_rates_supplier_kind_ref",
+        "uq_vendor_sync_supplier_ref",
+      ] as const
       const indexRes = await migClient.query<{ indexname: string }>(
         `SELECT indexname
            FROM pg_indexes
           WHERE schemaname = 'public'
-            AND indexname = 'idx_marketing_channels_external_handle'`
+            AND indexname = ANY($1::text[])`,
+        [expectedUniqueIndexes]
       )
-      expect(indexRes.rowCount).toBe(1)
+      const foundIndexes = indexRes.rows.map((r) => r.indexname)
+      for (const expectedIndex of expectedUniqueIndexes) {
+        expect(foundIndexes).toContain(expectedIndex)
+      }
     },
     60_000
   )

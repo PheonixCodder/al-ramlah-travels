@@ -212,6 +212,30 @@ vi.mock("@/components/ui/sheet", () => ({
       { "data-mock-sheet-open": String(Boolean(open)) },
       open ? children : null
     ),
+  SheetTrigger: ({
+    render,
+    children,
+  }: {
+    render?: React.ReactElement
+    children?: React.ReactNode
+  }) =>
+    render
+      ? children !== undefined
+        ? React.cloneElement(render, {}, children)
+        : render
+      : (children ?? null),
+  SheetClose: ({
+    render,
+    children,
+  }: {
+    render?: React.ReactElement
+    children?: React.ReactNode
+  }) =>
+    render
+      ? children !== undefined
+        ? React.cloneElement(render, {}, children)
+        : render
+      : (children ?? null),
   SheetContent: ({
     children,
     className,
@@ -221,6 +245,13 @@ vi.mock("@/components/ui/sheet", () => ({
     side?: string
   }) => React.createElement("div", { className }, children),
   SheetHeader: ({
+    children,
+    className,
+  }: {
+    children?: React.ReactNode
+    className?: string
+  }) => React.createElement("div", { className }, children),
+  SheetFooter: ({
     children,
     className,
   }: {

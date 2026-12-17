@@ -23,6 +23,9 @@ describe("F-PUB T-017 (OD-04): Pilgrim Quote Acceptance, Revision Loop & Signed 
   after(async () => {
     if (createdAppIds.length > 0) {
       await db
+        .delete(schema.applicationPayments)
+        .where(inArray(schema.applicationPayments.applicationId, createdAppIds))
+      await db
         .delete(schema.applications)
         .where(inArray(schema.applications.id, createdAppIds))
     }

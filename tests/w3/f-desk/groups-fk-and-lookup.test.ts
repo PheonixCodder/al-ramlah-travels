@@ -169,6 +169,7 @@ describe("F-DESK T-061 (Spec 0032): SQL-Pushed Cmd+K Search (>15 Rows + Wildcard
       email,
       password: pass,
       role: "super_admin",
+      mustChangePassword: false,
     })
     createdUserIds.push(admin.id)
     const cookie = await signInAndExtractCookie(email, pass)
@@ -215,9 +216,9 @@ describe("F-DESK T-061 (Spec 0032): SQL-Pushed Cmd+K Search (>15 Rows + Wildcard
             makkahHotelNameSnapshot: isDeepTarget
               ? `DeepNeedle_100%_Special_${tag}`
               : "Filler Makkah Hotel",
-            makkahDistanceLabelSnapshot: "100m",
+            makkahDistanceMeters: 100,
             madinahHotelNameSnapshot: "Filler Madinah Hotel",
-            madinahDistanceLabelSnapshot: "100m",
+            madinahDistanceMeters: 100,
             sharingPricePkr: 280000,
             quintPricePkr: 288000,
             quadPricePkr: 295000,

@@ -241,6 +241,7 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       email: staffEmail,
       password: staffPass,
       role: "staff",
+      mustChangePassword: false,
     })
     createdUserIds.push(staffUser.id)
     const cookie = await signInAndExtractCookie(staffEmail, staffPass)
@@ -252,6 +253,7 @@ describe("F-DESK T-023 (OD-04): Strict Confirmation Voucher Approval & Verified 
       email: superEmail,
       password: superPass,
       role: "super_admin",
+      mustChangePassword: false,
     })
     createdUserIds.push(superUser.id)
     const superCookie = await signInAndExtractCookie(superEmail, superPass)

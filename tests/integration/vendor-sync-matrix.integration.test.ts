@@ -216,20 +216,23 @@ describe("Spec 0032 Integration: Flight-Matrix Bulk Sync, On-Demand Options, Cur
 
     const hotelOptions = Array.from({ length: 60 }, (_, idx) => {
       const n = idx + 1
+      const makkahHotelName = `Matrix Makkah ${runSuffix} ${n}`
+      const madinahHotelName = `Matrix Madinah ${runSuffix} ${n}`
+      createdHotelNames.push(makkahHotelName, madinahHotelName)
       return {
         optionRef: `${matrixRef}-opt-${String(n).padStart(2, "0")}`,
         title: `14D Matrix ${runSuffix} Option ${n}`,
         makkahNights: 7,
         madinahNights: 6,
         makkahHotel: {
-          name: `Matrix Makkah ${n}`,
+          name: makkahHotelName,
           stars: 4,
           distanceMeters: 200 + n * 10,
           isShuttle: false,
           road: "Ibrahim Al Khalil",
         },
         madinahHotel: {
-          name: `Matrix Madinah ${n}`,
+          name: madinahHotelName,
           stars: 4,
           distanceMeters: 150,
           isShuttle: false,
@@ -355,14 +358,36 @@ describe("Spec 0032 Integration: Flight-Matrix Bulk Sync, On-Demand Options, Cur
       },
     }
 
-    // 1. Ingest Flight-Matrix + 220 chunked tickets + hotel catalog
+    // 1a. Stage Flight-Matrix + 220 chunked tickets with autoPublish=false (E-001 skips live hotel/inventory writes)
     const ingest1 = await withTransaction((tx) =>
-      ingestVendorSyncPayloadTx(tx, initialPayload)
+      ingestVendorSyncPayloadTx(tx, initialPayload, { autoPublish: false })
     )
     expect(ingest1.stagedPackages).toBe(1)
     expect(ingest1.stagedPackageOptions).toBe(60)
     expect(ingest1.stagedTickets).toBe(220)
-    expect(ingest1.syncedHotels).toBe(1)
+    expect(ingest1.syncedHotels).toBe(0)
+
+    // Re-syncing same stage-only batch preserves staged state with 0 hotel writes
+    const ingestRepeat = await withTransaction((tx) =>
+      ingestVendorSyncPayloadTx(tx, initialPayload, { autoPublish: false })
+    )
+    expect(ingestRepeat.syncedHotels).toBe(0)
+    expect(ingestRepeat.stagedPackages).toBe(1)
+    expect(ingestRepeat.stagedPackageOptions).toBe(60)
+
+    // 1b. Seed & deduplicate canonical calculatorCatalog.hotels under live sync (autoPublish=true)
+    const catalogOnlyPayload: AlRamlahVendorSyncPayloadV2 = {
+      schemaVersion: "al-ramlah-vendor-sync/v2",
+      vendor: "saer",
+      exportedAtIso: initialPayload.exportedAtIso,
+      packages: [],
+      tickets: [],
+      calculatorCatalog: initialPayload.calculatorCatalog,
+    }
+    const ingestCatalog = await withTransaction((tx) =>
+      ingestVendorSyncPayloadTx(tx, catalogOnlyPayload)
+    )
+    expect(ingestCatalog.syncedHotels).toBe(1)
 
     const insertedHotel = await db.query.hotels.findFirst({
       where: and(
@@ -372,17 +397,15 @@ describe("Spec 0032 Integration: Flight-Matrix Bulk Sync, On-Demand Options, Cur
     })
     expect(insertedHotel).toBeDefined()
     expect(insertedHotel?.starRating).toBe(3)
-    expect(insertedHotel?.distanceMeters).toBe(1500)
+    expect(insertedHotel?.distanceMeters).toBe(1600)
     expect(insertedHotel?.accessType).toBe("shuttle")
-    expect(insertedHotel?.distanceLabel).toBe("Dedicated Shuttle")
+    expect(insertedHotel?.distanceLabel).toBe("1600m Shuttle")
 
-    // Re-syncing same catalog should insert 0 duplicate hotels
-    const ingestRepeat = await withTransaction((tx) =>
-      ingestVendorSyncPayloadTx(tx, initialPayload)
+    // Re-syncing same hotel catalog inserts 0 duplicate hotels
+    const ingestCatalogRepeat = await withTransaction((tx) =>
+      ingestVendorSyncPayloadTx(tx, catalogOnlyPayload)
     )
-    expect(ingestRepeat.syncedHotels).toBe(0)
-    expect(ingestRepeat.stagedPackages).toBe(1)
-    expect(ingestRepeat.stagedPackageOptions).toBe(60)
+    expect(ingestCatalogRepeat.syncedHotels).toBe(0)
 
     const matrixRow = await db.query.vendorSyncItems.findFirst({
       where: and(

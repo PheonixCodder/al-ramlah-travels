@@ -170,6 +170,7 @@ describe("F-DESK T-060 (OD-07): SQL Overview KPIs, Collected vs Quoted Revenue, 
       email: staffEmail,
       password: staffPass,
       role: "staff",
+      mustChangePassword: false,
     })
     createdUserIds.push(staffUser.id)
     const staffCookie = await signInAndExtractCookie(staffEmail, staffPass)
@@ -181,6 +182,7 @@ describe("F-DESK T-060 (OD-07): SQL Overview KPIs, Collected vs Quoted Revenue, 
       email: superEmail,
       password: superPass,
       role: "super_admin",
+      mustChangePassword: false,
     })
     createdUserIds.push(superUser.id)
     const superCookie = await signInAndExtractCookie(superEmail, superPass)

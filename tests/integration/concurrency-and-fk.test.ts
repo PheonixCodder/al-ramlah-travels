@@ -253,7 +253,8 @@ describe("T-078: Concurrency Seat Locking (Zero Oversells) & FK Soft-Archive Gua
           clientSubmissionId: `qa-race-${suffix.toLowerCase()}-${idx}`,
           groupPackageId: pkg!.id,
           groupDepartureId: departure!.id,
-          roomOccupancyTier: "quad",
+          // Sharing requires 1 hotel bed (matching 1 adult), so booking gets an immediate quoted rate and approved transition exercises FOR UPDATE seat locking
+          roomOccupancyTier: "sharing",
           passengers: { adults: 1, children: 0, infants: 0 },
           contact: {
             customerName: `Concurrent Pilgrim ${idx + 1}`,
@@ -324,6 +325,7 @@ describe("T-078: Concurrency Seat Locking (Zero Oversells) & FK Soft-Archive Gua
       .values({
         name: `QA FK Referenced Hotel ${suffix}`,
         city: "makkah",
+        canonicalKey: `qa-fk-referenced-hotel-${suffix.toLowerCase()}`,
         starRating: 5,
         distanceMeters: 250,
         distanceLabel: "250m to Haram",

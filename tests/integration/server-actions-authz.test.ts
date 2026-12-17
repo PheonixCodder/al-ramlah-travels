@@ -422,13 +422,17 @@ describe("T-078: Dynamic Server Actions AuthZ Matrix (100% Admin Exports) & API 
       runServerActionAs(activeStaffCookie, () =>
         studioQueriesActions.loadStudioPackagesPage({ page: 0 })
       )
-    ).rejects.toThrow(/^(?!.*(?:Authentication required|Unauthorized|Forbidden|Super Admin)).*$/i)
+    ).rejects.toThrow(
+      /^(?!.*(?:Authentication required|Unauthorized|Forbidden|Super Admin)).*$/is
+    )
 
     await expect(
       runServerActionAs(activeStaffCookie, () =>
         studioQueriesActions.loadStudioTicketsPage({ page: 0 })
       )
-    ).rejects.toThrow(/^(?!.*(?:Authentication required|Unauthorized|Forbidden|Super Admin)).*$/i)
+    ).rejects.toThrow(
+      /^(?!.*(?:Authentication required|Unauthorized|Forbidden|Super Admin)).*$/is
+    )
   })
 
   it("enforces auth, bearer token, and MIME/extension security gates on /api/auth, /api/health, /api/uploads/*, /api/media/*, and /api/admin/vendor-sync", async () => {

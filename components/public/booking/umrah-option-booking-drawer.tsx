@@ -197,7 +197,7 @@ function DrawerHotelSummary({
             {cleanSlug ? (
               <Link
                 href={`/hotels/${city}/${encodeURIComponent(cleanSlug)}`}
-                className="font-semibold text-primary underline decoration-gold-text/45 underline-offset-2 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/45 underline-offset-2 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
               >
                 {hotelName}
               </Link>
@@ -225,7 +225,7 @@ function DrawerHotelSummary({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Map — Open ${hotelName} on Google Maps`}
-                className="inline-flex min-h-5 items-center gap-0.5 rounded px-1 font-semibold text-primary transition-colors hover:bg-card hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+                className="inline-flex min-h-6 items-center gap-0.5 rounded px-1 font-semibold text-primary transition-colors hover:bg-card hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
               >
                 <MapPin
                   className="size-3 shrink-0 text-gold-text"

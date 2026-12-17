@@ -433,11 +433,18 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
       timeout: 15_000,
     })
 
-    // Still unapproved & unpaid -> voucher remains locked (`403`)
-    await pilgrimPage.goto(`/voucher/${signedVoucherToken}`)
+    // Still unapproved & unpaid -> saveDirectBookingPricingAction revokes any pre-existing token (`null`), so old link returns 404/403 (never 200)
+    const revokedAppRow = await db.query.applications.findFirst({
+      where: eq(schema.applications.id, appRow!.id),
+    })
+    expect(revokedAppRow?.voucherToken).toBeNull()
+    const lockedVoucherRes = await pilgrimPage.goto(
+      `/voucher/${signedVoucherToken}`
+    )
+    expect([403, 404]).toContain(lockedVoucherRes?.status())
     await expect(
-      pilgrimPage.locator('[data-voucher-status="403"]')
-    ).toBeVisible()
+      pilgrimPage.locator('[data-voucher-status="200"]')
+    ).toHaveCount(0)
 
     // 5. Admin approves booking (`approved`) and records verified manual payment receipt (`Record & Verify Payment`)
     await adminPage.reload()
@@ -463,8 +470,27 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
       timeout: 15_000,
     })
 
-    // 6. Voucher `/voucher/[token]` now unlocks (`200`) with SVG verification QR code!
-    await pilgrimPage.goto(`/voucher/${signedVoucherToken}`)
+    // 6. Voucher mints a fresh capability token after approval + verified payment; old revoked token stays denied and new token unlocks (`200`) with QR!
+    let mintedVoucherToken: string | null = null
+    await expect
+      .poll(
+        async () => {
+          const row = await db.query.applications.findFirst({
+            where: eq(schema.applications.id, appRow!.id),
+          })
+          mintedVoucherToken = row?.voucherToken ?? null
+          return mintedVoucherToken
+        },
+        { timeout: 15_000 }
+      )
+      .toBeTruthy()
+    expect(mintedVoucherToken).not.toBe(signedVoucherToken)
+    const staleVoucherRes = await pilgrimPage.goto(
+      `/voucher/${signedVoucherToken}`
+    )
+    expect([403, 404]).toContain(staleVoucherRes?.status())
+
+    await pilgrimPage.goto(`/voucher/${mintedVoucherToken!}`)
     await expect(
       pilgrimPage.locator('[data-voucher-status="200"]')
     ).toBeVisible()

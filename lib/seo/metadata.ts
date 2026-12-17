@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { BRAND_NAME, BRAND_WEBSITE_URL } from "@/lib/constants/brand"
 
 export const CANONICAL_ORIGIN = BRAND_WEBSITE_URL
+export const DEFAULT_PUBLIC_OG_IMAGE_URL = `${CANONICAL_ORIGIN}/brand/og-share-1200x630.png`
 
 const BRAND_SUFFIX_FULL = ` | ${BRAND_NAME}`
 const BRAND_SUFFIX_SHORT = " | Al Ramlah"
@@ -160,7 +161,7 @@ export interface PublicMetadataOptions {
   title: string
   /** Route-specific meta description (clamped cleanly to `150–160` chars) */
   description: string
-  /** Optional explicit Open Graph / Twitter image URL (`1200×630`); defaults to Next.js `opengraph-image.tsx` */
+  /** Optional explicit Open Graph / Twitter image URL (`1200×630`); defaults to `DEFAULT_PUBLIC_OG_IMAGE_URL` (`/brand/og-share-1200x630.png`; pass `null` to omit) */
   ogImage?: string | null
   /** Open Graph resource type (`"website"` or `"article"`) */
   ogType?: "website" | "article"
@@ -186,8 +187,7 @@ export function buildPublicMetadata(options: PublicMetadataOptions): Metadata {
   const ogImage =
     options.ogImage === null
       ? undefined
-      : options.ogImage?.trim() ||
-        `${CANONICAL_ORIGIN}/brand/og-share-1200x630.png`
+      : options.ogImage?.trim() || DEFAULT_PUBLIC_OG_IMAGE_URL
 
   return {
     title: {

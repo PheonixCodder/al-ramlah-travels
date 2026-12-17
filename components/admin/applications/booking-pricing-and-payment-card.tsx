@@ -1425,7 +1425,7 @@ export function BookingPricingAndPaymentCard({
                     className={cn(
                       "flex flex-col gap-2 rounded-lg border p-3 text-xs",
                       isVoided
-                        ? "border-border bg-secondary/40 opacity-75"
+                        ? "border-border/80 bg-muted/40"
                         : isRefund
                           ? "border-status-warning-border bg-status-warning-bg/30"
                           : "border-border bg-background"

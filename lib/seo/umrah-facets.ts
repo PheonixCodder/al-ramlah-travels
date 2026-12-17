@@ -1139,7 +1139,7 @@ const TIER_EDITORIAL_PROFILES: Record<
     valueTitle: "Executive Double & Triple Suites, Buffet Dining & Rail Upgrades",
     valueBadge: "Premier Haramain Stays",
     valueBody:
-      "Pair flagship international suites (Fairmont, Swissotel Al Maqam, Hyatt Regency, Dar Al Taqwa, Oberoi, Hilton) with direct wide-body Saudia flights and optional Haramain High-Speed Rail intercity upgrades.",
+      "Pair flagship international suites (Fairmont, Swissotel Al Maqam, Hyatt Regency, Dar Al Taqwa, The Biltmore Al Madinah, Hilton) with direct wide-body Saudia flights and optional Haramain High-Speed Rail intercity upgrades.",
     plannerNote:
       "Recommended for seniors, wheelchair pilgrims, mothers prioritizing Ladies Gate 25, and executive 7 to 15 day trips.",
     occupancyAndVisaDetail:

@@ -461,7 +461,7 @@ export function TransportClient({
               className={`flex flex-col justify-between overflow-hidden rounded-xl border bg-card shadow-xs transition-shadow hover:shadow-md motion-reduce:transition-none ${
                 v.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div>
@@ -666,7 +666,7 @@ export function TransportClient({
               className={`flex flex-col justify-between rounded-xl border bg-card p-4 shadow-2xs transition-shadow hover:shadow-sm motion-reduce:transition-none ${
                 s.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div className="space-y-3">
@@ -915,7 +915,7 @@ export function TransportClient({
                               <span className="font-mono font-bold">
                                 SAR {rateSar}
                               </span>
-                              <span className="text-[9px] opacity-75 group-hover:underline">
+                              <span className="text-[9px] text-muted-foreground group-hover:underline">
                                 {isCustom ? "Custom" : "Default"}
                               </span>
                             </button>

@@ -11,7 +11,7 @@ import {
   getSiblingGuides,
   UMRAH_AUTHORITY_GUIDES,
 } from "@/lib/seo/guides-catalog"
-import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
+import { buildPublicMetadata } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
   getPublicVisaRates,
@@ -50,7 +50,6 @@ export async function generateMetadata({
     title: guide.seoTitle,
     description: guide.seoDescription,
     ogType: "article",
-    ogImage: `${CANONICAL_ORIGIN}/guides/${guide.slug}/opengraph-image`,
   })
 }
 

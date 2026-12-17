@@ -162,8 +162,8 @@ const FALLBACK_COURTYARD_HOTELS = [
     imageUrl: null,
   },
   {
-    id: "fallback-oberoi-madinah",
-    name: "The Oberoi Madinah",
+    id: "fallback-biltmore-al-madinah",
+    name: "The Biltmore Al Madinah",
     city: "madinah" as const,
     starRating: 5,
     distanceMeters: 50,

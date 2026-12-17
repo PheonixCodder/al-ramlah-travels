@@ -346,7 +346,7 @@ export function FlightsClient({
               className={`flex flex-col justify-between rounded-xl border bg-card p-4 shadow-2xs transition-shadow hover:shadow-sm motion-reduce:transition-none ${
                 a.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div className="space-y-3">
@@ -489,7 +489,7 @@ export function FlightsClient({
               className={`flex flex-col justify-between rounded-xl border bg-card p-4 shadow-2xs transition-shadow hover:shadow-sm motion-reduce:transition-none ${
                 c.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div className="space-y-2">

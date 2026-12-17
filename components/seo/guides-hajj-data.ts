@@ -70,7 +70,7 @@ export const FALLBACK_INDICATIVE_HAJJ_PACKAGES: PublicHajjPackageDto[] = [
     durationDays: 16,
     makkahHotelName: "Fairmont Makkah Clock Royal Tower / Swissôtel Al Maqam",
     makkahDistanceLabel: "0–50m Direct Haram Courtyard Access",
-    madinahHotelName: "The Oberoi Madina / Dar Al Taqwa",
+    madinahHotelName: "The Biltmore Al Madinah / Dar Al Taqwa",
     madinahDistanceLabel: "30–50m Facing Masjid an-Nabawi Courtyard",
     aziziyahStayNotes:
       "Non-shifting courtyard stay with private VIP Maktab A+ Mina gypsum suite near Jamarat & Mashair train pass.",

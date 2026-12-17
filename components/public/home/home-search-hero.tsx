@@ -524,7 +524,7 @@ function SearchDockCell({
         className={cn(
           "relative flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-xl px-4 py-2.5 transition-[background-color,box-shadow] duration-150 select-none motion-reduce:transition-none",
           disabled
-            ? "opacity-65"
+            ? "bg-muted/40"
             : isActive
               ? "z-20 bg-secondary/50 ring-[1.5px] ring-primary/70"
               : "bg-transparent hover:bg-secondary/75 has-[:focus-visible]:bg-secondary/45 has-[:focus-visible]:ring-[1.5px] has-[:focus-visible]:ring-primary/70",

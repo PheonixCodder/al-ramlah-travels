@@ -7,10 +7,8 @@ import { AdminShellFrame } from "@/components/admin/shell/admin-shell-frame"
 import { MandatoryPasswordChangeGate } from "@/components/admin/shell/mandatory-password-change-gate"
 import { AdminSidebar } from "@/components/layout/admin-sidebar"
 import { AdminTopbar } from "@/components/layout/admin-topbar"
-import {
-  AdminSlaProvider,
-  DEFAULT_SLA_OVERDUE_HOURS,
-} from "@/components/layout/status-badge"
+import { AdminSlaProvider } from "@/components/layout/status-badge"
+import { DEFAULT_SLA_OVERDUE_HOURS } from "@/lib/constants/admin-labels"
 import { ThemeProvider } from "@/components/theme-provider"
 
 export default async function AdminDashboardLayout({

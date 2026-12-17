@@ -581,7 +581,7 @@ export function ContentClient({
               className={`flex flex-col justify-between overflow-hidden rounded-xl border bg-card shadow-xs transition-shadow motion-reduce:transition-none ${
                 s.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div>
@@ -749,7 +749,7 @@ export function ContentClient({
               className={`flex flex-col justify-between rounded-xl border bg-card p-4 shadow-2xs transition-shadow motion-reduce:transition-none ${
                 t.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div className="space-y-3">
@@ -875,7 +875,7 @@ export function ContentClient({
               className={`flex flex-col justify-between rounded-xl border bg-card p-4 shadow-2xs transition-shadow motion-reduce:transition-none ${
                 f.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div className="space-y-2">

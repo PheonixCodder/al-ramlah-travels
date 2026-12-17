@@ -2146,7 +2146,7 @@ export function CampaignsHubClient({
                               "flex items-center justify-between rounded-lg p-2.5 text-xs transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary motion-reduce:transition-none",
                               canSelect
                                 ? "cursor-pointer"
-                                : "cursor-not-allowed bg-muted/60 opacity-75",
+                                : "cursor-not-allowed border border-border/80 bg-muted/60",
                               isSelected
                                 ? "bg-primary/10 ring-1 ring-primary"
                                 : canSelect

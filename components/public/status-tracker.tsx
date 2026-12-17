@@ -733,7 +733,7 @@ export function StatusTracker({
                         ? "border-primary bg-secondary ring-1 ring-primary"
                         : app.status === "approved"
                           ? "border-status-success-border bg-status-success-bg/70"
-                          : "border-border bg-background opacity-60"
+                          : "border-border/80 bg-muted/40"
                     )}
                   >
                     <span
@@ -767,7 +767,7 @@ export function StatusTracker({
                       "flex flex-col items-center rounded-xl border p-3 text-center transition-colors motion-reduce:transition-none",
                       app.status === "approved"
                         ? "border-status-success-border bg-status-success-bg/80 ring-1 ring-primary"
-                        : "border-border bg-background opacity-60"
+                        : "border-border/80 bg-muted/40"
                     )}
                   >
                     <span

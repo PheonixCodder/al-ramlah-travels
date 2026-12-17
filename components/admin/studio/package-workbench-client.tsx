@@ -2825,10 +2825,8 @@ export function PackageWorkbenchClient({
         </Empty>
       ) : (
         <div
-          className={cn(
-            "flex flex-col gap-3 transition-opacity motion-reduce:transition-none",
-            isFetchingPage && "opacity-75"
-          )}
+          aria-busy={isFetchingPage}
+          className="flex flex-col gap-3"
         >
           {paginatedPackages.map((pkg) => {
             const pkgId = pkg.id ?? pkg.slug

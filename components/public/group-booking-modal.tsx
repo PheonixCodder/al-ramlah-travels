@@ -927,7 +927,7 @@ export function GroupBookingModal({
                           className={cn(
                             "flex w-full items-center justify-between gap-2 rounded-xl border p-2.5 text-xs font-normal transition-colors motion-reduce:transition-none",
                             isAllZero
-                              ? "cursor-not-allowed border-border/60 bg-muted/40 opacity-65"
+                              ? "cursor-not-allowed border-border/80 bg-muted/40"
                               : "cursor-pointer border-border bg-card hover:bg-secondary/50"
                           )}
                         >

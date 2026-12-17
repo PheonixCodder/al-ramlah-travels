@@ -349,8 +349,8 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
       updatedAt: STATIC_REFERENCE_DATE,
     },
     {
-      id: "fallback-madinah-oberoi",
-      name: "The Oberoi Madina",
+      id: "fallback-madinah-biltmore",
+      name: "The Biltmore Al Madinah",
       city: "madinah",
       starRating: 5,
       distanceMeters: 50,
@@ -376,7 +376,7 @@ export const FALLBACK_PUBLIC_HOTELS_BY_CITY: Record<
         "Front-row Northern Markaziyah sanctuary overlooking the Prophet's Mosque canopy.",
       isVerified: true,
       googleMapsUrl: buildFallbackGoogleMapsUrl(
-        "The Oberoi Madina",
+        "The Biltmore Al Madinah",
         "madinah"
       ),
       latitude: null,
@@ -734,7 +734,7 @@ export const HOTEL_SPOKE_CONFIGS: Record<HotelSpokeCity, HotelCityPageConfig> =
           question:
             "Why do Pakistani families specifically request Madinah hotels near Ladies Gate 25 and Gate 329?",
           answer:
-            "In Masjid an-Nabawi, dedicated women's prayer halls sit predominantly along the northern and eastern sections (centered around Gates 25, 29, and 329). Booking a Southern Courtyard hotel can force mothers and elderly sisters to walk 600 to 900 meters around the outer fence five times daily, whereas Northern Markaziyah properties like Dar Al Taqwa and The Oberoi sit 30–50 meters opposite women's entrances.",
+            "In Masjid an-Nabawi, dedicated women's prayer halls sit predominantly along the northern and eastern sections (centered around Gates 25, 29, and 329). Booking a Southern Courtyard hotel can force mothers and elderly sisters to walk 600 to 900 meters around the outer fence five times daily, whereas Northern Markaziyah properties like Dar Al Taqwa and The Biltmore Al Madinah sit 30–50 meters opposite women's entrances.",
         },
         {
           question:

@@ -788,7 +788,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
 
     // Madinah 5-Star
     {
-      name: "The Oberoi Madina",
+      name: "The Biltmore Al Madinah",
       city: "madinah" as const,
       starRating: 5,
       distanceMeters: 50,
@@ -1141,6 +1141,19 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           city: h.city,
           aliasName: h.name,
           normalizedAlias: canonical.normalizedAlias,
+        })
+        .onConflictDoNothing()
+    }
+
+    // Preserve legacy rebrand alias so old /hotels/madinah/the-oberoi-madina links & vendor feeds resolve idempotently
+    if (hotelId && canonicalKey === "biltmore") {
+      await db
+        .insert(schema.hotelAliases)
+        .values({
+          hotelId,
+          city: "madinah",
+          aliasName: "The Oberoi Madina",
+          normalizedAlias: "the oberoi madina",
         })
         .onConflictDoNothing()
     }
@@ -1971,8 +1984,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
   const fairmont = await db.query.hotels.findFirst({
     where: eq(schema.hotels.name, "Fairmont Makkah Clock Royal Tower"),
   })
-  const oberoi = await db.query.hotels.findFirst({
-    where: eq(schema.hotels.name, "The Oberoi Madina"),
+  const biltmore = await db.query.hotels.findFirst({
+    where: eq(schema.hotels.name, "The Biltmore Al Madinah"),
   })
   const hyatt = await db.query.hotels.findFirst({
     where: eq(schema.hotels.name, "Jabal Omar Hyatt Regency Makkah"),
@@ -2053,10 +2066,10 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
     },
     {
       pkgCode: "PKG 4",
-      label: "Package 4 — Swissôtel Al Maqam & Oberoi Madinah",
+      label: "Package 4 — Swissôtel Al Maqam & The Biltmore Al Madinah",
       makkahHotelName: "Swissôtel Al Maqam",
       makkahDistance: "Direct Courtyard Access",
-      madinahHotelName: "The Oberoi Madina",
+      madinahHotelName: "The Biltmore Al Madinah",
       madinahDistance: "Facing Green Dome",
       sharingPricePkr: 419999,
       quadPricePkr: 449999,
@@ -2183,15 +2196,16 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         madinahNights: 7,
         airlineId: saudia?.id,
         makkahHotelId: fairmont?.id,
-        madinahHotelId: oberoi?.id,
+        madinahHotelId: biltmore?.id,
         makkahHotelNameSnapshot:
           fairmont?.name ?? "Fairmont Makkah Clock Royal Tower",
         makkahDistanceMeters: fairmont?.distanceMeters ?? 0,
         makkahStars: fairmont?.starRating ?? 5,
         makkahIsShuttle: false,
-        madinahHotelNameSnapshot: oberoi?.name ?? "The Oberoi Madina",
-        madinahDistanceMeters: oberoi?.distanceMeters ?? 50,
-        madinahStars: oberoi?.starRating ?? 5,
+        madinahHotelNameSnapshot:
+          biltmore?.name ?? "The Biltmore Al Madinah",
+        madinahDistanceMeters: biltmore?.distanceMeters ?? 50,
+        madinahStars: biltmore?.starRating ?? 5,
         madinahIsShuttle: false,
         includesVisa: true,
         includesTransport: true,
@@ -2207,7 +2221,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         multiHotelOptions: sharedMultiHotelOptions,
         highlights: [
           "Direct Haram Courtyard Clock Tower Accommodations",
-          "Unobstructed Green Dome Oberoi Suite Stays",
+          "Unobstructed Green Dome Suites at The Biltmore Al Madinah",
           "Haramain High-Speed Train Business Class Tickets",
           "Private GMC Yukon Ziyarat Transport",
           "VIP Executive Haram Lounge Access",
@@ -2231,15 +2245,16 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         makkahDistanceMeters: fairmont?.distanceMeters ?? 0,
         makkahStars: fairmont?.starRating ?? 5,
         makkahIsShuttle: false,
-        madinahHotelNameSnapshot: oberoi?.name ?? "The Oberoi Madina",
-        madinahDistanceMeters: oberoi?.distanceMeters ?? 50,
-        madinahStars: oberoi?.starRating ?? 5,
+        madinahHotelNameSnapshot:
+          biltmore?.name ?? "The Biltmore Al Madinah",
+        madinahDistanceMeters: biltmore?.distanceMeters ?? 50,
+        madinahStars: biltmore?.starRating ?? 5,
         madinahIsShuttle: false,
         giftedInclusions,
         multiHotelOptions: sharedMultiHotelOptions,
         highlights: [
           "Direct Haram Courtyard Clock Tower Accommodations",
-          "Unobstructed Green Dome Oberoi Suite Stays",
+          "Unobstructed Green Dome Suites at The Biltmore Al Madinah",
           "Haramain High-Speed Train Business Class Tickets",
           "Private GMC Yukon Ziyarat Transport",
           "VIP Executive Haram Lounge Access",
@@ -3102,7 +3117,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       durationDays: 16,
       makkahHotelName: "Fairmont Makkah Clock Royal Tower / Swissôtel Al Maqam",
       makkahDistanceLabel: "0–50m Direct Haram Courtyard Access",
-      madinahHotelName: "The Oberoi Madina / Dar Al Taqwa",
+      madinahHotelName: "The Biltmore Al Madinah / Dar Al Taqwa",
       madinahDistanceLabel: "30–50m Facing Masjid an-Nabawi Courtyard",
       aziziyahStayNotes:
         "Non-shifting courtyard stay with private VIP Maktab A+ Mina tent near Jamarat & Mashair train pass.",

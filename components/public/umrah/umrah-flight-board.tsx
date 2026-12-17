@@ -602,9 +602,7 @@ function groupDateStripByDeparture(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dep) || !parseIsoCalendarDate(dep)) {
       continue
     }
-    const rawNights = item.returnDate
-      ? diffDaysIso(dep, item.returnDate)
-      : null
+    const rawNights = item.returnDate ? diffDaysIso(dep, item.returnDate) : null
     const nights =
       rawNights !== null && rawNights > 0 && rawNights <= 90 ? rawNights : null
     const pipeKey = item.returnDate ? `${dep}|${item.returnDate}` : dep
@@ -1874,7 +1872,7 @@ function extractBoardResult(rawJson: unknown): UmrahBoardResultDto | null {
   return null
 }
 
-function filterAndSortBoardFlights(
+export function filterAndSortBoardFlights(
   initialBoard: UmrahBoardResultDto,
   initialFilters: UmrahBoardFilterInput,
   activeFilters: UmrahBoardFilterInput
@@ -2068,14 +2066,18 @@ function filterAndSortBoardFlights(
     }
 
     let projectedCard = flight
-    if (activeFilters.roomType !== "any" && opt) {
+    if (activeFilters.roomType !== "any") {
+      if (!opt) {
+        continue
+      }
       const roomPkr = getRoomPrice(opt, activeFilters.roomType)
-      if (roomPkr > 0) {
-        projectedCard = {
-          ...flight,
-          lowestMatchingPkr: roomPkr,
-          lowestMatchingRoomType: activeFilters.roomType,
-        }
+      if (roomPkr <= 0) {
+        continue
+      }
+      projectedCard = {
+        ...flight,
+        lowestMatchingPkr: roomPkr,
+        lowestMatchingRoomType: activeFilters.roomType,
       }
     }
 
@@ -2465,6 +2467,13 @@ export function UmrahFlightBoard({
   )
 
   const needsFullInventorySync = useMemo(() => {
+    if (
+      deferredFilters.roomType !== "any" &&
+      deferredFilters.roomType !== initialFilters.roomType &&
+      initialBoard.flights.some((f) => f.totalOptionsCount > 1)
+    ) {
+      return true
+    }
     if (initialBoard.totalAllFlights <= initialBoard.flights.length) {
       return false
     }
@@ -2474,7 +2483,7 @@ export function UmrahFlightBoard({
     )
   }, [
     initialBoard.totalAllFlights,
-    initialBoard.flights.length,
+    initialBoard.flights,
     deferredFilters,
     initialFilters,
   ])
@@ -2499,8 +2508,7 @@ export function UmrahFlightBoard({
     }
     if (
       serverBoardState?.requestKey === activeSyncKey ||
-      (syncStatus.requestKey === activeSyncKey &&
-        syncStatus.state === "error")
+      (syncStatus.requestKey === activeSyncKey && syncStatus.state === "error")
     ) {
       return
     }
@@ -2694,7 +2702,9 @@ export function UmrahFlightBoard({
     for (const item of groupedDateStrip) {
       const hasFare = item.lowestPkr !== null && item.lowestPkr > 0
       const compactFare = hasFare ? formatCompactPkrFare(item.lowestPkr!) : ""
-      const isLowest = Boolean(hasFare && hasLowest && item.lowestPkr === minPkr)
+      const isLowest = Boolean(
+        hasFare && hasLowest && item.lowestPkr === minPkr
+      )
       const countLabel = `${item.flightCount} ${item.flightCount === 1 ? "departure" : "departures"}`
       const ariaHint = hasFare
         ? `${isLowest ? "lowest fare " : ""}from ${formatPkr(item.lowestPkr!)}, ${countLabel}`
@@ -3054,6 +3064,7 @@ export function UmrahFlightBoard({
           >
             {initialBoard.facets.durations.map((dur) => {
               const daysNum = Number.parseInt(dur.value, 10)
+              const active = filters.durations.includes(daysNum)
               return (
                 <ToggleGroupItem
                   key={dur.value}
@@ -3061,7 +3072,14 @@ export function UmrahFlightBoard({
                   className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                 >
                   <span className="tabular-nums">{daysNum} days</span>
-                  <span className="text-xs tabular-nums opacity-75">
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      active
+                        ? "text-primary-foreground/90"
+                        : "text-muted-foreground"
+                    )}
+                  >
                     {dur.count}
                   </span>
                 </ToggleGroupItem>
@@ -3138,6 +3156,7 @@ export function UmrahFlightBoard({
           >
             {initialBoard.facets.makkahDistanceBands.map((band) => {
               const bandKey = band.value as UmrahDistanceBand
+              const active = filters.makkahDistanceBands.includes(bandKey)
               return (
                 <ToggleGroupItem
                   key={band.value}
@@ -3145,7 +3164,14 @@ export function UmrahFlightBoard({
                   className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                 >
                   <span>{SHORT_BAND_LABELS[bandKey] ?? band.label}</span>
-                  <span className="text-xs tabular-nums opacity-75">
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      active
+                        ? "text-primary-foreground/90"
+                        : "text-muted-foreground"
+                    )}
+                  >
                     {band.count}
                   </span>
                 </ToggleGroupItem>
@@ -3219,6 +3245,7 @@ export function UmrahFlightBoard({
           >
             {initialBoard.facets.madinahDistanceBands.map((band) => {
               const bandKey = band.value as UmrahDistanceBand
+              const active = filters.madinahDistanceBands.includes(bandKey)
               return (
                 <ToggleGroupItem
                   key={band.value}
@@ -3226,7 +3253,14 @@ export function UmrahFlightBoard({
                   className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
                 >
                   <span>{SHORT_BAND_LABELS[bandKey] ?? band.label}</span>
-                  <span className="text-xs tabular-nums opacity-75">
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      active
+                        ? "text-primary-foreground/90"
+                        : "text-muted-foreground"
+                    )}
+                  >
                     {band.count}
                   </span>
                 </ToggleGroupItem>
@@ -3364,18 +3398,28 @@ export function UmrahFlightBoard({
             >
               Any
             </ToggleGroupItem>
-            {initialBoard.facets.arrivalAirports.map((ap) => (
-              <ToggleGroupItem
-                key={ap.value}
-                value={ap.value}
-                className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
-              >
-                <span>{ap.label}</span>
-                <span className="text-xs tabular-nums opacity-75">
-                  {ap.count}
-                </span>
-              </ToggleGroupItem>
-            ))}
+            {initialBoard.facets.arrivalAirports.map((ap) => {
+              const active = filters.arrivalAirports.includes(ap.value)
+              return (
+                <ToggleGroupItem
+                  key={ap.value}
+                  value={ap.value}
+                  className="min-h-8 gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                >
+                  <span>{ap.label}</span>
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      active
+                        ? "text-primary-foreground/90"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {ap.count}
+                  </span>
+                </ToggleGroupItem>
+              )
+            })}
           </ToggleGroup>
         </SecondaryFilterDisclosure>
       ) : null}

@@ -284,7 +284,7 @@ export function GroupsClient({
               className={`overflow-hidden rounded-2xl border bg-card shadow-xs transition-shadow motion-reduce:transition-none ${
                 pkg.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/10 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               {/* Package Header Row */}

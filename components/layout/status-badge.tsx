@@ -1,10 +1,11 @@
 "use client"
 
 import * as React from "react"
+import { DEFAULT_SLA_OVERDUE_HOURS } from "@/lib/constants/admin-labels"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
-export const DEFAULT_SLA_OVERDUE_HOURS = 2
+export { DEFAULT_SLA_OVERDUE_HOURS } from "@/lib/constants/admin-labels"
 
 const AdminSlaContext = React.createContext<number | undefined>(undefined)
 
@@ -34,11 +35,7 @@ export function useAdminSlaOverdueHours(): number | undefined {
 }
 
 export type ApplicationStatus =
-  | "pending_quote"
-  | "quoted"
-  | "approved"
-  | "rejected"
-  | "cancelled"
+  "pending_quote" | "quoted" | "approved" | "rejected" | "cancelled"
 
 interface StatusConfig {
   label: string

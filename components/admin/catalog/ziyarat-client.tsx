@@ -257,7 +257,7 @@ export function ZiyaratClient({
               className={`flex flex-col justify-between overflow-hidden rounded-xl border bg-card shadow-xs transition-shadow hover:shadow-md motion-reduce:transition-none ${
                 place.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-60"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div>

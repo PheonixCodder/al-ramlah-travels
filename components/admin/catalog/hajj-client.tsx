@@ -790,7 +790,7 @@ export function HajjClient({
               className={`flex flex-col justify-between rounded-2xl border bg-card p-5 shadow-xs transition-colors motion-reduce:transition-none ${
                 pkg.isActive
                   ? "border-border hover:border-gold-border"
-                  : "border-border/60 bg-muted/20 opacity-65"
+                  : "border-border/80 bg-muted/40"
               }`}
             >
               <div className="space-y-3.5">

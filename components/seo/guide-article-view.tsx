@@ -41,7 +41,10 @@ import {
   JsonLd,
   ORGANIZATION_JSONLD_ID,
 } from "@/lib/seo/json-ld"
-import { CANONICAL_ORIGIN } from "@/lib/seo/metadata"
+import {
+  CANONICAL_ORIGIN,
+  DEFAULT_PUBLIC_OG_IMAGE_URL,
+} from "@/lib/seo/metadata"
 
 export interface GuideRateSnapshot {
   shortTermVisaPkr: number | null
@@ -91,7 +94,7 @@ export function GuideArticleView({
     datePublished: guide.publishedAt,
     dateModified: guide.updatedAt,
     inLanguage: "en-PK",
-    image: `${articleUrl}/opengraph-image`,
+    image: DEFAULT_PUBLIC_OG_IMAGE_URL,
     articleSection: categoryMeta.label,
     author: { "@id": ORGANIZATION_JSONLD_ID },
     publisher: { "@id": ORGANIZATION_JSONLD_ID },

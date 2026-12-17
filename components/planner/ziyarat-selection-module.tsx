@@ -425,7 +425,7 @@ export function ZiyaratSelectionModule() {
                       "group relative flex cursor-pointer flex-col justify-between rounded-xl border p-4 transition-colors select-none focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
                       isSelected
                         ? "border-primary bg-secondary/50 shadow-2xs ring-1 ring-primary"
-                        : "border-border bg-card opacity-85 hover:border-gold-border hover:bg-secondary/20 hover:opacity-100"
+                        : "border-border bg-card hover:border-gold-border hover:bg-secondary/20"
                     )}
                   >
                     <div>
@@ -542,7 +542,7 @@ export function ZiyaratSelectionModule() {
                       "group relative flex cursor-pointer flex-col justify-between rounded-xl border p-4 transition-colors select-none focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
                       isSelected
                         ? "border-primary bg-secondary/50 shadow-2xs ring-1 ring-primary"
-                        : "border-border bg-card opacity-85 hover:border-gold-border hover:bg-secondary/20 hover:opacity-100"
+                        : "border-border bg-card hover:border-gold-border hover:bg-secondary/20"
                     )}
                   >
                     <div>

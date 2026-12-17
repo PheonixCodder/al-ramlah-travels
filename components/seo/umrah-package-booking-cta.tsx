@@ -887,9 +887,9 @@ export function UmrahPackageBookingCta({
                           setSubmissionKey(createSubmissionKey("grp"))
                         }
                       }}
-                      className={`min-h-14 rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:border-border disabled:bg-secondary/65 disabled:opacity-75 motion-reduce:transition-none ${
+                      className={`min-h-14 rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed motion-reduce:transition-none ${
                         !tier.formatted.isBookable
-                          ? "cursor-not-allowed border-border bg-secondary/65 opacity-75"
+                          ? "cursor-not-allowed border-border/80 bg-muted/40"
                           : isSelected
                             ? "border-primary bg-primary/5 ring-2 ring-primary/25"
                             : "border-border bg-background hover:border-gold-border hover:bg-secondary/75"

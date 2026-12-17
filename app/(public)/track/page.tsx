@@ -33,7 +33,7 @@ const DOSSIER_VERIFICATION_STEPS = [
   {
     step: "1. Reference & Phone Match",
     description:
-      "Enter your ART reference code alongside your registered Pakistani or international E.164 phone number to unlock only your family dossier.",
+      "Enter your ART reference code alongside your registered Pakistani or international phone number to unlock only your family dossier.",
   },
   {
     step: "2. Review Itemized PKR Quote",

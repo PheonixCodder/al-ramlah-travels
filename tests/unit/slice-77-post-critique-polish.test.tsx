@@ -6,8 +6,12 @@ import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+const { mockUsePathname } = vi.hoisted(() => ({
+  mockUsePathname: vi.fn(() => "/"),
+}))
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => mockUsePathname(),
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({
     push: vi.fn(),
@@ -50,28 +54,35 @@ describe("Slice 77 (Spec 0057): Public Storefront Post-Critique Polish", () => {
     vi.restoreAllMocks()
   })
 
-  it("renders a solid sticky PublicHeader across all routes and preserves HomeSearchHero CLS height with compact top padding (covers: AC-1)", () => {
+  it("renders a transparent fixed PublicHeader on / and solid sticky on inner routes, with HomeSearchHero CLS height and top clearance (superseded by Spec 0060 AC-1)", () => {
     const headerSource = readWebFile("components/layout/public-header.tsx")
-    expect(headerSource).toContain(
-      "sticky top-0 z-40 h-20 w-full border-b border-white/10 bg-sidebar shadow-sm"
-    )
-    expect(headerSource).not.toContain("isDocked")
-    expect(headerSource).not.toContain("isHome")
-    expect(headerSource).not.toContain("bg-transparent")
+    expect(headerSource).toContain("fixed inset-x-0 top-0")
+    expect(headerSource).toContain("sticky top-0")
+    expect(headerSource).toContain("isHome")
+    expect(headerSource).toContain("bg-transparent")
+    expect(headerSource).toContain("bg-sidebar/95")
+    expect(headerSource).not.toContain("transition-all")
 
-    const headerHtml = renderToStaticMarkup(<PublicHeader />)
-    expect(headerHtml).toContain(
-      'class="sticky top-0 z-40 h-20 w-full border-b border-white/10 bg-sidebar shadow-sm"'
-    )
+    mockUsePathname.mockReturnValue("/")
+    const homeHeaderHtml = renderToStaticMarkup(<PublicHeader />)
+    expect(homeHeaderHtml).toContain("fixed inset-x-0 top-0")
+    expect(homeHeaderHtml).toContain("bg-transparent")
+
+    mockUsePathname.mockReturnValue("/umrah-packages")
+    const innerHeaderHtml = renderToStaticMarkup(<PublicHeader />)
+    expect(innerHeaderHtml).toContain("sticky top-0")
+    expect(innerHeaderHtml).toContain("bg-sidebar")
+    expect(innerHeaderHtml).not.toContain("bg-transparent")
+    mockUsePathname.mockReturnValue("/")
 
     const heroSource = readWebFile("components/public/home/home-search-hero.tsx")
     expect(heroSource).toContain("min-h-[680px]")
-    expect(heroSource).toContain("pt-10")
+    expect(heroSource).toContain("pt-28")
     expect(heroSource).not.toContain("pt-30")
 
     const heroHtml = renderToStaticMarkup(<HomeSearchHero />)
     expect(heroHtml).toContain("min-h-[680px]")
-    expect(heroHtml).toContain("pt-10")
+    expect(heroHtml).toContain("pt-28")
     expect(heroHtml).not.toContain("pt-30")
   })
 

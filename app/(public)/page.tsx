@@ -88,7 +88,7 @@ const StatusTracker = dynamic(
       <div
         id="track-status"
         aria-hidden="true"
-        className="min-h-[220px] w-full scroll-mt-20 border-t border-border/60 bg-card"
+        className="min-h-[280px] w-full scroll-mt-24 border-t border-border/70 bg-background"
       />
     ),
   }
@@ -97,7 +97,7 @@ const StatusTracker = dynamic(
 const QUICK_SERVICE_LINKS = [
   {
     label: "Umrah Packages",
-    detail: "Confirmed stays",
+    detail: "Flights & hotels",
     href: "/umrah-packages",
     icon: Package,
   },
@@ -121,7 +121,7 @@ const QUICK_SERVICE_LINKS = [
   },
   {
     label: "Haramain Hotels",
-    detail: "Courtyard stays",
+    detail: "Makkah & Madinah",
     href: "/hotels/makkah",
     icon: Building2,
   },
@@ -175,21 +175,21 @@ const FALLBACK_COURTYARD_HOTELS = [
 const BOOKING_THREE_STEPS = [
   {
     icon: Compass,
-    title: "Compare departures & walking distances",
+    title: "Compare flights & hotel distances",
     detail:
-      "Review confirmed Pakistan flights, Makkah and Madinah courtyard distances, and standalone airline seat fares with upfront PKR totals.",
+      "Check departure dates from Pakistan, hotel distances to the Haram, and group seat fares with clear PKR totals.",
   },
   {
     icon: ShieldCheck,
-    title: "Hold seats or room tiers online",
+    title: "Choose your room & hold online",
     detail:
-      "Choose Sharing, Quint, Quad, Triple, or Double occupancy (0 beds and 0 seats counted for infants) and get an instant ART reference code.",
+      "Pick Sharing, Quint, Quad, Triple, or Double occupancy (infants do not take a separate bed or seat) and get an instant ART reference code.",
   },
   {
     icon: FileCheck2,
-    title: "Submit documents & receive tickets",
+    title: "Share documents & get your voucher",
     detail:
-      "Upload passport copies through your private portal and receive verified flight PNRs, Saudi Umrah e-visas, and QR hotel vouchers.",
+      "Upload passport copies on your private link to receive your flight PNR, Saudi Umrah e-visa, and QR hotel voucher.",
   },
 ] as const
 
@@ -396,21 +396,20 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 3. Curated Upcoming Umrah Departures (6 Clean Cards) */}
       <section
         aria-labelledby="upcoming-umrah-departures-heading"
-        className="w-full bg-surface py-12 sm:py-16"
+        className="w-full bg-background py-16 sm:py-20"
       >
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="flex max-w-2xl flex-col gap-1.5">
               <h2
                 id="upcoming-umrah-departures-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-balance text-foreground sm:text-3xl"
+                className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"
               >
-                Upcoming Umrah Departures
+                Upcoming Umrah Packages
               </h2>
-              <p className="text-sm text-muted-foreground">
-                Confirmed group departures from Pakistan pairing verified
-                airlines with Makkah and Madinah hotels in transparent PKR
-                pricing.
+              <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                Fixed group departures from Pakistan with confirmed return
+                flights, hotel options, and upfront PKR pricing.
               </p>
             </div>
 
@@ -454,7 +453,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 return (
                   <article
                     key={`${flight.packageId}-${flight.departureId ?? "land"}`}
-                    className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs transition-colors hover:border-primary/35 motion-reduce:transition-none"
+                    className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/40 motion-reduce:transition-none"
                   >
                     <div className="flex flex-col gap-3">
                       <div className="flex items-center justify-between gap-2">
@@ -587,11 +586,11 @@ export default async function HomePage(): Promise<React.ReactElement> {
             <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center">
               <div className="flex flex-col gap-1">
                 <h3 className="text-lg font-bold text-foreground">
-                  Explore Scheduled &amp; Custom Umrah Options
+                  Browse Umrah Packages or Build Your Own
                 </h3>
                 <p className="text-xs text-muted-foreground sm:text-sm">
-                  Browse Lahore, Karachi, and Islamabad departures or configure
-                  a bespoke 5-pillar itinerary in our Custom Builder.
+                  Check departures from Lahore, Karachi, and Islamabad, or pick
+                  your own dates, flights, and hotels in Custom Umrah.
                 </p>
               </div>
               <Link
@@ -606,7 +605,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-semibold text-muted-foreground">
-              Gateway schedules:
+              Departing from:
             </span>
             <Link
               href="/umrah-packages/from-lahore"
@@ -630,7 +629,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               href="/umrah-visa"
               className="inline-flex min-h-8 items-center rounded-lg border border-border bg-card px-3 py-1 font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
             >
-              Saudi Umrah Visa PKR
+              Umrah Visa Fees
             </Link>
             <Link
               href="/hajj-2027"
@@ -645,20 +644,20 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 4. Asymmetrical Bento Destinations & Tailor-Made Custom Umrah */}
       <section
         aria-labelledby="bento-destinations-heading"
-        className="w-full border-t border-border bg-card py-12 sm:py-16"
+        className="w-full border-t border-border/70 bg-background py-16 sm:py-20"
       >
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="flex max-w-2xl flex-col gap-1.5">
               <h2
                 id="bento-destinations-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-balance text-foreground sm:text-3xl"
+                className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"
               >
-                Haramain Sanctuaries &amp; Popular Flight Corridors
+                Makkah, Madinah &amp; Popular Flight Routes
               </h2>
-              <p className="text-sm text-muted-foreground">
-                Walk steps to the Two Holy Mosques, compare direct airline
-                sectors across Saudi and Gulf routes, or craft your family stay.
+              <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                Browse hotels by city, check direct group ticket routes to Saudi
+                Arabia and the Gulf, or plan a custom family trip.
               </p>
             </div>
 
@@ -666,7 +665,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               href="/group-tickets"
               className="inline-flex min-h-10 shrink-0 items-center gap-2 self-start rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:self-auto sm:text-sm"
             >
-              <span>All Group Flight Corridors</span>
+              <span>View All Group Flights</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>
@@ -694,14 +693,14 @@ export default async function HomePage(): Promise<React.ReactElement> {
                   Makkah Al-Mukarramah
                 </h3>
                 <p className="max-w-md text-sm text-white/90">
-                  Courtyard sanctuaries steps from Masjid al-Haram
+                  Walking-distance and shuttle hotels near Masjid al-Haram
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Link
                     href="/umrah-packages"
                     className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-gold px-4 py-2 text-xs font-bold whitespace-nowrap text-gold-foreground transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
                   >
-                    <span>Explore Umrah Departures</span>
+                    <span>Browse Umrah Packages</span>
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
                   <Link
@@ -801,11 +800,11 @@ export default async function HomePage(): Promise<React.ReactElement> {
                       لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ
                     </ArabicText>
                     <h3 className="text-lg font-bold tracking-[-0.02em] text-white">
-                      Tailor-Made Custom Umrah
+                      Custom Umrah Builder
                     </h3>
                     <p className="text-xs leading-relaxed text-primary-foreground/85">
-                      Custom dates, courtyard rooms, private transfers, and
-                      Saudi e-visa.
+                      Choose your own travel dates, hotels, transfers, and Saudi
+                      e-visa.
                     </p>
                   </div>
 
@@ -830,7 +829,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 <Link
                   key={corridor.routeSlug}
                   href={`/group-tickets/${corridor.routeSlug}`}
-                  className="group flex flex-col justify-between gap-1.5 rounded-2xl border border-border bg-surface px-4 py-3.5 shadow-2xs transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                  className="group flex flex-col justify-between gap-1.5 rounded-2xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-mono text-sm font-bold text-primary">
@@ -858,19 +857,19 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 5. Official Partner Airlines Logo Showcase (Busbud Partner Wall Pattern) */}
       <section
         aria-labelledby="partner-airlines-heading"
-        className="w-full border-t border-border bg-surface py-12 sm:py-16"
+        className="w-full border-t border-border/70 bg-background py-16 sm:py-20"
       >
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-1.5">
             <h2
               id="partner-airlines-heading"
-              className="text-2xl font-bold tracking-[-0.02em] text-balance text-foreground sm:text-3xl"
+              className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"
             >
-              Airlines We Partner With
+              Airlines &amp; Flight Partners
             </h2>
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              Trusted Pakistani, Saudi, and Gulf carriers operating confirmed
-              Umrah and regional flight schedules with published baggage limits.
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+              Pakistani, Saudi, and Gulf airlines flying our Umrah and group
+              ticket routes, with baggage allowances listed upfront.
             </p>
           </div>
 
@@ -883,7 +882,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               return (
                 <div
                   key={airline.id}
-                  className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-white p-3 text-center shadow-2xs sm:p-4"
+                  className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-card p-3 text-center sm:p-4"
                 >
                   <AirlineLogo
                     iataCode={airline.iataCode}
@@ -904,50 +903,36 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 6. Featured Makkah & Madinah Courtyard Hotels (Visual Hospitality Cards) */}
       <section
         aria-labelledby="featured-hotels-heading"
-        className="w-full border-t border-border bg-card py-12 sm:py-16"
+        className="w-full border-t border-border/70 bg-background py-16 sm:py-20"
       >
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-            <div className="flex flex-col gap-1.5">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="flex max-w-xl flex-col gap-1.5">
               <h2
                 id="featured-hotels-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl"
+                className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"
               >
-                Featured Makkah &amp; Madinah Courtyard Hotels
+                Featured Makkah &amp; Madinah Hotels
               </h2>
-              <p className="max-w-2xl text-sm text-muted-foreground">
-                Verified properties selected for direct Haram walking access,
-                family room comfort, and scholar-led Ziyarat convenience.
+              <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                Compare star ratings, real distances to Masjid al-Haram and
+                Masjid an-Nabawi, and live packages for each hotel.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <div className="flex shrink-0 items-center gap-2 text-xs font-semibold sm:text-sm">
               <Link
                 href="/hotels/makkah"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <span>Makkah Hotels</span>
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
               <Link
                 href="/hotels/madinah"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <span>Madinah Hotels</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/ziyarat/makkah"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <span>Makkah Ziyarat</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/ziyarat/madinah"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <span>Madinah Ziyarat</span>
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
             </div>
@@ -989,7 +974,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                     <Link
                       key={hotel.id}
                       href={hotelDetailHref}
-                      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-background transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                     >
                       {customPhotoUrl ? (
                         <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface">
@@ -1002,7 +987,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                             unoptimized={shouldBypassNextImageOptimization(
                               customPhotoUrl
                             )}
-                            className="h-full w-full object-cover"
+                            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none"
                           />
                         </div>
                       ) : null}
@@ -1024,7 +1009,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                             ) : null}
                           </div>
 
-                          <h3 className="line-clamp-2 font-heading text-base font-bold tracking-[-0.015em] text-balance text-foreground group-hover:text-primary">
+                          <h3 className="line-clamp-2 font-heading text-base font-bold tracking-[-0.02em] text-balance text-foreground group-hover:text-primary">
                             {displayHotelName}
                           </h3>
 
@@ -1053,26 +1038,45 @@ export default async function HomePage(): Promise<React.ReactElement> {
               </div>
             )
           })()}
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/70 pt-4 text-xs sm:text-sm">
+            <span className="font-semibold text-muted-foreground">
+              Planning Ziyarat too?
+            </span>
+            <Link
+              href="/ziyarat/makkah"
+              className="inline-flex min-h-8 items-center gap-1.5 font-semibold whitespace-nowrap text-primary transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+            >
+              <span>Makkah Ziyarat</span>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/ziyarat/madinah"
+              className="inline-flex min-h-8 items-center gap-1.5 font-semibold whitespace-nowrap text-primary transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+            >
+              <span>Madinah Ziyarat</span>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* 7. Booking Concierge (Clean 3-Step Guide) */}
       <section
         aria-labelledby="three-steps-heading"
-        className="w-full border-t border-border bg-surface py-12 sm:py-16"
+        className="w-full border-t border-border/70 bg-background py-16 sm:py-20"
       >
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-1.5 text-center">
             <h2
               id="three-steps-heading"
-              className="text-2xl font-bold tracking-[-0.02em] text-balance text-foreground sm:text-3xl"
+              className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"
             >
               Booking Takes Three Steps
             </h2>
-            <p className="mx-auto max-w-2xl text-sm text-muted-foreground">
-              Every package and group air ticket is issued with transparent PKR
-              documentation by our Licensed Lahore Agency desk at Askari 10,
-              Lahore Cantt.
+            <p className="mx-auto max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+              Every package and ticket is confirmed in PKR by our Licensed
+              Lahore Agency desk in Askari 10, Lahore Cantt.
             </p>
           </div>
 
@@ -1082,7 +1086,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               return (
                 <li
                   key={item.title}
-                  className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6 shadow-2xs"
+                  className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6"
                 >
                   <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Icon className="size-5" aria-hidden="true" />
@@ -1103,26 +1107,26 @@ export default async function HomePage(): Promise<React.ReactElement> {
       {/* 8. Track Your Booking (`id="track-status"`) */}
       <StatusTracker
         agencyWhatsapp={companyInfo.primaryWhatsapp}
-        surfaceClassName="bg-card"
+        surfaceClassName="bg-background"
       />
 
       {/* 9. Conditional CMS Verified Pilgrim Reviews (Never Fabricated) */}
       {rawTestimonials.length > 0 ? (
         <section
           aria-labelledby="pilgrim-reviews-heading"
-          className="w-full border-t border-border bg-surface py-12 sm:py-16"
+          className="w-full border-t border-border/70 bg-background py-16 sm:py-20"
         >
-          <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-1.5">
               <h2
                 id="pilgrim-reviews-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl"
+                className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"
               >
-                Verified Pilgrim Experiences
+                What Pilgrims Say
               </h2>
-              <p className="max-w-2xl text-sm text-muted-foreground">
-                Feedback shared by families traveling with Al Ramlah Travels
-                from across Pakistan and overseas.
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                Reviews from families who traveled with Al Ramlah Travels from
+                Pakistan and abroad.
               </p>
             </div>
 
@@ -1130,7 +1134,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
               {rawTestimonials.map((item) => (
                 <article
                   key={item.id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-6 shadow-2xs"
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-6"
                 >
                   <p className="text-sm leading-relaxed text-foreground">
                     &ldquo;{item.quote}&rdquo;
@@ -1163,21 +1167,19 @@ export default async function HomePage(): Promise<React.ReactElement> {
       <section
         id="faq"
         aria-labelledby="home-faq-heading"
-        className={`w-full scroll-mt-20 border-t border-border py-12 sm:py-16 ${
-          rawTestimonials.length > 0 ? "bg-card" : "bg-surface"
-        }`}
+        className="w-full scroll-mt-24 border-t border-border/70 bg-background py-16 sm:py-20"
       >
         <div className="mx-auto grid w-full max-w-7xl min-w-0 grid-cols-1 gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:items-start lg:px-8">
           <div className="flex flex-col gap-4 lg:col-span-4">
             <h2
               id="home-faq-heading"
-              className="text-2xl font-bold tracking-[-0.02em] text-balance text-foreground sm:text-3xl"
+              className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"
             >
               Before You Book
             </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Anything else? Speak directly with our Askari 10, Lahore Cantt
-              desk for Umrah visas, room splits, or flight holds.
+            <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+              Have a question about visas, family rooms, or seat holds? Call or
+              message our Askari 10, Lahore Cantt desk.
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -1193,9 +1195,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 target="_blank"
                 rel="noopener noreferrer"
                 data-wa-surface="home_faq"
-                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm ${
-                  rawTestimonials.length > 0 ? "bg-surface" : "bg-white"
-                }`}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />
                 <span>WhatsApp</span>
@@ -1210,7 +1210,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
                 href="/faq"
                 className="inline-flex min-h-7 items-center gap-1.5 text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
               >
-                <span>Explore All Categorized Umrah &amp; Hajj FAQs</span>
+                <span>All Umrah &amp; Hajj FAQs</span>
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
               <Link

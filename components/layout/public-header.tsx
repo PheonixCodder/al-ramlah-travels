@@ -136,6 +136,23 @@ export interface PublicHeaderProps {
   officeAddress?: string
 }
 
+function subscribeNoop(): () => void {
+  return () => {}
+}
+
+function subscribeWindowScroll(onStoreChange: () => void): () => void {
+  window.addEventListener("scroll", onStoreChange, { passive: true })
+  return () => window.removeEventListener("scroll", onStoreChange)
+}
+
+function getWindowScrolledSnapshot(): boolean {
+  return typeof window !== "undefined" && window.scrollY > 20
+}
+
+function getScrolledFalseSnapshot(): boolean {
+  return false
+}
+
 export function PublicHeader({
   agencyPhone = DEFAULT_COMPANY_INFO.primaryWhatsapp,
   secondaryPhone = DEFAULT_COMPANY_INFO.secondaryPhone,
@@ -143,10 +160,39 @@ export function PublicHeader({
   officeAddress = DEFAULT_COMPANY_INFO.officeAddress,
 }: PublicHeaderProps = {}) {
   const pathname = usePathname()
-  const [mobileOpen, setMobileOpen] = React.useState(false)
+  const isHome = pathname === "/"
+  const [mobileDrawerState, setMobileDrawerState] = React.useState<{
+    open: boolean
+    pathname: string | null
+  }>({ open: false, pathname: null })
+  const mobileOpen =
+    mobileDrawerState.open && mobileDrawerState.pathname === pathname
+  const setMobileOpen = React.useCallback(
+    (open: boolean) => {
+      setMobileDrawerState({ open, pathname: open ? pathname : null })
+    },
+    [pathname]
+  )
+  const isScrolled = React.useSyncExternalStore(
+    isHome ? subscribeWindowScroll : subscribeNoop,
+    isHome ? getWindowScrolledSnapshot : getScrolledFalseSnapshot,
+    getScrolledFalseSnapshot
+  )
   const [prayerSchedule, setPrayerSchedule] = React.useState(() =>
     computeHaramainPrayerTimes()
   )
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return
+    const frame = window.requestAnimationFrame(() => {
+      setMobileDrawerState((prev) =>
+        prev.open && prev.pathname !== pathname
+          ? { open: false, pathname: null }
+          : prev
+      )
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [pathname])
 
   React.useEffect(() => {
     const timer = window.setInterval(() => {
@@ -156,7 +202,8 @@ export function PublicHeader({
   }, [])
 
   const isOnCustomBuilder =
-    pathname === "/custom-umrah" || Boolean(pathname?.startsWith("/custom-umrah/"))
+    pathname === "/custom-umrah" ||
+    Boolean(pathname?.startsWith("/custom-umrah/"))
   const isExploreActive =
     Boolean(pathname) &&
     (pathname!.startsWith("/hotels/") ||
@@ -177,8 +224,20 @@ export function PublicHeader({
     "Assalam o Alaikum, I would like to inquire about Al Ramlah Travels pilgrimage packages."
   )
 
+  const isOverlayTransparent = isHome && !isScrolled && !mobileOpen
+
   return (
-    <header className="sticky top-0 z-40 h-20 w-full border-b border-white/10 bg-sidebar shadow-sm">
+    <header
+      className={cn(
+        "z-40 h-20 w-full border-b transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 ease-out motion-reduce:transition-none",
+        isHome ? "fixed inset-x-0 top-0" : "sticky top-0",
+        isOverlayTransparent
+          ? "border-transparent bg-transparent shadow-none"
+          : isHome
+            ? "border-white/10 bg-sidebar/95 shadow-sm backdrop-blur-xl"
+            : "border-white/10 bg-sidebar shadow-sm"
+      )}
+    >
       {/* Screen-reader Haramain Salah schedule & keyboard-focusable Lahore Desk shortcut */}
       <span className="sr-only" suppressHydrationWarning>
         <ArabicText>{BRAND_ARABIC_NAME}</ArabicText> Next Haramain Salah:{" "}
@@ -211,7 +270,7 @@ export function PublicHeader({
             className="h-12 w-auto shrink-0 object-contain sm:h-13"
           />
           <div className="brand-wordmark flex min-w-0 flex-col items-start gap-1">
-            <span className="wordmark font-display font-normal text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none">
+            <span className="wordmark font-display text-xl leading-none font-normal tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none">
               AL RAMLAH
             </span>{" "}
             <span className="wordmark text-xs leading-none font-semibold tracking-[0.22em] whitespace-nowrap text-gold uppercase">

@@ -2901,10 +2901,10 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
   // Hero Slides
   const heroSlidesData = [
     {
-      badge: "Al Ramlah Elite Pilgrimage",
-      title: "Where Purpose Meets Excellence",
+      badge: "Umrah Packages",
+      title: "Umrah Packages from Pakistan",
       subtitle:
-        "Bespoke Umrah itineraries with five-star courtyard accommodations, high-speed rail transit, and personalized scholar-led ziyarat.",
+        "Compare fixed group departures from Lahore, Islamabad, and Karachi with confirmed flights, Makkah and Madinah hotels, and clear PKR fares.",
       imageUrl: "/brand/haramain-banner-bg.webp",
       primaryCtaLabel: "Plan Custom Journey",
       primaryCtaUrl: "#custom-journey",
@@ -2913,10 +2913,10 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       sortOrder: 1,
     },
     {
-      badge: "The Prophet's City",
-      title: "Peace and Tranquility Facing the Green Dome",
+      badge: "Makkah & Madinah Hotels",
+      title: "Hotels Near Masjid al-Haram & Masjid an-Nabawi",
       subtitle:
-        "Select premier hotels located mere meters from the courtyards of Masjid an-Nabawi in the blessed city of Madinah.",
+        "Check real walking distances, shuttle access, and Google Maps pins across Makkah and Madinah before you book.",
       imageUrl: "/brand/madinah-nabawi.webp",
       primaryCtaLabel: "View Madinah Hotels",
       primaryCtaUrl: "#custom-journey",
@@ -2925,10 +2925,10 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       sortOrder: 2,
     },
     {
-      badge: "Hajj 2027 Package Guide",
-      title: "Guaranteed Guidance for the Lifetime Obligation",
+      badge: "Flights, Visas & Hajj 2027",
+      title: "Group Flights, Umrah Visas & Hajj 2027",
       subtitle:
-        "Private consultations, pre-registration assistance, and verified executive arrangements for Pakistan & overseas diaspora pilgrims.",
+        "Book Saudi and Gulf group seats, check 30-day or 90-day Umrah e-visa fees in PKR, or plan a custom trip with our Lahore desk.",
       imageUrl: "/brand/makkah-haram.webp",
       primaryCtaLabel: "Request Hajj Consultation",
       primaryCtaUrl: "#hajj-inquiry",

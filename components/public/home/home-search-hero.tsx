@@ -99,9 +99,9 @@ const VIDEO_BUFFER_STALL_MS = 7_500
 const DEFAULT_HERO_SLIDES: PublicHeroSlide[] = [
   {
     id: "default-flagship-banner",
-    title: "Where Purpose Meets Excellence",
+    title: "Umrah Packages from Pakistan",
     subtitle:
-      "Direct Umrah departures, courtyard hotels within steps of the Haramain, and private Lahore concierge support.",
+      "Compare fixed group departures from Lahore, Islamabad, and Karachi with confirmed flights, Makkah and Madinah hotels, and clear PKR fares.",
     imageUrl: "/brand/haramain-banner-bg.webp",
     videoUrl: null,
     primaryCtaLabel: "Plan Custom Umrah",
@@ -109,9 +109,9 @@ const DEFAULT_HERO_SLIDES: PublicHeroSlide[] = [
   },
   {
     id: "default-makkah-haram",
-    title: "Sacred Journeys, Thoughtfully Planned",
+    title: "Hotels Near Masjid al-Haram & Masjid an-Nabawi",
     subtitle:
-      "Compare direct flights from Pakistan and verified Makkah & Madinah hotels with transparent PKR pricing.",
+      "Check real walking distances, shuttle access, and Google Maps pins across Makkah and Madinah before you book.",
     imageUrl: "/brand/makkah-haram.webp",
     videoUrl: null,
     primaryCtaLabel: "Explore Umrah Packages",
@@ -119,9 +119,9 @@ const DEFAULT_HERO_SLIDES: PublicHeroSlide[] = [
   },
   {
     id: "default-madinah-nabawi",
-    title: "Peace & Proximity Near Masjid an-Nabawi",
+    title: "Group Flights, Umrah Visas & Hajj 2027",
     subtitle:
-      "Handpicked Markaziyah stays, private GMC transfers, and guided Ziyarat tailored for your family.",
+      "Book Saudi and Gulf group seats, check 30-day or 90-day Umrah e-visa fees in PKR, or plan a custom trip with our Lahore desk.",
     imageUrl: "/brand/madinah-nabawi.webp",
     videoUrl: null,
     primaryCtaLabel: "View Madinah Hotels",
@@ -1647,7 +1647,7 @@ export function HomeSearchHero({
       {/* Directional Midnight Petrol Teal Scrims + Top Header Legibility Gradient */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-sidebar/75 via-sidebar/30 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-32 bg-gradient-to-b from-sidebar/85 via-sidebar/40 to-transparent"
       />
       <div
         aria-hidden="true"
@@ -1659,7 +1659,7 @@ export function HomeSearchHero({
       />
 
       {/* Foreground Content & Single-Row Floating Search Dock */}
-      <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end gap-8 px-4 pt-10 pb-12 sm:px-6 sm:pt-14 sm:pb-16 lg:px-8 lg:pt-18 lg:pb-18">
+      <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end gap-8 px-4 pt-28 pb-12 sm:px-6 sm:pt-32 sm:pb-16 lg:px-8 lg:pt-36 lg:pb-18">
         <div
           data-hero-copy
           className="min-h-[124px] max-w-3xl sm:min-h-[140px]"
@@ -1769,9 +1769,7 @@ export function HomeSearchHero({
                   {/* satisfies AC-5: Umrah Departure month pills + exact-date calendar */}
                   <SearchDockCell
                     label="Departure"
-                    isActive={
-                      umrahDepartureOpen && umrahMode !== "land_only"
-                    }
+                    isActive={umrahDepartureOpen && umrahMode !== "land_only"}
                     disabled={umrahMode === "land_only"}
                     showDivider
                     fadeDivider={
@@ -1865,7 +1863,7 @@ export function HomeSearchHero({
                                     setUmrahDepartureOpen(false)
                                   }}
                                   className={cn(
-                                    "min-h-9 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                                    "min-h-9 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
                                     isSelected
                                       ? "border-primary bg-primary text-primary-foreground"
                                       : "border-border bg-secondary/60 text-foreground hover:bg-secondary"

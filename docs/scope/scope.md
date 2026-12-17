@@ -97,6 +97,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 81  | Spec 0057 · Public storefront post critique polish                                                                                                                                          | Slice 77   | done        |
 | 82  | Spec 0058 · Repository housekeeping, corridor route guard, and hotel image validation                                                                                                       | Slice 78   | done        |
 | 83  | Spec 0059 · Travel grade calendars, date pickers, and consistent date formatting                                                                                                            | Slice 79   | done        |
+| 84  | Spec 0060 · Home page visual refinement, transparent scroll header, unified tracker, and SEO copy cleanup                                                                                   | Slice 80   | done   |
 
 ## Foundations
 
@@ -1347,6 +1348,21 @@ spec [0059](docs/specs/0059-travel-grade-calendars-and-date-pickers.md) · code 
   - [x] Milestone 3 (`79C`: Linked planner and visa stay window ranges, ninety inclusive day visa cap, native date input replacements, and public date formatting sweep)
 - [x] Verify it: `/check verify travel grade calendars and date pickers`
 - [x] Test it: `/test travel grade calendars and date pickers` ([slice-79-calendars-and-date-pickers.test.tsx](tests/unit/slice-79-calendars-and-date-pickers.test.tsx))
+
+## Slice 80: Home page visual refinement, transparent scroll header, unified tracker, and SEO copy cleanup
+
+### 84. Slice 80 · Spec 0060 · Home page visual refinement, transparent scroll header, unified tracker, and SEO copy cleanup · done
+
+Restore the transparent-to-frosted-solid fixed header on the home page only (with strengthened hero scrim and top clearance, superseding Spec 0057 AC-1), collapse the eight alternating white and grey home bands onto one calm warm canvas, narrow the featured hotels header to two non-wrapping hotel links with Ziyarat links tucked cleanly below the grid, replace the boxed multi-color booking tracker with a two-tone petrol and white anchor above a unified neutral hairline-divided loaded dossier, and rewrite home, tracker, seed, and live CMS hero slide copy to plain-English SEO-first phrasing.
+**Done when:** the home header floats transparently at scroll top and transitions smoothly to frosted petrol teal on scroll while inner pages remain solid sticky, all home content sections sit on Warm Canvas with crisp white cards, featured hotels never wraps its header buttons, the tracker anchor and loaded dossier pass all existing E2E and WCAG checks, live hero slides and copy are updated, and CI passes 10/10.
+spec [0060](docs/specs/0060-home-header-hotels-tracker-and-copy-refinement.md) · code in `components/layout/public-header.tsx`, `components/public/home/home-search-hero.tsx`, `app/(public)/page.tsx`, `app/(public)/track/page.tsx`, `components/public/status-tracker.tsx`, `db/seed.ts`
+
+- [x] Design it (spec): `/architect home page visual refinement and copy cleanup` ([0060](docs/specs/0060-home-header-hotels-tracker-and-copy-refinement.md))
+- [x] Build it: `/develop home page visual refinement and copy cleanup`
+  - [x] Milestone 1 (`80A`: Transparent-to-frosted header on `/`, hero scrim/clearance, and updated hero slide copy in fallbacks & `db/seed.ts`)
+  - [x] Milestone 2 (`80B`: Single Warm Canvas home rhythm, Featured Hotels 2-link header + bottom Ziyarat strip, and plain-English SEO copy)
+  - [x] Milestone 3 (`80C`: `StatusTracker` two-tone anchor and unified neutral hairline-divided loaded dossier)
+- [x] Verify it: `/check verify home page visual refinement and copy cleanup` ([slice-80-home-refinement-and-tracker.test.tsx](tests/unit/slice-80-home-refinement-and-tracker.test.tsx))
 
 ## Deferred
 

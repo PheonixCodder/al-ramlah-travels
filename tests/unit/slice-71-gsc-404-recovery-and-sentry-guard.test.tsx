@@ -54,8 +54,16 @@ const mockControls = vi.hoisted(() => ({
   }>,
   hotelAliases: [] as Array<{
     hotelId: string
+    city?: "makkah" | "madinah"
     aliasName: string
     normalizedAlias: string
+  }>,
+  inactiveHotels: [] as Array<{
+    id: string
+    city: "makkah" | "madinah"
+    name: string
+    canonicalKey: string
+    isActive: boolean
   }>,
 }))
 
@@ -73,6 +81,9 @@ vi.mock("@/db", () => {
       }
       if (table === schema.hotelAliases) {
         return mockControls.hotelAliases
+      }
+      if (table === schema.hotels) {
+        return mockControls.inactiveHotels
       }
       return []
     }
@@ -381,6 +392,7 @@ afterEach(() => {
   mockControls.matrixFlights = []
   mockControls.catalogHotels = []
   mockControls.hotelAliases = []
+  mockControls.inactiveHotels = []
 })
 
 describe("Slice 71 (Spec 0051): GSC 404 Recovery, Hotel Canonicalization, Facet JSON-LD & Sentry GSAP Null Guards", () => {
@@ -594,6 +606,103 @@ describe("Slice 71 (Spec 0051): GSC 404 Recovery, Hotel Canonicalization, Facet 
         "al-kiswah-towers-ibrahim-khalil-road"
       )
     ).toBe("/hotels/makkah/al-kiswah-towers")
+    expect(
+      await resolveHotelSpokeRedirectPath("makkah", "any-hotel-in-markazia")
+    ).toBeNull()
+    expect(
+      await resolveHotelSpokeRedirectPath("madinah", "that-hotel")
+    ).toBeNull()
+  })
+
+  it("AC-2b: redirects deactivated misplaced cross-city duplicate hotels (and their aliases) while keeping city-qualified deactivated hotels, unknown slugs, and placeholders 404", async () => {
+    // covers: AC-2
+    const activeMakkahMatherId = "586a9626-d7ea-4293-8a26-2ae1c1cf7555"
+    const inactiveMadinahMatherId = "901dd43a-9f3c-40d7-9321-712af7ea1b2a"
+    const activeMadinahSafeerId = "ba2c209a-f919-47bd-bf72-c624807c5f13"
+    const inactiveMakkahSafeerId = "c7c56761-02b7-480d-bee2-e1fe30931de5"
+    const activeMadinahPullmanId = "11111111-1111-4111-8111-111111111111"
+    const inactiveMakkahPullmanId = "22222222-2222-4222-8222-222222222222"
+
+    mockControls.catalogHotels = [
+      makeCatalogHotel(activeMakkahMatherId, "makkah", "Mather Al Jiwar"),
+      makeCatalogHotel(
+        activeMadinahSafeerId,
+        "madinah",
+        "Safeer Sakni 1 x Salam Palace"
+      ),
+      makeCatalogHotel(activeMadinahPullmanId, "madinah", "Pullman Zamzam Madinah"),
+    ]
+    mockControls.inactiveHotels = [
+      {
+        id: inactiveMadinahMatherId,
+        city: "madinah",
+        name: "Mather Al Jewar",
+        canonicalKey: "mather-jewar",
+        isActive: false,
+      },
+      {
+        id: inactiveMakkahSafeerId,
+        city: "makkah",
+        name: "Safeer Sakni 1 x Salam Palace",
+        canonicalKey: "safeer-sakni-1-x-salam-palace",
+        isActive: false,
+      },
+      {
+        id: inactiveMakkahPullmanId,
+        city: "makkah",
+        name: "Pullman Zamzam Makkah",
+        canonicalKey: "pullman-zamzam",
+        isActive: false,
+      },
+    ]
+    mockControls.hotelAliases = [
+      {
+        hotelId: inactiveMadinahMatherId,
+        city: "madinah",
+        aliasName: "Mather Al Jewar",
+        normalizedAlias: "mather al jewar",
+      },
+      {
+        hotelId: inactiveMadinahMatherId,
+        city: "madinah",
+        aliasName: "Mather Al Jewar n",
+        normalizedAlias: "mather-jewar-n",
+      },
+      {
+        hotelId: inactiveMakkahSafeerId,
+        city: "makkah",
+        aliasName: "Safeer sakni 1 x salam palace",
+        normalizedAlias: "safeer sakni 1 x salam palace",
+      },
+    ]
+
+    expect(
+      await resolveHotelSpokeRedirectPath("madinah", "mather-al-jewar")
+    ).toBe("/hotels/makkah/mather-al-jiwar")
+    expect(
+      await resolveHotelSpokeRedirectPath("madinah", "mather-al-jewar-n")
+    ).toBe("/hotels/makkah/mather-al-jiwar")
+    expect(
+      await resolveHotelSpokeRedirectPath(
+        "makkah",
+        "safeer-sakni-1-x-salam-palace"
+      )
+    ).toBe("/hotels/madinah/safeer-sakni-1-x-salam-palace")
+
+    // City-qualified deactivated hotel must never bounce to the opposite city's branch
+    expect(
+      await resolveHotelSpokeRedirectPath("makkah", "pullman-zamzam-makkah")
+    ).toBeNull()
+
+    // Unknown opposite-city slug with no inactive row/alias stays 404
+    expect(
+      await resolveHotelSpokeRedirectPath("makkah", "anwar-al-madinah-movenpick")
+    ).toBeNull()
+    expect(
+      await resolveHotelSpokeRedirectPath("makkah", "no-such-hotel-anywhere")
+    ).toBeNull()
+
+    // Placeholders stay 404
     expect(
       await resolveHotelSpokeRedirectPath("makkah", "any-hotel-in-markazia")
     ).toBeNull()

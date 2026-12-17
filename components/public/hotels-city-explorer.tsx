@@ -706,7 +706,7 @@ export function HotelsCityExplorer({
                               href={safeMapsUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              aria-label={`Open ${displayName} on Google Maps`}
+                              aria-label={`Map — Open ${displayName} on Google Maps`}
                               className="inline-flex min-h-6 items-center gap-1 font-semibold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
                             >
                               <MapPin

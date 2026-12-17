@@ -2,11 +2,7 @@ import { randomBytes } from "node:crypto"
 import { desc, eq } from "drizzle-orm"
 import * as schema from "../../db/schema"
 import { STAFF_AUTH_FILE, SUPERADMIN_AUTH_FILE } from "./global-setup"
-import {
-  assertZeroSeriousOrCriticalAxeViolations,
-  clearMockRequests,
-  getMockRequests,
-} from "./helpers/assertions"
+import { assertZeroSeriousOrCriticalAxeViolations } from "./helpers/assertions"
 import { expect, test } from "./helpers/fixture"
 import {
   clearAuthRateLimits,
@@ -14,7 +10,6 @@ import {
   E2E_GROUP_TICKET_CODE,
   E2E_OPEN_BATCH_CODE,
   E2E_PASSWORD,
-  E2E_POST_CODE,
   E2E_SUPER_ADMIN_EMAIL,
   getE2eDb,
 } from "./helpers/db"
@@ -370,7 +365,7 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
       .getByRole("button", { name: /Track Application Status/i })
       .click()
     await expect(
-      pilgrimPage.getByText("Official Quotation Ready")
+      pilgrimPage.locator("#track-status").getByText("Official Quotation Ready")
     ).toBeVisible()
 
     await pilgrimPage
@@ -387,7 +382,9 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
       .last()
       .click()
 
-    await expect(pilgrimPage.getByText("Revision Requested")).toBeVisible({
+    await expect(
+      pilgrimPage.locator("#track-status").getByText("Revision Requested")
+    ).toBeVisible({
       timeout: 15_000,
     })
 
@@ -423,7 +420,9 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
       .getByRole("button", { name: /Accept Official Quotation/i })
       .click()
     await expect(
-      pilgrimPage.getByText(/Quotation Confirmed by Pilgrim/i)
+      pilgrimPage
+        .locator("#track-status")
+        .getByText(/Quotation Confirmed by Pilgrim/i)
     ).toBeVisible({
       timeout: 15_000,
     })
@@ -476,54 +475,69 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
     request,
   }) => {
     const syncRefSuffix = Date.now().toString().slice(-6)
-    const syncRes = await request.post("/api/admin/vendor-sync", {
+    const syncRef = `upsky-j10-${syncRefSuffix}`
+    const syncTitle = `J10 UpSky Signature 15D ${syncRefSuffix}`
+    const syncRes = await request.post("/api/admin/vendor-sync?autoPublish=false", {
       headers: {
         Authorization: `Bearer ${E2E_VENDOR_SYNC_TOKEN}`,
         "Content-Type": "application/json",
       },
       data: {
-        schema: "al-ramlah-vendor-sync/v2",
-        supplierSlug: "e2e-upsky-supplier",
-        syncedAt: new Date().toISOString(),
+        schemaVersion: "al-ramlah-vendor-sync/v2",
+        vendor: "upsky",
+        exportedAtIso: new Date().toISOString(),
+        portalMeta: {
+          priceBasis: "b2b_net",
+          commissionAppliedPkr: 22000,
+        },
         packages: [
           {
-            vendorExternalRef: `upsky-j10-${syncRefSuffix}`,
+            vendorExternalRef: syncRef,
             flightGroupKey: `SV-739-LHE-JED-${syncRefSuffix}`,
-            title: `J10 UpSky Signature 15D ${syncRefSuffix}`,
             packageMode: "with_flight",
+            title: syncTitle,
+            durationDays: 15,
+            makkahNights: 7,
+            madinahNights: 7,
             gatewayCode: "LHE",
             arrivalAirportCode: "JED",
-            airlineCode: "SV",
-            airlineName: "Saudia",
+            returnAirportCode: "MED",
             sectorSummary: "LHE-JED / MED-LHE",
+            airlineName: "Saudia",
+            airlineIataCode: "SV",
             outboundFlight: {
               flightNumber: "SV-739",
               departureDate: "2027-01-15",
-              arrivalDate: "2027-01-15",
-              origin: "LHE",
-              destination: "JED",
+              departureTime: "04:15",
+              arrivalTime: "08:10",
+              baggage: "23-KG + 23-KG",
+              mealIncluded: true,
+              isDirect: true,
             },
             returnFlight: {
               flightNumber: "SV-738",
               departureDate: "2027-01-29",
-              arrivalDate: "2027-01-29",
-              origin: "MED",
-              destination: "LHE",
+              departureTime: "21:30",
+              arrivalTime: "04:05",
+              baggage: "23-KG + 23-KG",
             },
-            durationDays: 15,
-            makkahNights: 7,
-            madinahNights: 7,
-            makkahHotelName: "Swissotel Al Maqam",
-            makkahStars: 5,
-            makkahDistanceMeters: 50,
-            makkahIsShuttle: false,
-            madinahHotelName: "Anwar Al Madinah Movenpick",
-            madinahStars: 5,
-            madinahDistanceMeters: 60,
-            madinahIsShuttle: false,
-            baggageAllowance: "23-KG + 23-KG",
             seatsAvailable: 20,
-            netRatesPkr: {
+            makkahHotel: {
+              name: "Swissotel Al Maqam",
+              stars: 5,
+              distanceMeters: 50,
+              isShuttle: false,
+            },
+            madinahHotel: {
+              name: "Anwar Al Madinah Movenpick",
+              stars: 5,
+              distanceMeters: 60,
+              isShuttle: false,
+            },
+            includesVisa: true,
+            includesTransport: true,
+            includesZiyarat: false,
+            trueNetPkr: {
               sharing: 0,
               quint: 255000,
               quad: 270000,
@@ -546,28 +560,31 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
     const page = await adminCtx.newPage()
 
     await page.goto("/admin/studio?tab=sync")
-    await expect(
-      page.getByText(`SV-739-LHE-JED-${syncRefSuffix}`).first()
-    ).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(syncRef).first()).toBeVisible({
+      timeout: 15_000,
+    })
     await assertZeroSeriousOrCriticalAxeViolations(page)
 
     const { db } = getE2eDb()
     const stagedItem = await db.query.vendorSyncItems.findFirst({
-      where: eq(schema.vendorSyncItems.vendorExternalRef, `upsky-j10-${syncRefSuffix}`),
+      where: eq(schema.vendorSyncItems.vendorExternalRef, syncRef),
     })
     expect(stagedItem?.status).toBe("staged")
 
     // Curate & Publish from Vendor Sync Inbox -> preserves `0` On Request on Sharing tier & stores Quint tier
     await page
-      .locator("section", { hasText: `SV-739-LHE-JED-${syncRefSuffix}` })
-      .getByRole("button", { name: /Curate & Publish/i })
+      .locator("tr", { hasText: syncRef })
+      .first()
+      .getByRole("button", { name: /^Publish$/i })
       .click()
     await expect(
-      page.getByText(/Published "/i).first()
+      page
+        .getByText(/Staged inventory published|Published \d+ Umrah package/i)
+        .first()
     ).toBeVisible({ timeout: 20_000 })
 
     const publishedPkg = await db.query.groupPackages.findFirst({
-      where: eq(schema.groupPackages.title, `J10 UpSky Signature 15D ${syncRefSuffix}`),
+      where: eq(schema.groupPackages.title, syncTitle),
     })
     expect(publishedPkg).toBeDefined()
     expect(publishedPkg?.sharingPricePkr).toBe(0)
@@ -586,7 +603,8 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
     const page = await adminCtx.newPage()
     await page.goto("/admin")
 
-    const searchInput = page
+    const paletteDialog = page.getByRole("dialog")
+    const searchInput = paletteDialog
       .locator('input[cmdk-input], input[placeholder*="Batch"]')
       .first()
     await expect(async () => {
@@ -602,39 +620,43 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
 
     // 1. Search standalone `group_tickets` code (`E2E-KHI-JED-01`)
     await searchInput.fill(E2E_GROUP_TICKET_CODE)
-    await expect(page.getByText(E2E_GROUP_TICKET_CODE).first()).toBeVisible({
+    await expect(
+      paletteDialog.getByText(E2E_GROUP_TICKET_CODE).first()
+    ).toBeVisible({
       timeout: 15_000,
     })
 
     // 2. Search website `group_departures` batch code (`BATCH-E2E-DEC26`)
     await searchInput.fill(E2E_OPEN_BATCH_CODE)
-    await expect(page.getByText(E2E_OPEN_BATCH_CODE).first()).toBeVisible({
+    await expect(
+      paletteDialog.getByText(E2E_OPEN_BATCH_CODE).first()
+    ).toBeVisible({
       timeout: 15_000,
     })
-    await page.getByText(E2E_OPEN_BATCH_CODE).first().click()
+    await paletteDialog.getByText(E2E_OPEN_BATCH_CODE).first().click()
 
     // 3. Open 1-Click Convert to Quote with 2 Adults + 1 Child + 1 Infant
-    await page
+    await paletteDialog
       .getByRole("button", { name: /1-Click Convert to Quote/i })
       .click()
 
-    await page
+    await paletteDialog
       .locator('input[placeholder*="Pilgrim Full Name"]')
       .fill("J12 CmdK Family")
-    await page
+    await paletteDialog
       .locator('input[placeholder*="WhatsApp / Phone"]')
       .fill("0301 4455667")
-    await page.locator("#cmd-adults").fill("2")
-    await page.locator("#cmd-children").fill("1")
-    await page.locator("#cmd-infants").fill("1")
+    await paletteDialog.locator("#cmd-adults").fill("2")
+    await paletteDialog.locator("#cmd-children").fill("1")
+    await paletteDialog.locator("#cmd-infants").fill("1")
 
     await expect(
-      page.getByText(
+      paletteDialog.getByText(
         /3 Beds\/Seats \(Adults \+ Children\) • 4 Total Passports/i
       )
     ).toBeVisible()
 
-    await page
+    await paletteDialog
       .getByRole("button", { name: /Create Dossier & Open Quote/i })
       .click()
 

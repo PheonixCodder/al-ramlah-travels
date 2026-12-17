@@ -235,24 +235,29 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
     })
     const adminPage = await adminCtx.newPage()
 
+    let savedDepartureDate = ""
+    let khiDepartureId = ""
+
     try {
-      // 1. Admin `/admin/studio` defaults to Package-First Operate Workbench above the fold (`AC-3`, `AC-10`)
+      // 1. Admin `/admin/studio` defaults to Umrah Flights & Packages Operate Workbench above the fold (`AC-3`, `AC-10`)
       await adminPage.goto("/admin/studio")
       await expect(
-        adminPage.getByRole("button", {
-          name: /Umrah Packages/i,
-        }).first()
+        adminPage.getByRole("tab", {
+          name: /Umrah Flights & Packages/i,
+        })
       ).toBeVisible()
-      await expect(adminPage.getByText(/Total Packages/i).first()).toBeVisible()
       await expect(
-        adminPage.getByText(/Live on Website/i).first()
+        adminPage.getByText(/Live Umrah Flights/i).first()
+      ).toBeVisible()
+      await expect(
+        adminPage.getByText(/Total Hotel Combinations/i).first()
       ).toBeVisible()
 
       await assertZeroOverflowAndAxe(adminPage)
 
-      // 2. Open 3-Step `Create Package & Batches` Slide-Over (`PackageBuilderSheet`) (`AC-4`)
+      // 2. Open 3-Step `New Manual Package` Slide-Over (`PackageBuilderSheet`) (`AC-4`)
       await adminPage
-        .getByRole("button", { name: /Create Package & Batches/i })
+        .getByRole("button", { name: /New Manual Package/i })
         .first()
         .click()
 
@@ -332,7 +337,8 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
         .click()
       await expect(sheet).toHaveCount(0, { timeout: 25_000 })
 
-      // Verify `Live (3 Open Batches)` badge in PackageWorkbenchClient
+      // Filter workbench by unique pkgSlug so the newly published row appears regardless of total package count
+      await adminPage.locator("#workbench-package-search").fill(pkgSlug)
       const createdRow = adminPage
         .locator("section", { hasText: pkgTitle })
         .first()
@@ -351,11 +357,21 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       expect(savedPkg?.isActive).toBe(true)
       expect(savedPkg?.packageMode).toBe("with_flight")
       expect(savedPkg?.departures).toHaveLength(3)
+      const lheDep = savedPkg!.departures.find((d) =>
+        d.batchCode.includes("-LHE-")
+      )
+      const khiDep = savedPkg!.departures.find((d) =>
+        d.batchCode.includes("-KHI-")
+      )
+      expect(lheDep).toBeDefined()
+      expect(khiDep).toBeDefined()
+      savedDepartureDate = lheDep!.departureDate
+      khiDepartureId = khiDep!.id
     } finally {
       await adminCtx.close()
     }
 
-    // 3. Public `/umrah-packages` & `/umrah-packages/from-lahore` Visual Explorer (`AC-5`, `AC-6`, `AC-10`)
+    // 3. Public `/umrah-packages` & `/umrah-packages/from-lahore` Flight & Hotel Matrix Explorer (`AC-5`, `AC-6`, `AC-10`)
     const pilgrimCtx = await browser.newContext({
       baseURL: E2E_APP_ORIGIN,
       viewport: { width: 1440, height: 900 },
@@ -364,70 +380,103 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
 
     try {
       await pilgrimPage.goto("/umrah-packages")
+      const hubDateChip = pilgrimPage
+        .locator(`button[data-date-card="${savedDepartureDate}"]`)
+        .first()
+      await expect(hubDateChip).toBeVisible({ timeout: 20_000 })
+      await hubDateChip.scrollIntoViewIfNeeded()
+      await hubDateChip.click()
+
       const hubCard = pilgrimPage
-        .locator("article", { hasText: pkgTitle })
+        .locator("article", { hasText: /Lahore \(LHE\)/i })
+        .filter({
+          has: pilgrimPage.locator(`a[href="/umrah-packages/${pkgSlug}"]`),
+        })
         .first()
       await expect(hubCard).toBeVisible({ timeout: 20_000 })
       await expect(hubCard).toContainText("PKR 425,000")
-      await expect(hubCard).toContainText("On Request")
-      await expect(hubCard).toContainText("(0 bed, 0 seat)")
+      await expect(hubCard).toContainText("per adult, 15 days (quad)")
+      await expect(hubCard).toContainText("Infant PKR 72,000")
       await expect(hubCard).not.toContainText("PKR 0")
 
-      // Live Room Occupancy Price Switcher
-      await pilgrimPage
-        .getByRole("button", { name: /Triple \(3-Bed\)/i })
-        .click()
-      await expect(
-        pilgrimPage.getByRole("button", { name: /Triple \(3-Bed\)/i })
-      ).toHaveAttribute("aria-pressed", "true")
-      await expect(hubCard).toContainText("Triple (3-Bed) Per Pilgrim")
+      // Live Room Occupancy Filter Pill (`Triple` updates collapsed card tariff, `Any` restores lowest positive tier)
+      const triplePill = pilgrimPage.getByRole("button", { name: /^Triple$/i })
+      await triplePill.click()
+      await expect(triplePill).toHaveAttribute("aria-pressed", "true")
       await expect(hubCard).toContainText("PKR 465,000")
+      await expect(hubCard).toContainText("per adult, 15 days (triple)")
 
-      await pilgrimPage.getByRole("button", { name: /^Sharing$/i }).click()
-      await expect(hubCard).toContainText("Sharing Bed Per Pilgrim")
-      await expect(hubCard).toContainText("On Request")
+      const anyRoomPill = pilgrimPage.getByRole("button", { name: /^Any$/i })
+      await anyRoomPill.click()
+      await expect(hubCard).toContainText("PKR 425,000")
 
-      await pilgrimPage.getByRole("button", { name: /Quad \(4-Bed\)/i }).click()
-
-      // Toggle Compare Matrix (SEO crawler parity table becomes visible)
-      const compareBtn = pilgrimPage.getByRole("button", {
-        name: /Compare Matrix/i,
+      // Expand inline Hotel Combinations matrix -> displays On Request for 0-priced Sharing/Quint & live PKR tiers
+      const viewOptionsBtn = hubCard.getByRole("button", {
+        name: /View Hotel Options/i,
       })
-      await compareBtn.click()
-      await expect(compareBtn).toHaveAttribute("aria-pressed", "true")
-      await expect(
-        pilgrimPage.locator("table").filter({ hasText: pkgTitle }).first()
-      ).toBeVisible()
+      await viewOptionsBtn.click()
+      await expect(viewOptionsBtn).toHaveAttribute("aria-expanded", "true")
+      const expandedTable = hubCard.locator("table")
+      await expect(expandedTable).toBeVisible({ timeout: 20_000 })
+      await expect(expandedTable).toContainText("On Request")
+      await expect(expandedTable).toContainText("PKR 425,000")
+      await expect(expandedTable).toContainText("PKR 465,000")
 
-      await pilgrimPage.getByRole("button", { name: /Visual Cards/i }).click()
       await assertZeroOverflowAndAxe(pilgrimPage)
 
-      // City spoke `/umrah-packages/from-lahore` renders visual cards in locked gateway mode
+      // City spoke `/umrah-packages/from-lahore` renders Lahore (LHE) departures in locked gateway mode
       await pilgrimPage.goto("/umrah-packages/from-lahore")
       await expect(
-        pilgrimPage.getByText(/Departing Lahore \(LHE\)/i).first()
+        pilgrimPage.getByRole("heading", {
+          name: /Lahore \(LHE\) Departure Corridor Overview/i,
+        })
+      ).toBeVisible()
+      await expect(
+        pilgrimPage.getByText(/Lahore \(LHE\)/i).first()
       ).toBeVisible()
 
+      const spokeDateChip = pilgrimPage
+        .locator(`button[data-date-card="${savedDepartureDate}"]`)
+        .first()
+      await expect(spokeDateChip).toBeVisible({ timeout: 20_000 })
+      await spokeDateChip.scrollIntoViewIfNeeded()
+      await spokeDateChip.click()
+
       const lahoreCard = pilgrimPage
-        .locator("article", { hasText: pkgTitle })
+        .locator("article", { hasText: /Lahore \(LHE\)/i })
+        .filter({
+          has: pilgrimPage.locator(`a[href="/umrah-packages/${pkgSlug}"]`),
+        })
         .first()
       await expect(lahoreCard).toBeVisible({ timeout: 20_000 })
       await expect(lahoreCard).toContainText("LHE")
       await assertZeroOverflowAndAxe(pilgrimPage)
 
-      // Navigate into `/umrah-packages/[slug]` via card CTA
-      await lahoreCard
-        .getByRole("link", { name: /Full Itinerary/i })
-        .click()
+      // Navigate into `/umrah-packages/[slug]` via card CTA (`Details`)
+      await lahoreCard.getByRole("link", { name: /^Details$/i }).click()
       await pilgrimPage.waitForURL(
         new RegExp(`/umrah-packages/${escapeRegex(pkgSlug)}`),
         { timeout: 20_000 }
       )
 
-      // 4. `/umrah-packages/[slug]` Dual-Sanctuary Showcase, 5-Stage Timeline & Live Sticky Calculator (`AC-7`, `AC-8`)
+      // 4. `/umrah-packages/[slug]` Showcase, Departure Batch Selection, Matrix & Booking Drawer (`AC-7`, `AC-8`)
       await expect(
         pilgrimPage.getByRole("heading", {
-          name: /Makkah & Madinah Accommodation Specifications/i,
+          level: 1,
+          name: new RegExp(escapeRegex(pkgTitle), "i"),
+        })
+      ).toBeVisible()
+      await expect(
+        pilgrimPage.getByRole("heading", {
+          name: /Available Hotel Combinations on This Departure/i,
+        })
+      ).toBeVisible()
+      await expect(
+        pilgrimPage.getByRole("heading", {
+          name: new RegExp(
+            `All Departure Dates & Gateways for ${escapeRegex(pkgTitle)}`,
+            "i"
+          ),
         })
       ).toBeVisible()
       await expect(
@@ -438,14 +487,17 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       ).toBeVisible()
       await expect(
         pilgrimPage.getByRole("heading", {
-          name: /Step-by-Step Pilgrimage Journey Timeline/i,
+          name: /Included Services & Pilgrimage Notes/i,
         })
+      ).toBeVisible()
+      await expect(
+        pilgrimPage.getByText("0 hotel beds and 0 vehicle seats").first()
       ).toBeVisible()
       await expect(
         pilgrimPage.getByText("Medina Dates Gift Box").first()
       ).toBeVisible()
 
-      // Select Karachi batch card from interactive schedule -> syncs with #reserve-seats
+      // Select Karachi batch card from interactive schedule -> syncs with `#reserve-seats` matrix
       const khiBatchCard = pilgrimPage.locator(
         `article[data-batch-code="${batchPrefix}-KHI-02"]`
       )
@@ -455,53 +507,73 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
         khiBatchCard.getByRole("button", { name: /Selected Batch/i })
       ).toHaveAttribute("aria-pressed", "true")
 
-      const calc = pilgrimPage.locator("#reserve-seats")
-      await expect(calc).toBeVisible()
+      const matrixSection = pilgrimPage.locator("#reserve-seats")
+      await expect(matrixSection).toBeVisible()
+      await expect(matrixSection).toContainText(`${batchPrefix}-KHI-02`, {
+        timeout: 15_000,
+      })
+
+      // Open `<UmrahOptionBookingDrawer>` from the desktop hotel combination row `Book` button
+      await matrixSection
+        .locator("table")
+        .getByRole("button", { name: /^Book$/i })
+        .first()
+        .click()
+
+      const drawer = pilgrimPage.getByRole("dialog", {
+        name: /Reserve Umrah Package/i,
+      })
+      await expect(drawer).toBeVisible({ timeout: 15_000 })
 
       // `0`-priced Sharing tier MUST stay disabled as "On Request"
-      const sharingTierBtn = calc.getByRole("button", { name: /Sharing Bed/i })
+      const sharingTierBtn = drawer.getByRole("button", {
+        name: /^Sharing\b/i,
+      })
       await expect(sharingTierBtn).toBeDisabled()
       await expect(sharingTierBtn).toContainText("On Request")
 
-      // Adjust family steppers: 3 Adults + 1 Child + 1 Infant = 4 beds/seats + 1 infant
-      await calc.getByRole("button", { name: /Increase Adults/i }).click()
-      await calc.getByRole("button", { name: /Increase Children/i }).click()
-      await calc.getByRole("button", { name: /Increase Infants/i }).click()
+      // Default is 2 Adults -> 1 increment each gives 3 Adults + 1 Child + 1 Infant = 4 beds/seats + 1 infant
+      await drawer.getByRole("button", { name: /Increase Adults/i }).click()
+      await drawer.getByRole("button", { name: /Increase Children/i }).click()
+      await drawer.getByRole("button", { name: /Increase Infants/i }).click()
 
       // 4 * 425,000 (Quad) + 1 * 72,000 (Infant) = PKR 1,772,000
-      await expect(calc).toContainText("PKR 1,700,000")
-      await expect(calc).toContainText("PKR 72,000")
-      await expect(calc).toContainText("PKR 1,772,000")
+      await expect(drawer).toContainText("PKR 1,700,000")
+      await expect(drawer).toContainText("PKR 72,000")
+      await expect(drawer).toContainText("PKR 1,772,000")
 
       // Switch occupancy to Triple (465,000): 4 * 465,000 + 72,000 = PKR 1,932,000
-      await calc.getByRole("button", { name: /Triple \(3-Bed\)/i }).click()
-      await expect(calc).toContainText("PKR 1,860,000")
-      await expect(calc).toContainText("PKR 1,932,000")
+      await drawer.getByRole("button", { name: /^Triple\b/i }).click()
+      await expect(drawer).toContainText("PKR 1,860,000")
+      await expect(drawer).toContainText("PKR 1,932,000")
 
       await assertZeroOverflowAndAxe(pilgrimPage)
 
-      // Submit inline 1-step pilgrim reservation inside #reserve-seats
-      await calc.getByRole("button", { name: /Enter Pilgrim Details/i }).click()
-      await calc.locator("#calc-name").fill("J26 Sanctuary Family")
-      await calc.locator("#calc-phone").fill("0300 5557788")
-      await expect(calc.locator("#calc-wa")).toHaveValue("0300 5557788")
-      await calc.locator("#calc-city").fill("Karachi")
-      await calc.locator("#calc-email").fill("j26-family@example.com")
-      await calc
-        .locator("#calc-notes")
+      // Submit reservation inside `<UmrahOptionBookingDrawer>`
+      await drawer.locator("#uopt-name").fill("J26 Sanctuary Family")
+      await drawer.locator("#uopt-city").fill("Karachi")
+      await drawer.locator("#uopt-phone").fill("0300 5557788")
+      await expect(
+        drawer.getByRole("checkbox", {
+          name: /WhatsApp number is the same as phone/i,
+        })
+      ).toHaveAttribute("aria-checked", "true")
+      await drawer.locator("#uopt-email").fill("j26-family@example.com")
+      await drawer
+        .locator("#uopt-notes")
         .fill("Adjacent family rooms and baby cot requested.")
 
-      await calc
-        .getByRole("button", { name: /Confirm Seat Reservation/i })
+      await drawer
+        .getByRole("button", { name: /Confirm Reservation \(PKR 1,932,000\)/i })
         .click()
 
-      const confirmation = calc.getByTestId("inline-booking-confirmation")
-      await expect(confirmation).toBeVisible({ timeout: 25_000 })
-      await expect(confirmation).toContainText("Provisional Seat Hold Recorded")
-      await expect(confirmation).toContainText("PKR 1,932,000")
+      await expect(
+        drawer.getByRole("heading", { name: /Booking Confirmed/i })
+      ).toBeVisible({ timeout: 25_000 })
+      await expect(drawer).toContainText("PKR 1,932,000")
 
       const refCode = (
-        await confirmation
+        await drawer
           .getByText(/ART-\d{8}-[A-Z0-9]+/)
           .first()
           .innerText()
@@ -516,6 +588,7 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
       expect(savedApp).toBeDefined()
       createdApplicationIds.push(savedApp!.id)
       expect(savedApp?.source).toBe("group_booking")
+      expect(savedApp?.groupDepartureId).toBe(khiDepartureId)
       expect(savedApp?.adults).toBe(3)
       expect(savedApp?.children).toBe(1)
       expect(savedApp?.infants).toBe(1)

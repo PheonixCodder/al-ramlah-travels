@@ -488,7 +488,7 @@ export function SocialPlatformPreview({
                 >
                   <Icon className="size-3" aria-hidden="true" />
                   <span>{pill.label}</span>
-                  <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                  <span className="font-mono text-[10px] tabular-nums">
                     ({pill.ratio})
                   </span>
                 </button>

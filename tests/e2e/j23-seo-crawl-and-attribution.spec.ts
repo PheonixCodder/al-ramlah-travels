@@ -63,10 +63,21 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
     )
     expect(ogImgMatch?.[1]).toBeTruthy()
     const ogImgUrl = new URL(ogImgMatch![1]!)
-    expect(ogImgUrl.pathname).toContain(
+    expect(ogImgUrl.pathname).toBe("/brand/og-share-1200x630.png")
+    const pkgOgRes = await request.get(`${ogImgUrl.pathname}${ogImgUrl.search}`)
+    expect(pkgOgRes.status()).toBe(200)
+    expect(pkgOgRes.headers()["content-type"] ?? "").toContain("image/png")
+    const pkgOgBytes = await pkgOgRes.body()
+    expect(pkgOgBytes.length).toBeGreaterThan(1024)
+    expect(pkgOgBytes[0]).toBe(0x89)
+    expect(pkgOgBytes[1]).toBe(0x50)
+    expect(pkgOgBytes[2]).toBe(0x4e)
+    expect(pkgOgBytes[3]).toBe(0x47)
+
+    // Also verify the dynamic per-package opengraph-image route stays healthy
+    const slugOgRes = await request.get(
       "/umrah-packages/e2e-december-gold-umrah/opengraph-image"
     )
-    const slugOgRes = await request.get(`${ogImgUrl.pathname}${ogImgUrl.search}`)
     expect(slugOgRes.status()).toBe(200)
     expect(slugOgRes.headers()["content-type"] ?? "").toContain("image/png")
     const slugOgBytes = await slugOgRes.body()
@@ -103,9 +114,11 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
       ).toBe(200)
     }
 
-    // 5. Non-whitelisted doorway city slug MUST return HTTP 404
+    // 5. All 8 official Pakistan gateway slugs resolve HTTP 200; non-whitelisted doorway slug MUST return HTTP 404
     const peshawarRes = await request.get("/umrah-packages/from-peshawar")
-    expect(peshawarRes.status()).toBe(404)
+    expect(peshawarRes.status()).toBe(200)
+    const unknownGatewayRes = await request.get("/umrah-packages/from-atlantis")
+    expect(unknownGatewayRes.status()).toBe(404)
 
     // 6. Locked /voucher/<token> returns HTTP 403 + X-Robots-Tag: noindex
     const { db } = getE2eDb()
@@ -381,8 +394,13 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
     // Note: `?departureCity=LHE` prefilled `#lead-city` to "Lahore"! Verify prefill worked:
     await expect(plannerSection.locator("#lead-city")).toHaveValue("Lahore")
 
-    const brnCheckbox = plannerSection.locator("#lead-visa-brn-confirm")
+    const brnCheckbox = plannerSection.getByRole("checkbox", {
+      name: /I confirm our group meets/i,
+    })
     await expect(brnCheckbox).toBeVisible()
+    await brnCheckbox.evaluate((el) =>
+      el.scrollIntoView({ block: "center", inline: "nearest" })
+    )
     await brnCheckbox.click()
     await expect(brnCheckbox).toHaveAttribute("aria-checked", "true")
 
@@ -467,7 +485,7 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
     ).toBeVisible()
     await assertZeroSeriousOrCriticalAxeViolations(adminPage)
 
-    await adminPage.goto("/admin/catalog?tab=messages")
+    await adminPage.goto("/admin/desk?tab=inquiries")
     const msgCard = adminPage
       .getByText("E2E J23 Contact Pilgrim")
       .first()

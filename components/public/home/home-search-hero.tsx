@@ -471,7 +471,6 @@ function formatPassengerSummary(
 }
 
 interface SearchDockCellProps {
-  htmlFor: string
   label: string
   isActive?: boolean
   disabled?: boolean
@@ -485,7 +484,6 @@ interface SearchDockCellProps {
 }
 
 function SearchDockCell({
-  htmlFor,
   label,
   isActive = false,
   disabled = false,
@@ -533,18 +531,17 @@ function SearchDockCell({
           cellClassName
         )}
       >
-        <label
-          htmlFor={htmlFor}
+        <span
+          aria-hidden="true"
           className={cn(
             "text-xs leading-none transition-colors duration-150 select-none motion-reduce:transition-none",
-            !disabled && "cursor-pointer",
             isActive
               ? "font-semibold text-primary"
               : "font-medium text-muted-foreground"
           )}
         >
           {label}
-        </label>
+        </span>
         {children}
       </div>
       {overlay}
@@ -650,11 +647,11 @@ function DockAirportPicker({
             id={id}
             type="button"
             disabled={disabled}
-            aria-label={ariaLabel}
             className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left text-sm font-semibold text-foreground select-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 sm:text-[15px]"
           />
         }
       >
+        <span className="sr-only">{ariaLabel}: </span>
         <span
           className={cn(
             "truncate",
@@ -664,9 +661,12 @@ function DockAirportPicker({
           {selectedOption?.cityName ?? placeholder}
         </span>
         {!disabled && selectedOption && selectedOption.code !== "ALL" ? (
-          <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs font-bold text-primary tabular-nums">
-            {selectedOption.code}
-          </span>
+          <>
+            {" "}
+            <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs font-bold text-primary tabular-nums">
+              {selectedOption.code}
+            </span>
+          </>
         ) : (
           <ChevronDown
             className="size-4 shrink-0 text-muted-foreground"
@@ -798,6 +798,7 @@ function DockAirportPicker({
 
 interface TravellersPopoverProps {
   id: string
+  fieldLabel: string
   label: string
   adults: number
   childrenCount: number
@@ -813,6 +814,7 @@ interface TravellersPopoverProps {
 
 function TravellersPopover({
   id,
+  fieldLabel,
   label,
   adults,
   childrenCount,
@@ -834,6 +836,7 @@ function TravellersPopover({
           />
         }
       >
+        <span className="sr-only">{fieldLabel}: </span>
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <Users
             className="size-3.5 shrink-0 text-gold-text"
@@ -1743,7 +1746,6 @@ export function HomeSearchHero({
                   className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.05fr_1.05fr_0.9fr_1.2fr_auto] lg:items-stretch lg:divide-y-0"
                 >
                   <SearchDockCell
-                    htmlFor="hero-umrah-origin"
                     label="Origin"
                     isActive={umrahOriginOpen && umrahMode !== "land_only"}
                     disabled={umrahMode === "land_only"}
@@ -1766,7 +1768,6 @@ export function HomeSearchHero({
 
                   {/* satisfies AC-5: Umrah Departure month pills + exact-date calendar */}
                   <SearchDockCell
-                    htmlFor="hero-umrah-departure"
                     label="Departure"
                     isActive={
                       umrahDepartureOpen && umrahMode !== "land_only"
@@ -1807,6 +1808,7 @@ export function HomeSearchHero({
                           />
                         }
                       >
+                        <span className="sr-only">Departure: </span>
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                           <CalendarDays
                             className="size-3.5 shrink-0 text-gold-text"
@@ -1903,7 +1905,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-umrah-duration"
                     label="Duration"
                     isActive={umrahDurationOpen}
                     showDivider
@@ -1926,6 +1927,7 @@ export function HomeSearchHero({
                         id="hero-umrah-duration"
                         className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
+                        <span className="sr-only">Duration: </span>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent
@@ -1951,7 +1953,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-umrah-room-haram"
                     label="Room & Haram"
                     isActive={umrahPopoverOpen}
                     showDivider
@@ -1974,6 +1975,7 @@ export function HomeSearchHero({
                           />
                         }
                       >
+                        <span className="sr-only">Room &amp; Haram: </span>
                         <span className="truncate">{roomAndHaramSummary}</span>
                         <ChevronDown
                           className="size-4 shrink-0 text-muted-foreground"
@@ -2121,7 +2123,6 @@ export function HomeSearchHero({
                   className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.15fr_1.15fr_1fr_1fr_auto] lg:items-stretch lg:divide-y-0"
                 >
                   <SearchDockCell
-                    htmlFor="hero-ticket-origin"
                     label="From"
                     isActive={ticketOriginOpen}
                     onHoverChange={(h) => setCellHovered("tkt-from", h)}
@@ -2157,7 +2158,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-ticket-dest"
                     label="To"
                     isActive={ticketDestOpen}
                     showDivider
@@ -2183,7 +2183,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-ticket-date"
                     label="Departure Date"
                     isActive={ticketDatePopoverOpen}
                     showDivider
@@ -2215,6 +2214,7 @@ export function HomeSearchHero({
                           />
                         }
                       >
+                        <span className="sr-only">Departure Date: </span>
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                           <CalendarDays
                             className="size-3.5 shrink-0 text-gold-text"
@@ -2272,7 +2272,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-ticket-passengers"
                     label="Passengers"
                     isActive={ticketPaxPopoverOpen}
                     showDivider
@@ -2284,6 +2283,7 @@ export function HomeSearchHero({
                   >
                     <TravellersPopover
                       id="hero-ticket-passengers"
+                      fieldLabel="Passengers"
                       label="group flight"
                       adults={ticketAdults}
                       childrenCount={ticketChildren}
@@ -2318,7 +2318,6 @@ export function HomeSearchHero({
                   className="flex flex-col divide-y divide-border/70 lg:grid lg:grid-cols-[1.15fr_1fr_0.9fr_1.1fr_auto] lg:items-stretch lg:divide-y-0"
                 >
                   <SearchDockCell
-                    htmlFor="hero-custom-gateway"
                     label="Origin City"
                     isActive={customGatewayOpen}
                     onHoverChange={(h) => setCellHovered("cst-gateway", h)}
@@ -2338,7 +2337,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-custom-arrival"
                     label="Arrival Date"
                     isActive={customDatePopoverOpen}
                     showDivider
@@ -2372,6 +2370,7 @@ export function HomeSearchHero({
                           />
                         }
                       >
+                        <span className="sr-only">Arrival Date: </span>
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                           <CalendarDays
                             className="size-3.5 shrink-0 text-gold-text"
@@ -2469,7 +2468,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-custom-nights"
                     label="Nights"
                     isActive={customNightsOpen}
                     showDivider
@@ -2491,6 +2489,7 @@ export function HomeSearchHero({
                         id="hero-custom-nights"
                         className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
+                        <span className="sr-only">Nights: </span>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent
@@ -2516,7 +2515,6 @@ export function HomeSearchHero({
                   </SearchDockCell>
 
                   <SearchDockCell
-                    htmlFor="hero-custom-travellers"
                     label="Pilgrims"
                     isActive={customPaxPopoverOpen}
                     showDivider
@@ -2528,6 +2526,7 @@ export function HomeSearchHero({
                   >
                     <TravellersPopover
                       id="hero-custom-travellers"
+                      fieldLabel="Pilgrims"
                       label="custom Umrah"
                       adults={customAdults}
                       childrenCount={customChildren}

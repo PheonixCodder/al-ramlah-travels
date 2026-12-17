@@ -440,7 +440,6 @@ export function DeskHubClient({
 
             <TabsTrigger
               value="inquiries"
-              aria-label="Contact Messages"
               className={cn(
                 "flex-none cursor-pointer gap-2 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap shadow-2xs transition-colors motion-reduce:transition-none",
                 activeTab === "inquiries"
@@ -449,7 +448,7 @@ export function DeskHubClient({
               )}
             >
               <FileText className="size-4" aria-hidden="true" />
-              <span>Contact Messages</span>
+              <span>Contact Messages</span>{" "}
               <UnreadInquiriesBadge
                 count={effectiveUnreadMessages}
                 isActive={activeTab === "inquiries"}

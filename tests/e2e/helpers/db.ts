@@ -355,7 +355,18 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
     otherPkg = createdSecond!
   }
 
-  // Upcoming open departure batch (`2026-12-18` -> `2027-01-01`, future relative to 2026-11-15!)
+  // Upcoming relative departure dates (PKT UTC+5) so E2E fixtures never expire in CI
+  const addPktDaysIso = (days: number): string =>
+    new Date(Date.now() + 5 * 3_600_000 + days * 86_400_000)
+      .toISOString()
+      .slice(0, 10)
+  const openDepDate = addPktDaysIso(30)
+  const openRetDate = addPktDaysIso(44)
+  const soldOutDepDate = addPktDaysIso(35)
+  const soldOutRetDate = addPktDaysIso(49)
+  const ticketOutboundDate = addPktDaysIso(32)
+
+  // Upcoming open departure batch (`+30d` -> `+44d` PKT)
   let openDep = await db.query.groupDepartures.findFirst({
     where: eq(schema.groupDepartures.batchCode, E2E_OPEN_BATCH_CODE),
   })
@@ -365,8 +376,8 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
       .set({
         packageId: openPkg.id,
         departureCityId: lheCity.id,
-        departureDate: "2026-12-18",
-        returnDate: "2027-01-01",
+        departureDate: openDepDate,
+        returnDate: openRetDate,
         totalSeats: 40,
         bookedSeats: 10,
         status: "open",
@@ -379,8 +390,8 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
         packageId: openPkg.id,
         batchCode: E2E_OPEN_BATCH_CODE,
         departureCityId: lheCity.id,
-        departureDate: "2026-12-18",
-        returnDate: "2027-01-01",
+        departureDate: openDepDate,
+        returnDate: openRetDate,
         totalSeats: 40,
         bookedSeats: 10,
         status: "open",
@@ -401,8 +412,8 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
       .set({
         packageId: otherPkg.id,
         departureCityId: lheCity.id,
-        departureDate: "2026-12-22",
-        returnDate: "2027-01-05",
+        departureDate: soldOutDepDate,
+        returnDate: soldOutRetDate,
         totalSeats: 30,
         bookedSeats: 30,
         status: "sold_out",
@@ -415,8 +426,8 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
         packageId: otherPkg.id,
         batchCode: E2E_SOLDOUT_BATCH_CODE,
         departureCityId: lheCity.id,
-        departureDate: "2026-12-22",
-        returnDate: "2027-01-05",
+        departureDate: soldOutDepDate,
+        returnDate: soldOutRetDate,
         totalSeats: 30,
         bookedSeats: 30,
         status: "sold_out",
@@ -456,7 +467,19 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
   let groupTicket = await db.query.groupTickets.findFirst({
     where: eq(schema.groupTickets.ticketCode, E2E_GROUP_TICKET_CODE),
   })
-  if (!groupTicket) {
+  if (groupTicket) {
+    await db
+      .update(schema.groupTickets)
+      .set({
+        outboundDate: ticketOutboundDate,
+        totalSeats: 25,
+        bookedSeats: 3,
+        status: "open",
+        isActive: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.groupTickets.id, groupTicket.id))
+  } else {
     const [createdTicket] = await db
       .insert(schema.groupTickets)
       .values({
@@ -470,7 +493,7 @@ export async function ensureE2eBaselineFixtures(): Promise<E2eSeedFixturesSummar
         sector: "LHE-JED",
         airlineNameSnapshot: "Saudia",
         outboundFlightNumber: "SV-739",
-        outboundDate: "2026-12-20",
+        outboundDate: ticketOutboundDate,
         outboundTime: "04:15",
         baggageAllowance: "30 Kg + 7 Kg",
         mealIncluded: true,

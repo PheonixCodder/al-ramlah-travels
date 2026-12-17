@@ -200,12 +200,11 @@ export function PublicHeader({
         {/* Unboxed Official Brand Lockup */}
         <Link
           href="/"
-          aria-label="Al Ramlah Travels Home"
           className="brand-wordmark group flex min-h-11 min-w-0 shrink-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-85"
         >
           <Image
             src="/logo-mark.png"
-            alt="Al Ramlah Travels Emblem"
+            alt=""
             width={56}
             height={56}
             preload
@@ -214,11 +213,12 @@ export function PublicHeader({
           <div className="brand-wordmark flex min-w-0 flex-col items-start gap-1">
             <span className="wordmark font-display font-normal text-xl leading-none tracking-[0.06em] whitespace-nowrap text-white transition-colors group-hover:text-gold motion-reduce:transition-none">
               AL RAMLAH
-            </span>
+            </span>{" "}
             <span className="wordmark text-xs leading-none font-semibold tracking-[0.22em] whitespace-nowrap text-gold uppercase">
               TRAVELS
             </span>
           </div>
+          <span className="sr-only"> Home</span>
         </Link>
 
         {/* Desktop Primary Navigation (5 Links + Explore Dropdown) */}

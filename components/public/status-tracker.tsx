@@ -1676,7 +1676,6 @@ export function StatusTracker({
                           <Button
                             type="button"
                             disabled={decisionMutation.isPending}
-                            aria-label="Accept Official Quotation"
                             onClick={() =>
                               decisionMutation.mutate({ decision: "accept" })
                             }
@@ -1686,7 +1685,7 @@ export function StatusTracker({
                               loading={decisionMutation.isPending}
                               mode="check"
                             />
-                            <span>Accept Quotation</span>
+                            <span>Accept Official Quotation</span>
                           </Button>
 
                           <Button

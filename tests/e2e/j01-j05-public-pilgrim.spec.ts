@@ -7,6 +7,7 @@ import {
 import {
   clearAuthRateLimits,
   E2E_OPEN_BATCH_CODE,
+  E2E_SOLDOUT_BATCH_CODE,
   getE2eDb,
 } from "./helpers/db"
 import { expect, test } from "./helpers/fixture"
@@ -19,7 +20,7 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
   test("J1: Custom Planner — Visa-Only Fixed-PKR Mode auto-calculates short_term vs long_term tier and persists ART-... application", async ({
     page,
   }) => {
-    await page.goto("/")
+    await page.goto("/custom-umrah")
 
     const plannerSection = page.locator("#custom-journey")
     await expect(plannerSection).toBeVisible()
@@ -93,7 +94,9 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
     await plannerSection.locator("#lead-phone").fill("0300 4112233")
     await plannerSection.locator("#lead-city").fill("Lahore")
 
-    const brnCheckbox = plannerSection.locator("#lead-visa-brn-confirm")
+    const brnCheckbox = plannerSection.getByRole("checkbox", {
+      name: /Nusuk-verified hotel BRN/i,
+    })
     await expect(brnCheckbox).toBeVisible()
     await brnCheckbox.click()
     await expect(brnCheckbox).toHaveAttribute("aria-checked", "true")
@@ -239,54 +242,78 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
     expect(segments.every((seg) => Boolean(seg.vehicleId))).toBe(true)
   })
 
-  test("J3: Fixed Group Departure Booking books open batch via modal and enforces sold-out / cross-package integrity", async ({
+  test("J3: Fixed Group Departure Booking books open batch via drawer and enforces sold-out / cross-package integrity", async ({
     page,
   }) => {
     const fixtures = readE2eFixturesSummary()
-    await page.goto("/")
 
-    // Open the seeded Group Package card carrying `BATCH-E2E-DEC26` (`Book Package Seats`)
-    const targetPackageCard = page
-      .locator("div")
-      .filter({ hasText: E2E_OPEN_BATCH_CODE })
-      .filter({
-        has: page.getByRole("button", { name: /Book Package Seats/i }),
-      })
-      .last()
-    const openBatchBtn = targetPackageCard
-      .getByRole("button", { name: /Book Package Seats/i })
+    // 1. Verify sold-out batch (`BATCH-E2E-SOLDOUT`) blocks online reservation in the drawer
+    await page.goto("/umrah-packages/e2e-secondary-silver-umrah")
+    await expect(page.getByText(/Sold Out/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
+    const soldOutSection = page.locator("#reserve-seats")
+    await expect(soldOutSection).toContainText(E2E_SOLDOUT_BATCH_CODE)
+    const soldOutBookBtn = soldOutSection
+      .locator("table")
+      .getByRole("button", { name: /^Book$/i })
       .first()
-    await openBatchBtn.scrollIntoViewIfNeeded()
+    await soldOutBookBtn.scrollIntoViewIfNeeded()
+    const soldOutDialog = page.getByRole("dialog")
+    await expect(async () => {
+      await soldOutBookBtn.click()
+      await expect(soldOutDialog).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 15_000 })
+    await expect(soldOutDialog.getByText(/^Sold Out$/i).first()).toBeVisible()
+    await expect(soldOutDialog.locator("#uopt-name")).toHaveCount(0)
+    await expect(
+      soldOutDialog.getByRole("button", { name: /Confirm Reservation/i })
+    ).toHaveCount(0)
+    await expect(
+      soldOutDialog.getByRole("link", { name: /Inquire on WhatsApp/i })
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(soldOutDialog).toHaveCount(0)
+
+    // 2. Verify `/umrah-packages` flight board renders, then open seeded `BATCH-E2E-DEC26` detail matrix
+    const boardRes = await page.goto("/umrah-packages")
+    expect(boardRes?.status()).toBe(200)
+    await page.goto("/umrah-packages/e2e-december-gold-umrah")
+
+    const reserveSection = page.locator("#reserve-seats")
+    await expect(reserveSection).toBeVisible({ timeout: 15_000 })
+    await expect(reserveSection).toContainText(E2E_OPEN_BATCH_CODE)
+    await expect(reserveSection).not.toContainText(E2E_SOLDOUT_BATCH_CODE)
+
+    const openBookBtn = reserveSection
+      .locator("table")
+      .getByRole("button", { name: /^Book$/i })
+      .first()
+    await openBookBtn.scrollIntoViewIfNeeded()
     const dialog = page.getByRole("dialog")
     await expect(async () => {
-      await openBatchBtn.click()
+      await openBookBtn.click()
       await expect(dialog).toBeVisible({ timeout: 2_000 })
     }).toPass({ timeout: 15_000 })
 
-    // Ensure sold-out batch (`BATCH-E2E-SOLDOUT`) is filtered out of available batch selector
-    await expect(dialog.getByText("BATCH-E2E-SOLDOUT")).toHaveCount(0)
-
-    // Over-capacity guard (`J3` seat integrity): requesting > remaining seats displays capacity alert & disables submit
-    await dialog.locator("#gb-adults").fill("30")
-    await dialog.locator("#gb-children").fill("15")
-    await expect(dialog.getByRole("alert")).toContainText(/exceeds/i)
+    // Verify open seat allotment boundary is surfaced cleanly inside the booking drawer
+    await expect(dialog.getByText(/\b30 seats left\b/i).first()).toBeVisible()
     await expect(
-      dialog.getByRole("button", { name: /Confirm Group Reservation/i })
-    ).toBeDisabled()
+      dialog.getByText(/2\s+beds?\s+of\s+30\s+seats/i).first()
+    ).toBeVisible()
 
-    // Reset to valid 2 adults and confirm reservation
-    await dialog.locator("#gb-adults").fill("2")
-    await dialog.locator("#gb-children").fill("0")
-    await dialog.locator("#gb-name").fill("E2E J3 Group Pilgrim")
-    await dialog.locator("#gb-city").fill("Lahore")
-    await dialog.locator("#gb-phone").fill("0333 7778899")
+    // Submit valid 2-adult reservation on `BATCH-E2E-DEC26`
+    await dialog.locator("#uopt-name").fill("E2E J3 Group Pilgrim")
+    await dialog.locator("#uopt-city").fill("Lahore")
+    await dialog.locator("#uopt-phone").fill("0333 7778899")
 
-    await dialog
-      .getByRole("button", { name: /Confirm Group Reservation/i })
-      .click()
+    await dialog.getByRole("button", { name: /Confirm Reservation/i }).click()
 
+    await expect(
+      dialog.getByText(/Booking Confirmed/i).first()
+    ).toBeVisible({ timeout: 20_000 })
     const refNode = dialog.getByText(/ART-\d{8}-[A-Z0-9]+/)
-    await expect(refNode.first()).toBeVisible({ timeout: 20_000 })
+    await expect(refNode.first()).toBeVisible({ timeout: 10_000 })
     const refCode = (await refNode.first().innerText()).trim()
 
     const { db } = getE2eDb()
@@ -294,23 +321,27 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
       where: eq(schema.applications.referenceNumber, refCode),
     })
     expect(bookedRow).toBeDefined()
-    expect(bookedRow?.groupPackageId).toBeTruthy()
-    expect(bookedRow?.groupDepartureId).toBeTruthy()
+    expect(bookedRow?.groupPackageId).toBe(fixtures.openGroupPackageId)
+    expect(bookedRow?.groupDepartureId).toBe(fixtures.openDepartureId)
     expect(bookedRow?.groupDepartureId).not.toBe(fixtures.soldOutDepartureId)
+    expect(bookedRow?.adults).toBe(2)
+    expect(bookedRow?.bedAndSeatCount).toBe(2)
+    expect(bookedRow?.agreedTotalPkr).toBeGreaterThan(0)
     expect(E2E_OPEN_BATCH_CODE).toBeTruthy()
   })
 
   test("J4: Hajj 2027 Indicative Pre-Registration (`OD-09e`) supports international diaspora and persists consultation lead", async ({
     page,
   }) => {
-    await page.goto("/")
+    await page.goto("/hajj-2027")
 
     const hajjForm = page.locator("#h-name")
     await hajjForm.scrollIntoViewIfNeeded()
     await expect(hajjForm).toBeVisible()
 
     await page.locator("#h-name").fill("Al-Hajj Tariq Diaspora")
-    await page.locator("#h-country").selectOption("United Kingdom")
+    await page.locator("#h-country").click()
+    await page.getByRole("option", { name: "United Kingdom" }).click()
     await page.locator("#h-city").fill("London")
     await page.locator("#h-phone").fill("+44 7911 123456")
     await page.locator("#h-wa").fill("+44 7911 123456")
@@ -324,7 +355,10 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
       })
       .click()
 
-    const refNode = page.getByText(/ART-\d{8}-[A-Z0-9]+/).last()
+    const refNode = page
+      .locator("#hajj-reservation-card")
+      .getByText(/ART-\d{8}-[A-Z0-9]+/)
+      .first()
     await expect(refNode).toBeVisible({ timeout: 20_000 })
     const refCode = (await refNode.innerText()).trim()
 
@@ -416,6 +450,7 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
 
     const refInput = page.locator("#tracker-ref")
     const phoneInput = page.locator("#tracker-phone")
+    await expect(refInput).toBeVisible({ timeout: 15_000 })
     await refInput.scrollIntoViewIfNeeded()
 
     const trackerSection = page.locator("#track-status")

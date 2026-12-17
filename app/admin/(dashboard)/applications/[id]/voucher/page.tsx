@@ -13,7 +13,7 @@ import {
   Plane,
   ShieldCheck,
 } from "lucide-react"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { asc, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
 
 import { evaluateAdminVoucherGate } from "@/components/admin/applications/voucher-gate"
@@ -25,6 +25,7 @@ import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { requireAdminPageSession } from "@/lib/auth-guard"
 import { getCompanyInfo } from "@/lib/company-info"
+import { summarizeLedgerEntries } from "@/lib/domain/payment-ledger"
 import { resolveGroupBookingItineraryWithSync } from "@/lib/domain/voucher-itinerary"
 
 export const metadata = {
@@ -53,7 +54,7 @@ export default async function ApplicationVoucherPage({
     notFound()
   }
 
-  const [app, settingsRows, verifiedSumRows] = await Promise.all([
+  const [app, settingsRows, paymentRows] = await Promise.all([
     db.query.applications.findFirst({
       where: eq(schema.applications.id, parsedId.data),
       with: {
@@ -85,15 +86,13 @@ export default async function ApplicationVoucherPage({
     db.select().from(schema.agencySettings).limit(1),
     db
       .select({
-        verifiedTotal: sql<number>`COALESCE(SUM(${schema.applicationPayments.amountPkr}), 0)::bigint`,
+        amountPkr: schema.applicationPayments.amountPkr,
+        entryType: schema.applicationPayments.entryType,
+        verifiedAt: schema.applicationPayments.verifiedAt,
+        voidedAt: schema.applicationPayments.voidedAt,
       })
       .from(schema.applicationPayments)
-      .where(
-        and(
-          eq(schema.applicationPayments.applicationId, parsedId.data),
-          sql`${schema.applicationPayments.verifiedAt} IS NOT NULL`
-        )
-      ),
+      .where(eq(schema.applicationPayments.applicationId, parsedId.data)),
   ])
 
   if (!app) {
@@ -113,7 +112,7 @@ export default async function ApplicationVoucherPage({
       : []
 
   const company = getCompanyInfo(settingsRows[0] ?? null)
-  const verifiedLedgerSum = Number(verifiedSumRows[0]?.verifiedTotal ?? 0)
+  const verifiedLedgerSum = summarizeLedgerEntries(paymentRows).netVerifiedPaidPkr
 
   const gate = evaluateAdminVoucherGate({
     applicationStatus: app.status,

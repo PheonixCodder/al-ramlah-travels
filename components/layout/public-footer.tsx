@@ -208,12 +208,11 @@ export function PublicFooter({
             <div className="flex flex-col items-start gap-2">
               <Link
                 href="/"
-                aria-label={`${agencyName} Home`}
                 className="brand-wordmark inline-flex min-h-11 items-center gap-3 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-80 motion-reduce:transition-none"
               >
                 <Image
                   src="/logo-mark.png"
-                  alt={`${agencyName} Emblem`}
+                  alt=""
                   width={50}
                   height={50}
                   loading="eager"
@@ -222,11 +221,12 @@ export function PublicFooter({
                 <div className="brand-wordmark flex flex-col items-start gap-1">
                   <span className="wordmark font-display font-normal text-lg leading-none tracking-[0.06em] whitespace-nowrap text-white sm:text-xl">
                     AL RAMLAH
-                  </span>
+                  </span>{" "}
                   <span className="wordmark text-xs leading-none font-semibold tracking-[0.22em] whitespace-nowrap text-gold uppercase">
                     TRAVELS
                   </span>
                 </div>
+                <span className="sr-only"> Home</span>
               </Link>
               <ArabicText className="text-sm leading-none font-semibold text-gold">
                 {BRAND_ARABIC_NAME}

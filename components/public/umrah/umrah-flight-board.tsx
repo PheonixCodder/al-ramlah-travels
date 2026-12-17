@@ -325,7 +325,7 @@ const HotelCellSummary = React.memo(function HotelCellSummary({
               href={safeMapUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`Open ${displayName} on Google Maps`}
+              aria-label={`Map — Open ${displayName} on Google Maps`}
               className="inline-flex min-h-5 items-center gap-0.5 rounded px-1 font-semibold text-primary transition-colors hover:bg-secondary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
             >
               <MapPin
@@ -510,7 +510,7 @@ const MobileFlightOptionCard = React.memo(function MobileFlightOptionCard({
         {shareHref ? (
           <Link
             href={shareHref}
-            aria-label={`Share ${option.title}`}
+            aria-label={`Share Combination — ${option.title}`}
             className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
           >
             <span>Share Combination</span>
@@ -3713,8 +3713,8 @@ export function UmrahFlightBoard({
                       size="sm"
                       aria-label={
                         selectedDepartureDate
-                          ? `Selected departure date ${formatDisplayDate(selectedDepartureDate, selectedDepartureDate)}`
-                          : "Pick departure date from calendar"
+                          ? `Selected departure date ${formatDisplayDate(selectedDepartureDate, "Pick Date")}`
+                          : "Pick Date — choose departure date from calendar"
                       }
                       className={cn(
                         "min-h-8 rounded-full px-3 text-xs font-semibold whitespace-nowrap",

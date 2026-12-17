@@ -1958,8 +1958,8 @@ export function GroupTicketsExplorer({
                         size="sm"
                         aria-label={
                           selectedDate
-                            ? `Selected departure date ${selectedRibbonItem?.dayMonthLabel ?? selectedDate}`
-                            : "Pick departure date from calendar"
+                            ? `Selected departure date ${selectedRibbonItem ? selectedRibbonItem.dayMonthLabel : formatFlightDate(selectedDate)}`
+                            : "Pick Date — choose departure date from calendar"
                         }
                         className={cn(
                           "min-h-8 rounded-full px-3 text-xs font-semibold whitespace-nowrap",

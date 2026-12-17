@@ -288,7 +288,7 @@ test.describe("J18–J22 Core 5 Social, Catalog Redirects, Vendor Sync & Securit
     })
     expect(preservedStay?.hotelId).toBe(fkHotel!.id)
 
-    // 3. Verify all 10 legacy `/admin/*` paths redirect cleanly to `200 OK` 4-Hub destinations
+    // 3. Verify all 14 legacy `/admin/*` paths redirect cleanly to `200 OK` 4-Hub destinations
     const legacyAdminRoutes = [
       "/admin/hotels",
       "/admin/flights",
@@ -300,6 +300,10 @@ test.describe("J18–J22 Core 5 Social, Catalog Redirects, Vendor Sync & Securit
       "/admin/messages",
       "/admin/users",
       "/admin/social",
+      "/admin/post-lookup",
+      "/admin/supplier-flyers",
+      "/admin/distribution",
+      "/admin/outreach",
     ] as const
 
     for (const legacyPath of legacyAdminRoutes) {

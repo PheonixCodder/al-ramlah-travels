@@ -224,7 +224,7 @@ function DrawerHotelSummary({
                 href={safeMapUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`Open ${hotelName} on Google Maps`}
+                aria-label={`Map — Open ${hotelName} on Google Maps`}
                 className="inline-flex min-h-5 items-center gap-0.5 rounded px-1 font-semibold text-primary transition-colors hover:bg-card hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
               >
                 <MapPin

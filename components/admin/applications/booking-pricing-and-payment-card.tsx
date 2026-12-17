@@ -1650,7 +1650,7 @@ export function BookingPricingAndPaymentCard({
                   id="payment-amount-pkr"
                   type="number"
                   min={1}
-                  step={500}
+                  step={1}
                   value={paymentAmountInput}
                   onChange={(e) => setPaymentAmountInput(e.target.value)}
                   placeholder="e.g. 100000"
@@ -1866,7 +1866,7 @@ export function BookingPricingAndPaymentCard({
                         type="number"
                         min={1}
                         max={ledgerSummary.netVerifiedPaidPkr}
-                        step={500}
+                        step={1}
                         value={refundAmountInput}
                         onChange={(e) => setRefundAmountInput(e.target.value)}
                         placeholder={`Max ${ledgerSummary.netVerifiedPaidPkr.toLocaleString("en-PK")}`}

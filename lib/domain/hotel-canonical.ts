@@ -396,7 +396,7 @@ function formatHotelDisplayName(cleaned: string): string {
 function splitSlashSegments(cleanedFull: string): string[] {
   const guarded = cleanedFull.replace(/\bn\/a\b/gi, "NA_PLACEHOLDER_TOKEN")
   return guarded
-    .split(/\s*\/\s*/)
+    .split(/\s*\/\s*|\s+x\s+/i)
     .map((part) => part.replace(/NA_PLACEHOLDER_TOKEN/g, "N/A").trim())
     .filter(Boolean)
 }
@@ -460,7 +460,7 @@ export function canonicalizeHotelName(
   }
 
   const scrubbed = scrubVendorBrandNames(safeRaw)
-  const orSimilar = OR_SIMILAR_RE.test(scrubbed)
+  const orSimilarFromText = OR_SIMILAR_RE.test(scrubbed)
   OR_SIMILAR_RE.lastIndex = 0
 
   const withoutParens = stripParentheticalMetadata(scrubbed)
@@ -468,6 +468,7 @@ export function canonicalizeHotelName(
   const normalizedAlias = buildNormalizedAlias(cleanedFull)
 
   const segments = splitSlashSegments(cleanedFull)
+  const orSimilar = orSimilarFromText || segments.length > 1
   let primarySegment = ""
   for (const seg of segments) {
     const cleanSeg = cleanHotelPhrase(seg)

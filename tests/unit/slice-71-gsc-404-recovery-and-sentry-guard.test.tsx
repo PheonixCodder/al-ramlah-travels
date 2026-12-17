@@ -625,10 +625,16 @@ describe("Slice 71 (Spec 0051): GSC 404 Recovery, Hotel Canonicalization, Facet 
 
     mockControls.catalogHotels = [
       makeCatalogHotel(activeMakkahMatherId, "makkah", "Mather Al Jiwar"),
+      makeCatalogHotel(activeMadinahSafeerId, "madinah", "Safeer Sakni 1"),
       makeCatalogHotel(
-        activeMadinahSafeerId,
+        "312a8780-8699-4635-8b0c-9e9a95ae52b0",
         "madinah",
-        "Safeer Sakni 1 x Salam Palace"
+        "Rua Fakhama"
+      ),
+      makeCatalogHotel(
+        "4e962736-af21-4355-8642-69e5eb32816e",
+        "madinah",
+        "The Biltmore Al Madinah"
       ),
       makeCatalogHotel(activeMadinahPullmanId, "madinah", "Pullman Zamzam Madinah"),
     ]
@@ -644,7 +650,7 @@ describe("Slice 71 (Spec 0051): GSC 404 Recovery, Hotel Canonicalization, Facet 
         id: inactiveMakkahSafeerId,
         city: "makkah",
         name: "Safeer Sakni 1 x Salam Palace",
-        canonicalKey: "safeer-sakni-1-x-salam-palace",
+        canonicalKey: "safeer-sakni-1",
         isActive: false,
       },
       {
@@ -674,6 +680,24 @@ describe("Slice 71 (Spec 0051): GSC 404 Recovery, Hotel Canonicalization, Facet 
         aliasName: "Safeer sakni 1 x salam palace",
         normalizedAlias: "safeer sakni 1 x salam palace",
       },
+      {
+        hotelId: activeMadinahSafeerId,
+        city: "madinah",
+        aliasName: "Safeer sakni 1 x salam palace or similar",
+        normalizedAlias: "safeer sakni 1 x salam palace",
+      },
+      {
+        hotelId: "312a8780-8699-4635-8b0c-9e9a95ae52b0",
+        city: "madinah",
+        aliasName: "Rua Luxury",
+        normalizedAlias: "rua luxury",
+      },
+      {
+        hotelId: "4e962736-af21-4355-8642-69e5eb32816e",
+        city: "madinah",
+        aliasName: "The Oberoi Madina",
+        normalizedAlias: "the oberoi madina",
+      },
     ]
 
     expect(
@@ -687,7 +711,19 @@ describe("Slice 71 (Spec 0051): GSC 404 Recovery, Hotel Canonicalization, Facet 
         "makkah",
         "safeer-sakni-1-x-salam-palace"
       )
-    ).toBe("/hotels/madinah/safeer-sakni-1-x-salam-palace")
+    ).toBe("/hotels/madinah/safeer-sakni-1")
+    expect(
+      await resolveHotelSpokeRedirectPath(
+        "madinah",
+        "safeer-sakni-1-x-salam-palace"
+      )
+    ).toBe("/hotels/madinah/safeer-sakni-1")
+    expect(
+      await resolveHotelSpokeRedirectPath("madinah", "rua-luxury")
+    ).toBe("/hotels/madinah/rua-fakhama")
+    expect(
+      await resolveHotelSpokeRedirectPath("madinah", "the-oberoi-madina")
+    ).toBe("/hotels/madinah/the-biltmore-al-madinah")
 
     // City-qualified deactivated hotel must never bounce to the opposite city's branch
     expect(

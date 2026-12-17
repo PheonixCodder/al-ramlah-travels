@@ -183,8 +183,30 @@ describe("Spec 0046: Canonical Hotel Normalizer, Geo & Compaction", () => {
       "madinah",
       "Safeer sakni 2 x Firdous 4 (700m) or similar N"
     )
-    expect(safeerUpperN.displayName).toBe("Safeer sakni 2 x Firdous 4")
-    expect(safeerUpperN.canonicalKey).toBe("safeer-sakni-2-x-firdous-4")
+    expect(safeerUpperN.displayName).toBe("Safeer sakni 2")
+    expect(safeerUpperN.canonicalKey).toBe("safeer-sakni-2")
+    expect(safeerUpperN.normalizedAlias).toBe("safeer sakni 2 x firdous 4")
+    expect(safeerUpperN.orSimilar).toBe(true)
+
+    const safeerOneX = canonicalizeHotelName(
+      "madinah",
+      "Safeer Sakni 1 X Salam Palace"
+    )
+    expect(safeerOneX.displayName).toBe("Safeer Sakni 1")
+    expect(safeerOneX.canonicalKey).toBe("safeer-sakni-1")
+    expect(safeerOneX.normalizedAlias).toBe("safeer sakni 1 x salam palace")
+    expect(safeerOneX.orSimilar).toBe(true)
+
+    // Words containing 'x' or single-hotel '&' names must never be split
+    expect(canonicalizeHotelName("makkah", "Sawad & Afkar").displayName).toBe(
+      "Sawad & Afkar"
+    )
+    expect(canonicalizeHotelName("makkah", "Sawad & Afkar").orSimilar).toBe(
+      false
+    )
+    expect(
+      canonicalizeHotelName("madinah", "Rua Luxury").displayName
+    ).toBe("Rua Luxury")
 
     const baitShuttlePlural = canonicalizeHotelName(
       "makkah",

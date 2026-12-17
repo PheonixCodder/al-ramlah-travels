@@ -1170,7 +1170,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
         className="w-full scroll-mt-24 border-t border-border/70 bg-background py-16 sm:py-20"
       >
         <div className="mx-auto grid w-full max-w-7xl min-w-0 grid-cols-1 gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:items-start lg:px-8">
-          <div className="flex flex-col gap-4 lg:col-span-4">
+          <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-24 lg:col-span-4">
             <h2
               id="home-faq-heading"
               className="font-heading text-2xl font-extrabold tracking-[-0.025em] text-balance text-foreground sm:text-3xl"

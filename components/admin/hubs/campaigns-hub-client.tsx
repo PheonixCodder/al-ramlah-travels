@@ -3323,6 +3323,7 @@ export function CampaignsHubClient({
                                         100,
                                         Math.round(ratePct * 5)
                                       )}
+                                      aria-label="Campaign engagement rate progress"
                                       className="h-1.5 bg-secondary"
                                     />
                                     <div className="flex items-center justify-between text-[9px] text-muted-foreground">

@@ -329,7 +329,11 @@ export function CampaignRealtimeStatus({
         </div>
       </div>
 
-      <Progress value={progressValue} className="h-2 bg-background" />
+      <Progress
+        value={progressValue}
+        aria-label={`Campaign job progress: ${progressValue}%`}
+        className="h-2 bg-background"
+      />
 
       <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1.5 truncate font-medium text-foreground/85">

@@ -411,11 +411,17 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
 
     // 4. Pilgrim confirms revised quote online (`Accept Official Quotation`) without self-approving (`Spec 0034 AC-1`)
     await pilgrimPage.goto("/#track-status")
-    await pilgrimPage.locator("#tracker-ref").fill(refCode)
+    await pilgrimPage.reload()
+    const trackerRefInput = pilgrimPage.locator("#tracker-ref")
+    await expect(trackerRefInput).toBeVisible({ timeout: 15_000 })
+    await trackerRefInput.fill(refCode)
     await pilgrimPage.locator("#tracker-phone").fill("0345 1122334")
     await pilgrimPage
       .getByRole("button", { name: /Track Application Status/i })
       .click()
+    await expect(
+      pilgrimPage.locator("#track-status").getByText(/PKR 90,000/i).first()
+    ).toBeVisible({ timeout: 15_000 })
     await pilgrimPage
       .getByRole("button", { name: /Accept Official Quotation/i })
       .click()
@@ -583,10 +589,20 @@ test.describe("J6–J12 Admin RBAC, Kanban Desk, Quote Worksheet, Copilot, Vouch
         .first()
     ).toBeVisible({ timeout: 20_000 })
 
+    const publishedSyncItem = await db.query.vendorSyncItems.findFirst({
+      where: eq(schema.vendorSyncItems.vendorExternalRef, syncRef),
+    })
+    expect(publishedSyncItem?.status).toBe("published")
+    expect(publishedSyncItem?.publishedPackageId).toBeTruthy()
+
     const publishedPkg = await db.query.groupPackages.findFirst({
-      where: eq(schema.groupPackages.title, syncTitle),
+      where: eq(
+        schema.groupPackages.id,
+        publishedSyncItem!.publishedPackageId!
+      ),
     })
     expect(publishedPkg).toBeDefined()
+    expect(publishedPkg?.title).not.toContain("UpSky")
     expect(publishedPkg?.sharingPricePkr).toBe(0)
     expect(publishedPkg?.quintPricePkr).toBe(275000)
 

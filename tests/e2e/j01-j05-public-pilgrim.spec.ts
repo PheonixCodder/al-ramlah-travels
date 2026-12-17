@@ -309,12 +309,15 @@ test.describe("J1–J5 Public Pilgrim Journeys, Legal Truth, Mobile & WCAG 2.2 A
 
     await dialog.getByRole("button", { name: /Confirm Reservation/i }).click()
 
-    await expect(
-      dialog.getByText(/Booking Confirmed/i).first()
-    ).toBeVisible({ timeout: 20_000 })
-    const refNode = dialog.getByText(/ART-\d{8}-[A-Z0-9]+/)
-    await expect(refNode.first()).toBeVisible({ timeout: 10_000 })
-    const refCode = (await refNode.first().innerText()).trim()
+    const confirmedDialog = page.getByRole("dialog", {
+      name: /Booking Confirmed/i,
+    })
+    await expect(confirmedDialog).toBeVisible({ timeout: 20_000 })
+    const refNode = confirmedDialog.getByText(/ART-\d{8}-[A-Z0-9]+/).first()
+    await expect(refNode).toBeVisible({ timeout: 10_000 })
+    const refMatch = (await refNode.innerText()).match(/ART-\d{8}-[A-Z0-9]+/)
+    expect(refMatch?.[0]).toBeTruthy()
+    const refCode = refMatch![0]!
 
     const { db } = getE2eDb()
     const bookedRow = await db.query.applications.findFirst({

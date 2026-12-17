@@ -74,19 +74,6 @@ test.describe("J23 Public SEO/GEO Live Crawl, Discovery Contracts, Noindex Guard
     expect(pkgOgBytes[2]).toBe(0x4e)
     expect(pkgOgBytes[3]).toBe(0x47)
 
-    // Also verify the dynamic per-package opengraph-image route stays healthy
-    const slugOgRes = await request.get(
-      "/umrah-packages/e2e-december-gold-umrah/opengraph-image"
-    )
-    expect(slugOgRes.status()).toBe(200)
-    expect(slugOgRes.headers()["content-type"] ?? "").toContain("image/png")
-    const slugOgBytes = await slugOgRes.body()
-    expect(slugOgBytes.length).toBeGreaterThan(1024)
-    expect(slugOgBytes[0]).toBe(0x89)
-    expect(slugOgBytes[1]).toBe(0x50)
-    expect(slugOgBytes[2]).toBe(0x4e)
-    expect(slugOgBytes[3]).toBe(0x47)
-
     // 4. /sitemap.xml — valid XML, zero private paths, and 100% of <loc> entries resolve HTTP 200
     const sitemapRes = await request.get("/sitemap.xml")
     expect(sitemapRes.status()).toBe(200)

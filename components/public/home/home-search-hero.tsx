@@ -1925,9 +1925,9 @@ export function HomeSearchHero({
                     >
                       <SelectTrigger
                         id="hero-umrah-duration"
+                        aria-label="Duration"
                         className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
-                        <span className="sr-only">Duration: </span>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent
@@ -2487,9 +2487,9 @@ export function HomeSearchHero({
                     >
                       <SelectTrigger
                         id="hero-custom-nights"
+                        aria-label="Nights"
                         className="h-7 w-full cursor-pointer rounded-md border-0 bg-transparent px-0 text-sm font-semibold text-foreground shadow-none select-none focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none data-[size=default]:h-7 sm:text-[15px]"
                       >
-                        <span className="sr-only">Nights: </span>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent

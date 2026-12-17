@@ -415,7 +415,9 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
         name: /View Hotel Options/i,
       })
       await viewOptionsBtn.click()
-      await expect(viewOptionsBtn).toHaveAttribute("aria-expanded", "true")
+      await expect(
+        hubCard.getByRole("button", { name: /Hide Hotel Options/i })
+      ).toHaveAttribute("aria-expanded", "true")
       const expandedTable = hubCard.locator("table")
       await expect(expandedTable).toBeVisible({ timeout: 20_000 })
       await expect(expandedTable).toContainText("On Request")
@@ -567,18 +569,20 @@ test.describe("J26: End-to-End Umrah Package Lifecycle, Explorer & Sticky Family
         .getByRole("button", { name: /Confirm Reservation \(PKR 1,932,000\)/i })
         .click()
 
-      await expect(
-        drawer.getByRole("heading", { name: /Booking Confirmed/i })
-      ).toBeVisible({ timeout: 25_000 })
-      await expect(drawer).toContainText("PKR 1,932,000")
+      const confirmedDrawer = pilgrimPage.getByRole("dialog", {
+        name: /Booking Confirmed/i,
+      })
+      await expect(confirmedDrawer).toBeVisible({ timeout: 25_000 })
+      await expect(confirmedDrawer).toContainText("PKR 1,932,000")
 
-      const refCode = (
-        await drawer
+      const refMatch = (
+        await confirmedDrawer
           .getByText(/ART-\d{8}-[A-Z0-9]+/)
           .first()
           .innerText()
-      ).trim()
-      expect(refCode).toMatch(/^ART-\d{8}-[A-Z0-9]+$/)
+      ).match(/ART-\d{8}-[A-Z0-9]+/)
+      expect(refMatch?.[0]).toBeTruthy()
+      const refCode = refMatch![0]!
       rateLimitKeysToClean.push(refCode)
 
       const { db } = getE2eDb()

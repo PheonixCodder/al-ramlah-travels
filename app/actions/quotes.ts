@@ -960,6 +960,10 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
       }
 
       const cleanCustomerNotes = (input.customerPriceNotes ?? "").trim() || null
+      const isReissuedQuote =
+        nextStatus === "quoted" &&
+        (prevStatus !== "quoted" ||
+          agreedTotalPkr !== Number(appRow.agreed_total_pkr ?? 0))
 
       await tx
         .update(schema.applications)
@@ -977,9 +981,10 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
           voucherToken: derivedState.voucherToken,
           ...(nextStatus === "quoted" || nextStatus === "approved"
             ? {
-                quoteSentAt: appRow.quote_sent_at
-                  ? new Date(appRow.quote_sent_at)
-                  : now,
+                quoteSentAt:
+                  isReissuedQuote || !appRow.quote_sent_at
+                    ? now
+                    : new Date(appRow.quote_sent_at),
               }
             : {}),
           ...(nextStatus === "approved" && prevStatus !== "approved"
@@ -990,7 +995,7 @@ export async function saveDirectBookingPricingAction(rawInput: unknown) {
           nextStatus === "cancelled"
             ? { decisionAt: now }
             : {}),
-          ...(nextStatus === "pending_quote"
+          ...(nextStatus === "pending_quote" || isReissuedQuote
             ? { decisionAt: null, approvedAt: null }
             : {}),
           updatedAt: now,
@@ -1304,9 +1309,10 @@ export async function updateApplicationStatus(rawInput: unknown) {
             : {}),
           ...(targetStatus === "quoted"
             ? {
-                quoteSentAt: appRow.quote_sent_at
-                  ? new Date(appRow.quote_sent_at)
-                  : now,
+                quoteSentAt:
+                  prevStatus !== "quoted" || !appRow.quote_sent_at
+                    ? now
+                    : new Date(appRow.quote_sent_at),
               }
             : {}),
           ...(targetStatus === "approved" && prevStatus !== "approved"
@@ -1317,7 +1323,8 @@ export async function updateApplicationStatus(rawInput: unknown) {
           targetStatus === "cancelled"
             ? { decisionAt: now }
             : {}),
-          ...(targetStatus === "pending_quote"
+          ...(targetStatus === "pending_quote" ||
+          (targetStatus === "quoted" && prevStatus !== "quoted")
             ? { decisionAt: null, approvedAt: null }
             : {}),
           updatedAt: now,

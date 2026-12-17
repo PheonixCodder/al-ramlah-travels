@@ -153,6 +153,7 @@ export function GroupOccupancyCard({
                 {/* Seat Progress Bar (`totalSeats === 0` guarded against NaN% / Infinity%) */}
                 <Progress
                   value={percentFilled}
+                  aria-label={`Seat occupancy for ${batch.batchCode}: ${safeBookedSeats} of ${safeTotalSeats} seats`}
                   className={cn(
                     "w-full gap-1.5 **:data-[slot=progress-track]:h-2 **:data-[slot=progress-track]:bg-border",
                     indicatorToneClass

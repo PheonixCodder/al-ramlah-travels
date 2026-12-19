@@ -39,7 +39,10 @@ function readWebFile(relPath: string): string {
   return readFileSync(path.resolve(WEB_ROOT, relPath), "utf8")
 }
 
-function collectTsFilesRecursive(dirPath: string, out: string[] = []): string[] {
+function collectTsFilesRecursive(
+  dirPath: string,
+  out: string[] = []
+): string[] {
   const entries = readdirSync(dirPath)
   for (const entry of entries) {
     const fullPath = path.join(dirPath, entry)
@@ -65,21 +68,26 @@ describe("Slice 76 (Spec 0056): Package Feeds, Home Hero & Editorial Spoke Clean
       "components/public/group-tickets-explorer.tsx"
     )
 
-    // Visible <h1> (not sr-only) + 1 visible row of 4 corridors + <details> disclosure
+    const pageHeaderSource = readWebFile(
+      "components/public/public-page-header.tsx"
+    )
+
+    // Visible <h1> (not sr-only) via unified PublicPageHeader + 1 visible row of 4 corridors + <details> disclosure
     expect(pageSource).toContain("export const revalidate = 1800")
     expect(pageSource).toContain("getPopularPublicTicketCorridors(12)")
     expect(pageSource).toContain("popularCorridors.slice(0, 4)")
     expect(pageSource).toContain("popularCorridors.slice(4)")
     expect(pageSource).toContain("<details")
+    expect(pageSource).toContain("<PublicPageHeader")
     expect(pageSource).toContain("Confirmed Group Air Tickets Pakistan")
-    const h1Match = /<h1\b([^>]*)>[\s\S]*?Confirmed Group Air Tickets Pakistan[\s\S]*?<\/h1>/.exec(
-      pageSource
-    )
+    const h1Match = /<h1\b([^>]*)>[\s\S]*?<\/h1>/.exec(pageHeaderSource)
     expect(h1Match).not.toBeNull()
     expect(h1Match?.[1] ?? "").not.toContain("sr-only")
 
     // Singular/plural Seat vs Seats copy + 3-col mobile sort bar + CWV/INP guards
-    expect(explorerSource).toMatch(/seatsRemaining === 1[\s\S]*?"Seat"[\s\S]*?"Seats"/)
+    expect(explorerSource).toMatch(
+      /seatsRemaining === 1[\s\S]*?"Seat"[\s\S]*?"Seats"/
+    )
     expect(explorerSource).toContain("Left")
     expect(explorerSource).toContain("Open")
     expect(explorerSource).toContain("const PAGE_BATCH_SIZE = 20")
@@ -88,9 +96,10 @@ describe("Slice 76 (Spec 0056): Package Feeds, Home Hero & Editorial Spoke Clean
     expect(explorerSource).toContain("cardsContainerRef")
 
     // Sort segmented control uses grid-cols-3 without stacking to grid-cols-1
-    const sortBarMatch = /className="([^"]*grid-cols-3[^"]*)"[\s\S]{0,600}lowest_fare/.exec(
-      explorerSource
-    )
+    const sortBarMatch =
+      /className="([^"]*grid-cols-3[^"]*)"[\s\S]{0,600}lowest_fare/.exec(
+        explorerSource
+      )
     expect(sortBarMatch).not.toBeNull()
     expect(sortBarMatch?.[1] ?? "").not.toContain("grid-cols-1")
   })
@@ -98,7 +107,9 @@ describe("Slice 76 (Spec 0056): Package Feeds, Home Hero & Editorial Spoke Clean
   it("cleans airline & distance display formatters and enforces 9 collapsed secondary filters, 3-chip inclusion cap & URL hydration on UmrahFlightBoard (covers: AC-2)", () => {
     expect(formatAirlineShortName("", "")).toBe("Airline TBA on ticket")
     expect(formatPublicHotelDistanceLabel("Distance Not Specified")).toBeNull()
-    expect(formatPublicHotelDistanceLabel("  distance not specified ")).toBeNull()
+    expect(
+      formatPublicHotelDistanceLabel("  distance not specified ")
+    ).toBeNull()
     expect(formatPublicHotelDistanceLabel(null)).toBeNull()
     expect(formatPublicHotelDistanceLabel("350 m")).toBe("350 m")
 
@@ -139,15 +150,24 @@ describe("Slice 76 (Spec 0056): Package Feeds, Home Hero & Editorial Spoke Clean
 
   it("renders visible <h1>, 3-column link directory & disambiguated facet captions on /umrah-packages and spokes (covers: AC-3)", () => {
     const hubPageSource = readWebFile("app/(public)/umrah-packages/page.tsx")
+    const categoryShellSource = readWebFile(
+      "components/public/umrah/umrah-category-shell.tsx"
+    )
     const spokeViewSource = readWebFile(
       "components/seo/umrah-facet-spoke-view.tsx"
     )
 
+    const pageHeaderSource = readWebFile(
+      "components/public/public-page-header.tsx"
+    )
+
     expect(hubPageSource).toContain("export const revalidate = 1800")
     expect(hubPageSource).not.toContain("searchParams")
-    const hubH1Match = /<h1\b([^>]*)>[\s\S]*?<\/h1>/.exec(hubPageSource)
-    expect(hubH1Match).not.toBeNull()
-    expect(hubH1Match?.[1] ?? "").not.toContain("sr-only")
+    expect(hubPageSource).toContain("<UmrahCategoryHeader")
+    expect(categoryShellSource).toContain("<PublicPageHeader")
+    const shellH1Match = /<h1\b([^>]*)>[\s\S]*?<\/h1>/.exec(pageHeaderSource)
+    expect(shellH1Match).not.toBeNull()
+    expect(shellH1Match?.[1] ?? "").not.toContain("sr-only")
     expect(hubPageSource).toContain("lg:grid-cols-3")
     expect(hubPageSource).toMatch(
       /href="\/custom-umrah\?preset=complete_umrah"[\s\S]{0,160}rel="nofollow"/
@@ -236,7 +256,9 @@ describe("Slice 76 (Spec 0056): Package Feeds, Home Hero & Editorial Spoke Clean
       expect(categorySectionsHtml).not.toContain(`href="/guides/${guide.slug}"`)
     }
 
-    const visaHtml = renderToStaticMarkup(<GuidesVisaSpokeView visaRates={[]} />)
+    const visaHtml = renderToStaticMarkup(
+      <GuidesVisaSpokeView visaRates={[]} />
+    )
     expect(visaHtml).toContain('href="#saudi-bio-fingerprint-guide"')
     expect(visaHtml).toContain('id="saudi-bio-fingerprint-guide"')
     expect(visaHtml).toMatch(
@@ -257,7 +279,9 @@ describe("Slice 76 (Spec 0056): Package Feeds, Home Hero & Editorial Spoke Clean
     const aboutPageSource = readWebFile("app/(public)/about/page.tsx")
     expect(aboutPageSource).toContain("<TrustEeatCredentials")
 
-    const qrCardSource = readWebFile("components/public/google-review-qr-card.tsx")
+    const qrCardSource = readWebFile(
+      "components/public/google-review-qr-card.tsx"
+    )
     expect(qrCardSource).toContain("GoogleReviewQrCard")
 
     const contactSectionHtml = renderToStaticMarkup(<ContactSection />)
@@ -265,7 +289,9 @@ describe("Slice 76 (Spec 0056): Package Feeds, Home Hero & Editorial Spoke Clean
     expect(contactSectionHtml).toContain('id="c-wa-same"')
     expect(contactSectionHtml).toMatch(/<input[^>]*id="c-wa"[^>]*disabled=""/)
 
-    const tableSource = readWebFile("components/public/responsive-data-table.tsx")
+    const tableSource = readWebFile(
+      "components/public/responsive-data-table.tsx"
+    )
     expect(tableSource).toContain("toggleLabel")
     expect(tableSource).toMatch(/<Button[\s\S]*?whitespace-nowrap/)
   })

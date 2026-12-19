@@ -644,9 +644,12 @@ describe("W6B F-SEO-TRUST: /, /about, /contact, /faq & Legal Spokes (/privacy, /
         1,
         `${route} must render exactly 1 <h1>`
       )
+      // Visible breadcrumb trails were intentionally removed from main pages
+      // (unified PublicPageHeader); the BreadcrumbList JSON-LD below keeps the
+      // SERP breadcrumb signal.
       assert.ok(
-        html.includes('aria-label="breadcrumb"'),
-        `${route} must render <PublicBreadcrumbs />`
+        !html.includes('aria-label="breadcrumb"'),
+        `${route} must not render a visible breadcrumb trail above the header`
       )
       assert.ok(
         html.includes('"@type":"BreadcrumbList"'),

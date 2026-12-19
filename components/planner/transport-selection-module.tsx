@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useMemo } from "react"
+import NextImage, { type ImageProps } from "next/image"
 import {
   Car,
   Route,
@@ -20,10 +21,20 @@ import {
 } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { resolvePublicVehicleImageUrl } from "@/lib/domain/ziyarat-fleet-media"
 import { cn } from "@/lib/utils"
 import { usePlanner } from "./planner-context"
 import { SegmentCard } from "./segment-card"
 import { VehicleCapacityPill } from "./vehicle-capacity-pill"
+
+const Image = (
+  typeof NextImage === "object" &&
+  NextImage !== null &&
+  "default" in NextImage &&
+  (NextImage as { default?: React.ComponentType<ImageProps> }).default
+    ? (NextImage as { default: React.ComponentType<ImageProps> }).default
+    : NextImage
+) as React.ComponentType<ImageProps>
 
 const CATEGORY_LABELS: Record<string, string> = {
   sedan: "Sedan",
@@ -56,7 +67,8 @@ export function TransportSelectionModule() {
   const roadVehicles = useMemo(() => {
     return vehicles
       .filter(
-        (v) => v.category !== "train" && (v.isActive === undefined || v.isActive)
+        (v) =>
+          v.category !== "train" && (v.isActive === undefined || v.isActive)
       )
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   }, [vehicles])
@@ -119,7 +131,8 @@ export function TransportSelectionModule() {
               </h3>
             </CardTitle>
             <CardDescription className="text-xs leading-snug">
-              Select your vehicle fleet and pickup schedule for each transfer leg
+              Select your vehicle fleet and pickup schedule for each transfer
+              leg
             </CardDescription>
           </div>
           <Badge
@@ -127,8 +140,8 @@ export function TransportSelectionModule() {
             className="self-start border-gold-border bg-secondary px-3 py-1 text-xs font-bold text-gold-text tabular-nums sm:self-auto"
           >
             {activeSegments.length}{" "}
-            {presetMode === "transport_only" ? "Selected" : "Required"}{" "}
-            Transfer{activeSegments.length === 1 ? "" : "s"}
+            {presetMode === "transport_only" ? "Selected" : "Required"} Transfer
+            {activeSegments.length === 1 ? "" : "s"}
           </Badge>
         </CardHeader>
 
@@ -146,10 +159,10 @@ export function TransportSelectionModule() {
             <ToggleGroupItem
               value="same"
               className={cn(
-                "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
+                "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
                 useSameVehicle
                   ? "border-primary bg-secondary ring-1 ring-primary aria-pressed:bg-secondary"
-                  : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
+                  : "border-border bg-background hover:border-gold-border hover:bg-secondary/50"
               )}
             >
               <span
@@ -157,7 +170,7 @@ export function TransportSelectionModule() {
                   "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
                   useSameVehicle
                     ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card group-hover:border-gold-border"
+                    : "border-border bg-background group-hover:border-gold-border"
                 )}
               >
                 {useSameVehicle && (
@@ -178,10 +191,10 @@ export function TransportSelectionModule() {
             <ToggleGroupItem
               value="custom"
               className={cn(
-                "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
+                "group flex h-auto w-full items-start justify-start gap-3 rounded-xl border p-3.5 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
                 !useSameVehicle
                   ? "border-primary bg-secondary ring-1 ring-primary aria-pressed:bg-secondary"
-                  : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
+                  : "border-border bg-background hover:border-gold-border hover:bg-secondary/50"
               )}
             >
               <span
@@ -189,7 +202,7 @@ export function TransportSelectionModule() {
                   "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
                   !useSameVehicle
                     ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card group-hover:border-gold-border"
+                    : "border-border bg-background group-hover:border-gold-border"
                 )}
               >
                 {!useSameVehicle && (
@@ -256,7 +269,7 @@ export function TransportSelectionModule() {
                           <label
                             key={sec.id}
                             className={cn(
-                              "flex cursor-pointer items-start gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
+                              "flex cursor-pointer items-start gap-2.5 rounded-xl border bg-background p-3 text-left transition-colors focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
                               isEnabled
                                 ? "border-primary bg-secondary/40"
                                 : "border-border hover:border-gold-border"
@@ -329,9 +342,7 @@ export function TransportSelectionModule() {
           <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
             <ToggleGroup
               multiple={false}
-              value={
-                selectedGlobalVehicle ? [selectedGlobalVehicle.id] : []
-              }
+              value={selectedGlobalVehicle ? [selectedGlobalVehicle.id] : []}
               onValueChange={(vals) => {
                 const next = vals[0]
                 if (next) setGlobalVehicleId(next)
@@ -349,103 +360,118 @@ export function TransportSelectionModule() {
                 )
                 const categoryLabel =
                   CATEGORY_LABELS[v.category] ?? v.category.toUpperCase()
+                const vehicleImageUrl = resolvePublicVehicleImageUrl(v)
 
                 return (
                   <ToggleGroupItem
                     key={v.id}
                     value={v.id}
                     className={cn(
-                      "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
+                      "group relative flex h-auto w-full flex-col items-stretch justify-between overflow-hidden rounded-xl border p-0 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
                       isSelected
                         ? "border-primary bg-secondary ring-1 ring-primary aria-pressed:bg-secondary"
-                        : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
+                        : "border-border bg-background hover:border-gold-border hover:bg-secondary/50"
                     )}
                   >
-                    {/* Top Row: Name + Category Pill + Radio/Check */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-xs leading-snug font-bold text-primary sm:text-sm">
-                            {v.name}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className="border-border bg-card px-2 py-0.5 text-xs font-bold text-gold-text"
-                          >
-                            {categoryLabel}
-                          </Badge>
+                    {/* Top Vehicle Photo */}
+                    <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-secondary">
+                      <Image
+                        src={vehicleImageUrl}
+                        alt={v.name}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 280px"
+                        unoptimized={!vehicleImageUrl.startsWith("/")}
+                        className="object-cover"
+                      />
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between p-3.5">
+                      {/* Top Row: Name + Category Pill + Radio/Check */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-xs leading-snug font-bold text-primary sm:text-sm">
+                              {v.name}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className="border-border bg-secondary px-2 py-0.5 text-xs font-bold text-gold-text"
+                            >
+                              {categoryLabel}
+                            </Badge>
+                          </div>
                         </div>
+
+                        <span
+                          className={cn(
+                            "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
+                            isSelected
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background group-hover:border-gold-border"
+                          )}
+                        >
+                          {isSelected && (
+                            <Check
+                              className="size-3 stroke-[3]"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
                       </div>
 
-                      <span
-                        className={cn(
-                          "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
-                          isSelected
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-card group-hover:border-gold-border"
-                        )}
-                      >
-                        {isSelected && (
-                          <Check
-                            className="size-3 stroke-[3]"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </span>
-                    </div>
-
-                    {/* Middle Row: Capacity Badges */}
-                    <div className="my-2.5 flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                        <Users
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          <strong className="font-bold text-foreground">
-                            {v.seatCapacity}
-                          </strong>{" "}
-                          Seats
-                        </span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                        <Luggage
-                          className="size-3.5 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          <strong className="font-bold text-foreground">
-                            {v.luggageCapacity}
-                          </strong>{" "}
-                          Bags
-                        </span>
-                      </span>
-                    </div>
-
-                    {/* Bottom Row: Group Fit Indicator */}
-                    <div>
-                      {fitsAll ? (
-                        <Badge className="rounded-md border border-status-success-border bg-status-success-bg px-2 py-1 text-xs font-semibold text-status-success">
-                          <Check
-                            className="size-3 text-status-success"
+                      {/* Middle Row: Capacity Badges */}
+                      <div className="my-2.5 flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <Users
+                            className="size-3.5 text-gold-text"
                             aria-hidden="true"
                           />
                           <span>
-                            Fits all {bedAndSeatCount} pilgrims (1 Vehicle)
+                            <strong className="font-bold text-foreground">
+                              {v.seatCapacity}
+                            </strong>{" "}
+                            Seats
                           </span>
-                        </Badge>
-                      ) : (
-                        <Badge className="rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1 text-xs font-bold text-status-warning">
-                          <AlertTriangle
-                            className="size-3 shrink-0"
+                        </span>
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <Luggage
+                            className="size-3.5 text-gold-text"
                             aria-hidden="true"
                           />
                           <span>
-                            Requires {requiredQty} &times; Vehicles for{" "}
-                            {bedAndSeatCount} pilgrims
+                            <strong className="font-bold text-foreground">
+                              {v.luggageCapacity}
+                            </strong>{" "}
+                            Bags
                           </span>
-                        </Badge>
-                      )}
+                        </span>
+                      </div>
+
+                      {/* Bottom Row: Group Fit Indicator */}
+                      <div>
+                        {fitsAll ? (
+                          <Badge className="rounded-md border border-status-success-border bg-status-success-bg px-2 py-1 text-xs font-semibold text-status-success">
+                            <Check
+                              className="size-3 text-status-success"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              Fits all {bedAndSeatCount} pilgrims (1 Vehicle)
+                            </span>
+                          </Badge>
+                        ) : (
+                          <Badge className="rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1 text-xs font-bold text-status-warning">
+                            <AlertTriangle
+                              className="size-3 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              Requires {requiredQty} &times; Vehicles for{" "}
+                              {bedAndSeatCount} pilgrims
+                            </span>
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                   </ToggleGroupItem>
                 )
@@ -510,7 +536,8 @@ export function TransportSelectionModule() {
             <div className="flex flex-col gap-4">
               {activeSegments.map((segment) => {
                 const sector = transportSectors.find(
-                  (s) => s.id === segment.sectorId || s.code === segment.sectorId
+                  (s) =>
+                    s.id === segment.sectorId || s.code === segment.sectorId
                 )
                 return (
                   <SegmentCard

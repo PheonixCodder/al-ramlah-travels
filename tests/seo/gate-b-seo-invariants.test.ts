@@ -11,10 +11,6 @@ import UmrahPackagesHubPage, {
 import UmrahPackageDetailPage, {
   generateMetadata as generateUmrahSlugMetadata,
 } from "@/app/(public)/umrah-packages/[slug]/page"
-import UmrahPackagesFromCityPage, {
-  dynamicParams as umrahCityDynamicParams,
-  generateMetadata as generateUmrahCityMetadata,
-} from "@/app/(public)/umrah-packages/from-[city]/page"
 import Hajj2027Page, {
   metadata as hajjMetadata,
 } from "@/app/(public)/hajj-2027/page"
@@ -274,14 +270,14 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       makkahZiyaratMeta,
       madinahZiyaratMeta,
     ] = await Promise.all([
-      generateUmrahCityMetadata({
-        params: Promise.resolve({ city: "lahore" }),
+      generateUmrahSlugMetadata({
+        params: Promise.resolve({ slug: "from-lahore" }),
       }),
-      generateUmrahCityMetadata({
-        params: Promise.resolve({ city: "karachi" }),
+      generateUmrahSlugMetadata({
+        params: Promise.resolve({ slug: "from-karachi" }),
       }),
-      generateUmrahCityMetadata({
-        params: Promise.resolve({ city: "islamabad" }),
+      generateUmrahSlugMetadata({
+        params: Promise.resolve({ slug: "from-islamabad" }),
       }),
       generateHotelMetadata({ params: Promise.resolve({ city: "makkah" }) }),
       generateHotelMetadata({ params: Promise.resolve({ city: "madinah" }) }),
@@ -575,14 +571,14 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
     ] = await Promise.all([
       HomePage(),
       UmrahPackagesHubPage(),
-      UmrahPackagesFromCityPage({
-        params: Promise.resolve({ city: "lahore" }),
+      UmrahPackageDetailPage({
+        params: Promise.resolve({ slug: "from-lahore" }),
       }),
-      UmrahPackagesFromCityPage({
-        params: Promise.resolve({ city: "karachi" }),
+      UmrahPackageDetailPage({
+        params: Promise.resolve({ slug: "from-karachi" }),
       }),
-      UmrahPackagesFromCityPage({
-        params: Promise.resolve({ city: "islamabad" }),
+      UmrahPackageDetailPage({
+        params: Promise.resolve({ slug: "from-islamabad" }),
       }),
       Hajj2027Page(),
       UmrahVisaPage(),
@@ -843,8 +839,12 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
     }
   })
 
-  it("GB-03: enforces dynamicParams = false and pairwise 4-gram Jaccard uniqueness >= 50% across city, hotel, and ziyarat spokes", async () => {
-    expect(umrahCityDynamicParams).toBe(false)
+  it("GB-03: enforces 404 on unknown gateways, dynamicParams = false on hotel/ziyarat spokes, and pairwise 4-gram Jaccard uniqueness >= 50% across city, hotel, and ziyarat spokes", async () => {
+    await expect(
+      UmrahPackageDetailPage({
+        params: Promise.resolve({ slug: "from-atlantis" }),
+      })
+    ).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/)
     expect(hotelDynamicParams).toBe(false)
     expect(ziyaratDynamicParams).toBe(false)
 
@@ -858,14 +858,14 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       madinahZiyaratHtml,
     ] = (
       await Promise.all([
-        UmrahPackagesFromCityPage({
-          params: Promise.resolve({ city: "lahore" }),
+        UmrahPackageDetailPage({
+          params: Promise.resolve({ slug: "from-lahore" }),
         }),
-        UmrahPackagesFromCityPage({
-          params: Promise.resolve({ city: "karachi" }),
+        UmrahPackageDetailPage({
+          params: Promise.resolve({ slug: "from-karachi" }),
         }),
-        UmrahPackagesFromCityPage({
-          params: Promise.resolve({ city: "islamabad" }),
+        UmrahPackageDetailPage({
+          params: Promise.resolve({ slug: "from-islamabad" }),
         }),
         HotelCitySpokePage({ params: Promise.resolve({ city: "makkah" }) }),
         HotelCitySpokePage({ params: Promise.resolve({ city: "madinah" }) }),
@@ -943,24 +943,24 @@ describe("SEO-026 / Spec 0025 Gate B Unified SEO & GEO Invariant Suite (19 Publi
       {
         sourceId: "/umrah-packages/from-lahore",
         html: renderToStaticMarkup(
-          await UmrahPackagesFromCityPage({
-            params: Promise.resolve({ city: "lahore" }),
+          await UmrahPackageDetailPage({
+            params: Promise.resolve({ slug: "from-lahore" }),
           })
         ),
       },
       {
         sourceId: "/umrah-packages/from-karachi",
         html: renderToStaticMarkup(
-          await UmrahPackagesFromCityPage({
-            params: Promise.resolve({ city: "karachi" }),
+          await UmrahPackageDetailPage({
+            params: Promise.resolve({ slug: "from-karachi" }),
           })
         ),
       },
       {
         sourceId: "/umrah-packages/from-islamabad",
         html: renderToStaticMarkup(
-          await UmrahPackagesFromCityPage({
-            params: Promise.resolve({ city: "islamabad" }),
+          await UmrahPackageDetailPage({
+            params: Promise.resolve({ slug: "from-islamabad" }),
           })
         ),
       },

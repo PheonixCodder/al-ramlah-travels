@@ -5,7 +5,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -1200,7 +1200,9 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
     )
     const ticketDtoRegion = publicQueriesSrc.slice(
       publicQueriesSrc.indexOf("export interface PublicGroupTicketDto"),
-      publicQueriesSrc.indexOf("export interface CanonicalPackageCandidateInput")
+      publicQueriesSrc.indexOf(
+        "export interface CanonicalPackageCandidateInput"
+      )
     )
 
     for (const forbidden of [
@@ -1226,6 +1228,13 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
 
   // covers: AC-5, AC-7, AC-9 (Bulk ingestion without N+1 queries, chunked 200-row upsert, Flight-Matrix auto-update & calculatorCatalog.hotels)
   it("executes ingestVendorSyncPayloadTx with prefetched maps, 200-row chunked upserts, Flight-Matrix auto-update, and hotel catalog seeding", async () => {
+    // Fixture departures start 2026-12-18; pin the clock before them so the
+    // seat-status assertions don't flip to "closed" as real time passes.
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-10T05:00:00.000Z"))
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const supplierRow = {
       id: "sup-saer-mock-01",
       name: "SAER.PK",
@@ -1902,9 +1911,7 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
         values: (vals: unknown) => {
           const batch = Array.isArray(vals) ? vals : [vals]
           if (table === schema.groupPackages) {
-            insertedPackages.push(
-              ...(batch as Array<Record<string, unknown>>)
-            )
+            insertedPackages.push(...(batch as Array<Record<string, unknown>>))
           }
           return {
             onConflictDoNothing: async () => [],
@@ -2106,7 +2113,10 @@ describe("Spec 0032: Vendor Sync Engine, Markup Guard & Public DTO Confidentiali
 
     const nonCommSync = upsertedSyncItems.find(
       (r) => r.vendorExternalRef === "upsky:pkg:non-comm-1"
-    )?.payloadJson as { commissionNormalizedPkr?: number; compactOptions?: unknown[][] }
+    )?.payloadJson as {
+      commissionNormalizedPkr?: number
+      compactOptions?: unknown[][]
+    }
     const commSync = upsertedSyncItems.find(
       (r) => r.vendorExternalRef === "upsky:pkg:comm-1"
     )?.payloadJson as { commissionNormalizedPkr?: number }

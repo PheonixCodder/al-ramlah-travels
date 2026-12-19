@@ -14,7 +14,7 @@ import {
   Search,
   X,
 } from "lucide-react"
-import { ArabicText } from "@/components/public/arabic-text"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import type { FaqCategorySection } from "@/components/seo/trust-faq-fanout-data"
 import { Badge } from "@/components/ui/badge"
@@ -244,24 +244,14 @@ export function FaqKnowledgeHubClient({
   const secondaryTelHref = secondaryPhone ? toTelHref(secondaryPhone) : null
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       {/* Above-the-Fold Compact Sanctuary Header + Live Search Row */}
-      <header className="flex flex-col gap-5 border-b border-border pb-6">
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h1 className="text-3xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-4xl">
-              Pilgrim Help &amp; FAQs
-            </h1>
-            <ArabicText className="text-base font-semibold text-gold-text sm:text-lg">
-              {BRAND_ARABIC_NAME}
-            </ArabicText>
-          </div>
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Direct answers on Saudi visas, Makkah hotels, transfers, and Hajj
-            2027.
-          </p>
-        </div>
-
+      <PublicPageHeader
+        container="inline"
+        title="Pilgrim Help & FAQs"
+        description="Direct answers on Saudi visas, Makkah hotels, transfers, and Hajj 2027."
+        arabicText={BRAND_ARABIC_NAME}
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
             <InputGroup className="h-12 rounded-xl border-input bg-card shadow-2xs">
@@ -321,7 +311,7 @@ export function FaqKnowledgeHubClient({
             </Button>
           </div>
         </div>
-      </header>
+      </PublicPageHeader>
 
       {/* 2-Column Asymmetric Knowledge Desk */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">

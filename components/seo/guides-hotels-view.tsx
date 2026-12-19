@@ -4,6 +4,7 @@ import { Building2, Compass, Phone, ShieldCheck } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
 import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
 import { HotelsCityExplorer } from "@/components/public/hotels-city-explorer"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import {
   FALLBACK_PUBLIC_HOTELS_BY_CITY,
   HOTEL_SPOKE_CONFIGS,
@@ -98,22 +99,17 @@ export function GuidesHotelsSpokeView({
 
       {/* Section 1: Compact Header + Live Results-First Hotels Explorer */}
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <header className="mb-6 flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-heading text-3xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-4xl">
-              {compactH1}
-            </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              {compactLead}
-            </p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
-            <ArabicText className="text-base font-semibold text-gold-text sm:text-lg">
+        <PublicPageHeader
+          container="inline"
+          className="mb-6"
+          title={compactH1}
+          description={compactLead}
+          arabicText={
+            <>
               {config.arabicCity}، {config.arabicMosque}
-            </ArabicText>
-          </div>
-        </header>
+            </>
+          }
+        />
 
         <HotelsCityExplorer
           city={city}
@@ -126,7 +122,7 @@ export function GuidesHotelsSpokeView({
       {city === "makkah" ? (
         <section
           aria-labelledby="makkah-decision-helper-heading"
-          className="border-y border-border bg-surface py-12 lg:py-14"
+          className="border-t border-border/70 bg-background py-12 lg:py-14"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mb-8 flex max-w-3xl flex-col gap-2.5">
@@ -226,7 +222,7 @@ export function GuidesHotelsSpokeView({
       ) : (
         <section
           aria-labelledby="madinah-markaziyah-guide-heading"
-          className="border-y border-border bg-surface py-12 lg:py-14"
+          className="border-t border-border/70 bg-background py-12 lg:py-14"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mb-8 flex max-w-3xl flex-col gap-2.5">
@@ -332,7 +328,7 @@ export function GuidesHotelsSpokeView({
       )}
 
       {/* Section 3: Precinct & Mosque Gate Orientation Guide */}
-      <section className="border-b border-border bg-background py-12 lg:py-16">
+      <section className="border-t border-border/70 bg-background py-12 lg:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 flex max-w-3xl flex-col gap-2.5">
             <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">
@@ -443,7 +439,7 @@ export function GuidesHotelsSpokeView({
       </section>
 
       {/* Section 4: Collapsible FAQs & Single Cross-Hub Directory Card */}
-      <section className="bg-surface py-12 lg:py-14">
+      <section className="border-t border-border/70 bg-background py-12 lg:py-14">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-col gap-2 text-center">
             <h2 className="text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl">

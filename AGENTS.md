@@ -66,6 +66,7 @@ npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:backu
 
 ## Core Rules (Summary — Full Registry in `docs/CONSTITUTION.md`)
 
+- **Local-first UI testing & explicit-only deployment**: For UI tweaks and iterative design/layout checks, spin up and verify against the local Next.js app (`npm run dev`) using headless Playwright/browser checks rather than deploying to Vercel for small changes. **Never deploy to Vercel (or `git push` to trigger production deploys) unless the user explicitly instructs you to deploy.**
 - **Verify Next.js 16, Drizzle & Better Auth first**: Check `node_modules/next/dist/docs/`, [../services/drizzle-orm/](../services/drizzle-orm/), and [../services/better-auth/](../services/better-auth/) before writing routes, `proxy.ts`, caching, `next/image` (`preload`), async `params`/`searchParams`, ORM queries, or auth code.
 - **Hermetic DB safety (`CONST-SEC-08`)**: Never point `npm test`, `npm run test:e2e`, or scripts at live `.env` (`neon.tech`); always target `.env.audit` (`127.0.0.1:54329/alramlah_audit`).
 - **Single luxury light theme, Base UI & WCAG 2.2 AA (`CONST-UI-01`..`05`, `OD-15`)**: No dark mode; Royal Midnight Petrol Teal `#0A2433`, Warm Canvas `#FAF9F6`, decorative Champagne Gold `#D4B06A` vs text-safe `--gold-text` `#8A6420` (`>=4.5:1`), `Manrope` headings (`Marcellus` `400` wordmark-only), `tabular-nums`, `<ArabicText lang="ar" dir="rtl">`, and `@base-ui/react` `render` prop (never Radix `asChild`).

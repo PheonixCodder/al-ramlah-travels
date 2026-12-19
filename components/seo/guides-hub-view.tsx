@@ -1,20 +1,26 @@
 import * as React from "react"
+import Image from "next/image"
 import Link from "next/link"
 import {
   ArrowRight,
-  BookOpen,
+  Building2,
+  CheckCircle2,
   Clock,
   Compass,
+  FileCheck2,
   MapPin,
   MessageCircle,
+  PackageCheck,
   Phone,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
-import { PublicPageHero } from "@/components/public/public-page-hero"
+import {
+  GuidesEditorialExplorer,
+  type GuideExplorerCardItem,
+} from "@/components/public/guides-editorial-explorer"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
-import { Badge } from "@/components/ui/badge"
 import {
   DEFAULT_COMPANY_INFO,
   formatPkPhoneDisplay,
@@ -22,11 +28,10 @@ import {
   type CompanyInfo,
 } from "@/lib/company-info"
 import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
+import { resolveGuideVisualProfile } from "@/lib/domain/guides-media"
 import {
-  getGuidesByCategory,
   GUIDE_CATEGORY_META,
   UMRAH_AUTHORITY_GUIDES,
-  type GuideCategoryKey,
 } from "@/lib/seo/guides-catalog"
 import {
   JsonLd,
@@ -43,47 +48,83 @@ export interface GuidesHubViewProps {
   companyInfo?: Partial<CompanyInfo> | null
 }
 
-const CATEGORY_ORDER: readonly GuideCategoryKey[] = [
-  "lahore_departures",
-  "visa_and_nusuk",
-  "hotels_and_transport",
-  "family_and_diaspora",
-]
-
-const COMMERCIAL_DIRECTORY_LINKS: ReadonlyArray<{
+const DESK_ACTION_CARDS: ReadonlyArray<{
   href: string
-  label: string
+  title: string
+  description: string
+  ctaLabel: string
+  iconName: "packages" | "builder" | "visa" | "hotels"
 }> = [
   {
-    href: "/umrah-packages/from-lahore/15-days",
-    label: "15-Day Umrah from Lahore",
+    href: "/umrah-packages",
+    title: "Group Umrah Packages",
+    description:
+      "Compare fixed-departure Lahore, Karachi, and Islamabad PKR packages with verified flight schedules.",
+    ctaLabel: "Browse Group Packages",
+    iconName: "packages",
   },
   {
-    href: "/umrah-packages/from-lahore/21-days",
-    label: "21-Day Umrah from Lahore",
+    href: "/custom-umrah",
+    title: "Custom Umrah Builder",
+    description:
+      "Build a tailored itinerary with your exact nights, Makkah and Madinah hotels, and private fleet.",
+    ctaLabel: "Open Custom Builder",
+    iconName: "builder",
   },
-  { href: "/umrah-packages/from-lahore", label: "All Lahore Departures (LHE)" },
   {
-    href: "/umrah-packages/from-karachi",
-    label: "All Karachi Departures (KHI)",
+    href: "/umrah-visa",
+    title: "Saudi Umrah E-Visa",
+    description:
+      "Review short-term and long-term visa tiers, Saudi Visa Bio steps, and Nusuk Hotel BRN rules.",
+    ctaLabel: "Check E-Visa Rules",
+    iconName: "visa",
   },
   {
-    href: "/umrah-packages/from-islamabad",
-    label: "All Islamabad Departures (ISB)",
+    href: "/hotels/makkah",
+    title: "Makkah & Madinah Hotels",
+    description:
+      "Compare walking-distance Clock Tower properties and 24/7 shuttle hotels with verified maps.",
+    ctaLabel: "Compare Haramain Hotels",
+    iconName: "hotels",
   },
-  { href: "/umrah-packages", label: "Group Umrah Packages in PKR" },
-  {
-    href: "/group-tickets/lahore-to-jeddah",
-    label: "Lahore to Jeddah Air Tickets",
-  },
-  { href: "/umrah-visa", label: "Saudi Umrah E-Visa Rates" },
-  { href: "/hotels/makkah", label: "Makkah Haramain Hotels" },
-  { href: "/hotels/madinah", label: "Madinah Markaziyah Hotels" },
-  { href: "/ziyarat/makkah", label: "Makkah Ziyarat Landmarks" },
-  { href: "/ziyarat/madinah", label: "Madinah Ziyarat Landmarks" },
-  { href: "/custom-umrah", label: "5-Pillar Custom Umrah Builder" },
-  { href: "/hajj-2027", label: "Hajj 2027 Pre-Registration" },
 ]
+
+function DeskActionIcon({
+  iconName,
+}: {
+  iconName: "packages" | "builder" | "visa" | "hotels"
+}): React.ReactElement {
+  switch (iconName) {
+    case "packages":
+      return (
+        <PackageCheck
+          className="size-4 shrink-0 text-gold-text"
+          aria-hidden="true"
+        />
+      )
+    case "builder":
+      return (
+        <Compass
+          className="size-4 shrink-0 text-gold-text"
+          aria-hidden="true"
+        />
+      )
+    case "visa":
+      return (
+        <FileCheck2
+          className="size-4 shrink-0 text-gold-text"
+          aria-hidden="true"
+        />
+      )
+    case "hotels":
+      return (
+        <Building2
+          className="size-4 shrink-0 text-gold-text"
+          aria-hidden="true"
+        />
+      )
+  }
+}
 
 export function GuidesHubView({
   visaRates,
@@ -143,423 +184,404 @@ export function GuidesHubView({
   }
 
   const featuredGuides = UMRAH_AUTHORITY_GUIDES.filter((g) => g.featured)
-  const featuredSlugSet = new Set(featuredGuides.map((g) => g.slug))
-  const visibleCategories = CATEGORY_ORDER.map((catKey) => ({
-    catKey,
-    meta: GUIDE_CATEGORY_META[catKey],
-    guides: getGuidesByCategory(catKey).filter(
-      (g) => !featuredSlugSet.has(g.slug)
-    ),
-  })).filter((entry) => entry.guides.length > 0)
-  const categoryTotal = visibleCategories.reduce(
-    (sum, entry) => sum + entry.guides.length,
-    0
+  const leadGuide = featuredGuides[0]
+  const spotlightGuides = featuredGuides.slice(1, 3)
+  const topicGuidesCount = UMRAH_AUTHORITY_GUIDES.length - featuredGuides.length
+
+  const explorerItems: GuideExplorerCardItem[] = UMRAH_AUTHORITY_GUIDES.map(
+    (guide) => {
+      const profile = resolveGuideVisualProfile(guide.slug, guide.category)
+      const categoryMeta = GUIDE_CATEGORY_META[guide.category]
+      return {
+        slug: guide.slug,
+        title: guide.title,
+        category: guide.category,
+        categoryLabel: categoryMeta.shortLabel,
+        readingMinutes: guide.readingMinutes,
+        summary: guide.summary,
+        arabicTerm: guide.arabicTerm
+          ? {
+              arabic: guide.arabicTerm.arabic,
+              meaning: guide.arabicTerm.meaning,
+            }
+          : undefined,
+        coverImage: profile.coverImage,
+        coverAlt: profile.coverAlt,
+        highlightTag: profile.highlightTag,
+      }
+    }
   )
 
   return (
     <div className="bg-background text-foreground">
-      {/* Mount CollectionPage + ItemList BEFORE PublicPageHero so BreadcrumbList stays last */}
+      {/* Mount CollectionPage + ItemList BEFORE PublicPageHeader so BreadcrumbList stays last */}
       <JsonLd data={collectionJsonLd} />
       <JsonLd data={itemListJsonLd} />
 
-      <PublicPageHero
-        variant="read"
+      <PublicPageHeader
+        container="page"
         breadcrumbs={[
           { label: "Home", href: "/" },
           { label: "Pilgrim Guides", href: "/guides" },
         ]}
-        arabicInvocation="وَتَزَوَّدُوا فَإِنَّ خَيْرَ الزَّادِ التَّقْوَىٰ"
-        title="Pakistan & Lahore Umrah Pilgrim Guides"
-        description="Askari 10 desk-verified manuals covering 15-day and 21-day Lahore itineraries, Saudi Visa Bio biometrics, Nusuk Rawdah QR permits, elderly wheelchair hotel selection, infant bed rules, and airborne Miqat procedures."
-        actions={
-          <>
-            <Link
-              href="/umrah-packages/from-lahore/15-days"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-            >
-              <span>Explore 15-Day Lahore Umrah</span>
-              <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/custom-umrah"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold-border bg-card px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-            >
-              <Sparkles
-                className="size-4 shrink-0 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>Build Custom Umrah</span>
-            </Link>
-          </>
-        }
-        aside={
-          <aside
-            aria-label="Live Lahore and Pakistan PKR Rate Snapshot"
-            className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 shadow-2xs"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-              <h2 className="text-sm font-bold text-primary">
-                Live Lahore &amp; Visa PKR Snapshot
-              </h2>
-              <Badge
-                variant="secondary"
-                className="h-auto rounded-md px-2 py-0.5 text-xs font-semibold text-gold-text"
-              >
-                Retail PKR
-              </Badge>
-            </div>
-            <dl className="grid grid-cols-2 gap-3 text-xs">
+        arabicText="دَلِيلُ الْمُعْتَمِرِ"
+        title="Umrah Planning Guides"
+        description="Clear, practical guides from our Askari 10, Lahore Cantt desk covering flight budgets, Saudi Visa Bio, Nusuk Rawdah permits, Haramain hotels, and family travel."
+      />
+
+      {/* Live Lahore & Visa Snapshot Strip */}
+      <section
+        aria-label="Live Lahore Umrah and Visa Rate Snapshot"
+        className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8"
+      >
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs sm:px-6">
+          <dl className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-0 md:divide-x md:divide-border">
+            <div className="flex items-center justify-between gap-4 md:pr-6">
               <div className="flex flex-col gap-0.5">
-                <dt className="text-muted-foreground">Lahore Lowest Batch</dt>
-                <dd className="font-mono text-sm font-bold text-primary tabular-nums">
-                  {lahoreLowestPackagePkr && lahoreLowestPackagePkr > 0
-                    ? formatPkr(lahoreLowestPackagePkr)
-                    : "On Request"}
-                </dd>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <dt className="text-muted-foreground">Active LHE Flights</dt>
-                <dd className="font-mono text-sm font-bold text-foreground tabular-nums">
-                  {lahoreUpcomingFlightsCount} schedules
-                </dd>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <dt className="text-muted-foreground">Visa-Only (&le; 30d)</dt>
-                <dd className="font-mono text-sm font-bold text-primary tabular-nums">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Short-Term E-Visa (≤ 30d)
+                </dt>
+                <dd className="font-mono text-base font-bold text-primary tabular-nums">
                   {shortTermRate
                     ? formatPkr(shortTermRate.pricePkr)
                     : "Live Quote"}
                 </dd>
               </div>
+              <Link
+                href="/umrah-visa"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/55 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span>Visa Rules</span>
+                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 border-t border-border pt-3 md:border-t-0 md:px-6 md:pt-0">
               <div className="flex flex-col gap-0.5">
-                <dt className="text-muted-foreground">Visa-Only (31 to 90d)</dt>
-                <dd className="font-mono text-sm font-bold text-primary tabular-nums">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Long-Term E-Visa (31 to 90d)
+                </dt>
+                <dd className="font-mono text-base font-bold text-primary tabular-nums">
                   {longTermRate
                     ? formatPkr(longTermRate.pricePkr)
                     : "Live Quote"}
                 </dd>
               </div>
-            </dl>
-            <Link
-              href="/umrah-packages/from-lahore"
-              className="inline-flex min-h-8 items-center gap-1.5 border-t border-border pt-2.5 text-xs font-bold text-primary underline decoration-gold-text/55 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-            >
-              <span>Inspect Live Lahore Flight Matrix</span>
-              <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
-            </Link>
-          </aside>
-        }
-      />
-
-      {/* Category Jump Bar */}
-      <section className="border-b border-border bg-secondary/45 py-4">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <nav
-            aria-label="Pilgrim guide categories"
-            className="flex flex-wrap items-center gap-2"
-          >
-            {visibleCategories.map(({ catKey, meta, guides }) => (
-              <a
-                key={catKey}
-                href={`#cat-${catKey}`}
-                className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-gold-border hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:text-sm"
+              <Link
+                href="/umrah-visa"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/55 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <span>{meta.shortLabel}</span>
-                <span className="font-mono text-xs text-gold-text tabular-nums">
-                  ({guides.length})
-                </span>
-              </a>
-            ))}
-          </nav>
+                <span>E-Visa Guide</span>
+                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
 
-          <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            {UMRAH_AUTHORITY_GUIDES.length} Desk-Verified Guides ·{" "}
-            {featuredGuides.length} featured, {categoryTotal} by topic
-          </span>
+            <div className="flex items-center justify-between gap-4 border-t border-border pt-3 md:border-t-0 md:pt-0 md:pl-6">
+              <div className="flex flex-col gap-0.5">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Lahore Umrah Packages ({lahoreUpcomingFlightsCount} schedules)
+                </dt>
+                <dd className="font-mono text-base font-bold text-primary tabular-nums">
+                  {lahoreLowestPackagePkr && lahoreLowestPackagePkr > 0
+                    ? `from ${formatPkr(lahoreLowestPackagePkr)}`
+                    : "On Request"}
+                </dd>
+              </div>
+              <Link
+                href="/umrah-packages/from-lahore"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 text-xs font-semibold text-primary underline decoration-gold-text/55 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span>Lahore Matrix</span>
+                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
+          </dl>
         </div>
       </section>
 
-      {/* Featured Flagship Guides */}
-      {featuredGuides.length > 0 ? (
+      {/* Section 1: Flagship Editorial Bento */}
+      {leadGuide ? (
         <section
           aria-labelledby="featured-guides-heading"
-          className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8"
+          className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8"
         >
-          <div className="mb-6 flex max-w-3xl flex-col gap-1.5">
-            <h2
-              id="featured-guides-heading"
-              className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
-            >
-              Essential Starting Guides for Lahore &amp; Pakistan Pilgrims
-            </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Start with our three most requested operational manuals covering
-              15-day and 21-day PKR budgets alongside Saudi Visa Bio smartphone
-              enrollment.
-            </p>
+          <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex max-w-2xl flex-col gap-1.5">
+              <h2
+                id="featured-guides-heading"
+                className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
+              >
+                Essential Starting Guides
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Start with three foundational manuals covering 15-day and 21-day
+                PKR budgets alongside Saudi Visa Bio enrollment.
+              </p>
+            </div>
+
+            <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
+              {UMRAH_AUTHORITY_GUIDES.length} guides ({featuredGuides.length}{" "}
+              featured, {topicGuidesCount} by topic)
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-            {featuredGuides.map((guide) => {
-              const catMeta = GUIDE_CATEGORY_META[guide.category]
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {(() => {
+              const leadProfile = resolveGuideVisualProfile(
+                leadGuide.slug,
+                leadGuide.category
+              )
+              const leadCategoryMeta = GUIDE_CATEGORY_META[leadGuide.category]
               return (
-                <article
-                  key={guide.slug}
-                  className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-gold-border/75 bg-card p-6 shadow-2xs"
-                >
-                  <div className="flex flex-col gap-3">
-                    <h3 className="font-heading text-xl leading-snug font-bold tracking-[-0.015em] text-primary">
-                      <Link
-                        href={`/guides/${guide.slug}`}
-                        className="rounded-sm transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                      >
-                        {guide.title}
-                      </Link>
-                    </h3>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant="secondary"
-                        className="h-auto rounded-md px-2.5 py-0.5 text-xs font-semibold text-gold-text"
-                      >
-                        {catMeta.shortLabel}
-                      </Badge>
-                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                <article className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-gold-border lg:col-span-7">
+                  <div className="flex flex-1 flex-col">
+                    <Link
+                      href={`/guides/${leadGuide.slug}`}
+                      className="relative block aspect-[16/10] w-full overflow-hidden bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Image
+                        src={leadProfile.coverImage}
+                        alt={leadProfile.coverAlt}
+                        fill
+                        sizes="(max-width: 1024px) 100vw, 680px"
+                        preload
+                        className="object-cover"
+                      />
+                      <span className="absolute top-3 left-3 rounded-full bg-background/95 px-3 py-1 text-xs font-semibold text-primary shadow-2xs">
+                        {leadCategoryMeta.shortLabel}
+                      </span>
+                      <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-background/95 px-3 py-1 text-xs font-medium text-foreground tabular-nums shadow-2xs">
                         <Clock
-                          className="size-3.5 shrink-0"
+                          className="size-3.5 shrink-0 text-gold-text"
                           aria-hidden="true"
                         />
-                        <span>{guide.readingMinutes} min read</span>
+                        <span>{leadGuide.readingMinutes} min read</span>
                       </span>
-                    </div>
-
-                    {guide.arabicTerm ? (
-                      <div className="rounded-xl bg-secondary/65 px-3.5 py-2.5">
-                        <ArabicText className="text-sm font-semibold text-primary">
-                          {guide.arabicTerm.arabic}
-                        </ArabicText>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {guide.arabicTerm.meaning}
-                        </p>
-                      </div>
-                    ) : null}
-
-                    <p className="text-sm leading-relaxed text-foreground">
-                      {guide.summary}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 border-t border-border pt-3.5">
-                    <Link
-                      href={`/guides/${guide.slug}`}
-                      className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                    >
-                      <span>Open {guide.breadcrumbTitle}</span>
-                      <ArrowRight
-                        className="size-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
                     </Link>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        </section>
-      ) : null}
 
-      {/* 4 Structured Category Sections */}
-      <div className="border-t border-border bg-surface">
-        {visibleCategories.map(
-          ({ catKey, meta, guides: categoryGuides }, idx) => (
-            <section
-              key={catKey}
-              id={`cat-${catKey}`}
-              aria-labelledby={`cat-heading-${catKey}`}
-              className={
-                idx > 0
-                  ? "scroll-mt-24 border-t border-border py-10 sm:py-12"
-                  : "scroll-mt-24 py-10 sm:py-12"
-              }
-            >
-              <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                  <div className="flex max-w-3xl flex-col gap-1.5">
-                    <h2
-                      id={`cat-heading-${catKey}`}
-                      className="font-heading text-2xl font-bold tracking-[-0.02em] text-balance text-primary sm:text-3xl"
-                    >
-                      {meta.label}
-                    </h2>
-                    <p className="text-sm leading-relaxed text-muted-foreground">
-                      {meta.description}
-                    </p>
-                  </div>
-
-                  <Link
-                    href={meta.primaryHref}
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:self-auto"
-                  >
-                    <span>{meta.primaryLabel}</span>
-                    <ArrowRight
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </div>
-
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                  {categoryGuides.map((guide) => (
-                    <article
-                      key={guide.slug}
-                      className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs sm:p-6"
-                    >
-                      <div className="flex flex-col gap-2.5">
-                        <h3 className="text-lg leading-snug font-bold tracking-[-0.015em] text-primary">
+                    <div className="flex flex-1 flex-col justify-between gap-5 p-6 sm:p-7">
+                      <div className="flex flex-col gap-3">
+                        <h3 className="font-heading text-xl leading-snug font-bold tracking-[-0.02em] text-primary sm:text-2xl">
                           <Link
-                            href={`/guides/${guide.slug}`}
-                            className="rounded-sm transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                            href={`/guides/${leadGuide.slug}`}
+                            className="rounded-sm transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
-                            {guide.title}
+                            {leadGuide.title}
                           </Link>
                         </h3>
 
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
-                          <span className="inline-flex items-center gap-1 font-medium text-gold-text">
-                            <BookOpen
-                              className="size-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span>{guide.sections.length} Sections</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock
-                              className="size-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span>{guide.readingMinutes} min read</span>
-                          </span>
-                          <span>Updated {guide.updatedAt}</span>
-                        </div>
-
-                        <p className="text-sm leading-relaxed text-muted-foreground">
-                          {guide.summary}
+                        <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+                          {leadGuide.summary}
                         </p>
+
+                        <ul className="mt-1 flex flex-col gap-2 text-sm text-foreground">
+                          {leadGuide.keyTakeaways.slice(0, 3).map((point) => (
+                            <li
+                              key={point}
+                              className="flex items-start gap-2.5 leading-relaxed"
+                            >
+                              <CheckCircle2
+                                className="mt-0.5 size-4 shrink-0 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              <span>{point}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {leadProfile.highlightTag}
+                        </span>
                         <Link
-                          href={`/guides/${guide.slug}`}
-                          className="inline-flex min-h-7 items-center gap-1.5 text-xs font-bold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                          href={`/guides/${leadGuide.slug}`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                         >
-                          <span>Read {guide.breadcrumbTitle}</span>
+                          <span>Read Full Guide</span>
                           <ArrowRight
                             className="size-3.5 shrink-0"
                             aria-hidden="true"
                           />
                         </Link>
-
-                        {guide.contextualLinks[0] ? (
-                          <Link
-                            href={guide.contextualLinks[0].href}
-                            className="inline-flex min-h-7 items-center rounded-lg border border-border bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                          >
-                            {guide.contextualLinks[0].label}
-                          </Link>
-                        ) : null}
                       </div>
-                    </article>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )
-        )}
-      </div>
+                    </div>
+                  </div>
+                </article>
+              )
+            })()}
 
-      {/* Lahore Advisory Desk & Commercial Spokes Directory */}
-      <section className="border-t border-border bg-background py-10 sm:py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-2xs sm:p-8">
-            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-              <div className="flex flex-col gap-1.5">
-                <h2 className="font-heading text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
-                  Askari 10 Lahore Cantt Pilgrim Concierge
-                </h2>
-                <p className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold text-gold-text sm:text-sm">
-                  <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    Al Ramlah Travels (
-                    <ArabicText>{BRAND_ARABIC_NAME}</ArabicText>)
-                  </span>
-                </p>
-                <p className="inline-flex items-start gap-1.5 text-xs text-muted-foreground sm:text-sm">
-                  <MapPin
-                    className="mt-0.5 size-4 shrink-0 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>{officeAddress}</span>
-                </p>
-              </div>
+            <div className="flex flex-col gap-6 lg:col-span-5">
+              {spotlightGuides.map((guide, index) => {
+                const profile = resolveGuideVisualProfile(
+                  guide.slug,
+                  guide.category
+                )
+                const categoryMeta = GUIDE_CATEGORY_META[guide.category]
+                return (
+                  <article
+                    key={guide.slug}
+                    className="flex min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-gold-border"
+                  >
+                    <Link
+                      href={`/guides/${guide.slug}`}
+                      className="relative block aspect-[16/10] w-full overflow-hidden bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Image
+                        src={profile.coverImage}
+                        alt={profile.coverAlt}
+                        fill
+                        sizes="(max-width: 1024px) 100vw, 480px"
+                        preload={index === 0}
+                        className="object-cover"
+                      />
+                      <span className="absolute top-3 left-3 rounded-full bg-background/95 px-3 py-1 text-xs font-semibold text-primary shadow-2xs">
+                        {categoryMeta.shortLabel}
+                      </span>
+                      <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-background/95 px-2.5 py-1 text-xs font-medium text-foreground tabular-nums shadow-2xs">
+                        <Clock
+                          className="size-3.5 shrink-0 text-gold-text"
+                          aria-hidden="true"
+                        />
+                        <span>{guide.readingMinutes} min read</span>
+                      </span>
+                    </Link>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <a
-                  href={toTelHref(primaryPhone)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-secondary/60 px-3.5 py-2 text-xs font-semibold text-primary tabular-nums transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  <Phone
-                    className="size-3.5 shrink-0 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>{primaryDisplay}</span>
-                </a>
-                <a
-                  href={toTelHref(secondaryPhone)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-secondary/60 px-3.5 py-2 text-xs font-semibold text-primary tabular-nums transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  <Phone
-                    className="size-3.5 shrink-0 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <span>{secondaryDisplay}</span>
-                </a>
-                <a
-                  href={waHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-wa-surface="guides_hub_desk"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  <MessageCircle
-                    className="size-3.5 shrink-0 text-gold"
-                    aria-hidden="true"
-                  />
-                  <span>WhatsApp Pilgrim Desk</span>
-                </a>
-              </div>
+                    <div className="flex flex-1 flex-col justify-between gap-3 p-5">
+                      <div className="flex flex-col gap-2">
+                        <h3 className="font-heading text-lg leading-snug font-bold tracking-[-0.015em] text-primary">
+                          <Link
+                            href={`/guides/${guide.slug}`}
+                            className="rounded-sm transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          >
+                            {guide.title}
+                          </Link>
+                        </h3>
+                        <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                          {guide.summary}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                        <span className="truncate text-xs font-medium text-muted-foreground">
+                          {profile.highlightTag}
+                        </span>
+                        <Link
+                          href={`/guides/${guide.slug}`}
+                          className="inline-flex min-h-8 shrink-0 items-center gap-1.5 text-xs font-bold text-primary underline decoration-gold-text/55 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          <span>Read Guide</span>
+                          <ArrowRight
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
             </div>
+          </div>
+        </section>
+      ) : null}
 
-            <nav
-              aria-label="Explore Umrah packages, flights, hotels, and visas"
-              className="flex flex-wrap items-center gap-2 border-t border-border pt-5"
+      {/* Section 2: Interactive 15-Guide Library Explorer */}
+      <GuidesEditorialExplorer items={explorerItems} />
+
+      {/* Section 3: Askari 10 Planning Desk Split */}
+      <section
+        id="cat-planning-desk"
+        aria-labelledby="askari-desk-heading"
+        className="mx-auto max-w-7xl border-t border-border/70 px-4 pt-10 pb-16 sm:px-6 lg:px-8"
+      >
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+          <div className="flex flex-col gap-4 lg:col-span-5">
+            <h2
+              id="askari-desk-heading"
+              className="font-heading text-2xl font-bold tracking-[-0.02em] text-primary"
             >
-              <span className="inline-flex items-center gap-1.5 pr-2 text-xs font-bold text-primary">
-                <Compass
-                  className="size-4 shrink-0 text-gold-text"
+              Askari 10 Planning Desk
+            </h2>
+            <p className="inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-gold-text">
+              <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+              <span>
+                Al Ramlah Travels (<ArabicText>{BRAND_ARABIC_NAME}</ArabicText>)
+              </span>
+            </p>
+            <p className="inline-flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
+              <MapPin
+                className="mt-0.5 size-4 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>{officeAddress}</span>
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <a
+                href={toTelHref(primaryPhone)}
+                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-primary tabular-nums transition-colors hover:border-gold-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Phone
+                  className="size-3.5 shrink-0 text-gold-text"
                   aria-hidden="true"
                 />
-                <span>Plan Your Journey:</span>
-              </span>
-              {COMMERCIAL_DIRECTORY_LINKS.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+                <span>{primaryDisplay}</span>
+              </a>
+              <a
+                href={toTelHref(secondaryPhone)}
+                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-primary tabular-nums transition-colors hover:border-gold-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Phone
+                  className="size-3.5 shrink-0 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>{secondaryDisplay}</span>
+              </a>
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-wa-surface="guides_hub_desk"
+                className="inline-flex min-h-10 items-center gap-2 rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+              >
+                <MessageCircle
+                  className="size-3.5 shrink-0 text-gold"
+                  aria-hidden="true"
+                />
+                <span>WhatsApp Pilgrim Desk</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
+            {DESK_ACTION_CARDS.map((card) => (
+              <Link
+                key={card.href}
+                href={card.href}
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-gold-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-heading text-base font-bold text-primary">
+                      {card.title}
+                    </h3>
+                    <DeskActionIcon iconName={card.iconName} />
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {card.description}
+                  </p>
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 pt-1 text-xs font-bold text-primary">
+                  <span>{card.ctaLabel}</span>
+                  <ArrowRight
+                    className="size-3.5 shrink-0 text-gold-text"
+                    aria-hidden="true"
+                  />
+                </span>
+              </Link>
+            ))}
           </div>
         </div>
       </section>

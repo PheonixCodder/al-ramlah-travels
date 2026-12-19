@@ -9,7 +9,9 @@ import {
 } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { GroupTicketsExplorer } from "@/components/public/group-tickets-explorer"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { formatPkr } from "@/components/public/public-utils"
+import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { getPopularPublicTicketCorridors } from "@/lib/seo/corridor-queries"
 import {
   buildBreadcrumbJsonLd,
@@ -84,15 +86,13 @@ export default async function GroupTicketsHubPage() {
       <JsonLd data={buildGroupTicketsHubJsonLd(tickets, company)} />
       <JsonLd data={breadcrumbJsonLd} />
 
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:gap-7 sm:px-6 sm:py-6 lg:px-8">
-        <header className="flex flex-col gap-1 border-b border-border pb-4">
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
-            Confirmed Group Air Tickets Pakistan
-          </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            Live group PKR airfares from Pakistan to KSA, UAE, and UK.
-          </p>
-        </header>
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:gap-7 sm:px-6 sm:py-8 lg:px-8">
+        <PublicPageHeader
+          container="inline"
+          title="Group Air Tickets"
+          description="Live group PKR airfares from Pakistan to KSA, UAE, and UK."
+          arabicText={BRAND_ARABIC_NAME}
+        />
 
         <GroupTicketsExplorer
           tickets={compactTickets}
@@ -139,23 +139,23 @@ export default async function GroupTicketsHubPage() {
         <HaramainSectionReveal>
           <section
             aria-labelledby="ticketing-rules-heading"
-            className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-7 shadow-xs sm:p-9"
+            className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6 sm:p-8"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5 border-b border-border pb-4">
               <ShieldCheck
-                className="size-5 text-gold-text"
+                className="size-5 shrink-0 text-gold-text"
                 aria-hidden="true"
               />
               <h2
                 id="ticketing-rules-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-foreground"
+                className="font-heading text-xl font-bold tracking-[-0.02em] text-foreground sm:text-2xl"
               >
                 Group Air Ticketing Rules, Baggage &amp; Passport Guidance
               </h2>
             </div>
 
-            <ul className="grid grid-cols-1 gap-4 text-xs text-muted-foreground sm:text-sm md:grid-cols-2">
-              <li className="flex items-start gap-2.5 rounded-2xl bg-secondary/65 p-4">
+            <ul className="grid grid-cols-1 gap-5 text-xs leading-relaxed text-muted-foreground sm:text-sm md:grid-cols-2 md:gap-x-8 md:gap-y-6">
+              <li className="flex items-start gap-3 border-b border-border pb-5">
                 <CheckCircle2
                   className="mt-0.5 size-4 shrink-0 text-primary"
                   aria-hidden="true"
@@ -170,7 +170,7 @@ export default async function GroupTicketsHubPage() {
                   completed.
                 </span>
               </li>
-              <li className="flex items-start gap-2.5 rounded-2xl bg-secondary/65 p-4">
+              <li className="flex items-start gap-3 border-b border-border pb-5">
                 <Luggage
                   className="mt-0.5 size-4 shrink-0 text-primary"
                   aria-hidden="true"
@@ -185,7 +185,7 @@ export default async function GroupTicketsHubPage() {
                   dedicated infant fare and do not consume a passenger seat.
                 </span>
               </li>
-              <li className="flex items-start gap-2.5 rounded-2xl bg-secondary/65 p-4">
+              <li className="flex items-start gap-3 border-b border-border pb-5 md:border-b-0 md:pb-0">
                 <CheckCircle2
                   className="mt-0.5 size-4 shrink-0 text-primary"
                   aria-hidden="true"
@@ -199,7 +199,7 @@ export default async function GroupTicketsHubPage() {
                   Umrah packages or request a custom 5-pillar itinerary.
                 </span>
               </li>
-              <li className="flex items-start gap-2.5 rounded-2xl bg-secondary/65 p-4">
+              <li className="flex items-start gap-3">
                 <CheckCircle2
                   className="mt-0.5 size-4 shrink-0 text-primary"
                   aria-hidden="true"
@@ -221,37 +221,37 @@ export default async function GroupTicketsHubPage() {
             >
               <Link
                 href="/umrah-packages"
-                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 All Group &amp; Land-Only Umrah Packages
               </Link>
               <Link
                 href="/umrah-visa"
-                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Saudi Umrah Visa PKR Rates
               </Link>
               <Link
                 href="/umrah-packages/from-lahore"
-                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Umrah from Lahore (LHE)
               </Link>
               <Link
                 href="/umrah-packages/from-karachi"
-                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Umrah from Karachi (KHI)
               </Link>
               <Link
                 href="/umrah-packages/from-islamabad"
-                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Umrah from Islamabad (ISB)
               </Link>
               <Link
                 href="/hotels/makkah"
-                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 Makkah Haram Hotels
               </Link>

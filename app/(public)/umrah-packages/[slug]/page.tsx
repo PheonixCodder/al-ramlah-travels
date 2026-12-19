@@ -1,23 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound, permanentRedirect } from "next/navigation"
-import {
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  Compass,
-  Gift,
-  Luggage,
-  MessageCircle,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
-import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
-import { AirlineLogo } from "@/components/public/airline-logo"
-import { ArabicText } from "@/components/public/arabic-text"
-import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import { UmrahFlightOptionsMatrix } from "@/components/public/umrah/umrah-flight-board"
+import { UmrahPackageDetailShowcase } from "@/components/public/umrah/umrah-package-detail-showcase"
 import { UmrahCityGatewayView } from "@/components/seo/umrah-city-gateway-view"
 import { UmrahDeparturesSchedule } from "@/components/seo/umrah-departures-schedule"
 import {
@@ -26,9 +13,12 @@ import {
   computeLowestPositivePackagePrice,
   TIER_DISPLAY_LABELS,
 } from "@/components/seo/umrah-pricing-helpers"
-import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { getUmrahGatewayCorridorPageData } from "@/lib/seo/corridor-queries"
-import { buildUmrahPackageJsonLd, JsonLd } from "@/lib/seo/json-ld"
+import {
+  buildBreadcrumbJsonLd,
+  buildUmrahPackageJsonLd,
+  JsonLd,
+} from "@/lib/seo/json-ld"
 import { buildPublicMetadata, CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
@@ -56,7 +46,6 @@ import {
   type UmrahBoardFilterInput,
 } from "@/lib/umrah/flight-matrix-engine"
 import {
-  formatAirlineShortName,
   formatHotelDisplayName,
   formatPublicHotelDistanceLabel,
 } from "@/lib/umrah/display-formatters"
@@ -91,42 +80,9 @@ export interface UmrahPackageDetailPageProps {
 
 export type UmrahPackagePageProps = UmrahPackageDetailPageProps
 
-function sanitizeAirlineIataBadge(
-  iataCode: string | null | undefined,
-  airlineName: string | null | undefined
-): string | null {
-  const cleaned = (iataCode ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase()
-  if (cleaned.length >= 2 && cleaned.length <= 3) {
-    return cleaned
-  }
-  const nameTokens = (airlineName ?? "").trim().split(/\s+/).filter(Boolean)
-  if (nameTokens.length >= 2) {
-    return (
-      `${nameTokens[0]![0] ?? ""}${nameTokens[1]![0] ?? ""}`.toUpperCase() ||
-      null
-    )
-  }
-  const fallback = (airlineName ?? "")
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .slice(0, 2)
-    .toUpperCase()
-  return fallback.length >= 2 ? fallback : null
-}
-
-function formatHeroArrivalTime(
-  rawTime: string | null | undefined,
-  arrivesNextDay?: boolean
-): { timeText: string | null; isNextDay: boolean } {
-  const trimmed = (rawTime ?? "").trim()
-  if (!trimmed) {
-    return { timeText: null, isNextDay: Boolean(arrivesNextDay) }
-  }
-  const hasPlusOne = /\(\s*\+1\s*\)|\+1\b/.test(trimmed)
-  const cleanTime = trimmed.replace(/\s*\(?\s*\+1\s*\)?/g, "").trim()
-  return {
-    timeText: cleanTime || null,
-    isNextDay: Boolean(arrivesNextDay || hasPlusOne),
-  }
+function formatPackageSeatsRemainingLabel(seatsRemaining: number): string {
+  if (seatsRemaining <= 0) return "Sold Out"
+  return `${seatsRemaining} ${seatsRemaining === 1 ? "seat" : "seats"} left`
 }
 
 function buildGatewayMetadata(gateway: PakistanGatewayCityInfo): Metadata {
@@ -233,22 +189,6 @@ export async function generateMetadata({
           }
       : {}),
   }
-}
-
-function formatDateBadge(iso: string | null | undefined): string {
-  if (!iso) return "Flexible"
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
-  if (!match) return iso
-  const dt = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
-  )
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(dt)
 }
 
 function buildFallbackOptionAndFlight(pkg: PublicGroupPackageDto): {
@@ -475,29 +415,6 @@ export default async function UmrahPackageDetailPage({
       flight.previewOption?.madinahHotelName ??
       "Verified Madinah Hotel"
   )
-  const shortAirlineName = formatAirlineShortName(
-    flight.airlineName,
-    flight.airlineIataCode
-  )
-  const safeAirlineIata = sanitizeAirlineIataBadge(
-    flight.airlineIataCode,
-    shortAirlineName
-  )
-  const airlineDisplayLabel =
-    flight.airlineName || safeAirlineIata
-      ? safeAirlineIata && shortAirlineName !== safeAirlineIata
-        ? `${shortAirlineName} (${safeAirlineIata})`
-        : shortAirlineName
-      : "Group Airline"
-
-  const outboundArrivalDisplay = formatHeroArrivalTime(
-    flight.outboundArrivalTime,
-    flight.outboundArrivesNextDay
-  )
-  const returnArrivalDisplay = formatHeroArrivalTime(
-    flight.returnArrivalTime,
-    flight.returnArrivesNextDay
-  )
 
   const dynamicServiceInclusions = Array.from(
     new Set(
@@ -509,24 +426,6 @@ export default async function UmrahPackageDetailPage({
       ].filter((item): item is string => Boolean(item && item.trim()))
     )
   )
-
-  const landOnlyHotelLabel =
-    pkg.madinahNights > 0
-      ? "Makkah and Madinah hotels"
-      : "Makkah hotel accommodation"
-  const landOnlyInclusionParts = Array.from(
-    new Set(
-      [
-        pkg.includesVisa ? "Saudi e-visa" : null,
-        pkg.includesTransport ? "ground transfers" : null,
-        pkg.includesZiyarat ? "Ziyarat tours" : null,
-        ...pkg.giftedInclusions,
-      ].filter((item): item is string => Boolean(item && item.trim()))
-    )
-  )
-
-  const lowestStartingPkr =
-    flight.lowestMatchingPkr ?? computeLowestPositivePackagePrice(pkg)
 
   const matrixPositivePrices = options.flatMap((opt) =>
     [
@@ -572,11 +471,6 @@ export default async function UmrahPackageDetailPage({
     ...(matrixPriceRange ? { matrixPriceRange } : {}),
   })
 
-  const whatsappHref = toWaMeUrl(
-    company.primaryWhatsapp,
-    `Assalam-o-Alaikum Al Ramlah Travels, I am viewing ${pkg.title} (${pkg.durationDays} days) and would like booking guidance.`
-  )
-
   const primaryGatewayInfo =
     resolveAnyPakistanGatewayCity(
       flight.gatewayCode ||
@@ -617,264 +511,45 @@ export default async function UmrahPackageDetailPage({
     { label: pkg.title, href: `/umrah-packages/${pkg.slug}` },
   ]
 
+  const backHubHref =
+    primaryGatewayInfo && resolvedEvergreenHubPath && durationFacetDays
+      ? resolvedEvergreenHubPath
+      : primaryGatewayInfo
+        ? `/umrah-packages/${primaryGatewayInfo.routeSegment}`
+        : "/umrah-packages"
+  const backHubLabel =
+    primaryGatewayInfo && resolvedEvergreenHubPath && durationFacetDays
+      ? `${durationFacetDays} Days from ${primaryGatewayInfo.cityName}`
+      : primaryGatewayInfo
+        ? `From ${primaryGatewayInfo.cityName}`
+        : "All Umrah Packages"
+  const initialSeatsLabel = isLandOnly
+    ? "Land-Only Flexible Arrival"
+    : formatPackageSeatsRemainingLabel(flight.seatsRemaining)
+
   return (
     <div className="min-h-screen bg-background">
       <JsonLd data={packageJsonLd} />
+      <JsonLd data={buildBreadcrumbJsonLd(breadcrumbItems)} />
 
-      {/* 1. Compact Emerald Breadcrumb + Flight/Package Header */}
-      <header className="relative overflow-hidden border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div
-          aria-hidden="true"
-          className="bg-haramain-dark-pattern pointer-events-none absolute inset-0 opacity-45"
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 pt-6 pb-12 sm:px-6 sm:pt-8 lg:px-8">
+        <UmrahPackageDetailShowcase
+          pkgTitle={pkg.title}
+          tierLabel={TIER_DISPLAY_LABELS[pkg.tier]}
+          initialFlight={flight}
+          options={options}
+          dynamicServiceInclusions={dynamicServiceInclusions}
+          giftedInclusions={pkg.giftedInclusions}
+          includesVisa={pkg.includesVisa}
+          includesTransport={pkg.includesTransport}
+          includesZiyarat={pkg.includesZiyarat}
+          agencyWhatsapp={company.primaryWhatsapp}
+          agencyPhone={company.secondaryPhone || company.primaryWhatsapp}
+          backHubHref={backHubHref}
+          backHubLabel={backHubLabel}
+          initialSeatsLabel={initialSeatsLabel}
         />
 
-        <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <PublicBreadcrumbs items={breadcrumbItems} tone="dark" />
-
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            <div className="flex min-w-0 flex-col gap-2.5 lg:col-span-7">
-              <div className="flex flex-wrap items-center gap-2">
-                <ArabicText className="text-sm font-semibold text-gold">
-                  {BRAND_ARABIC_NAME}
-                </ArabicText>
-                <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 text-xs font-semibold text-gold">
-                  {TIER_DISPLAY_LABELS[pkg.tier]}
-                </span>
-                <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 font-mono text-xs font-semibold text-sidebar-foreground tabular-nums">
-                  {pkg.durationDays} days ({pkg.makkahNights}N Makkah,{" "}
-                  {pkg.madinahNights}N Madinah)
-                </span>
-              </div>
-
-              <h1 className="text-3xl font-bold tracking-[-0.02em] text-white sm:text-4xl">
-                {pkg.title}
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                {lowestStartingPkr !== null && lowestStartingPkr > 0 ? (
-                  <div className="inline-flex items-baseline gap-1.5 rounded-xl bg-gold px-3.5 py-1.5 text-gold-foreground">
-                    <span className="text-xs font-semibold">Starting from</span>
-                    <span className="font-mono text-base font-bold tabular-nums">
-                      {formatPkr(lowestStartingPkr)}
-                    </span>
-                  </div>
-                ) : (
-                  <span className="inline-flex items-center rounded-xl bg-sidebar-accent px-3.5 py-1.5 text-xs font-bold text-gold">
-                    Rates On Request
-                  </span>
-                )}
-
-                {!isLandOnly ? (
-                  <span
-                    className={`rounded-xl px-3 py-1.5 font-mono text-xs font-bold tabular-nums ${
-                      flight.seatsRemaining <= 5
-                        ? "bg-status-danger-bg text-status-danger"
-                        : "bg-status-success-bg text-status-success"
-                    }`}
-                  >
-                    {flight.seatsRemaining > 0
-                      ? `${flight.seatsRemaining} ${flight.seatsRemaining === 1 ? "seat" : "seats"} left`
-                      : "Sold Out"}
-                  </span>
-                ) : (
-                  <span className="rounded-xl bg-sidebar-accent px-3 py-1.5 text-xs font-semibold text-sidebar-foreground">
-                    Land-Only Flexible Arrival
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Flight Timeline Card on Right */}
-            <div className="rounded-2xl border border-gold/30 bg-sidebar-accent/80 p-4 text-xs lg:col-span-5">
-              {!isLandOnly ? (
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2 border-b border-sidebar-border pb-2">
-                    <span className="inline-flex items-center gap-2 font-semibold text-gold">
-                      <AirlineLogo
-                        iataCode={safeAirlineIata}
-                        airlineName={shortAirlineName}
-                        logoUrl={flight.airlineLogoUrl}
-                        size="xs"
-                      />
-                      <span>{airlineDisplayLabel}</span>
-                    </span>
-                    {flight.baggageAllowance ? (
-                      <span className="inline-flex items-center gap-1 text-sidebar-foreground/85">
-                        <Luggage
-                          className="size-3.5 text-gold"
-                          aria-hidden="true"
-                        />
-                        <span>{flight.baggageAllowance}</span>
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <span className="block text-xs font-semibold text-gold">
-                        Outbound {flight.outboundFlightNumber ?? ""}
-                      </span>
-                      <span className="mt-0.5 block text-sm font-bold text-white">
-                        <span className="font-mono tabular-nums">
-                          {flight.gatewayCode}
-                        </span>{" "}
-                        <span className="text-xs font-medium text-sidebar-foreground/80">
-                          to
-                        </span>{" "}
-                        <span className="font-mono tabular-nums">
-                          {flight.arrivalAirportCode ?? "JED"}
-                        </span>
-                      </span>
-                      <span className="block font-mono text-xs text-sidebar-foreground/80 tabular-nums">
-                        {formatDateBadge(flight.outboundDate)}
-                        {flight.outboundDepartureTime
-                          ? ` (${flight.outboundDepartureTime}${
-                              outboundArrivalDisplay.timeText
-                                ? ` to ${outboundArrivalDisplay.timeText}`
-                                : ""
-                            })`
-                          : ""}
-                        {outboundArrivalDisplay.isNextDay ? (
-                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-xs font-bold text-gold">
-                            (+1)
-                          </span>
-                        ) : null}
-                      </span>
-                    </div>
-
-                    <div>
-                      <span className="block text-xs font-semibold text-gold">
-                        Return {flight.returnFlightNumber ?? ""}
-                      </span>
-                      <span className="mt-0.5 block text-sm font-bold text-white">
-                        <span className="font-mono tabular-nums">
-                          {flight.returnAirportCode ?? "JED"}
-                        </span>{" "}
-                        <span className="text-xs font-medium text-sidebar-foreground/80">
-                          to
-                        </span>{" "}
-                        <span className="font-mono tabular-nums">
-                          {flight.gatewayCode}
-                        </span>
-                      </span>
-                      <span className="block font-mono text-xs text-sidebar-foreground/80 tabular-nums">
-                        {formatDateBadge(flight.returnDate)}
-                        {flight.returnDepartureTime
-                          ? ` (${flight.returnDepartureTime}${
-                              returnArrivalDisplay.timeText
-                                ? ` to ${returnArrivalDisplay.timeText}`
-                                : ""
-                            })`
-                          : ""}
-                        {returnArrivalDisplay.isNextDay ? (
-                          <span className="ml-1 rounded bg-sidebar-primary/20 px-1 py-0.5 text-xs font-bold text-gold">
-                            (+1)
-                          </span>
-                        ) : null}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  <span className="font-semibold text-gold">
-                    Land-Only Ground &amp; Hotel Package
-                  </span>
-                  <p className="leading-relaxed text-sidebar-foreground/85">
-                    Includes {landOnlyHotelLabel}
-                    {landOnlyInclusionParts.length > 0
-                      ? `, ${landOnlyInclusionParts.join(", ")}`
-                      : " (visa and ground transfers available on request)"}
-                    .
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-6 lg:px-8">
-        {/* 2. 4-Column Key Facts Strip */}
-        <section aria-label="Package key specifications">
-          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-            <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-              <div className="flex flex-col gap-1 p-4 sm:p-5">
-                <span className="text-xs font-semibold text-gold-text">
-                  Departure &amp; Airline
-                </span>
-                <span className="text-sm font-bold text-primary">
-                  {isLandOnly
-                    ? "Land-Only (Flights Excluded)"
-                    : `${flight.gatewayCityName} (${flight.gatewayCode})`}
-                </span>
-                {isLandOnly ? (
-                  <span className="text-xs text-muted-foreground">
-                    Flexible arrival dates
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                    <AirlineLogo
-                      iataCode={safeAirlineIata}
-                      airlineName={shortAirlineName}
-                      logoUrl={flight.airlineLogoUrl}
-                      size="xs"
-                    />
-                    <span>
-                      {flight.airlineName || flight.airlineIataCode
-                        ? airlineDisplayLabel
-                        : "Confirmed Group Flight"}
-                    </span>
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1 p-4 sm:p-5">
-                <span className="text-xs font-semibold text-gold-text">
-                  Makkah Stay
-                </span>
-                <span className="text-sm font-bold text-primary">
-                  <span className="font-mono tabular-nums">
-                    {pkg.makkahNights}
-                  </span>{" "}
-                  Nights
-                </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {makkahHotelName}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-1 p-4 sm:p-5">
-                <span className="text-xs font-semibold text-gold-text">
-                  Madinah Stay
-                </span>
-                <span className="text-sm font-bold text-primary">
-                  <span className="font-mono tabular-nums">
-                    {pkg.madinahNights}
-                  </span>{" "}
-                  Nights
-                </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {madinahHotelName}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-1 p-4 sm:p-5">
-                <span className="text-xs font-semibold text-gold-text">
-                  Included Services
-                </span>
-                <span className="text-sm font-bold text-primary">
-                  {dynamicServiceInclusions.join(", ") || "Verified Hotel Stay"}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Askari 10 Lahore Concierge
-                </span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 3. Interactive All Hotel Combinations Matrix */}
         <UmrahFlightOptionsMatrix
           flight={flight}
           options={options}
@@ -882,215 +557,88 @@ export default async function UmrahPackageDetailPage({
           agencyWhatsapp={company.primaryWhatsapp}
         />
 
-        {/* 4. Departure Batches, Included Services, Pilgrimage Notes & Cross-Links */}
-        <HaramainSectionReveal>
-          <div className="flex flex-col gap-8">
-            {pkg.departures.length > 1 ? (
-              <section
-                aria-labelledby="batches-heading"
-                className="flex flex-col gap-4"
-              >
-                <h2
-                  id="batches-heading"
-                  className="text-2xl font-bold tracking-[-0.02em] text-primary"
-                >
-                  All Departure Dates &amp; Gateways for {pkg.title}
-                </h2>
-                <UmrahDeparturesSchedule
-                  departures={pkg.departures}
-                  defaultQuadPricePkr={pkg.quadPricePkr}
-                  packageMode={pkg.packageMode}
-                />
-              </section>
-            ) : null}
-
+        {pkg.departures.length > 1 ? (
+          <HaramainSectionReveal>
             <section
-              aria-labelledby="inclusions-notes-heading"
-              className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-2xs sm:p-8"
+              aria-labelledby="batches-heading"
+              className="flex flex-col gap-4"
             >
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck
-                    className="size-5 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <h2
-                    id="inclusions-notes-heading"
-                    className="text-2xl font-bold tracking-[-0.02em] text-primary"
-                  >
-                    Included Services &amp; Pilgrimage Notes
-                  </h2>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href="/custom-umrah"
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
-                  >
-                    <Sparkles
-                      className="size-3.5 text-gold"
-                      aria-hidden="true"
-                    />
-                    <span>Customize Dates</span>
-                  </Link>
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-wa-surface="package_detail_notes"
-                    data-wa-package={pkg.slug}
-                    data-wa-city={primaryGatewayInfo?.airportCode ?? undefined}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                  >
-                    <MessageCircle className="size-3.5" aria-hidden="true" />
-                    <span>WhatsApp Desk</span>
-                  </a>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 text-xs text-foreground sm:grid-cols-2 sm:text-sm">
-                <div className="flex items-start gap-2.5 rounded-xl bg-secondary/60 p-3.5">
-                  <CheckCircle2
-                    className="mt-0.5 size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="text-primary">
-                      Makkah Entry via Jeddah (JED):
-                    </strong>{" "}
-                    Makkah has no airport; Makkah-first itineraries arrive at
-                    Jeddah (JED) with ground or Haramain rail transfer.
-                  </span>
-                </div>
-
-                <div className="flex items-start gap-2.5 rounded-xl bg-secondary/60 p-3.5">
-                  <CheckCircle2
-                    className="mt-0.5 size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="text-primary">
-                      Infant (&lt;2 yrs) Rule:
-                    </strong>{" "}
-                    Infants pay only the published infant PKR tariff and occupy{" "}
-                    <span className="font-mono font-bold">0</span> hotel beds
-                    and <span className="font-mono font-bold">0</span> vehicle
-                    seats.
-                  </span>
-                </div>
-
-                <div className="flex items-start gap-2.5 rounded-xl bg-secondary/60 p-3.5">
-                  <Building2
-                    className="mt-0.5 size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="text-primary">
-                      Room &amp; On Request Tiers:
-                    </strong>{" "}
-                    Adults and Children count toward room beds. Any unpublished
-                    tier displays On Request and can be quoted via WhatsApp.
-                  </span>
-                </div>
-
-                <div className="flex items-start gap-2.5 rounded-xl bg-secondary/60 p-3.5">
-                  <Compass
-                    className="mt-0.5 size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="text-primary">
-                      Visa &amp; Rawdah Support:
-                    </strong>{" "}
-                    {pkg.includesVisa
-                      ? "Official Saudi Umrah e-visa and medical insurance included, plus Nusuk Rawdah permit guidance."
-                      : "Visa assistance and Nusuk Rawdah permit guidance coordinated on request."}
-                  </span>
-                </div>
-              </div>
-
-              {pkg.giftedInclusions.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gold-text">
-                    <Gift className="size-4" aria-hidden="true" />
-                    <span>Complimentary Pilgrim Kit:</span>
-                  </span>
-                  {pkg.giftedInclusions.map((gift) => (
-                    <span
-                      key={gift}
-                      className="rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-primary"
-                    >
-                      {gift}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-
-              <nav
-                aria-label="Explore related Umrah gateways and services"
-                className="flex flex-wrap items-center gap-2 border-t border-border pt-4"
+              <h2
+                id="batches-heading"
+                className="text-2xl font-bold tracking-[-0.02em] text-primary"
               >
-                <Link
-                  href="/umrah-packages"
-                  className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  <span>All Umrah Packages</span>
-                  <ArrowRight className="size-3" aria-hidden="true" />
-                </Link>
-                {primaryGatewayInfo &&
-                resolvedEvergreenHubPath &&
-                durationFacetDays ? (
-                  <Link
-                    href={resolvedEvergreenHubPath}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-primary/30 bg-accent px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                  >
-                    <span>
-                      All {durationFacetDays} Days from{" "}
-                      {primaryGatewayInfo.cityName}
-                    </span>
-                    <ArrowRight className="size-3" aria-hidden="true" />
-                  </Link>
-                ) : null}
-                <Link
-                  href="/umrah-packages/from-lahore"
-                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  From Lahore (LHE)
-                </Link>
-                <Link
-                  href="/umrah-packages/from-islamabad"
-                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  From Islamabad (ISB)
-                </Link>
-                <Link
-                  href="/umrah-packages/from-karachi"
-                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  From Karachi (KHI)
-                </Link>
-                <Link
-                  href="/group-tickets"
-                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  Group Air Tickets
-                </Link>
-                <Link
-                  href="/umrah-visa"
-                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  Umrah Visa PKR Rates
-                </Link>
-                <Link
-                  href="/faq"
-                  className="inline-flex min-h-8 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                >
-                  Pilgrimage FAQs
-                </Link>
-              </nav>
+                All Departure Dates &amp; Gateways for {pkg.title}
+              </h2>
+              <UmrahDeparturesSchedule
+                departures={pkg.departures}
+                defaultQuadPricePkr={pkg.quadPricePkr}
+                packageMode={pkg.packageMode}
+              />
             </section>
-          </div>
-        </HaramainSectionReveal>
+          </HaramainSectionReveal>
+        ) : null}
+
+        <nav
+          aria-label="Explore related Umrah gateways and services"
+          className="flex flex-wrap items-center gap-2 border-t border-border pt-6"
+        >
+          <Link
+            href="/umrah-packages"
+            className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            <span>All Umrah Packages</span>
+            <ArrowRight className="size-3" aria-hidden="true" />
+          </Link>
+          {primaryGatewayInfo &&
+          resolvedEvergreenHubPath &&
+          durationFacetDays ? (
+            <Link
+              href={resolvedEvergreenHubPath}
+              className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-primary/30 bg-accent px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+            >
+              <span>
+                All {durationFacetDays} Days from {primaryGatewayInfo.cityName}
+              </span>
+              <ArrowRight className="size-3" aria-hidden="true" />
+            </Link>
+          ) : null}
+          <Link
+            href="/umrah-packages/from-lahore"
+            className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            From Lahore (LHE)
+          </Link>
+          <Link
+            href="/umrah-packages/from-islamabad"
+            className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            From Islamabad (ISB)
+          </Link>
+          <Link
+            href="/umrah-packages/from-karachi"
+            className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            From Karachi (KHI)
+          </Link>
+          <Link
+            href="/group-tickets"
+            className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            Group Air Tickets
+          </Link>
+          <Link
+            href="/umrah-visa"
+            className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            Umrah Visa PKR Rates
+          </Link>
+          <Link
+            href="/faq"
+            className="inline-flex min-h-9 items-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+          >
+            Pilgrimage FAQs
+          </Link>
+        </nav>
       </div>
     </div>
   )

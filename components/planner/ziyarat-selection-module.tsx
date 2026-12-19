@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useMemo } from "react"
+import NextImage, { type ImageProps } from "next/image"
 import {
   Compass,
   Check,
@@ -23,8 +24,108 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ArabicText } from "@/components/public/arabic-text"
+import {
+  resolvePublicVehicleImageUrl,
+  resolvePublicZiyaratImageUrl,
+} from "@/lib/domain/ziyarat-fleet-media"
 import { cn } from "@/lib/utils"
-import { usePlanner } from "./planner-context"
+import { usePlanner, type PlannerZiyaratPlaceItem } from "./planner-context"
+
+const Image = (
+  typeof NextImage === "object" &&
+  NextImage !== null &&
+  "default" in NextImage &&
+  (NextImage as { default?: React.ComponentType<ImageProps> }).default
+    ? (NextImage as { default: React.ComponentType<ImageProps> }).default
+    : NextImage
+) as React.ComponentType<ImageProps>
+
+function ZiyaratPlaceCard({
+  place,
+  cityBadgeLabel,
+  isSelected,
+  onToggle,
+}: {
+  place: PlannerZiyaratPlaceItem
+  cityBadgeLabel: string
+  isSelected: boolean
+  onToggle: () => void
+}) {
+  const imageUrl = resolvePublicZiyaratImageUrl(place)
+
+  return (
+    <label
+      className={cn(
+        "group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border transition-colors select-none focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
+        isSelected
+          ? "border-primary bg-secondary/50 shadow-2xs ring-1 ring-primary"
+          : "border-border bg-background hover:border-gold-border hover:bg-secondary/30"
+      )}
+    >
+      <div>
+        <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-secondary">
+          <Image
+            src={imageUrl}
+            alt={place.name}
+            fill
+            sizes="(max-width: 640px) 100vw, 360px"
+            unoptimized={!imageUrl.startsWith("/")}
+            className="object-cover"
+          />
+        </div>
+
+        <div className="p-4 pb-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h4 className="text-sm leading-snug font-bold text-primary sm:text-base">
+                {place.name}
+              </h4>
+              <ArabicText className="mt-1 block text-base leading-normal text-gold-text">
+                {place.arabicName}
+              </ArabicText>
+            </div>
+
+            <Checkbox
+              checked={isSelected}
+              onCheckedChange={onToggle}
+              aria-label={`Include ${place.name}`}
+              className="mt-0.5 size-5"
+            />
+          </div>
+
+          <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+            {place.description}
+          </p>
+        </div>
+      </div>
+
+      <div className="mx-4 mt-3.5 mb-4 flex items-center justify-between border-t border-border pt-2.5 text-xs font-semibold">
+        <span
+          className={
+            isSelected
+              ? "inline-flex items-center gap-1 font-bold text-primary"
+              : "inline-flex items-center gap-1 text-gold-text"
+          }
+        >
+          {isSelected ? (
+            <>
+              <Check
+                className="size-3 stroke-[3] text-primary"
+                aria-hidden="true"
+              />
+              <span>Included in Tour</span>
+            </>
+          ) : (
+            <span>Select to Add</span>
+          )}
+        </span>
+        <span className="text-xs font-semibold text-gold-text">
+          {cityBadgeLabel}
+        </span>
+      </div>
+    </label>
+  )
+}
 
 const CATEGORY_LABELS: Record<string, string> = {
   sedan: "Sedan",
@@ -63,8 +164,7 @@ export function ZiyaratSelectionModule() {
     () =>
       ziyaratPlaces
         .filter(
-          (p) =>
-            p.city === "makkah" && (p.isActive === undefined || p.isActive)
+          (p) => p.city === "makkah" && (p.isActive === undefined || p.isActive)
         )
         .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
     [ziyaratPlaces]
@@ -96,8 +196,7 @@ export function ZiyaratSelectionModule() {
       vehicles
         .filter(
           (v) =>
-            v.category !== "train" &&
-            (v.isActive === undefined || v.isActive)
+            v.category !== "train" && (v.isActive === undefined || v.isActive)
         )
         .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
     [vehicles]
@@ -190,10 +289,10 @@ export function ZiyaratSelectionModule() {
                     key={opt.id}
                     value={opt.id}
                     className={cn(
-                      "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
+                      "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3.5 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
                       isSelected
                         ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
-                        : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
+                        : "border-border bg-background hover:border-gold-border hover:bg-secondary/50"
                     )}
                   >
                     <div className="mb-2 flex items-start justify-between gap-2">
@@ -210,7 +309,7 @@ export function ZiyaratSelectionModule() {
                           "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
                           isSelected
                             ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-card group-hover:border-gold-border"
+                            : "border-border bg-background group-hover:border-gold-border"
                         )}
                       >
                         {isSelected && (
@@ -243,8 +342,17 @@ export function ZiyaratSelectionModule() {
           leadVehicle.category !== "train" ? (
             <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-gold-border/50 bg-secondary p-3.5 sm:flex-row sm:items-center">
               <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-primary">
-                  <Car className="size-4 text-gold-text" aria-hidden="true" />
+                <div className="relative h-12 w-18 shrink-0 overflow-hidden rounded-lg border border-border bg-background">
+                  <Image
+                    src={resolvePublicVehicleImageUrl(leadVehicle)}
+                    alt={leadVehicle.name}
+                    fill
+                    sizes="72px"
+                    unoptimized={
+                      !resolvePublicVehicleImageUrl(leadVehicle).startsWith("/")
+                    }
+                    className="object-cover"
+                  />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -253,7 +361,7 @@ export function ZiyaratSelectionModule() {
                     </span>
                     <Badge
                       variant="outline"
-                      className="border-border bg-card px-2 py-0.5 text-xs font-bold text-gold-text tabular-nums"
+                      className="border-border bg-background px-2 py-0.5 text-xs font-bold text-gold-text tabular-nums"
                     >
                       {leadVehicle.seatCapacity} Seats,{" "}
                       {leadVehicle.luggageCapacity} Bags
@@ -274,10 +382,7 @@ export function ZiyaratSelectionModule() {
             <div className="mt-4 border-t border-border pt-4">
               <div className="mb-2.5">
                 <h4 className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                  <Car
-                    className="size-3.5 text-gold-text"
-                    aria-hidden="true"
-                  />
+                  <Car className="size-3.5 text-gold-text" aria-hidden="true" />
                   <span>Select Excursion Road Vehicle</span>
                 </h4>
                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -300,16 +405,17 @@ export function ZiyaratSelectionModule() {
                   const isSelected = v.id === fallbackVehicleId
                   const categoryLabel =
                     CATEGORY_LABELS[v.category] ?? v.category.toUpperCase()
+                  const vehicleImageUrl = resolvePublicVehicleImageUrl(v)
 
                   return (
                     <ToggleGroupItem
                       key={v.id}
                       value={v.id}
                       className={cn(
-                        "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3 text-left whitespace-normal transition-colors active:opacity-95 motion-reduce:transition-none",
+                        "group relative flex h-auto w-full flex-col items-stretch justify-between rounded-xl border p-3 text-left whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
                         isSelected
                           ? "border-primary bg-secondary shadow-2xs ring-1 ring-primary aria-pressed:bg-secondary"
-                          : "border-border bg-card hover:border-gold-border hover:bg-secondary/50"
+                          : "border-border bg-background hover:border-gold-border hover:bg-secondary/50"
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -320,7 +426,7 @@ export function ZiyaratSelectionModule() {
                             </span>
                             <Badge
                               variant="outline"
-                              className="border-border bg-card px-1.5 py-0 text-xs font-bold text-gold-text"
+                              className="border-border bg-secondary px-1.5 py-0 text-xs font-bold text-gold-text"
                             >
                               {categoryLabel}
                             </Badge>
@@ -331,7 +437,7 @@ export function ZiyaratSelectionModule() {
                             "flex size-4.5 shrink-0 items-center justify-center rounded-full border transition-colors motion-reduce:transition-none",
                             isSelected
                               ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-card group-hover:border-gold-border"
+                              : "border-border bg-background group-hover:border-gold-border"
                           )}
                         >
                           {isSelected && (
@@ -342,21 +448,33 @@ export function ZiyaratSelectionModule() {
                           )}
                         </span>
                       </div>
-                      <div className="mt-2 flex items-center gap-3 text-xs font-normal text-muted-foreground tabular-nums">
-                        <span className="inline-flex items-center gap-1">
-                          <Users
-                            className="size-3 text-gold-text"
-                            aria-hidden="true"
+                      <div className="mt-2.5 flex items-center gap-3">
+                        <div className="relative h-14 w-22 shrink-0 overflow-hidden rounded-lg bg-secondary">
+                          <Image
+                            src={vehicleImageUrl}
+                            alt={v.name}
+                            fill
+                            sizes="96px"
+                            unoptimized={!vehicleImageUrl.startsWith("/")}
+                            className="object-cover"
                           />
-                          <span>{v.seatCapacity} Seats</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Luggage
-                            className="size-3 text-gold-text"
-                            aria-hidden="true"
-                          />
-                          <span>{v.luggageCapacity} Bags</span>
-                        </span>
+                        </div>
+                        <div className="flex flex-col gap-1 text-xs font-normal text-muted-foreground tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <Users
+                              className="size-3 text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span>{v.seatCapacity} Seats</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Luggage
+                              className="size-3 text-gold-text"
+                              aria-hidden="true"
+                            />
+                            <span>{v.luggageCapacity} Bags</span>
+                          </span>
+                        </div>
                       </div>
                     </ToggleGroupItem>
                   )
@@ -415,70 +533,15 @@ export function ZiyaratSelectionModule() {
 
           <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {makkahPlaces.map((place) => {
-                const isSelected = selectedPlaceIds.includes(place.id)
-
-                return (
-                  <label
-                    key={place.id}
-                    className={cn(
-                      "group relative flex cursor-pointer flex-col justify-between rounded-xl border p-4 transition-colors select-none focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
-                      isSelected
-                        ? "border-primary bg-secondary/50 shadow-2xs ring-1 ring-primary"
-                        : "border-border bg-card hover:border-gold-border hover:bg-secondary/20"
-                    )}
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-sm leading-snug font-bold text-primary sm:text-base">
-                            {place.name}
-                          </h4>
-                          <ArabicText className="mt-1 block text-base leading-normal text-gold-text">
-                            {place.arabicName}
-                          </ArabicText>
-                        </div>
-
-                        <Checkbox
-                          checked={isSelected}
-                          onCheckedChange={() => toggleZiyaratPlace(place.id)}
-                          aria-label={`Include ${place.name}`}
-                          className="mt-0.5 size-5"
-                        />
-                      </div>
-
-                      <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-                        {place.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-3.5 flex items-center justify-between border-t border-border pt-2.5 text-xs font-semibold">
-                      <span
-                        className={
-                          isSelected
-                            ? "inline-flex items-center gap-1 font-bold text-primary"
-                            : "inline-flex items-center gap-1 text-gold-text"
-                        }
-                      >
-                        {isSelected ? (
-                          <>
-                            <Check
-                              className="size-3 stroke-[3] text-primary"
-                              aria-hidden="true"
-                            />
-                            <span>Included in Tour</span>
-                          </>
-                        ) : (
-                          <span>Select to Add</span>
-                        )}
-                      </span>
-                      <span className="text-xs font-semibold text-gold-text">
-                        Makkah Sanctuary
-                      </span>
-                    </div>
-                  </label>
-                )
-              })}
+              {makkahPlaces.map((place) => (
+                <ZiyaratPlaceCard
+                  key={place.id}
+                  place={place}
+                  cityBadgeLabel="Makkah Sanctuary"
+                  isSelected={selectedPlaceIds.includes(place.id)}
+                  onToggle={() => toggleZiyaratPlace(place.id)}
+                />
+              ))}
             </div>
           </CardContent>
         </Card>
@@ -532,70 +595,15 @@ export function ZiyaratSelectionModule() {
 
           <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {madinahPlaces.map((place) => {
-                const isSelected = selectedPlaceIds.includes(place.id)
-
-                return (
-                  <label
-                    key={place.id}
-                    className={cn(
-                      "group relative flex cursor-pointer flex-col justify-between rounded-xl border p-4 transition-colors select-none focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none",
-                      isSelected
-                        ? "border-primary bg-secondary/50 shadow-2xs ring-1 ring-primary"
-                        : "border-border bg-card hover:border-gold-border hover:bg-secondary/20"
-                    )}
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-sm leading-snug font-bold text-primary sm:text-base">
-                            {place.name}
-                          </h4>
-                          <ArabicText className="mt-1 block text-base leading-normal text-gold-text">
-                            {place.arabicName}
-                          </ArabicText>
-                        </div>
-
-                        <Checkbox
-                          checked={isSelected}
-                          onCheckedChange={() => toggleZiyaratPlace(place.id)}
-                          aria-label={`Include ${place.name}`}
-                          className="mt-0.5 size-5"
-                        />
-                      </div>
-
-                      <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-                        {place.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-3.5 flex items-center justify-between border-t border-border pt-2.5 text-xs font-semibold">
-                      <span
-                        className={
-                          isSelected
-                            ? "inline-flex items-center gap-1 font-bold text-primary"
-                            : "inline-flex items-center gap-1 text-gold-text"
-                        }
-                      >
-                        {isSelected ? (
-                          <>
-                            <Check
-                              className="size-3 stroke-[3] text-primary"
-                              aria-hidden="true"
-                            />
-                            <span>Included in Tour</span>
-                          </>
-                        ) : (
-                          <span>Select to Add</span>
-                        )}
-                      </span>
-                      <span className="text-xs font-semibold text-gold-text">
-                        Madinah Sanctuary
-                      </span>
-                    </div>
-                  </label>
-                )
-              })}
+              {madinahPlaces.map((place) => (
+                <ZiyaratPlaceCard
+                  key={place.id}
+                  place={place}
+                  cityBadgeLabel="Madinah Sanctuary"
+                  isSelected={selectedPlaceIds.includes(place.id)}
+                  onToggle={() => toggleZiyaratPlace(place.id)}
+                />
+              ))}
             </div>
           </CardContent>
         </Card>

@@ -1407,13 +1407,10 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
   // ---------------------------------------------------------------------------
   // 2. E-044 Gateway & Facet Edge ISR + Client URL Hydration Wiring (Spec 0052)
   // ---------------------------------------------------------------------------
-  it("AC-3 (E-044 / Spec 0052): preserves Edge ISR without server searchParams on /umrah-packages, /from-[city], and /[slug]/[facet] while locking gateway & facet filters", async () => {
+  it("AC-3 (E-044 / Spec 0052): preserves Edge ISR without server searchParams on /umrah-packages, /[slug], and /[slug]/[facet] while locking gateway & facet filters", async () => {
     // covers: AC-3
     const slugPageSource = readWebFile("app/(public)/umrah-packages/[slug]/page.tsx")
     const hubPageSource = readWebFile("app/(public)/umrah-packages/page.tsx")
-    const fromCityPageSource = readWebFile(
-      "app/(public)/umrah-packages/from-[city]/page.tsx"
-    )
     const facetPageSource = readWebFile(
       "app/(public)/umrah-packages/[slug]/[facet]/page.tsx"
     )
@@ -1424,8 +1421,6 @@ describe("Spec 0048 Phase 3 Storefront UX, Hotel Maps/Galleries, Cross-Vendor De
     expect(slugPageSource).toContain("export const revalidate = 3600")
     expect(hubPageSource).not.toContain("searchParams")
     expect(hubPageSource).toContain("export const revalidate = 1800")
-    expect(fromCityPageSource).not.toContain("searchParams")
-    expect(fromCityPageSource).toContain("export const revalidate = 3600")
     expect(facetPageSource).not.toContain("searchParams")
     expect(facetPageSource).toContain("export const revalidate = 3600")
     expect(flightBoardSource).toContain("<Suspense")

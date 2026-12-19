@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowRight, Compass, MoonStar } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
+import { UmrahCategoryHeader } from "@/components/public/umrah/umrah-category-shell"
 import { UmrahFlightBoard } from "@/components/public/umrah/umrah-flight-board"
 import { RelatedGuidesStrip } from "@/components/seo/related-guides-strip"
 import {
@@ -45,23 +46,35 @@ export default async function UmrahPackagesHubPage() {
   const rollingMonths = getRollingMonthFacets(new Date(), 4)
   const featuredFacetCities = ["lahore", "karachi", "islamabad"] as const
 
+  const positiveHubFares = board.flights
+    .map((flight) => flight.lowestMatchingPkr)
+    .filter(
+      (price): price is number =>
+        typeof price === "number" && Number.isFinite(price) && price > 0
+    )
+  const lowestHubPkr =
+    positiveHubFares.length > 0 ? Math.min(...positiveHubFares) : null
+
   return (
     <div className="min-h-screen bg-background">
       <JsonLd data={buildUmrahHubJsonLd(packages)} />
       <JsonLd data={breadcrumbJsonLd} />
 
-      {/* Main Interactive Flight-Matrix Board (Results-First Above the Fold) */}
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:gap-8 sm:px-6 sm:py-7 lg:px-8">
-        <header className="flex flex-col gap-1 border-b border-border pb-4">
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
-            Umrah Packages from Pakistan
-          </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            Compare verified Umrah flight and hotel packages in transparent PKR
-            rates.
-          </p>
-        </header>
+      <UmrahCategoryHeader
+        activeRoute="all"
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Umrah Packages", href: "/umrah-packages" },
+        ]}
+        title="Umrah Packages"
+        description="Compare confirmed group flights and verified Makkah & Madinah hotel options in transparent PKR rates."
+        totalDeparturesCount={board.totalFlights}
+        lowestFarePkr={lowestHubPkr}
+        customBuilderHref="/custom-umrah?preset=complete_umrah"
+      />
 
+      {/* Main Interactive Flight-Matrix Board & SEO Directory on Warm Canvas */}
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 pt-3.5 pb-8 sm:px-6 sm:pt-4 sm:pb-10 lg:px-8">
         <UmrahFlightBoard
           initialBoard={board}
           initialFilters={filters}
@@ -69,21 +82,20 @@ export default async function UmrahPackagesHubPage() {
           basePath="/umrah-packages"
         />
 
-        {/* Compact Bottom SEO Gateway Directory & Cross-Hub Links */}
         <HaramainSectionReveal>
           <section
             aria-labelledby="gateway-directory-heading"
-            className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6 shadow-2xs sm:p-8"
+            className="flex flex-col gap-8 border-t border-border pt-8"
           >
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-              <div className="flex flex-col gap-1">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div className="flex max-w-3xl flex-col gap-1.5">
                 <h2
                   id="gateway-directory-heading"
-                  className="text-2xl font-bold tracking-[-0.02em] text-foreground"
+                  className="font-heading text-2xl font-bold tracking-[-0.02em] text-foreground"
                 >
                   Umrah Departures Across Pakistan &amp; Haramain Services
                 </h2>
-                <p className="text-xs text-muted-foreground sm:text-sm">
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
                   Explore dedicated departure schedules for all 8 Pakistani
                   airports, verified hotel guides, and custom pilgrimage plans.
                 </p>
@@ -91,9 +103,12 @@ export default async function UmrahPackagesHubPage() {
               <Link
                 href="/custom-umrah?preset=complete_umrah"
                 rel="nofollow"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 self-start rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none sm:self-auto"
               >
-                <Compass className="size-3.5" aria-hidden="true" />
+                <Compass
+                  className="size-3.5 text-gold-text"
+                  aria-hidden="true"
+                />
                 <span>Launch Flexible Journey Builder</span>
               </Link>
             </div>
@@ -105,7 +120,7 @@ export default async function UmrahPackagesHubPage() {
                   <Link
                     key={city.slug}
                     href={`/umrah-packages/${city.routeSegment}`}
-                    className="group flex min-h-20 flex-col justify-between gap-2 rounded-xl border border-border bg-background p-4 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                    className="group flex min-h-20 flex-col justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-primary group-hover:underline">
@@ -127,12 +142,12 @@ export default async function UmrahPackagesHubPage() {
               })}
             </div>
 
-            <div className="flex flex-col gap-4 border-t border-border pt-5">
+            <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 sm:p-8">
               <div className="flex flex-col gap-1">
                 <h3 className="text-base font-bold tracking-[-0.02em] text-foreground">
                   Browse Umrah by Duration, Departure Month &amp; Hotel Tier
                 </h3>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
                   Jump straight into filtered flight durations, upcoming PKT
                   monthly batches, and Economy to 5-Star courtyard stays across
                   top Pakistani gateways.
@@ -141,7 +156,7 @@ export default async function UmrahPackagesHubPage() {
 
               <nav
                 aria-label="Umrah packages by duration, departure month, hotel tier, and Haramain guides"
-                className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+                className="grid grid-cols-1 gap-6 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-3"
               >
                 <div className="flex flex-col gap-2">
                   <h4 className="text-xs font-bold text-foreground">
@@ -276,7 +291,7 @@ export default async function UmrahPackagesHubPage() {
               </nav>
             </div>
 
-            <div className="flex flex-col justify-between gap-4 rounded-xl border border-gold-border bg-secondary/70 p-4 sm:flex-row sm:items-center sm:p-5">
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-gold-border bg-card p-5 sm:flex-row sm:items-center sm:p-6">
               <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="inline-flex items-center gap-2 text-base font-bold text-primary">
                   <MoonStar
@@ -305,7 +320,8 @@ export default async function UmrahPackagesHubPage() {
           </section>
         </HaramainSectionReveal>
       </div>
-      <RelatedGuidesStrip spokeKey="packages" />
+
+      <RelatedGuidesStrip spokeKey="packages" className="bg-background" />
     </div>
   )
 }

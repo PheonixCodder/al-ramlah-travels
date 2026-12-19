@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useMemo, useState } from "react"
+import NextImage, { type ImageProps } from "next/image"
 import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
@@ -10,41 +11,36 @@ import { Controller, useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 import {
   AlertCircle,
-  ArrowRight,
+  ArrowDown,
   Check,
   CheckCircle2,
-  Clock,
   ExternalLink,
-  FileText,
-  Globe,
-  Info,
   MessageCircle,
   Minus,
   Phone,
   Plus,
   Search,
-  ShieldCheck,
-  Sparkles,
   Tent,
-  UserCheck,
 } from "lucide-react"
 import { submitHajjInquiryApplication } from "@/app/actions/applications"
 import { HARAMAIN_EASE, MotionPillIndicator } from "@/components/motion"
 import { trackPublicEvent } from "@/lib/observability/analytics-events"
 import { useSafeQueryClient } from "@/components/providers/query-provider"
-import { ArabicText } from "@/components/public/arabic-text"
 import {
   formatPkr,
   normalizePublicPhone,
   toWaMeUrl,
 } from "@/components/public/public-utils"
 import {
+  KaabaIcon,
+  MadinahDomeIcon,
+} from "@/components/public/umrah/haramain-sanctuary-icons"
+import {
   HAJJ_2027_REGULATORY_DISCLAIMER,
   HAJJ_READINESS_DOCUMENTS,
 } from "@/components/seo/guides-hajj-data"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { ButtonGroup } from "@/components/ui/button-group"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -76,6 +72,41 @@ import { cn } from "@/lib/utils"
 import { coerceMaktabCode } from "@/components/seo/guides-hajj-data"
 
 export { coerceMaktabCode }
+
+const Image = (
+  typeof NextImage === "object" &&
+  NextImage !== null &&
+  "default" in NextImage &&
+  (NextImage as { default?: React.ComponentType<ImageProps> }).default
+    ? (NextImage as { default: React.ComponentType<ImageProps> }).default
+    : NextImage
+) as React.ComponentType<ImageProps>
+
+const MAKTAB_CARD_VISUALS: Record<
+  HajjMaktabCode,
+  { src: string; alt: string; zoneNote: string }
+> = {
+  "A+": {
+    src: "/brand/makkah-haram.webp",
+    alt: "Masjid al-Haram courtyard tower and Maktab A+ VIP zone in Makkah",
+    zoneNote: "Haram Courtyard Tower & VIP Jamarat",
+  },
+  A: {
+    src: "/hajj/jamarat-mashair.webp",
+    alt: "Jamarat Bridge pedestrian ramps and Mashair corridor in Mina",
+    zoneNote: "Jamarat Pedestrian Corridor & Metro",
+  },
+  B: {
+    src: "/hajj/mina-tent-city.webp",
+    alt: "Air-conditioned white fireproof tents across the Mina valley in Makkah",
+    zoneNote: "Air-Conditioned Mina Camp Valley",
+  },
+  C: {
+    src: "/ziyarat/mashair-arafat.webp",
+    alt: "Jabal ar-Rahmah and Mashair Arafat plains during Hajj",
+    zoneNote: "Mashair Plains & Dedicated Shuttle",
+  },
+}
 
 export interface PublicHajjPackageItem {
   id: string
@@ -509,13 +540,12 @@ const SUGGESTED_CITIES_BY_COUNTRY: Record<string, string[]> = {
 }
 
 const CORE_INCLUSIONS = [
-  "Private air-conditioned coach transfers across Manasik days",
-  "Return airfare from Pakistani or international gateways",
+  "Air-conditioned transport across Manasik days",
+  "Return flights from Pakistan or international hubs",
   "Verified stays in Madinah, Makkah, and Azizia",
-  "Mina and Arafat camps in your chosen Maktab category",
-  "Buffet catering as structured for the selected tier",
-  "Resident scholar guidance and group leadership",
-  "24/7 Jeddah and Madinah airport meet and ground assistance",
+  "Mina and Arafat camps in your chosen Maktab tier",
+  "Daily buffet meals as per selected package",
+  "Resident scholar guidance and 24/7 ground support",
 ] as const
 
 type GuideTabKey = "inclusions" | "documents" | "process"
@@ -524,9 +554,9 @@ const READINESS_TABS: ReadonlyArray<{
   key: GuideTabKey
   label: string
 }> = [
-  { key: "inclusions", label: "Inclusions" },
-  { key: "documents", label: "6 Documents" },
-  { key: "process", label: "3-Step Process" },
+  { key: "inclusions", label: "Included" },
+  { key: "documents", label: "Documents" },
+  { key: "process", label: "How It Works" },
 ]
 
 function sanitizeMaktabDisplayText(text: string): string {
@@ -534,6 +564,15 @@ function sanitizeMaktabDisplayText(text: string): string {
     .replace(/\s*[·•]\s*/g, " ")
     .replace(/\s+/g, " ")
     .trim()
+}
+
+function formatCompactNumericPkr(amount: number): string {
+  if (!Number.isFinite(amount)) {
+    return "0"
+  }
+  return Math.round(amount)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ",")
 }
 
 function mapDbHajjPackagesToDefinitions(
@@ -969,46 +1008,20 @@ export function HajjInquirySection({
   return (
     <section
       id="hajj-inquiry"
-      className="scroll-mt-16 bg-background py-6 text-foreground sm:py-8"
+      className="scroll-mt-16 bg-background py-8 text-foreground sm:py-10"
     >
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:px-8">
-        {/* ======================================================== */}
-        {/* COMPACT REGULATORY STRIP & MAKTAB FILTER BAR             */}
-        {/* ======================================================== */}
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-bold tracking-[-0.015em] text-primary sm:text-xl">
-                Indicative Hajj 2027 Maktab Explorer
-              </h2>
-              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                Compare non-binding per-person PKR tiers across Madinah, Makkah,
-                and Azizia stays for Pakistani and diaspora households.
-              </p>
-            </div>
+      <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:px-8">
+        {/* Clean Single-Row Header & Maktab Tier Filter */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <h2 className="font-heading text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl">
+            Choose a Maktab Category
+          </h2>
 
-            <div className="inline-flex items-center self-start rounded-xl border border-gold-border bg-accent/35 px-3.5 py-1.5 sm:self-auto">
-              <ArabicText className="text-base font-bold text-primary sm:text-lg">
-                حَجٌّ مَبْرُورٌ وَسَعْيٌ مَشْكُورٌ
-              </ArabicText>
-            </div>
-          </div>
-
-          {/* Dignified Light Regulatory Disclaimer (`OD-09e`) */}
-          <div className="flex items-start gap-3 rounded-2xl border border-gold-border bg-accent/35 px-4 py-3.5 text-xs text-foreground">
-            <Info
-              className="mt-0.5 size-4 shrink-0 text-gold-text"
-              aria-hidden="true"
-            />
-            <p className="leading-relaxed">{HAJJ_2027_REGULATORY_DISCLAIMER}</p>
-          </div>
-
-          {/* Clean Light Maktab Filter Pills */}
-          {catalogPackages.length > 0 && (
+          {catalogPackages.length > 0 ? (
             <div
               role="group"
               aria-label="Filter Hajj 2027 packages by Maktab tier"
-              className="inline-flex flex-wrap items-center gap-1.5 self-start rounded-xl border border-border bg-secondary p-1"
+              className="inline-flex shrink-0 flex-wrap items-center gap-1 self-start rounded-xl border border-border bg-secondary/50 p-1 sm:flex-nowrap lg:self-auto"
             >
               {maktabTabs.map((tab) => {
                 const isActive = selectedMaktab === tab.key
@@ -1019,7 +1032,7 @@ export function HajjInquirySection({
                     onClick={() => setSelectedMaktab(tab.key)}
                     aria-pressed={isActive}
                     className={cn(
-                      "relative inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+                      "relative inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
                       isActive
                         ? "text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
                         : "text-muted-foreground hover:bg-background hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -1045,18 +1058,16 @@ export function HajjInquirySection({
                 )
               })}
             </div>
-          )}
+          ) : null}
         </div>
 
-        {/* ======================================================== */}
-        {/* UNIFIED 4-COLUMN LIGHT MAKTAB PACKAGE CARDS (`AC-7`)     */}
-        {/* ======================================================== */}
+        {/* 4 Clean Light Alabaster Maktab Cards */}
         {catalogPackages.length === 0 ? (
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-gold-border bg-card p-6 text-center shadow-xs">
-            <h3 className="text-xl font-bold tracking-[-0.02em] text-primary">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-border bg-card p-6 text-center sm:p-8">
+            <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
               Hajj 2027 Tier Allotments Currently Updating
             </h3>
-            <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               Individual Hajj 2027 Maktab tier cards are currently paused
               pending official Government of Pakistan Ministry of Religious
               Affairs (MoRA) and Saudi Nusuk tariff notifications. You may
@@ -1065,109 +1076,140 @@ export function HajjInquirySection({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {filteredPackages.map((pkg) => {
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {filteredPackages.map((pkg, idx) => {
               const isSelected = selectedPackageId === pkg.id
+              const visual = MAKTAB_CARD_VISUALS[pkg.maktab]
+              const candidateRates = [
+                pkg.pricing.quad,
+                pkg.pricing.triple,
+                pkg.pricing.double,
+                ...(pkg.sharing && pkg.sharing > 0 ? [pkg.sharing] : []),
+              ].filter((val) => Number.isFinite(val) && val > 0)
+              const lowestRate =
+                candidateRates.length > 0
+                  ? Math.min(...candidateRates)
+                  : pkg.pricing.quad
+
+              const makkahHotel = pkg.hotels.find((h) => h.city === "Makkah")
+              const madinahHotel = pkg.hotels.find((h) => h.city === "Madinah")
+              const aziziaHotel = pkg.hotels.find((h) => h.city === "Azizia")
+
+              const makkahStayLabel =
+                makkahHotel?.name ??
+                "Shifting stay via Azizia Executive Residence"
+              const madinahStayLabel =
+                madinahHotel?.name ?? "Central Markazia Madinah"
+              const minaAziziaLabel = aziziaHotel?.name ?? pkg.camps
 
               return (
                 <div
                   key={pkg.id}
                   className={cn(
-                    "flex flex-col justify-between rounded-2xl border bg-card p-4 shadow-xs transition-colors motion-reduce:transition-none",
+                    "flex flex-col justify-between overflow-hidden rounded-2xl bg-card transition-colors motion-reduce:transition-none",
                     isSelected
-                      ? "border-primary ring-2 ring-primary/15"
-                      : "border-border hover:border-gold-border"
+                      ? "border-2 border-primary"
+                      : "border border-border hover:border-primary/40"
                   )}
                 >
-                  <div className="flex flex-col gap-3">
-                    {/* Tier & Duration Header */}
-                    <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">
-                          <Tent
-                            className="size-3.5 text-gold"
-                            aria-hidden="true"
-                          />
-                          <span>Maktab {pkg.maktab}</span>
-                        </span>
-                        {pkg.popular && (
-                          <span className="rounded-md border border-gold-border bg-accent/50 px-2 py-0.5 text-xs font-semibold text-gold-text">
-                            Featured
-                          </span>
+                  <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border bg-secondary">
+                    <Image
+                      src={visual.src}
+                      alt={visual.alt}
+                      fill
+                      sizes="(min-width: 1280px) 24vw, (min-width: 768px) 46vw, 94vw"
+                      preload={idx < 2}
+                      className="object-cover"
+                    />
+                    <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold shadow-xs",
+                          isSelected
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-background/95 text-primary"
                         )}
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-secondary px-2 py-1 text-xs font-semibold text-primary">
-                        <Clock
-                          className="size-3 shrink-0 text-gold-text"
+                      >
+                        <Tent
+                          className={cn(
+                            "size-3.5 shrink-0",
+                            isSelected ? "text-gold" : "text-gold-text"
+                          )}
                           aria-hidden="true"
                         />
-                        <span>
-                          <span className="font-mono tabular-nums">
-                            {pkg.daysCount}
-                          </span>{" "}
-                          Days
-                        </span>
+                        <span>Maktab {pkg.maktab}</span>
+                      </span>
+
+                      <span className="rounded-full bg-background/95 px-2.5 py-0.5 font-mono text-xs font-medium text-primary tabular-nums shadow-xs">
+                        {pkg.duration}
                       </span>
                     </div>
+                  </div>
 
-                    {/* Title & Camp Category */}
-                    <div className="flex flex-col gap-1">
-                      <h3 className="line-clamp-2 text-base leading-snug font-bold tracking-[-0.01em] text-primary">
-                        {pkg.title}
-                      </h3>
-                      <p className="text-xs text-muted-foreground">
-                        Mina and Arafat Maktab {pkg.maktab} category
-                      </p>
-                    </div>
-
-                    {/* Hotel Stay Summary */}
-                    <div className="flex flex-col gap-1.5 border-t border-border pt-2.5 text-xs">
-                      {pkg.hotels.map((hotel, hIdx) => (
-                        <div
-                          key={hIdx}
-                          className="flex min-w-0 items-baseline gap-1.5"
-                        >
-                          <span className="shrink-0 font-semibold text-primary">
-                            {hotel.city}:
+                  <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                    <div className="flex flex-col gap-3.5">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-xs font-semibold text-gold-text">
+                          {visual.zoneNote}
+                        </span>
+                        <h3 className="text-base leading-snug font-bold text-primary">
+                          {pkg.title}
+                        </h3>
+                        <div className="flex flex-col">
+                          <span className="font-mono text-xl font-bold tracking-tight text-primary tabular-nums">
+                            From {formatPkr(lowestRate)}
                           </span>
-                          <span
-                            className="line-clamp-2 text-muted-foreground"
-                            title={hotel.name}
-                          >
-                            {hotel.name}
+                          <span className="text-xs text-muted-foreground">
+                            per person, indicative
                           </span>
                         </div>
-                      ))}
-                    </div>
-
-                    {/* Indicative Per-Person PKR Grid */}
-                    <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-secondary/65 p-2.5">
-                      <div className="flex flex-wrap items-baseline justify-between gap-1 text-xs">
-                        <span className="font-semibold text-foreground">
-                          Indicative per person
-                        </span>
-                        {pkg.sharing &&
-                        pkg.sharing > 0 &&
-                        pkg.sharing < pkg.pricing.quad ? (
-                          <span className="text-muted-foreground">
-                            Sharing{" "}
-                            <span className="font-mono font-semibold text-primary tabular-nums">
-                              {formatPkr(pkg.sharing)}
-                            </span>
-                          </span>
-                        ) : null}
                       </div>
 
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-col gap-2 border-t border-border pt-3 text-xs leading-snug text-muted-foreground sm:text-sm">
+                        <div className="flex items-start gap-2">
+                          <KaabaIcon className="mt-0.5 size-4 shrink-0 text-gold-text" />
+                          <span
+                            className="line-clamp-2"
+                            title={makkahStayLabel}
+                          >
+                            {makkahStayLabel}
+                          </span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <MadinahDomeIcon className="mt-0.5 size-4 shrink-0 text-gold-text" />
+                          <span
+                            className="line-clamp-2"
+                            title={madinahStayLabel}
+                          >
+                            {madinahStayLabel}
+                          </span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <Tent
+                            className="mt-0.5 size-4 shrink-0 text-gold-text"
+                            aria-hidden="true"
+                          />
+                          <span
+                            className="line-clamp-2"
+                            title={minaAziziaLabel}
+                          >
+                            {minaAziziaLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary/50 p-2 text-center">
                         {(["quad", "triple", "double"] as const).map(
                           (tierKey) => {
                             const rateVal = pkg.pricing[tierKey]
-                            const shortLabel =
+                            const shortName =
                               tierKey === "quad"
-                                ? "Quad (4-Bed)"
+                                ? "Quad"
                                 : tierKey === "triple"
-                                  ? "Triple (3-Bed)"
-                                  : "Double (2-Bed)"
+                                  ? "Triple"
+                                  : "Double"
                             const activeCell =
                               isSelected && selectedRoomType === tierKey
                             return (
@@ -1178,52 +1220,53 @@ export function HajjInquirySection({
                                   handleSelectPackage(pkg, tierKey)
                                 }
                                 aria-pressed={activeCell}
+                                aria-label={`Select ${pkg.title} ${shortName} (${formatPkr(rateVal)})`}
                                 className={cn(
-                                  "flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+                                  "cursor-pointer rounded-lg border px-1 py-1.5 text-center transition-colors active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
                                   activeCell
-                                    ? "border-primary bg-background font-semibold text-primary shadow-2xs"
-                                    : "border-transparent bg-background/70 text-foreground hover:border-gold-border hover:bg-background"
+                                    ? "border-primary bg-background text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    : "border-transparent bg-background/75 text-foreground hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                 )}
                               >
-                                <span>{shortLabel}</span>
-                                <span className="font-mono font-bold text-primary tabular-nums">
-                                  {formatPkr(rateVal)}
+                                <span className="block text-xs font-medium text-muted-foreground">
+                                  {shortName}
+                                </span>
+                                <span className="mt-0.5 block font-mono text-xs font-bold text-primary tabular-nums">
+                                  {formatCompactNumericPkr(rateVal)}
                                 </span>
                               </button>
                             )
                           }
                         )}
                       </div>
-                    </div>
-                  </div>
 
-                  {/* Select for Pre-Registration CTA */}
-                  <div className="mt-3 border-t border-border pt-3">
-                    <Button
-                      type="button"
-                      onClick={() => handleSelectPackage(pkg, selectedRoomType)}
-                      className={cn(
-                        "min-h-10 w-full justify-center text-xs font-bold active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
-                        isSelected
-                          ? "bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-                          : "border border-border bg-secondary text-primary hover:border-primary hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      )}
-                    >
-                      {isSelected ? (
-                        <>
-                          <Check data-icon="inline-start" aria-hidden="true" />
-                          <span>Selected for Pre-Registration</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Select for Pre-Registration</span>
-                          <ArrowRight
-                            data-icon="inline-end"
-                            aria-hidden="true"
-                          />
-                        </>
-                      )}
-                    </Button>
+                      <Button
+                        type="button"
+                        variant={isSelected ? "default" : "outline"}
+                        onClick={() =>
+                          handleSelectPackage(pkg, selectedRoomType)
+                        }
+                        className={cn(
+                          "min-h-10 w-full cursor-pointer justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
+                          isSelected
+                            ? "bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                            : "border-border bg-background text-primary hover:border-primary hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        )}
+                      >
+                        {isSelected ? (
+                          <>
+                            <Check
+                              data-icon="inline-start"
+                              className="size-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>Selected</span>
+                          </>
+                        ) : (
+                          <span>Select Maktab</span>
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               )
@@ -1231,281 +1274,231 @@ export function HajjInquirySection({
           </div>
         )}
 
-        {/* ======================================================== */}
-        {/* LOWER 2-COLUMN WORKBENCH: READINESS + CONSULTATION FORM  */}
-        {/* ======================================================== */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Left Column (5 cols): Selected Package Summary + Readiness Tabs */}
-          <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6 lg:col-span-5">
-            {activePackage ? (
-              <div className="flex flex-col gap-2 rounded-xl border border-border bg-secondary/60 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">
-                    Maktab {activePackage.maktab}
-                  </span>
-                  <span className="text-xs font-semibold text-gold-text">
-                    Non-binding estimate
-                  </span>
+        {/* Light Two-Column Priority Registration Card */}
+        <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-12">
+          {/* Left Panel (5 cols): Calm Warm Summary & Readiness Tabs */}
+          <div className="flex flex-col justify-between gap-6 border-b border-border bg-secondary/35 p-6 sm:p-8 lg:col-span-5 lg:border-r lg:border-b-0">
+            <div className="flex flex-col gap-5">
+              {activePackage ? (
+                <div className="flex flex-col gap-2 border-b border-border pb-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+                      Maktab {activePackage.maktab}
+                    </span>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Indicative estimate
+                    </span>
+                  </div>
+                  <h3 className="text-lg leading-snug font-bold text-primary">
+                    {activePackage.title}
+                  </h3>
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                      {formatPkr(activePackage.pricing[selectedRoomType])}
+                    </span>
+                    <span className="text-xs text-muted-foreground capitalize">
+                      per person ({selectedRoomType}, {activePackage.duration})
+                    </span>
+                  </div>
                 </div>
-                <p className="text-sm leading-snug font-bold text-primary">
-                  {activePackage.title}
-                </p>
-                <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                  <span>
-                    Selected room ({selectedRoomType}, {activePackage.duration})
+              ) : (
+                <div className="flex flex-col gap-1.5 border-b border-border pb-4">
+                  <span className="w-fit rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+                    1448 AH Priority Queue
                   </span>
-                  <span className="font-mono text-sm font-bold text-primary tabular-nums">
-                    {formatPkr(activePackage.pricing[selectedRoomType])}
-                  </span>
+                  <h3 className="text-lg leading-snug font-bold text-primary">
+                    Hajj 2027 Priority Consultation
+                  </h3>
                 </div>
-              </div>
-            ) : null}
+              )}
 
-            <Tabs
-              value={activeGuideTab}
-              onValueChange={(nextTab) => {
-                if (
-                  nextTab === "inclusions" ||
-                  nextTab === "documents" ||
-                  nextTab === "process"
-                ) {
-                  setActiveGuideTab(nextTab)
-                }
-              }}
-              className="gap-4"
-            >
-              <TabsList
-                aria-label="Hajj 2027 readiness information tabs"
-                render={({ role, "aria-label": ariaLabel, ...restProps }) => (
-                  <div
-                    role={role ?? "tablist"}
-                    aria-label={
-                      ariaLabel ?? "Hajj 2027 readiness information tabs"
-                    }
-                    {...restProps}
-                  />
-                )}
-                className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-border bg-secondary p-1 group-data-horizontal/tabs:h-auto"
+              <Tabs
+                value={activeGuideTab}
+                onValueChange={(nextTab) => {
+                  if (
+                    nextTab === "inclusions" ||
+                    nextTab === "documents" ||
+                    nextTab === "process"
+                  ) {
+                    setActiveGuideTab(nextTab)
+                  }
+                }}
+                className="gap-4"
               >
-                {READINESS_TABS.map((tab) => {
-                  const isActive = activeGuideTab === tab.key
-                  return (
-                    <TabsTrigger
-                      key={tab.key}
-                      value={tab.key}
-                      id={`hajj-guide-tab-${tab.key}`}
-                      className={cn(
-                        "relative h-full min-h-10 rounded-lg border-0 bg-transparent px-1.5 py-2 text-center text-xs leading-tight font-semibold whitespace-normal transition-colors focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none sm:px-3 data-active:bg-transparent data-active:shadow-none",
-                        isActive
-                          ? "text-primary-foreground focus-visible:outline-gold data-active:font-bold data-active:text-primary-foreground"
-                          : "text-muted-foreground hover:text-primary focus-visible:outline-primary"
-                      )}
-                    >
-                      {isActive && (
-                        <MotionPillIndicator
-                          layoutId="home-hajj-readiness-tab"
-                          className="absolute inset-0 rounded-lg bg-primary"
-                        />
-                      )}
-                      <span className="relative z-10 block whitespace-normal">
-                        {tab.label}
-                      </span>
-                    </TabsTrigger>
-                  )
-                })}
-              </TabsList>
-
-              <AnimatePresence mode="wait" initial={false}>
-                {activeGuideTab === "inclusions" && (
-                  <TabsContent value="inclusions">
-                    <motion.div
-                      key="inclusions"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
-                      className="flex flex-col gap-4"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Sparkles
-                          className="size-4 shrink-0 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <h3 className="text-base font-bold tracking-[-0.015em] text-primary sm:text-lg">
-                          Target Inclusions &amp; Optional Add-Ons
-                        </h3>
-                      </div>
-
-                      <ul className="flex flex-col gap-2 text-xs text-foreground">
-                        {CORE_INCLUSIONS.map((item) => (
-                          <li key={item} className="flex items-start gap-2">
-                            <Check
-                              className="mt-0.5 size-3.5 shrink-0 text-primary"
-                              aria-hidden="true"
-                            />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-
-                      <div className="flex flex-col gap-2 border-t border-border pt-3.5">
-                        <span className="text-xs font-semibold text-gold-text">
-                          Optional Add-Ons (Estimated)
+                <TabsList
+                  aria-label="Hajj 2027 readiness information tabs"
+                  render={({ role, "aria-label": ariaLabel, ...restProps }) => (
+                    <div
+                      role={role ?? "tablist"}
+                      aria-label={
+                        ariaLabel ?? "Hajj 2027 readiness information tabs"
+                      }
+                      {...restProps}
+                    />
+                  )}
+                  className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-border bg-background p-1 group-data-horizontal/tabs:h-auto"
+                >
+                  {READINESS_TABS.map((tab) => {
+                    const isActive = activeGuideTab === tab.key
+                    return (
+                      <TabsTrigger
+                        key={tab.key}
+                        value={tab.key}
+                        id={`hajj-guide-tab-${tab.key}`}
+                        className={cn(
+                          "relative h-full min-h-9 rounded-lg border-0 bg-transparent px-2 py-1.5 text-center text-xs leading-tight font-semibold whitespace-normal transition-colors focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none sm:px-3 data-active:bg-transparent data-active:shadow-none",
+                          isActive
+                            ? "text-primary-foreground focus-visible:outline-gold data-active:font-bold data-active:text-primary-foreground"
+                            : "text-muted-foreground hover:text-primary focus-visible:outline-primary"
+                        )}
+                      >
+                        {isActive && (
+                          <MotionPillIndicator
+                            layoutId="home-hajj-readiness-tab"
+                            className="absolute inset-0 rounded-lg bg-primary"
+                          />
+                        )}
+                        <span className="relative z-10 block whitespace-normal">
+                          {tab.label}
                         </span>
-                        <div className="flex items-center justify-between border-b border-border pb-2 text-xs">
-                          <span className="text-muted-foreground">
-                            Qurbani / Adahi Sacrifice
-                          </span>
-                          <span className="font-mono font-bold text-primary tabular-nums">
-                            {`~${formatPkr(55000)}`}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-muted-foreground">
-                            Haramain High-Speed Train Ticket
-                          </span>
-                          <span className="font-mono font-bold text-primary tabular-nums">
-                            {`~${formatPkr(61000)}`}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Subject to official Saudi Ministry of Hajj &amp; SAR
-                          railway 2027 tariff confirmations.
-                        </p>
-                      </div>
-                    </motion.div>
-                  </TabsContent>
-                )}
+                      </TabsTrigger>
+                    )
+                  })}
+                </TabsList>
 
-                {activeGuideTab === "documents" && (
-                  <TabsContent value="documents">
-                    <motion.div
-                      key="documents"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
-                      className="flex flex-col gap-3.5"
-                    >
-                      <div className="flex items-center gap-2">
-                        <FileText
-                          className="size-4 shrink-0 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <h3 className="text-base font-bold tracking-[-0.015em] text-primary sm:text-lg">
-                          6 Documents for Hajj 2027 Readiness
-                        </h3>
-                      </div>
+                <AnimatePresence mode="wait" initial={false}>
+                  {activeGuideTab === "inclusions" && (
+                    <TabsContent value="inclusions">
+                      <motion.div
+                        key="inclusions"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
+                        className="flex flex-col gap-3"
+                      >
+                        <ul className="flex flex-col gap-2.5 text-sm text-foreground">
+                          {CORE_INCLUSIONS.map((item) => (
+                            <li key={item} className="flex items-start gap-2.5">
+                              <Check
+                                className="mt-1 size-4 shrink-0 text-gold-text"
+                                aria-hidden="true"
+                              />
+                              <span className="leading-snug">{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </motion.div>
+                    </TabsContent>
+                  )}
 
-                      <ol className="flex flex-col gap-2.5 text-xs">
-                        {HAJJ_READINESS_DOCUMENTS.map((doc, idx) => (
-                          <li
-                            key={doc.title}
-                            className="flex items-start gap-2.5 border-b border-border pb-2.5 last:border-b-0 last:pb-0"
-                          >
-                            <span className="shrink-0 font-mono text-xs font-bold text-gold-text tabular-nums">
-                              {String(idx + 1).padStart(2, "0")}
+                  {activeGuideTab === "documents" && (
+                    <TabsContent value="documents">
+                      <motion.div
+                        key="documents"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
+                      >
+                        <ol className="flex flex-col gap-3 text-sm">
+                          {HAJJ_READINESS_DOCUMENTS.map((doc, idx) => (
+                            <li
+                              key={doc.title}
+                              className="flex items-start gap-2.5"
+                            >
+                              <span className="mt-0.5 shrink-0 font-mono text-xs font-bold text-gold-text tabular-nums">
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <div>
+                                <span className="block font-semibold text-primary">
+                                  {doc.title}
+                                </span>
+                                <p className="text-xs leading-relaxed text-muted-foreground">
+                                  {doc.detail}
+                                </p>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      </motion.div>
+                    </TabsContent>
+                  )}
+
+                  {activeGuideTab === "process" && (
+                    <TabsContent value="process">
+                      <motion.div
+                        key="process"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
+                      >
+                        <ol className="flex flex-col gap-3.5 text-sm">
+                          <li className="flex items-start gap-3">
+                            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
+                              1
                             </span>
                             <div>
                               <span className="block font-semibold text-primary">
-                                {doc.title}
+                                Pick a Maktab &amp; Room Type
                               </span>
-                              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                                {doc.detail}
+                              <p className="text-xs leading-relaxed text-muted-foreground">
+                                Choose your preferred Maktab (A+, A, B, or C)
+                                and Quad, Triple, or Double room.
                               </p>
                             </div>
                           </li>
-                        ))}
-                      </ol>
-                    </motion.div>
-                  </TabsContent>
-                )}
-
-                {activeGuideTab === "process" && (
-                  <TabsContent value="process">
-                    <motion.div
-                      key="process"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2, ease: HARAMAIN_EASE }}
-                      className="flex flex-col gap-4"
-                    >
-                      <div className="flex items-center gap-2">
-                        <UserCheck
-                          className="size-4 shrink-0 text-gold-text"
-                          aria-hidden="true"
-                        />
-                        <h3 className="text-base font-bold tracking-[-0.015em] text-primary sm:text-lg">
-                          3-Step Priority Quota Process
-                        </h3>
-                      </div>
-
-                      <ol className="flex flex-col gap-3.5 text-xs">
-                        <li className="flex items-start gap-3">
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
-                            1
-                          </span>
-                          <div>
-                            <span className="block font-semibold text-primary">
-                              Select Preferred Maktab Tier
+                          <li className="flex items-start gap-3">
+                            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
+                              2
                             </span>
-                            <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                              Choose your target Maktab (A+, A, B, or C),
-                              duration, and room occupancy.
-                            </p>
-                          </div>
-                        </li>
-                        <li className="flex items-start gap-3">
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
-                            2
-                          </span>
-                          <div>
-                            <span className="block font-semibold text-primary">
-                              Priority Readiness Review
+                            <div>
+                              <span className="block font-semibold text-primary">
+                                Free Family Readiness Check
+                              </span>
+                              <p className="text-xs leading-relaxed text-muted-foreground">
+                                Our Lahore team reviews passport validity and
+                                Pakistan or overseas routing.
+                              </p>
+                            </div>
+                          </li>
+                          <li className="flex items-start gap-3">
+                            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
+                              3
                             </span>
-                            <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                              Our Askari 10 Lahore desk verifies passport
-                              validity and Pakistan or Diaspora routing.
-                            </p>
-                          </div>
-                        </li>
-                        <li className="flex items-start gap-3">
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground tabular-nums">
-                            3
-                          </span>
-                          <div>
-                            <span className="block font-semibold text-primary">
-                              Official Quota Confirmation
-                            </span>
-                            <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                              Upon official MoRA and Saudi Nusuk quota release,
-                              pre-registered families receive priority allotment
-                              notice.
-                            </p>
-                          </div>
-                        </li>
-                      </ol>
-                    </motion.div>
-                  </TabsContent>
-                )}
-              </AnimatePresence>
-            </Tabs>
+                            <div>
+                              <span className="block font-semibold text-primary">
+                                First Notice When Quotas Open
+                              </span>
+                              <p className="text-xs leading-relaxed text-muted-foreground">
+                                We contact you immediately once official MoRA or
+                                Nusuk 2027 allocations open.
+                              </p>
+                            </div>
+                          </li>
+                        </ol>
+                      </motion.div>
+                    </TabsContent>
+                  )}
+                </AnimatePresence>
+              </Tabs>
+            </div>
 
-            {/* Askari 10 Desk Hotlines */}
+            {/* Quiet Bottom Lahore Hajj Desk Row */}
             <div className="flex flex-col gap-2.5 border-t border-border pt-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-primary">
                   Askari 10 Lahore Hajj Desk
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  Mon to Sat, 9:00 AM to 8:00 PM PKT
+                <span className="text-muted-foreground">
+                  Mon to Sat, 9 AM to 8 PM PKT
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 font-mono font-semibold text-primary tabular-nums">
+              <div className="flex flex-wrap items-center gap-4 font-mono font-semibold text-primary tabular-nums">
                 <a
                   href={toTelHref(agencyWhatsapp)}
-                  className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                  className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <Phone
                     className="size-3.5 shrink-0 text-gold-text"
@@ -1516,7 +1509,7 @@ export function HajjInquirySection({
                 {secondaryPhone && (
                   <a
                     href={toTelHref(secondaryPhone)}
-                    className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                    className="inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     <Phone
                       className="size-3.5 shrink-0 text-gold-text"
@@ -1529,26 +1522,26 @@ export function HajjInquirySection({
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <a
                   href="#maktab-zone-comparison"
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                  className="inline-flex min-h-7 items-center gap-1.5 rounded-sm text-xs font-semibold text-primary hover:text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <span>Compare Mina Camp Zones</span>
-                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                  <span>Compare camp zones</span>
+                  <ArrowDown className="size-3.5" aria-hidden="true" />
                 </a>
                 <Link
                   href="/contact"
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-semibold text-gold-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85"
+                  className="inline-flex min-h-7 items-center rounded-sm text-xs font-semibold text-muted-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <span>Visit Lahore Office</span>
+                  Visit Lahore Office
                 </Link>
               </div>
             </div>
           </div>
 
-          {/* Right Column (7 cols): Light Pre-Registration Consultation Card */}
+          {/* Right Panel (7 cols): Human-Friendly Priority Registration Form */}
           <div
             id="hajj-reservation-card"
             tabIndex={-1}
-            className="flex scroll-mt-20 flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-xs outline-none sm:p-6 lg:col-span-7"
+            className="flex scroll-mt-24 flex-col gap-5 p-6 text-foreground outline-none sm:p-8 lg:col-span-7"
           >
             <AnimatePresence mode="wait" initial={false}>
               {confirmedResult ? (
@@ -1558,7 +1551,7 @@ export function HajjInquirySection({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.25, ease: HARAMAIN_EASE }}
-                  className="flex flex-col gap-5 py-4 text-center"
+                  className="flex flex-col gap-5 py-6 text-center"
                 >
                   <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-gold-border bg-accent/40 text-primary">
                     <CheckCircle2 className="size-8" aria-hidden="true" />
@@ -1577,7 +1570,7 @@ export function HajjInquirySection({
                     </p>
                   </div>
 
-                  <div className="mx-auto flex w-full max-w-sm flex-col gap-1 rounded-xl border border-gold-border bg-secondary/70 px-5 py-4">
+                  <div className="mx-auto flex w-full max-w-sm flex-col gap-1 rounded-2xl border border-gold-border bg-secondary/70 px-5 py-4">
                     <span className="text-xs font-semibold text-gold-text">
                       Application Reference Code
                     </span>
@@ -1605,7 +1598,7 @@ export function HajjInquirySection({
                       rel="noopener noreferrer"
                       data-wa-surface="hajj_pre_reg_confirmed"
                       data-wa-package={activePackage?.slug ?? undefined}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:w-auto sm:text-sm"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:w-auto sm:text-sm"
                     >
                       <MessageCircle className="size-4" aria-hidden="true" />
                       <span>Connect on WhatsApp</span>
@@ -1615,7 +1608,7 @@ export function HajjInquirySection({
                     <button
                       type="button"
                       onClick={handleTrackStatus}
-                      className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-gold-border bg-secondary px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
+                      className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-gold-border bg-secondary px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
                     >
                       <Search className="size-3.5" aria-hidden="true" />
                       <span>Track Status Live</span>
@@ -1627,7 +1620,7 @@ export function HajjInquirySection({
                         setConfirmedResult(null)
                         setSubmissionKey(createHajjSubmissionKey())
                       }}
-                      className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
+                      className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
                     >
                       New Pre-Registration
                     </button>
@@ -1637,7 +1630,7 @@ export function HajjInquirySection({
                 <motion.form
                   key="hajj-form"
                   onSubmit={onSubmit}
-                  className="flex flex-col gap-4"
+                  className="flex flex-col gap-5"
                   noValidate
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -1664,34 +1657,15 @@ export function HajjInquirySection({
                     )}
                   />
 
-                  {/* Selected Package Header */}
-                  <div className="flex flex-col justify-between gap-3 border-b border-border pb-3.5 sm:flex-row sm:items-center">
-                    <div>
-                      <h3 className="text-xl font-bold tracking-[-0.02em] text-primary">
-                        {activePackage
-                          ? `Maktab ${activePackage.maktab}: ${activePackage.title}`
-                          : "Hajj 2027 Priority Consultation"}
-                      </h3>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {activePackage
-                          ? `Mina & Arafat Maktab ${activePackage.maktab}, ${activePackage.duration}`
-                          : "Priority notification upon official MoRA and Saudi Nusuk 2027 quota release"}
-                      </p>
-                    </div>
-
-                    {activePackage && (
-                      <div className="shrink-0 rounded-xl border border-gold-border bg-accent/35 px-3.5 py-2 text-right">
-                        <span className="block text-xs font-semibold text-gold-text capitalize">
-                          Indicative {selectedRoomType} rate
-                        </span>
-                        <span className="font-mono text-base font-bold text-primary tabular-nums">
-                          {formatPkr(activePackage.pricing[selectedRoomType])}
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          per person (non-binding)
-                        </span>
-                      </div>
-                    )}
+                  {/* Form Header */}
+                  <div className="border-b border-border pb-4">
+                    <h3 className="font-heading text-xl font-bold tracking-[-0.02em] text-primary">
+                      Join the Free 2027 Priority List
+                    </h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Zero payment or deposit today. Our Lahore Hajj team will
+                      contact you first when official 1448 AH quotas open.
+                    </p>
                   </div>
 
                   {serverError && (
@@ -1713,13 +1687,13 @@ export function HajjInquirySection({
                     </Alert>
                   )}
 
-                  {/* Room Occupancy Switcher */}
-                  <div className="flex flex-col gap-1.5">
+                  {/* 1. Room Type */}
+                  <div className="flex flex-col gap-2">
                     <span
                       id="h-room-category-label"
-                      className="text-xs font-semibold text-foreground"
+                      className="text-sm font-semibold text-primary"
                     >
-                      Room Accommodation Category *
+                      1. Room Type
                     </span>
                     <Controller
                       name="roomType"
@@ -1740,14 +1714,14 @@ export function HajjInquirySection({
                             }
                           }}
                           aria-labelledby="h-room-category-label"
-                          className="grid w-full grid-cols-3"
+                          className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3"
                         >
                           {(["quad", "triple", "double"] as const).map(
                             (tierKey) => (
                               <ToggleGroupItem
                                 key={tierKey}
                                 value={tierKey}
-                                className="flex h-auto cursor-pointer flex-col items-center justify-center rounded-xl border border-border bg-secondary/50 px-2.5 py-2 text-center text-foreground transition-colors hover:border-gold-border hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-accent/40 aria-pressed:text-primary data-pressed:border-primary data-pressed:bg-accent/40 data-pressed:text-primary data-pressed:ring-1 data-pressed:ring-primary motion-reduce:transition-none"
+                                className="flex h-auto cursor-pointer flex-col items-center justify-center rounded-xl border border-border bg-background px-3 py-2.5 text-center text-foreground transition-colors hover:border-primary/40 hover:bg-secondary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-2 aria-pressed:border-primary aria-pressed:bg-accent/25 aria-pressed:text-primary data-pressed:border-2 data-pressed:border-primary data-pressed:bg-accent/25 data-pressed:text-primary motion-reduce:transition-none"
                               >
                                 <span className="block text-xs font-semibold">
                                   {tierKey === "quad"
@@ -1769,341 +1743,82 @@ export function HajjInquirySection({
                     />
                   </div>
 
-                  <FieldGroup className="gap-3.5">
-                    {/* Lead Pilgrim Name, Country & City (`T-084`) */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <Controller
-                        name="customerName"
-                        control={form.control}
-                        render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-name"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              Lead Pilgrim Name *
-                            </FieldLabel>
-                            <Input
-                              {...field}
-                              id="h-name"
-                              placeholder="e.g. Tariq Mansoor"
-                              aria-invalid={fieldState.invalid}
-                              className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              required
-                            />
-                            <FieldError
-                              errors={[fieldState.error]}
-                              className="text-xs font-medium text-destructive"
-                            />
-                          </Field>
-                        )}
-                      />
-
-                      <Controller
-                        name="customerCountry"
-                        control={form.control}
-                        render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-country"
-                              className="flex items-center gap-1 text-xs font-medium text-foreground"
-                            >
-                              <Globe
-                                className="size-3 text-gold-text"
-                                aria-hidden="true"
-                              />
-                              <span>Country *</span>
-                            </FieldLabel>
-                            <Select
-                              items={COUNTRY_SELECT_ITEMS}
-                              value={field.value}
-                              onValueChange={(nextCountry) => {
-                                if (nextCountry !== null) {
-                                  field.onChange(nextCountry)
-                                  const nextDefaultCity =
-                                    SUGGESTED_CITIES_BY_COUNTRY[
-                                      nextCountry
-                                    ]?.[0] ?? ""
-                                  if (nextDefaultCity) {
-                                    form.setValue(
-                                      "customerCity",
-                                      nextDefaultCity
-                                    )
-                                  }
-                                }
-                              }}
-                            >
-                              <SelectTrigger
-                                id="h-country"
-                                className="h-10 w-full border-input bg-background px-2.5 text-sm text-foreground focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-10"
-                              >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent alignItemWithTrigger={false}>
-                                <SelectGroup>
-                                  {COUNTRY_SELECT_ITEMS.map((c) => (
-                                    <SelectItem key={c.value} value={c.value}>
-                                      {c.label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
-                            <FieldError
-                              errors={[fieldState.error]}
-                              className="text-xs font-medium text-destructive"
-                            />
-                          </Field>
-                        )}
-                      />
-
-                      <Controller
-                        name="customerCity"
-                        control={form.control}
-                        render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-city"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              City of Residence *
-                            </FieldLabel>
-                            <Input
-                              {...field}
-                              id="h-city"
-                              list="hajj-city-suggestions"
-                              placeholder={
-                                customerCountry === "Pakistan"
-                                  ? "Lahore / Karachi"
-                                  : "London / Toronto"
-                              }
-                              aria-invalid={fieldState.invalid}
-                              className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              required
-                            />
-                            <datalist id="hajj-city-suggestions">
-                              {citySuggestions.map((cityName) => (
-                                <option key={cityName} value={cityName} />
-                              ))}
-                            </datalist>
-                            <FieldError
-                              errors={[fieldState.error]}
-                              className="text-xs font-medium text-destructive"
-                            />
-                          </Field>
-                        )}
-                      />
-                    </div>
-
-                    {/* Phone & WhatsApp */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Controller
-                        name="customerPhone"
-                        control={form.control}
-                        render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-phone"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              Phone Number (PK or International) *
-                            </FieldLabel>
-                            <Input
-                              {...field}
-                              id="h-phone"
-                              type="tel"
-                              placeholder="0327 4029701 or +44 7911 123456"
-                              aria-invalid={fieldState.invalid}
-                              onChange={(e) => {
-                                const val = e.target.value
-                                const prevPhone =
-                                  form.getValues("customerPhone")
-                                const prevWa =
-                                  form.getValues("customerWhatsapp")
-                                field.onChange(val)
-                                if (!prevWa || prevWa === prevPhone) {
-                                  form.setValue("customerWhatsapp", val)
-                                }
-                              }}
-                              className="h-10 border-input bg-background font-mono text-foreground tabular-nums placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              required
-                            />
-                            <FieldError
-                              errors={[fieldState.error]}
-                              className="text-xs font-medium text-destructive"
-                            />
-                          </Field>
-                        )}
-                      />
-
-                      <Controller
-                        name="customerWhatsapp"
-                        control={form.control}
-                        render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-wa"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              WhatsApp Number *
-                            </FieldLabel>
-                            <Input
-                              {...field}
-                              id="h-wa"
-                              type="tel"
-                              placeholder="0327 4029701 or +44 7911 123456"
-                              aria-invalid={fieldState.invalid}
-                              className="h-10 border-input bg-background font-mono text-foreground tabular-nums placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              required
-                            />
-                            <FieldError
-                              errors={[fieldState.error]}
-                              className="text-xs font-medium text-destructive"
-                            />
-                          </Field>
-                        )}
-                      />
-                    </div>
-
-                    {/* Email & Blood Group */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Controller
-                        name="customerEmail"
-                        control={form.control}
-                        render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-email"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              Email Address (Optional)
-                            </FieldLabel>
-                            <Input
-                              {...field}
-                              id="h-email"
-                              type="email"
-                              placeholder="tariq@example.com"
-                              aria-invalid={fieldState.invalid}
-                              className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                            />
-                            <FieldError
-                              errors={[fieldState.error]}
-                              className="text-xs font-medium text-destructive"
-                            />
-                          </Field>
-                        )}
-                      />
-
-                      <Controller
-                        name="bloodGroup"
-                        control={form.control}
-                        render={({ field }) => (
-                          <Field>
-                            <FieldLabel
-                              htmlFor="h-blood"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              Blood Group (Optional)
-                            </FieldLabel>
-                            <Select
-                              items={BLOOD_GROUP_SELECT_ITEMS}
-                              value={field.value}
-                              onValueChange={(nextVal) => {
-                                if (nextVal !== null) field.onChange(nextVal)
-                              }}
-                            >
-                              <SelectTrigger
-                                id="h-blood"
-                                className="h-10 w-full border-input bg-background px-2.5 text-sm text-foreground focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-10"
-                              >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent alignItemWithTrigger={false}>
-                                <SelectGroup>
-                                  {BLOOD_GROUP_SELECT_ITEMS.map((bg) => (
-                                    <SelectItem key={bg.value} value={bg.value}>
-                                      {bg.label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
-                          </Field>
-                        )}
-                      />
-                    </div>
-
-                    {/* Travellers Steppers */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {/* 2. Travellers — Clean Compact Rows */}
+                  <div className="flex flex-col gap-2">
+                    <span className="text-sm font-semibold text-primary">
+                      2. Travellers
+                    </span>
+                    <div className="divide-y divide-border rounded-xl border border-border bg-secondary/25 px-4">
                       <Controller
                         name="adults"
                         control={form.control}
                         render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-adults"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              Adults (12+ yrs) *
-                            </FieldLabel>
-                            <ButtonGroup
-                              aria-label="Adults count"
-                              className="w-full"
-                            >
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                aria-label="Decrease Adults"
-                                disabled={adults <= 1}
-                                onClick={() => updateAdults(-1)}
-                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                          <div className="flex flex-col gap-1 py-2.5">
+                            <div className="flex items-center justify-between gap-3">
+                              <label
+                                htmlFor="h-adults"
+                                className="text-sm font-medium text-foreground"
                               >
-                                <Minus aria-hidden="true" />
-                              </Button>
-                              <Input
-                                id="h-adults"
-                                type="number"
-                                min={1}
-                                max={30}
-                                value={field.value}
-                                onBlur={field.onBlur}
-                                onChange={(e) => {
-                                  const raw = Number.parseInt(
-                                    e.target.value,
-                                    10
-                                  )
-                                  const next = Number.isNaN(raw)
-                                    ? 1
-                                    : Math.max(1, Math.min(30, raw))
-                                  field.onChange(next)
-                                  if (infants > next) {
-                                    form.setValue("infants", next, {
-                                      shouldValidate: true,
-                                    })
-                                  }
-                                }}
-                                aria-invalid={fieldState.invalid}
-                                className="h-10 min-w-0 flex-1 [appearance:textfield] border-input bg-background text-center font-mono text-sm font-bold text-primary tabular-nums focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                required
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                aria-label="Increase Adults"
-                                disabled={adults >= 30}
-                                onClick={() => updateAdults(1)}
-                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                <Plus aria-hidden="true" />
-                              </Button>
-                            </ButtonGroup>
+                                Adults (12+ yrs)
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  aria-label="Decrease Adults"
+                                  disabled={adults <= 1}
+                                  onClick={() => updateAdults(-1)}
+                                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                                >
+                                  <Minus
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                                <input
+                                  id="h-adults"
+                                  type="number"
+                                  min={1}
+                                  max={30}
+                                  value={field.value}
+                                  onBlur={field.onBlur}
+                                  onChange={(e) => {
+                                    const raw = Number.parseInt(
+                                      e.target.value,
+                                      10
+                                    )
+                                    const next = Number.isNaN(raw)
+                                      ? 1
+                                      : Math.max(1, Math.min(30, raw))
+                                    field.onChange(next)
+                                    if (infants > next) {
+                                      form.setValue("infants", next, {
+                                        shouldValidate: true,
+                                      })
+                                    }
+                                  }}
+                                  aria-invalid={fieldState.invalid}
+                                  className="w-10 [appearance:textfield] bg-transparent text-center font-mono text-sm font-bold text-primary tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                  required
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Increase Adults"
+                                  disabled={adults >= 30}
+                                  onClick={() => updateAdults(1)}
+                                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                                >
+                                  <Plus
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </div>
+                            </div>
                             <FieldError
                               errors={[fieldState.error]}
                               className="text-xs font-medium text-destructive"
                             />
-                          </Field>
+                          </div>
                         )}
                       />
 
@@ -2111,65 +1826,66 @@ export function HajjInquirySection({
                         name="children"
                         control={form.control}
                         render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-children"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              Children (2 to 11 yrs)
-                            </FieldLabel>
-                            <ButtonGroup
-                              aria-label="Children count"
-                              className="w-full"
-                            >
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                aria-label="Decrease Children"
-                                disabled={children <= 0}
-                                onClick={() => updateChildren(-1)}
-                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                          <div className="flex flex-col gap-1 py-2.5">
+                            <div className="flex items-center justify-between gap-3">
+                              <label
+                                htmlFor="h-children"
+                                className="text-sm font-medium text-foreground"
                               >
-                                <Minus aria-hidden="true" />
-                              </Button>
-                              <Input
-                                id="h-children"
-                                type="number"
-                                min={0}
-                                max={20}
-                                value={field.value}
-                                onBlur={field.onBlur}
-                                onChange={(e) => {
-                                  const raw = Number.parseInt(
-                                    e.target.value,
-                                    10
-                                  )
-                                  const next = Number.isNaN(raw)
-                                    ? 0
-                                    : Math.max(0, Math.min(20, raw))
-                                  field.onChange(next)
-                                }}
-                                aria-invalid={fieldState.invalid}
-                                className="h-10 min-w-0 flex-1 [appearance:textfield] border-input bg-background text-center font-mono text-sm font-bold text-primary tabular-nums focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                aria-label="Increase Children"
-                                disabled={children >= 20}
-                                onClick={() => updateChildren(1)}
-                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                <Plus aria-hidden="true" />
-                              </Button>
-                            </ButtonGroup>
+                                Children (2 to 11 yrs)
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  aria-label="Decrease Children"
+                                  disabled={children <= 0}
+                                  onClick={() => updateChildren(-1)}
+                                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                                >
+                                  <Minus
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                                <input
+                                  id="h-children"
+                                  type="number"
+                                  min={0}
+                                  max={20}
+                                  value={field.value}
+                                  onBlur={field.onBlur}
+                                  onChange={(e) => {
+                                    const raw = Number.parseInt(
+                                      e.target.value,
+                                      10
+                                    )
+                                    const next = Number.isNaN(raw)
+                                      ? 0
+                                      : Math.max(0, Math.min(20, raw))
+                                    field.onChange(next)
+                                  }}
+                                  aria-invalid={fieldState.invalid}
+                                  className="w-10 [appearance:textfield] bg-transparent text-center font-mono text-sm font-bold text-primary tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Increase Children"
+                                  disabled={children >= 20}
+                                  onClick={() => updateChildren(1)}
+                                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                                >
+                                  <Plus
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </div>
+                            </div>
                             <FieldError
                               errors={[fieldState.error]}
                               className="text-xs font-medium text-destructive"
                             />
-                          </Field>
+                          </div>
                         )}
                       />
 
@@ -2177,180 +1893,436 @@ export function HajjInquirySection({
                         name="infants"
                         control={form.control}
                         render={({ field, fieldState }) => (
-                          <Field data-invalid={fieldState.invalid}>
-                            <FieldLabel
-                              htmlFor="h-infants"
-                              className="text-xs font-medium text-foreground"
-                            >
-                              Infants (&lt;2 yrs)
-                            </FieldLabel>
-                            <ButtonGroup
-                              aria-label="Infants count"
-                              className="w-full"
-                            >
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                aria-label="Decrease Infants"
-                                disabled={infants <= 0}
-                                onClick={() => updateInfants(-1)}
-                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                          <div className="flex flex-col gap-1 py-2.5">
+                            <div className="flex items-center justify-between gap-3">
+                              <label
+                                htmlFor="h-infants"
+                                className="text-sm font-medium text-foreground"
                               >
-                                <Minus aria-hidden="true" />
-                              </Button>
-                              <Input
-                                id="h-infants"
-                                type="number"
-                                min={0}
-                                max={Math.min(10, adults)}
-                                value={field.value}
-                                onBlur={field.onBlur}
-                                onChange={(e) => {
-                                  const raw = Number.parseInt(
-                                    e.target.value,
-                                    10
-                                  )
-                                  const next = Number.isNaN(raw)
-                                    ? 0
-                                    : Math.max(0, Math.min(10, adults, raw))
-                                  field.onChange(next)
-                                }}
-                                aria-invalid={fieldState.invalid}
-                                className="h-10 min-w-0 flex-1 [appearance:textfield] border-input bg-background text-center font-mono text-sm font-bold text-primary tabular-nums focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                aria-label="Increase Infants"
-                                disabled={infants >= Math.min(10, adults)}
-                                onClick={() => updateInfants(1)}
-                                className="h-10 min-w-10 border-input bg-background text-foreground hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                <Plus aria-hidden="true" />
-                              </Button>
-                            </ButtonGroup>
+                                Infants (Under 2 yrs)
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  aria-label="Decrease Infants"
+                                  disabled={infants <= 0}
+                                  onClick={() => updateInfants(-1)}
+                                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                                >
+                                  <Minus
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                                <input
+                                  id="h-infants"
+                                  type="number"
+                                  min={0}
+                                  max={Math.min(10, adults)}
+                                  value={field.value}
+                                  onBlur={field.onBlur}
+                                  onChange={(e) => {
+                                    const raw = Number.parseInt(
+                                      e.target.value,
+                                      10
+                                    )
+                                    const next = Number.isNaN(raw)
+                                      ? 0
+                                      : Math.max(0, Math.min(10, adults, raw))
+                                    field.onChange(next)
+                                  }}
+                                  aria-invalid={fieldState.invalid}
+                                  className="w-10 [appearance:textfield] bg-transparent text-center font-mono text-sm font-bold text-primary tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Increase Infants"
+                                  disabled={infants >= Math.min(10, adults)}
+                                  onClick={() => updateInfants(1)}
+                                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                                >
+                                  <Plus
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </div>
+                            </div>
                             <FieldError
                               errors={[fieldState.error]}
                               className="text-xs font-medium text-destructive"
                             />
-                          </Field>
+                          </div>
                         )}
                       />
                     </div>
+                  </div>
 
-                    {/* Compact Optional Add-Ons */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <Controller
-                        name="includeQurbani"
-                        control={form.control}
-                        render={({ field }) => (
-                          <label
-                            htmlFor="opt-qurbani"
-                            className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-secondary/45 px-3 py-2 text-xs transition-colors hover:border-gold-border motion-reduce:transition-none"
-                          >
-                            <span className="flex items-center gap-2 text-foreground">
-                              <Checkbox
-                                id="opt-qurbani"
-                                checked={field.value}
-                                onCheckedChange={(checked) =>
-                                  field.onChange(checked === true)
-                                }
-                                className="border-input focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
+                  {/* 3. Your Contact Details */}
+                  <div className="flex flex-col gap-3.5 border-t border-border pt-4">
+                    <span className="text-sm font-semibold text-primary">
+                      3. Your Contact Details
+                    </span>
+
+                    <FieldGroup className="gap-3.5">
+                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <Controller
+                          name="customerName"
+                          control={form.control}
+                          render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                              <FieldLabel
+                                htmlFor="h-name"
+                                className="text-xs font-medium text-foreground"
+                              >
+                                Full Name *
+                              </FieldLabel>
+                              <Input
+                                {...field}
+                                id="h-name"
+                                placeholder="e.g. Tariq Mansoor"
+                                aria-invalid={fieldState.invalid}
+                                className="h-11 rounded-xl border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                required
                               />
-                              <span>Qurbani / Adahi</span>
-                            </span>
-                            <span className="font-mono font-semibold text-gold-text tabular-nums">
-                              {`~${formatPkr(55000)}`}
-                            </span>
-                          </label>
-                        )}
-                      />
-
-                      <Controller
-                        name="includeTrainTicket"
-                        control={form.control}
-                        render={({ field }) => (
-                          <label
-                            htmlFor="opt-train"
-                            className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-secondary/45 px-3 py-2 text-xs transition-colors hover:border-gold-border motion-reduce:transition-none"
-                          >
-                            <span className="flex items-center gap-2 text-foreground">
-                              <Checkbox
-                                id="opt-train"
-                                checked={field.value}
-                                onCheckedChange={(checked) =>
-                                  field.onChange(checked === true)
-                                }
-                                className="border-input focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
+                              <FieldError
+                                errors={[fieldState.error]}
+                                className="text-xs font-medium text-destructive"
                               />
-                              <span>Haramain Train</span>
-                            </span>
-                            <span className="font-mono font-semibold text-gold-text tabular-nums">
-                              {`~${formatPkr(61000)}`}
-                            </span>
-                          </label>
-                        )}
-                      />
-                    </div>
+                            </Field>
+                          )}
+                        />
 
-                    {/* Special Notes */}
-                    <Controller
-                      name="notes"
-                      control={form.control}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel
-                            htmlFor="h-notes"
-                            className="text-xs font-medium text-foreground"
-                          >
-                            Special Accommodation, Wheelchair or Diaspora Notes
-                          </FieldLabel>
-                          <Textarea
-                            {...field}
-                            id="h-notes"
-                            rows={2}
-                            maxLength={1000}
-                            placeholder="Elderly mobility assistance, overseas gateway, or suite requests…"
-                            aria-invalid={fieldState.invalid}
-                            className="min-h-14 border-input bg-background text-foreground placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        <Controller
+                          name="customerCountry"
+                          control={form.control}
+                          render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                              <FieldLabel
+                                htmlFor="h-country"
+                                className="text-xs font-medium text-foreground"
+                              >
+                                Country *
+                              </FieldLabel>
+                              <Select
+                                items={COUNTRY_SELECT_ITEMS}
+                                value={field.value}
+                                onValueChange={(nextCountry) => {
+                                  if (nextCountry !== null) {
+                                    field.onChange(nextCountry)
+                                    const nextDefaultCity =
+                                      SUGGESTED_CITIES_BY_COUNTRY[
+                                        nextCountry
+                                      ]?.[0] ?? ""
+                                    if (nextDefaultCity) {
+                                      form.setValue(
+                                        "customerCity",
+                                        nextDefaultCity
+                                      )
+                                    }
+                                  }
+                                }}
+                              >
+                                <SelectTrigger
+                                  id="h-country"
+                                  className="h-11 w-full rounded-xl border-border bg-background px-3.5 text-sm text-foreground focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-11"
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent alignItemWithTrigger={false}>
+                                  <SelectGroup>
+                                    {COUNTRY_SELECT_ITEMS.map((c) => (
+                                      <SelectItem key={c.value} value={c.value}>
+                                        {c.label}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+                              <FieldError
+                                errors={[fieldState.error]}
+                                className="text-xs font-medium text-destructive"
+                              />
+                            </Field>
+                          )}
+                        />
+
+                        <Controller
+                          name="customerCity"
+                          control={form.control}
+                          render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                              <FieldLabel
+                                htmlFor="h-city"
+                                className="text-xs font-medium text-foreground"
+                              >
+                                City *
+                              </FieldLabel>
+                              <Input
+                                {...field}
+                                id="h-city"
+                                list="hajj-city-suggestions"
+                                placeholder={
+                                  customerCountry === "Pakistan"
+                                    ? "Lahore / Karachi"
+                                    : "London / Toronto"
+                                }
+                                aria-invalid={fieldState.invalid}
+                                className="h-11 rounded-xl border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                required
+                              />
+                              <datalist id="hajj-city-suggestions">
+                                {citySuggestions.map((cityName) => (
+                                  <option key={cityName} value={cityName} />
+                                ))}
+                              </datalist>
+                              <FieldError
+                                errors={[fieldState.error]}
+                                className="text-xs font-medium text-destructive"
+                              />
+                            </Field>
+                          )}
+                        />
+
+                        <Controller
+                          name="customerPhone"
+                          control={form.control}
+                          render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                              <FieldLabel
+                                htmlFor="h-phone"
+                                className="text-xs font-medium text-foreground"
+                              >
+                                Phone Number *
+                              </FieldLabel>
+                              <Input
+                                {...field}
+                                id="h-phone"
+                                type="tel"
+                                placeholder="0327 4029701 or +44 7911 123456"
+                                aria-invalid={fieldState.invalid}
+                                onChange={(e) => {
+                                  const val = e.target.value
+                                  const prevPhone =
+                                    form.getValues("customerPhone")
+                                  const prevWa =
+                                    form.getValues("customerWhatsapp")
+                                  field.onChange(val)
+                                  if (!prevWa || prevWa === prevPhone) {
+                                    form.setValue("customerWhatsapp", val)
+                                  }
+                                }}
+                                className="h-11 rounded-xl border-border bg-background px-3.5 font-mono text-sm text-foreground tabular-nums placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                required
+                              />
+                              <FieldError
+                                errors={[fieldState.error]}
+                                className="text-xs font-medium text-destructive"
+                              />
+                            </Field>
+                          )}
+                        />
+
+                        <Controller
+                          name="customerWhatsapp"
+                          control={form.control}
+                          render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                              <FieldLabel
+                                htmlFor="h-wa"
+                                className="text-xs font-medium text-foreground"
+                              >
+                                WhatsApp Number *
+                              </FieldLabel>
+                              <Input
+                                {...field}
+                                id="h-wa"
+                                type="tel"
+                                placeholder="0327 4029701 or +44 7911 123456"
+                                aria-invalid={fieldState.invalid}
+                                className="h-11 rounded-xl border-border bg-background px-3.5 font-mono text-sm text-foreground tabular-nums placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                required
+                              />
+                              <FieldError
+                                errors={[fieldState.error]}
+                                className="text-xs font-medium text-destructive"
+                              />
+                            </Field>
+                          )}
+                        />
+
+                        <Controller
+                          name="customerEmail"
+                          control={form.control}
+                          render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                              <FieldLabel
+                                htmlFor="h-email"
+                                className="text-xs font-medium text-foreground"
+                              >
+                                Email (Optional)
+                              </FieldLabel>
+                              <Input
+                                {...field}
+                                id="h-email"
+                                type="email"
+                                placeholder="tariq@example.com"
+                                aria-invalid={fieldState.invalid}
+                                className="h-11 rounded-xl border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                              />
+                              <FieldError
+                                errors={[fieldState.error]}
+                                className="text-xs font-medium text-destructive"
+                              />
+                            </Field>
+                          )}
+                        />
+                      </div>
+
+                      {/* Optional Add-Ons & Notes */}
+                      <div className="flex flex-col gap-3.5 border-t border-border pt-3.5">
+                        <span className="text-xs font-semibold text-muted-foreground">
+                          Add-ons &amp; notes (optional)
+                        </span>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <Controller
+                            name="includeQurbani"
+                            control={form.control}
+                            render={({ field }) => (
+                              <label
+                                htmlFor="opt-qurbani"
+                                className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-secondary/25 px-3.5 py-2 text-xs transition-colors hover:border-primary/40 motion-reduce:transition-none"
+                              >
+                                <span className="flex items-center gap-2 font-medium text-foreground">
+                                  <Checkbox
+                                    id="opt-qurbani"
+                                    checked={field.value}
+                                    onCheckedChange={(checked) =>
+                                      field.onChange(checked === true)
+                                    }
+                                    className="border-input focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
+                                  />
+                                  <span>Qurbani</span>
+                                </span>
+                                <span className="font-mono font-semibold whitespace-nowrap text-gold-text tabular-nums">
+                                  {`~${formatPkr(55000)}`}
+                                </span>
+                              </label>
+                            )}
                           />
-                          <FieldError
-                            errors={[fieldState.error]}
-                            className="text-xs font-medium text-destructive"
+
+                          <Controller
+                            name="includeTrainTicket"
+                            control={form.control}
+                            render={({ field }) => (
+                              <label
+                                htmlFor="opt-train"
+                                className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-secondary/25 px-3.5 py-2 text-xs transition-colors hover:border-primary/40 motion-reduce:transition-none"
+                              >
+                                <span className="flex items-center gap-2 font-medium text-foreground">
+                                  <Checkbox
+                                    id="opt-train"
+                                    checked={field.value}
+                                    onCheckedChange={(checked) =>
+                                      field.onChange(checked === true)
+                                    }
+                                    className="border-input focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
+                                  />
+                                  <span>Haramain Train</span>
+                                </span>
+                                <span className="font-mono font-semibold whitespace-nowrap text-gold-text tabular-nums">
+                                  {`~${formatPkr(61000)}`}
+                                </span>
+                              </label>
+                            )}
                           />
-                        </Field>
-                      )}
-                    />
-                  </FieldGroup>
+
+                          <div className="sm:col-span-2">
+                            <Controller
+                              name="bloodGroup"
+                              control={form.control}
+                              render={({ field }) => (
+                                <Select
+                                  items={BLOOD_GROUP_SELECT_ITEMS}
+                                  value={field.value}
+                                  onValueChange={(nextVal) => {
+                                    if (nextVal !== null)
+                                      field.onChange(nextVal)
+                                  }}
+                                >
+                                  <SelectTrigger
+                                    id="h-blood"
+                                    aria-label="Blood Group (Optional)"
+                                    className="h-11 w-full rounded-xl border-border bg-background px-3 text-xs text-foreground focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[size=default]:h-11"
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent alignItemWithTrigger={false}>
+                                    <SelectGroup>
+                                      {BLOOD_GROUP_SELECT_ITEMS.map((bg) => (
+                                        <SelectItem
+                                          key={bg.value}
+                                          value={bg.value}
+                                        >
+                                          {bg.label}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectGroup>
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            />
+                          </div>
+                        </div>
+
+                        <Controller
+                          name="notes"
+                          control={form.control}
+                          render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                              <FieldLabel htmlFor="h-notes" className="sr-only">
+                                Notes
+                              </FieldLabel>
+                              <Textarea
+                                {...field}
+                                id="h-notes"
+                                rows={2}
+                                maxLength={1000}
+                                placeholder="Wheelchair support, overseas flight hub, or family room notes…"
+                                aria-invalid={fieldState.invalid}
+                                className="min-h-14 rounded-xl border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                              />
+                              <FieldError
+                                errors={[fieldState.error]}
+                                className="text-xs font-medium text-destructive"
+                              />
+                            </Field>
+                          )}
+                        />
+                      </div>
+                    </FieldGroup>
+                  </div>
 
                   <Button
                     type="submit"
                     disabled={hajjMutation.isPending}
-                    className="min-h-11 w-full bg-primary py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary-hover focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="min-h-12 w-full rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground hover:bg-primary-hover focus-visible:border-gold focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {hajjMutation.isPending && (
                       <Spinner data-icon="inline-start" aria-hidden="true" />
                     )}
                     <span>Submit Indicative Hajj 2027 Pre-Registration</span>
                   </Button>
-
-                  <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                    <ShieldCheck
-                      className="size-4 shrink-0 text-gold-text"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      Non-binding priority queue with zero online payment or
-                      seat checkout.
-                    </span>
-                  </div>
                 </motion.form>
               )}
             </AnimatePresence>
           </div>
         </div>
+
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {HAJJ_2027_REGULATORY_DISCLAIMER}
+        </p>
       </div>
     </section>
   )

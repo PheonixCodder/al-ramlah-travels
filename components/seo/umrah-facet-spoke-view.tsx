@@ -13,7 +13,7 @@ import {
 import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
 import { ArabicText } from "@/components/public/arabic-text"
-import { PublicPageHero } from "@/components/public/public-page-hero"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { formatPkr } from "@/components/public/public-utils"
 import {
   ResponsiveDataCell,
@@ -132,8 +132,8 @@ export function UmrahFacetSpokeView({
       <JsonLd data={productJsonLd} />
       {faqJsonLd ? <JsonLd data={faqJsonLd} /> : null}
 
-      <PublicPageHero
-        variant="persuade-petrol"
+      <PublicPageHeader
+        container="page"
         breadcrumbs={[
           { label: "Umrah Packages", href: "/umrah-packages" },
           {
@@ -142,7 +142,7 @@ export function UmrahFacetSpokeView({
           },
           { label: facet.label, href: data.canonicalPath },
         ]}
-        arabicInvocation={BRAND_ARABIC_NAME}
+        arabicText={BRAND_ARABIC_NAME}
         title={data.h1}
         description={data.heroLead}
         actions={
@@ -154,7 +154,7 @@ export function UmrahFacetSpokeView({
                   : customBuilderHref
               }
               rel={stats.matchingFlightsCount > 0 ? undefined : "nofollow"}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
             >
               <span>
                 {stats.matchingFlightsCount > 0
@@ -166,15 +166,15 @@ export function UmrahFacetSpokeView({
             <Link
               href={customBuilderHref}
               rel="nofollow"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold/45 bg-sidebar-accent/70 px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold active:opacity-90 motion-reduce:transition-none sm:text-sm"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gold-border bg-card px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none sm:text-sm"
             >
-              <Compass className="size-4 text-gold" aria-hidden="true" />
+              <Compass className="size-4 text-gold-text" aria-hidden="true" />
               <span>Custom {facet.plannerNights}N Quote</span>
             </Link>
           </>
         }
         aside={
-          <Card className="gap-3.5 rounded-2xl border border-sidebar-border bg-card/95 p-5 text-foreground shadow-2xs ring-0">
+          <Card className="gap-3.5 rounded-2xl border border-border bg-card p-5 text-foreground shadow-2xs ring-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <Plane

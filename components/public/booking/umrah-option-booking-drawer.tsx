@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useMemo, useState } from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
@@ -11,7 +10,6 @@ import { z } from "zod"
 import {
   AlertCircle,
   ArrowRight,
-  Building2,
   Check,
   CheckCircle2,
   Copy,
@@ -36,7 +34,11 @@ import {
   normalizePublicPhone,
   toWaMeUrl,
 } from "@/components/public/public-utils"
-import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
+import {
+  KaabaIcon,
+  MadinahDomeIcon,
+  SanctuaryHotelThumb,
+} from "@/components/public/umrah/haramain-sanctuary-icons"
 import { formatWeekdayShortDate } from "@/lib/domain/date-formatters"
 import { sanitizeGoogleMapsUrl } from "@/lib/domain/hotel-canonical"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -84,6 +86,11 @@ export interface UmrahOptionBookingDrawerProps {
   flight: PublicFlightGroupCardDto | null
   option: PublicFlightHotelOptionDto | null
   initialRoomType?: UmrahRoomOccupancyKey
+  initialPassengers?: {
+    adults?: number
+    children?: number
+    infants?: number
+  }
   agencyWhatsapp?: string
 }
 
@@ -105,21 +112,6 @@ const ROOM_TIER_META: ReadonlyArray<{
   { key: "triple", label: "Triple", bedsLabel: "3-Bed Room" },
   { key: "double", label: "Double", bedsLabel: "2-Bed Room" },
 ]
-
-function sanitizeDrawerThumbnailUrl(
-  rawUrl: string | null | undefined
-): string | null {
-  if (typeof rawUrl !== "string") return null
-  const trimmed = rawUrl.trim()
-  if (!trimmed || trimmed.includes("images.unsplash.com")) return null
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed
-  try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === "https:" ? trimmed : null
-  } catch {
-    return null
-  }
-}
 
 function sanitizeDrawerAirlineIata(
   iataCode: string | null | undefined,
@@ -165,33 +157,32 @@ function DrawerHotelSummary({
   googleMapsUrl,
   orSimilar,
 }: DrawerHotelSummaryProps): React.ReactElement {
-  const thumbUrl = sanitizeDrawerThumbnailUrl(hotelImageUrl)
   const safeMapUrl = sanitizeGoogleMapsUrl(googleMapsUrl)
   const cleanSlug = hotelSlug?.trim()
   const cleanDistanceLabel = formatPublicHotelDistanceLabel(distanceLabel)
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5 font-semibold text-primary">
-        <Building2 className="size-3.5 text-gold-text" aria-hidden="true" />
+        {city === "makkah" ? (
+          <KaabaIcon className="size-4 text-gold-text" aria-hidden="true" />
+        ) : (
+          <MadinahDomeIcon
+            className="size-4 text-gold-text"
+            aria-hidden="true"
+          />
+        )}
         <span>{cityLabel}</span>
         <span className="font-mono text-muted-foreground tabular-nums">
           ({nights}N)
         </span>
       </div>
       <div className="flex items-start gap-2.5">
-        {thumbUrl ? (
-          <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
-            <Image
-              src={thumbUrl}
-              alt={hotelName}
-              fill
-              sizes="48px"
-              unoptimized={shouldBypassNextImageOptimization(thumbUrl)}
-              className="object-cover"
-            />
-          </div>
-        ) : null}
+        <SanctuaryHotelThumb
+          city={city}
+          hotelName={hotelName}
+          imageUrl={hotelImageUrl}
+        />
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {cleanSlug ? (
@@ -392,6 +383,7 @@ export function UmrahOptionBookingDrawer({
   flight,
   option,
   initialRoomType,
+  initialPassengers,
   agencyWhatsapp = DEFAULT_COMPANY_INFO.primaryWhatsapp,
 }: UmrahOptionBookingDrawerProps): React.ReactElement {
   const [customerName, setCustomerName] = useState("")
@@ -403,7 +395,7 @@ export function UmrahOptionBookingDrawer({
   const [specialRequests, setSpecialRequests] = useState("")
   const [honeypot, setHoneypot] = useState("")
 
-  const formResetKey = `${open ? "1" : "0"}:${option?.sourcePackageId ?? flight?.packageId ?? ""}:${option?.sourceDepartureId ?? flight?.departureId ?? ""}:${option?.optionCode ?? ""}:${initialRoomType ?? ""}`
+  const formResetKey = `${open ? "1" : "0"}:${option?.sourcePackageId ?? flight?.packageId ?? ""}:${option?.sourceDepartureId ?? flight?.departureId ?? ""}:${option?.optionCode ?? ""}:${initialRoomType ?? ""}:${initialPassengers?.adults ?? ""}:${initialPassengers?.children ?? ""}:${initialPassengers?.infants ?? ""}`
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -421,6 +413,7 @@ export function UmrahOptionBookingDrawer({
             flight={flight}
             option={option}
             initialRoomType={initialRoomType}
+            initialPassengers={initialPassengers}
             agencyWhatsapp={agencyWhatsapp}
             contact={{
               customerName,
@@ -451,6 +444,11 @@ interface UmrahOptionBookingFormProps {
   flight: PublicFlightGroupCardDto
   option: PublicFlightHotelOptionDto
   initialRoomType?: UmrahRoomOccupancyKey
+  initialPassengers?: {
+    adults?: number
+    children?: number
+    infants?: number
+  }
   agencyWhatsapp: string
   contact: SharedContactDraft
 }
@@ -459,6 +457,7 @@ function UmrahOptionBookingForm({
   flight,
   option,
   initialRoomType,
+  initialPassengers,
   agencyWhatsapp,
   contact,
 }: UmrahOptionBookingFormProps): React.ReactElement {
@@ -467,15 +466,63 @@ function UmrahOptionBookingForm({
 
   const defaultAdults =
     flight.packageMode === "with_flight" && flight.seatsRemaining === 1 ? 1 : 2
+  const hasInitialPassengers = Boolean(
+    initialPassengers &&
+    (initialPassengers.adults !== undefined ||
+      initialPassengers.children !== undefined ||
+      initialPassengers.infants !== undefined)
+  )
+  const rawPreferredAdults =
+    typeof initialPassengers?.adults === "number" &&
+    Number.isFinite(initialPassengers.adults)
+      ? Math.trunc(initialPassengers.adults)
+      : defaultAdults
+  const resolvedRoom = resolveDefaultRoomTier(
+    tiers,
+    initialRoomType,
+    hasInitialPassengers ? rawPreferredAdults : defaultAdults
+  )
+  const initialChildren = hasInitialPassengers
+    ? Math.max(
+        0,
+        Math.min(
+          20,
+          typeof initialPassengers?.children === "number" &&
+            Number.isFinite(initialPassengers.children)
+            ? Math.trunc(initialPassengers.children)
+            : 0
+        )
+      )
+    : 0
+  const minAdultsForRoom = Math.max(
+    1,
+    MIN_HOTEL_BEDS_BY_ROOM_TYPE[resolvedRoom] - initialChildren
+  )
+  const initialAdults = hasInitialPassengers
+    ? Math.min(30, Math.max(minAdultsForRoom, rawPreferredAdults))
+    : defaultAdults
+  const initialInfants = hasInitialPassengers
+    ? Math.max(
+        0,
+        Math.min(
+          10,
+          initialAdults,
+          typeof initialPassengers?.infants === "number" &&
+            Number.isFinite(initialPassengers.infants)
+            ? Math.trunc(initialPassengers.infants)
+            : 0
+        )
+      )
+    : 0
 
   const form = useForm<UmrahOptionBookingFormValues>({
     resolver: zodResolver(umrahOptionBookingFormSchema),
     defaultValues: {
-      roomType: resolveDefaultRoomTier(tiers, initialRoomType, defaultAdults),
-      adults: defaultAdults,
-      children: 0,
+      roomType: resolvedRoom,
+      adults: initialAdults,
+      children: initialChildren,
       childrenWithoutBed: 0,
-      infants: 0,
+      infants: initialInfants,
       customerName: contact.customerName,
       customerPhone: contact.customerPhone,
       sameAsPhone: contact.sameAsPhone,

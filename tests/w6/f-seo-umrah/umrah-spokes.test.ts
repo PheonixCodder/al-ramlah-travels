@@ -7,16 +7,12 @@ import UmrahPackagesHubPage, {
 } from "@/app/(public)/umrah-packages/page"
 import UmrahPackageDetailPage, {
   generateMetadata as generateSlugMetadata,
+  generateStaticParams as generateSlugStaticParams,
 } from "@/app/(public)/umrah-packages/[slug]/page"
 import UmrahPackageOpenGraphImage, {
   contentType as ogContentType,
   size as ogSize,
 } from "@/app/(public)/umrah-packages/[slug]/opengraph-image"
-import UmrahPackagesFromCityPage, {
-  dynamicParams as cityDynamicParams,
-  generateMetadata as generateCityMetadata,
-  generateStaticParams as generateCityStaticParams,
-} from "@/app/(public)/umrah-packages/from-[city]/page"
 import { UmrahCityGatewayView } from "@/components/seo/umrah-city-gateway-view"
 import { UMRAH_CITY_GATEWAY_PROFILES } from "@/components/seo/umrah-city-gateway-data"
 import { UmrahPackageBookingCta } from "@/components/seo/umrah-package-booking-cta"
@@ -221,17 +217,14 @@ describe("W6B F-SEO-UMRAH: /umrah-packages Hub, [slug] Detail & from-[city] Gate
       "https://alramlahtravels.com/umrah-packages"
     )
 
-    // 2. All 3 Tier-1 Gateway City Spokes (both from-[city] and [slug] "from-*")
+    // 2. All 3 Tier-1 Gateway City Spokes via canonical [slug] "from-*"
     for (const city of ["lahore", "karachi", "islamabad"] as const) {
-      const cityMeta = await generateCityMetadata({
-        params: Promise.resolve({ city }),
-      })
       const slugForwardedMeta = await generateSlugMetadata({
         params: Promise.resolve({ slug: `from-${city}` }),
       })
 
-      const cityTitle = extractAbsoluteTitle(cityMeta.title)
-      const cityDesc = cityMeta.description ?? ""
+      const cityTitle = extractAbsoluteTitle(slugForwardedMeta.title)
+      const cityDesc = slugForwardedMeta.description ?? ""
 
       assert.ok(
         cityTitle.length >= 50 && cityTitle.length <= 60,
@@ -240,14 +233,6 @@ describe("W6B F-SEO-UMRAH: /umrah-packages Hub, [slug] Detail & from-[city] Gate
       assert.ok(
         cityDesc.length >= 150 && cityDesc.length <= 160,
         `Expected ${city} description 150..160 chars, got ${cityDesc.length}: "${cityDesc}"`
-      )
-      assert.equal(
-        cityMeta.alternates?.canonical,
-        `https://alramlahtravels.com/umrah-packages/from-${city}`
-      )
-      assert.equal(
-        extractAbsoluteTitle(slugForwardedMeta.title),
-        cityTitle
       )
       assert.equal(
         slugForwardedMeta.alternates?.canonical,
@@ -295,32 +280,26 @@ describe("W6B F-SEO-UMRAH: /umrah-packages Hub, [slug] Detail & from-[city] Gate
     }
   })
 
-  it("(b) locks dynamicParams = false, static params across all 8 Pakistan gateways, 404 on unknown city slugs, and >= 60% pairwise 4-gram Jaccard uniqueness across rendered city HTML", async () => {
-    assert.equal(cityDynamicParams, false)
-    assert.deepEqual(generateCityStaticParams(), [
-      { city: "lahore" },
-      { city: "karachi" },
-      { city: "islamabad" },
-      { city: "multan" },
-      { city: "sialkot" },
-      { city: "faisalabad" },
-      { city: "peshawar" },
-      { city: "quetta" },
-    ])
+  it("(b) locks static params across all 8 Pakistan gateways, 404 on unknown city slugs, and >= 60% pairwise 4-gram Jaccard uniqueness across rendered city HTML", async () => {
+    const slugStaticParams = await generateSlugStaticParams()
+    const staticSlugs = slugStaticParams.map((entry) => entry.slug)
+    for (const expectedSlug of [
+      "from-lahore",
+      "from-karachi",
+      "from-islamabad",
+      "from-multan",
+      "from-sialkot",
+      "from-faisalabad",
+      "from-peshawar",
+      "from-quetta",
+    ]) {
+      assert.ok(
+        staticSlugs.includes(expectedSlug),
+        `Expected generateStaticParams to include ${expectedSlug}`
+      )
+    }
 
     // Non-whitelisted cities MUST call Next.js notFound() -> 404
-    await assert.rejects(
-      async () => {
-        await UmrahPackagesFromCityPage({
-          params: Promise.resolve({ city: "atlantis" }),
-        })
-      },
-      (err: unknown) =>
-        err instanceof Error &&
-        (err.message.includes("NEXT_NOT_FOUND") ||
-          err.message.includes("NEXT_HTTP_ERROR_FALLBACK;404"))
-    )
-
     await assert.rejects(
       async () => {
         await UmrahPackageDetailPage({

@@ -1,19 +1,21 @@
 import * as React from "react"
 import type { Metadata } from "next"
+import Image from "next/image"
 import Link from "next/link"
-import { ArrowRight, MapPin, Phone } from "lucide-react"
-import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
+import {
+  ArrowRight,
+  Building2,
+  Car,
+  FileCheck2,
+  MapPin,
+  MessageCircle,
+  Phone,
+  PlaneTakeoff,
+} from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { TrustEeatCredentials } from "@/components/seo/trust-eeat-credentials"
-import {
-  ResponsiveDataCell,
-  ResponsiveDataTable,
-  ResponsiveTableBody,
-  ResponsiveTableHead,
-  ResponsiveTableHeader,
-  ResponsiveTableRow,
-} from "@/components/public/responsive-data-table"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
 import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import {
@@ -34,51 +36,28 @@ export const metadata: Metadata = buildPublicMetadata({
     "Meet Al Ramlah Travels at Sector C, Askari 10, Lahore Cantt: dedicated Haramain pilgrimage specialists serving Pakistani families and global diaspora now.",
 })
 
-const SERVICE_STANDARDS = [
+const TRUST_HIGHLIGHTS = [
   {
-    pillar: "Saudi Umrah Visa & Nusuk Masar",
-    standard:
-      "Automated <=30-day Short-Term vs 31 to 90-day Long-Term KSA stay calculation with mandatory medical insurance.",
-    benefit:
-      "Eliminates manual tier guesswork and ensures 100% KSA border compliance.",
-    href: "/umrah-visa",
-    linkText: "Saudi Visa Guide",
+    title: "Askari 10 Physical Desk",
+    detail:
+      "Walk-in family consultations at Office 38, Sector C, Lahore Cantt.",
+    icon: Building2,
   },
   {
-    pillar: "Fixed-Departure PKR Group Batches",
-    standard:
-      "Published Sharing, Quad, Triple, and Double PKR room rates from LHE, KHI, and ISB (0-price tiers marked On Request).",
-    benefit:
-      "Transparent family budgeting with real-time remaining seat visibility.",
-    href: "/umrah-packages",
-    linkText: "Group Packages",
+    title: "5 Min from LHE Airport",
+    detail: "Fast passport intake and dossier pickup off Airport Road.",
+    icon: PlaneTakeoff,
   },
   {
-    pillar: "Haramain Courtyard Hospitality",
-    standard:
-      "Verified meter distances across 0 to 50m Makkah Clock Tower/Ajyad suites and Madinah Markaziyah Gate 25 hotels.",
-    benefit:
-      "Protects elderly and wheelchair-using parents from steep climbs or long bus waits.",
-    href: "/hotels/makkah",
-    linkText: "Makkah Hotels",
+    title: "Itemized PKR Quotes (ART-)",
+    detail: "Visa, flight PNR, hotel nights, and transport separated upfront.",
+    icon: FileCheck2,
   },
   {
-    pillar: "Jeddah, Madinah & Intercity Fleet",
-    standard:
-      "Automatic JED entry lock for Makkah-first trips, open-jaw MED returns, and private Sedan/GMC/HiAce capacity matching.",
-    benefit:
-      "Zero stranded luggage at KSA terminals; infants (<2 yrs) count as 0 beds and 0 seats.",
-    href: "/ziyarat",
-    linkText: "Fleet & Ziyarat",
-  },
-  {
-    pillar: "Hajj 2027 Advisory Roster",
-    standard:
-      "Zero-fee indicative pre-registration across Maktab A+, A, B, and C pending official Saudi Nusuk & Pakistan MoRA quotas.",
-    benefit:
-      "Early document readiness for resident Pakistani and UK/US/CA/UAE diaspora families.",
-    href: "/hajj-2027",
-    linkText: "Hajj 2027 Guide",
+    title: "Private KSA Ground Fleet",
+    detail:
+      "Dedicated Sedan, GMC Yukon, and HiAce airport & intercity transfers.",
+    icon: Car,
   },
 ] as const
 
@@ -112,144 +91,266 @@ export default async function AboutPage() {
     <div className="min-h-screen bg-background text-foreground">
       <JsonLd data={[aboutPageJsonLd, buildTravelAgencyJsonLd(company)]} />
 
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <div className="flex flex-col gap-4 border-b border-border pb-6">
-          <PublicBreadcrumbs
-            items={[{ label: "About Al Ramlah Travels", href: "/about" }]}
-          />
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <PublicPageHeader
+          container="inline"
+          breadcrumbs={[{ label: "About Al Ramlah Travels", href: "/about" }]}
+          title="About Al Ramlah Travels"
+          description="Haramain pilgrimage specialists serving Pakistani and global diaspora families from Lahore Cantt."
+          arabicText={BRAND_ARABIC_NAME}
+        />
 
-          <header className="flex flex-col gap-2">
-            <ArabicText className="text-lg font-semibold text-gold-text">
-              {BRAND_ARABIC_NAME}
-            </ArabicText>
-            <h1 className="font-heading text-3xl font-bold tracking-tight text-primary sm:text-4xl">
-              About Al Ramlah Travels
-            </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Haramain pilgrimage specialists serving Pakistani and global
-              diaspora families from Lahore Cantt.
-            </p>
-          </header>
-        </div>
-
-        {/* 2-Column Editorial Narrative & Agency Fact Sheet */}
+        {/* Editorial Visual Split Showcase */}
         <section
-          aria-label="Agency background and headquarters fact sheet"
-          className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start"
+          aria-label="Al Ramlah Travels Lahore Cantt desk and Haramain hospitality showcase"
+          className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center"
         >
-          {/* Left Column: Cohesive Editorial Narrative */}
-          <div className="flex min-w-0 flex-col gap-6 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8 lg:col-span-7">
-            <section
-              aria-labelledby="lahore-cantt-heading"
-              className="flex flex-col gap-3"
-            >
-              <h2
-                id="lahore-cantt-heading"
-                className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl"
-              >
-                Why We Operate from Askari 10, Lahore Cantt
+          {/* Left 6 cols: Warm Human Prose + 2x2 Trust Highlights */}
+          <div className="flex min-w-0 flex-col gap-6 lg:col-span-6">
+            <div className="flex flex-col gap-3">
+              <h2 className="font-heading text-2xl font-bold tracking-tight text-primary sm:text-3xl">
+                Accountable Haramain Hospitality from Askari 10, Lahore Cantt
               </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Sacred travel demands personal accountability before departure
-                and responsive support once your family lands in Jeddah (JED) or
-                Madinah (MED). Operating from{" "}
+              <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+                <strong className="text-foreground">
+                  {company.legalEntityName}
+                </strong>{" "}
+                (
+                <ArabicText className="font-semibold text-gold-text">
+                  {BRAND_ARABIC_NAME}
+                </ArabicText>
+                ) is a staffed pilgrimage desk at{" "}
                 <strong className="text-foreground">
                   {company.officeAddress}
-                </strong>{" "}
-                (approximately five minutes from Allama Iqbal International
-                Airport, LHE), our desk gives Lahore families walk-in passport
-                drop-off, face-to-face hotel map review with senior ticketing
-                directors, and local printed travel dossier collection.
+                </strong>
+                , serving Pakistani households and overseas sponsors across the
+                UK, United States, Canada, Europe, and the Gulf.
               </p>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                For pilgrims departing from{" "}
+                Whether your family meets at our Lahore Cantt desk or departs
+                from{" "}
                 <Link
-                  href="/umrah-packages/from-karachi"
-                  className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                  href="/umrah-packages/from-lahore"
+                  className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  Karachi (KHI)
+                  Lahore (LHE)
                 </Link>
                 ,{" "}
                 <Link
+                  href="/umrah-packages/from-karachi"
+                  className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Karachi (KHI)
+                </Link>
+                , or{" "}
+                <Link
                   href="/umrah-packages/from-islamabad"
-                  className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                  className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Islamabad (ISB)
                 </Link>
-                , Multan, Sialkot, and Faisalabad, our digital e-visa and
-                QR-verified confirmation voucher workflows deliver the same
-                accountability without intercity courier delays.
+                , we match transparent PKR invoicing with contracted Makkah and
+                Madinah hotels and private KSA chauffeurs.
               </p>
-            </section>
+            </div>
 
-            <section
-              aria-labelledby="diaspora-coordination-heading"
-              className="flex flex-col gap-3 border-t border-border pt-6"
-            >
-              <h2
-                id="diaspora-coordination-heading"
-                className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl"
-              >
-                Synchronizing Pakistan &amp; Overseas Diaspora Families
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {TRUST_HIGHLIGHTS.map((item) => {
+                const Icon = item.icon
+                return (
+                  <div
+                    key={item.title}
+                    className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 shadow-2xs"
+                  >
+                    <Icon
+                      className="mt-0.5 size-4 shrink-0 text-gold-text"
+                      aria-hidden="true"
+                    />
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <h3 className="text-sm font-bold text-primary">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {item.detail}
+                      </p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Right 6 cols: 3-Photo Haramain & Ground Fleet Bento Mosaic */}
+          <div className="flex min-w-0 flex-col gap-4 lg:col-span-6">
+            {/* Lead 16:10 Card */}
+            <figure className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-border bg-sidebar shadow-xs">
+              <Image
+                src="/brand/makkah-haram.webp"
+                alt="Masjid al-Haram Courtyard and Clock Tower Precinct in Makkah"
+                width={960}
+                height={600}
+                preload
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                className="h-full w-full object-cover"
+              />
+              <figcaption className="absolute inset-x-3 bottom-3 rounded-xl border border-border/80 bg-background/95 px-3.5 py-2 text-xs font-semibold text-primary shadow-xs">
+                Masjid al-Haram Courtyard &amp; Clock Tower Precinct, Makkah
+              </figcaption>
+            </figure>
+
+            {/* Bottom 2-Card Split */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <figure className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-border bg-sidebar shadow-xs">
+                <Image
+                  src="/brand/madinah-nabawi.webp"
+                  alt="Masjid an-Nabawi Northern Markaziyah Precinct in Madinah"
+                  width={640}
+                  height={400}
+                  sizes="(max-width: 640px) 100vw, 25vw"
+                  className="h-full w-full object-cover"
+                />
+                <figcaption className="absolute inset-x-2.5 bottom-2.5 rounded-lg border border-border/80 bg-background/95 px-3 py-1.5 text-xs font-semibold text-primary shadow-xs">
+                  Masjid an-Nabawi Northern Markaziyah Precinct, Madinah
+                </figcaption>
+              </figure>
+
+              <figure className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-border bg-sidebar shadow-xs">
+                <Image
+                  src="/fleet/luxury-suv-yukon.webp"
+                  alt="Private Family GMC Yukon and Executive Chauffeur Fleet in Saudi Arabia"
+                  width={640}
+                  height={400}
+                  sizes="(max-width: 640px) 100vw, 25vw"
+                  className="h-full w-full object-cover"
+                />
+                <figcaption className="absolute inset-x-2.5 bottom-2.5 rounded-lg border border-border/80 bg-background/95 px-3 py-1.5 text-xs font-semibold text-primary shadow-xs">
+                  Private Family GMC &amp; Executive Chauffeur Fleet
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </section>
+
+        {/* Below the Fold: How We Serve Families & Overseas Sponsors + Agency Fact Sheet */}
+        <section
+          aria-label="How we serve families and agency fact sheet"
+          className="grid grid-cols-1 gap-8 border-t border-border pt-10 lg:grid-cols-12 lg:items-start"
+        >
+          {/* Left 7 cols: How We Serve Families & Overseas Sponsors */}
+          <div className="flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8 lg:col-span-7">
+            <div className="flex flex-col gap-1.5 border-b border-border pb-4">
+              <h2 className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                How We Serve Families &amp; Overseas Sponsors
               </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Overseas Pakistani sons and daughters in the United Kingdom,
-                United States, Canada, and the Gulf frequently coordinate Umrah
-                or Hajj journeys alongside elderly parents in Pakistan. Our
-                concierge desk aligns dual-origin arrivals into Jeddah or
-                Madinah so the whole family checks into the same Haramain
-                courtyard suites (including{" "}
-                <Link
-                  href="/hotels/madinah"
-                  className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                >
-                  Madinah Ladies Gate 25
-                </Link>{" "}
-                hotels) and rides together in a private GMC Yukon or HiAce
-                transfer.
+                Every family booking follows clear operational safeguards so
+                parents travelling from Pakistan and children flying in from
+                abroad stay together without last-minute surprises.
               </p>
-              <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-relaxed text-muted-foreground">
-                <li>
-                  <strong className="text-foreground">
-                    24-Hour Quote Turnaround:
-                  </strong>{" "}
-                  Every custom inquiry receives an itemized PKR worksheet within
-                  one business day.
-                </li>
-                <li>
-                  <strong className="text-foreground">
-                    Elderly &amp; Mobility Priority:
-                  </strong>{" "}
-                  Honest incline advisories and flat courtyard routing before
-                  room reservation.
-                </li>
-                <li>
-                  <strong className="text-foreground">
-                    Direct WhatsApp Concierge:
-                  </strong>{" "}
-                  Continuous support on{" "}
+            </div>
+
+            <div className="divide-y divide-border text-sm leading-relaxed">
+              <div className="flex flex-col gap-1.5 pb-4">
+                <h3 className="font-bold text-foreground">
+                  Synchronized Pakistan &amp; Diaspora Arrivals
+                </h3>
+                <p className="text-muted-foreground">
+                  Sons and daughters in the UK, US, Canada, Europe, and the Gulf
+                  often meet elderly parents flying from Lahore, Karachi,
+                  Islamabad, Multan, Sialkot, or Faisalabad. We align arrivals
+                  at Jeddah (JED) or Madinah (MED), reserve connected suites
+                  near{" "}
+                  <Link
+                    href="/hotels/madinah"
+                    className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Madinah Ladies Gate 25
+                  </Link>
+                  , and coordinate one private GMC Yukon or HiAce transfer.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5 py-4">
+                <h3 className="font-bold text-foreground">
+                  Automatic Saudi Visa Compliance &amp; Transparent PKR Quotes
+                </h3>
+                <p className="text-muted-foreground">
+                  Stay lengths automatically map to{" "}
+                  <Link
+                    href="/umrah-visa"
+                    className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Saudi Umrah Visa &amp; Nusuk rules
+                  </Link>{" "}
+                  with mandatory medical insurance included. Custom itineraries
+                  receive a numbered{" "}
+                  <code className="font-mono text-xs text-primary">ART-</code>{" "}
+                  PKR worksheet within 24 hours, and infants count as zero beds
+                  and zero coach seats.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5 py-4">
+                <h3 className="font-bold text-foreground">
+                  Verified Haram Distances &amp; Clear Refund Terms
+                </h3>
+                <p className="text-muted-foreground">
+                  We publish true walking meters and incline advisories before
+                  you confirm rooms, keep{" "}
+                  <Link
+                    href="/hajj-2027"
+                    className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Hajj 2027 advisory pre-registration
+                  </Link>{" "}
+                  zero-fee ahead of MoRA &amp; Nusuk allocations, and answer
+                  common questions in our{" "}
+                  <Link
+                    href="/faq"
+                    className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Pilgrimage FAQs
+                  </Link>{" "}
+                  and{" "}
+                  <Link
+                    href="/terms"
+                    className="font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Booking Terms
+                  </Link>
+                  .
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5 pt-4">
+                <h3 className="font-bold text-foreground">
+                  Direct WhatsApp &amp; Walk-In Support Through Return
+                </h3>
+                <p className="text-muted-foreground">
+                  Reach our Lahore desk directly on{" "}
                   <a
                     href={waHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     data-wa-surface="about_page"
-                    className="inline-flex min-h-6 items-center font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+                    className="font-mono font-semibold text-primary tabular-nums underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     {primaryDisplay}
                   </a>{" "}
-                  from planning until your return flight lands home.
-                </li>
-              </ul>
-            </section>
+                  from initial itinerary review until your family lands back
+                  home.
+                </p>
+              </div>
+            </div>
           </div>
 
-          {/* Right Column: Sticky Agency Fact Sheet & Direct Actions */}
+          {/* Right 5 cols: Agency Fact Sheet */}
           <aside
             aria-label="Agency fact sheet and direct actions"
             className="flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-7 lg:sticky lg:top-24 lg:col-span-5"
           >
             <div className="border-b border-border pb-3">
-              <h2 className="text-lg font-bold tracking-tight text-primary">
+              <h2 className="font-heading text-lg font-bold tracking-tight text-primary sm:text-xl">
                 Agency Fact Sheet
               </h2>
             </div>
@@ -277,10 +378,20 @@ export default async function AboutPage() {
 
               <div className="flex flex-col gap-1 py-3.5">
                 <dt className="text-xs font-semibold text-gold-text">
-                  Primary Gateways
+                  Departure Gateways
                 </dt>
                 <dd className="leading-relaxed text-muted-foreground">
-                  Lahore (LHE), Karachi (KHI), Islamabad (ISB), Multan, Sialkot
+                  Lahore (LHE), Karachi (KHI), Islamabad (ISB), Multan, Sialkot,
+                  and global diaspora arrivals
+                </dd>
+              </div>
+
+              <div className="flex flex-col gap-1 py-3.5">
+                <dt className="text-xs font-semibold text-gold-text">
+                  Office Hours (PKT)
+                </dt>
+                <dd className="leading-relaxed text-muted-foreground">
+                  {company.workingHours}
                 </dd>
               </div>
 
@@ -328,127 +439,82 @@ export default async function AboutPage() {
           </aside>
         </section>
 
-        {/* Operational Service Standards Table */}
-        <section
-          aria-labelledby="service-standards-heading"
-          className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8"
-        >
-          <div className="flex flex-col gap-1.5">
-            <h2
-              id="service-standards-heading"
-              className="font-heading text-xl font-bold tracking-tight text-primary sm:text-2xl"
-            >
-              Operational Service Standards &amp; Pricing Commitments
-            </h2>
-            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              Every web inquiry and staff quotation follows domain rules built
-              to prevent hidden surcharges, misrouted airport transfers, and
-              mismatched hotel room capacities.
-            </p>
-          </div>
-
-          <ResponsiveDataTable
-            caption="Al Ramlah Travels operational service standards across visas, group packages, Haramain hotels, transport, and Hajj 2027"
-            containerClassName="max-md:overflow-hidden rounded-xl border border-border"
-          >
-            <ResponsiveTableHeader className="bg-secondary/75">
-              <tr className="border-b border-border">
-                <ResponsiveTableHead className="font-semibold">
-                  Service Pillar
-                </ResponsiveTableHead>
-                <ResponsiveTableHead className="font-semibold">
-                  Enforced Operational Standard
-                </ResponsiveTableHead>
-                <ResponsiveTableHead className="font-semibold">
-                  Pilgrim Protection
-                </ResponsiveTableHead>
-                <ResponsiveTableHead className="font-semibold">
-                  Reference
-                </ResponsiveTableHead>
-              </tr>
-            </ResponsiveTableHeader>
-            <ResponsiveTableBody className="text-muted-foreground tabular-nums">
-              {SERVICE_STANDARDS.map((row) => (
-                <ResponsiveTableRow key={row.pillar}>
-                  <ResponsiveDataCell
-                    isRowHeader
-                    className="font-semibold text-foreground md:py-3"
-                  >
-                    {row.pillar}
-                  </ResponsiveDataCell>
-                  <ResponsiveDataCell
-                    label="Enforced Operational Standard"
-                    mobileLayout="stacked"
-                    className="md:py-3"
-                    valueClassName="text-muted-foreground"
-                  >
-                    {row.standard}
-                  </ResponsiveDataCell>
-                  <ResponsiveDataCell
-                    label="Pilgrim Protection"
-                    mobileLayout="stacked"
-                    className="md:py-3"
-                    valueClassName="text-muted-foreground"
-                  >
-                    {row.benefit}
-                  </ResponsiveDataCell>
-                  <ResponsiveDataCell
-                    label="Reference"
-                    mobileLayout="inline"
-                    className="md:py-3"
-                  >
-                    <Link
-                      href={row.href}
-                      className="inline-flex min-h-6 items-center font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-                    >
-                      {row.linkText}
-                    </Link>
-                  </ResponsiveDataCell>
-                </ResponsiveTableRow>
-              ))}
-            </ResponsiveTableBody>
-          </ResponsiveDataTable>
-        </section>
-
         {/* Truthful E-E-A-T Credentials & Pilgrim Verification Checklist (`OD-10`) */}
         <TrustEeatCredentials company={company} />
 
-        {/* Light Cross-Hub Links */}
-        <nav
-          aria-label="Explore gateways and pilgrimage guides"
-          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-border pt-6 text-xs font-semibold sm:text-sm"
+        {/* Compact Askari 10 Desk Contact Bar + 4 Clean Navigation Links */}
+        <section
+          aria-label="Askari 10 desk contact bar and key pilgrimage pages"
+          className="flex flex-col justify-between gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs lg:flex-row lg:items-center"
         >
-          <Link
-            href="/umrah-packages/from-lahore"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2 text-sm font-bold text-primary">
+              <MapPin
+                className="size-4 shrink-0 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>Askari 10, Lahore Cantt Desk</span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {company.officeAddress}
+            </p>
+            <div className="flex flex-wrap items-center gap-4 pt-1 text-sm">
+              <a
+                href={primaryTelHref}
+                className="inline-flex items-center gap-1.5 font-mono font-semibold text-primary tabular-nums hover:text-gold-text hover:underline"
+              >
+                <Phone
+                  className="size-3.5 shrink-0 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>{primaryDisplay}</span>
+              </a>
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-wa-surface="about_page_footer_bar"
+                className="inline-flex items-center gap-1.5 font-semibold text-primary underline decoration-gold-text/50 underline-offset-4 hover:text-gold-text"
+              >
+                <MessageCircle
+                  className="size-3.5 shrink-0 text-gold-text"
+                  aria-hidden="true"
+                />
+                <span>WhatsApp Desk</span>
+              </a>
+            </div>
+          </div>
+
+          <nav
+            aria-label="Explore packages, hotels, Ziyarat, and contact"
+            className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-semibold"
           >
-            Umrah from Lahore (LHE)
-          </Link>
-          <Link
-            href="/umrah-packages/from-karachi"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Umrah from Karachi (KHI)
-          </Link>
-          <Link
-            href="/umrah-packages/from-islamabad"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Umrah from Islamabad (ISB)
-          </Link>
-          <Link
-            href="/faq"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Pilgrimage FAQs
-          </Link>
-          <Link
-            href="/terms"
-            className="inline-flex min-h-6 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
-          >
-            Booking Terms
-          </Link>
-        </nav>
+            <Link
+              href="/umrah-packages"
+              className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Umrah Packages
+            </Link>
+            <Link
+              href="/hotels/makkah"
+              className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Makkah Hotels
+            </Link>
+            <Link
+              href="/ziyarat"
+              className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Ziyarat &amp; Fleet
+            </Link>
+            <Link
+              href="/contact"
+              className="inline-flex min-h-7 items-center text-primary underline decoration-gold-text/50 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none"
+            >
+              Contact &amp; Map
+            </Link>
+          </nav>
+        </section>
       </div>
     </div>
   )

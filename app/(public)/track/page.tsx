@@ -2,10 +2,11 @@ import * as React from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ExternalLink, MessageCircle, Phone } from "lucide-react"
-import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { toWaMeUrl } from "@/components/public/public-utils"
 import { StatusTracker } from "@/components/public/status-tracker"
 import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
+import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { getCachedCompanyInfo } from "@/lib/seo/public-queries"
 
 export const revalidate = 86400
@@ -59,21 +60,13 @@ export default async function TrackPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <div className="flex flex-col gap-4 border-b border-border pb-6">
-          <PublicBreadcrumbs
-            items={[{ label: "Track Booking", href: "/track" }]}
-          />
-
-          <header className="flex flex-col gap-2">
-            <h1 className="font-heading text-3xl font-bold tracking-tight text-primary sm:text-4xl">
-              Track Your Booking Dossier
-            </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Verify live application status, approve numbered PKR quotations,
-              or access signed vouchers.
-            </p>
-          </header>
-        </div>
+        <PublicPageHeader
+          container="inline"
+          breadcrumbs={[{ label: "Track Booking", href: "/track" }]}
+          title="Track Your Booking Dossier"
+          description="Verify live application status, approve numbered PKR quotations, or access signed vouchers."
+          arabicText={BRAND_ARABIC_NAME}
+        />
 
         {/* Above-the-Fold Dossier Lookup Workbench */}
         <StatusTracker

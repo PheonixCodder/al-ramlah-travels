@@ -2,17 +2,15 @@
 
 import * as React from "react"
 import { useMemo, useState } from "react"
+import NextImage, { type ImageProps } from "next/image"
 import Link from "next/link"
 import {
   ArrowRight,
-  Car,
-  CheckCircle2,
   MapPin,
   MessageCircle,
   Minus,
   Plus,
   TrainFront,
-  Users,
 } from "lucide-react"
 import { ArabicText } from "@/components/public/arabic-text"
 import { useTrackedWaMeUrl } from "@/components/seo/utm-tracker"
@@ -20,18 +18,29 @@ import {
   ZIYARAT_FLEET_CAPACITY_BANDS,
   type FleetBandRow,
 } from "@/components/seo/guides-ziyarat-data"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
+import { shouldBypassNextImageOptimization } from "@/components/seo/umrah-pricing-helpers"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { LIVE_RATE_CONFIRMATION_LABEL } from "@/lib/constants/brand"
 import { getBillableSeatCount } from "@/lib/domain/vehicle-capacity"
+import {
+  resolveFleetBandImageUrl,
+  resolvePublicVehicleImageUrl,
+  resolvePublicZiyaratImageUrl,
+} from "@/lib/domain/ziyarat-fleet-media"
 import type {
   PublicVehicleDto,
   PublicZiyaratDto,
 } from "@/lib/seo/public-queries"
-import { cn } from "@/lib/utils"
+
+const Image = (
+  typeof NextImage === "object" &&
+  NextImage !== null &&
+  "default" in NextImage &&
+  (NextImage as { default?: React.ComponentType<ImageProps> }).default
+    ? (NextImage as { default: React.ComponentType<ImageProps> }).default
+    : NextImage
+) as React.ComponentType<ImageProps>
 
 type CityFilterKey = "all" | "makkah" | "madinah"
 type ZiyaratScopeKey = "both" | "makkah_only" | "madinah_only"
@@ -91,7 +100,7 @@ function formatBookingModeLabel(mode: PublicVehicleDto["bookingMode"]): string {
   return "Private & Shared"
 }
 
-interface PaxStepperRowProps {
+interface TravellerStepperProps {
   label: string
   hint: string
   value: number
@@ -103,7 +112,7 @@ interface PaxStepperRowProps {
   onIncrement: () => void
 }
 
-function PaxStepperRow({
+function TravellerStepper({
   label,
   hint,
   value,
@@ -113,42 +122,36 @@ function PaxStepperRow({
   incrementLabel,
   onDecrement,
   onIncrement,
-}: PaxStepperRowProps): React.ReactElement {
+}: TravellerStepperProps): React.ReactElement {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/45 px-3.5 py-2.5">
+    <div className="flex items-center justify-between gap-3 py-3">
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs font-bold text-foreground sm:text-sm">
-          {label}
-        </span>
+        <span className="text-sm font-semibold text-foreground">{label}</span>
         <span className="text-xs text-muted-foreground">{hint}</span>
       </div>
-      <ButtonGroup>
-        <Button
+      <div className="flex shrink-0 items-center gap-1">
+        <button
           type="button"
-          variant="outline"
-          size="icon"
           disabled={value <= min}
           onClick={onDecrement}
           aria-label={decrementLabel}
-          className="size-8 bg-card active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
         >
           <Minus className="size-3.5" aria-hidden="true" />
-        </Button>
-        <ButtonGroupText className="w-9 justify-center border-border bg-card px-0 text-sm font-bold text-primary tabular-nums">
+        </button>
+        <span className="w-8 text-center font-mono text-sm font-bold text-primary tabular-nums">
           {value}
-        </ButtonGroupText>
-        <Button
+        </span>
+        <button
           type="button"
-          variant="outline"
-          size="icon"
           disabled={value >= max}
           onClick={onIncrement}
           aria-label={incrementLabel}
-          className="size-8 bg-card active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
         >
           <Plus className="size-3.5" aria-hidden="true" />
-        </Button>
-      </ButtonGroup>
+        </button>
+      </div>
     </div>
   )
 }
@@ -192,6 +195,7 @@ export function ZiyaratFleetHubClient({
     () => resolveZiyaratFleetMatch(seatedPax),
     [seatedPax]
   )
+  const activeFleetPhotoUrl = resolveFleetBandImageUrl(seatedPax)
 
   const { matchingRoadVehicles, requiresMultiVehicleFallback } = useMemo(() => {
     const roadOnly = vehicles.filter((v) => v.category !== "train")
@@ -232,12 +236,12 @@ export function ZiyaratFleetHubClient({
 
   const waMessage = useMemo(() => {
     const addons: string[] = []
-    if (includeTaif) addons.push("Taif Mountain Excursion")
-    if (includeBadr) addons.push("Battlefield of Badr Add-On")
+    if (includeTaif) addons.push("Taif Day Trip")
+    if (includeBadr) addons.push("Badr Day Trip")
     const addonNote = addons.length > 0 ? addons.join(" + ") : "Core city stops"
     return [
       "Assalam o Alaikum Al Ramlah Travels, I would like to book a private Ziyarat vehicle.",
-      `Circuit Scope: ${scopeLabel} (${addonNote})`,
+      `Tour Cities: ${scopeLabel} (${addonNote})`,
       `Passengers: ${adults} Adults, ${children} Children (${seatedPax} vehicle seats) + ${infants} Infants (0 seats)`,
       `Matched Fleet Tier: ${fleetMatch.vehicleTitle} (${fleetMatch.rangeLabel})`,
     ].join("\n")
@@ -260,18 +264,18 @@ export function ZiyaratFleetHubClient({
     label: string
     count: number
   }> = [
-    { key: "all", label: "All Landmarks", count: counts.all },
-    { key: "makkah", label: "Makkah & Mashair", count: counts.makkah },
-    { key: "madinah", label: "Madinah Sunnah", count: counts.madinah },
+    { key: "all", label: "All Sites", count: counts.all },
+    { key: "makkah", label: "Makkah", count: counts.makkah },
+    { key: "madinah", label: "Madinah", count: counts.madinah },
   ]
 
   const scopeOptions: ReadonlyArray<{
     key: ZiyaratScopeKey
     label: string
   }> = [
-    { key: "both", label: "Makkah & Madinah" },
-    { key: "makkah_only", label: "Makkah Only" },
-    { key: "madinah_only", label: "Madinah Only" },
+    { key: "both", label: "Both Cities" },
+    { key: "makkah_only", label: "Makkah" },
+    { key: "madinah_only", label: "Madinah" },
   ]
 
   const builderHref = useMemo(() => {
@@ -290,32 +294,12 @@ export function ZiyaratFleetHubClient({
 
   return (
     <section
-      aria-label="Interactive Haramain Ziyarat Explorer and Private Fleet Recommender"
-      className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"
+      aria-label="Sacred landmarks explorer and private family vehicle finder"
+      className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
     >
-      {/* Left Column: Interactive Sacred Circuit Explorer */}
-      <div className="flex min-w-0 flex-col gap-5 lg:col-span-7">
-        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
-              Sacred Landmarks Explorer
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/ziyarat/makkah"
-                className="inline-flex min-h-8 items-center rounded-lg border border-border bg-secondary px-3 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                Makkah Dossier
-              </Link>
-              <Link
-                href="/ziyarat/madinah"
-                className="inline-flex min-h-8 items-center rounded-lg border border-border bg-secondary px-3 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                Madinah Dossier
-              </Link>
-            </div>
-          </div>
-
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Left Column: Clean Sacred Landmarks List */}
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <ToggleGroup
               multiple={false}
@@ -353,327 +337,335 @@ export function ZiyaratFleetHubClient({
               {visiblePlaces.length === 1 ? "site" : "sites"}
             </span>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {visiblePlaces.map((place) => {
-            const isMakkah = place.city === "makkah"
-            const citySpokeHref = isMakkah
-              ? "/ziyarat/makkah"
-              : "/ziyarat/madinah"
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {visiblePlaces.map((place, idx) => {
+              const isMakkah = place.city === "makkah"
+              const citySpokeHref = isMakkah
+                ? "/ziyarat/makkah"
+                : "/ziyarat/madinah"
+              const imageUrl = resolvePublicZiyaratImageUrl(place)
 
-            return (
-              <article
-                key={place.id}
-                className="flex flex-col justify-between gap-3.5 rounded-2xl border border-border bg-card p-5 shadow-2xs transition-colors hover:border-gold-border motion-reduce:transition-none"
-              >
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-xs font-semibold",
-                        isMakkah
-                          ? "bg-accent text-primary"
-                          : "bg-secondary text-primary"
-                      )}
-                    >
+              return (
+                <article
+                  key={place.id}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-gold-border motion-reduce:transition-none"
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-secondary">
+                    <Image
+                      src={imageUrl}
+                      alt={`${place.name} in ${isMakkah ? "Makkah" : "Madinah"}`}
+                      fill
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 380px"
+                      preload={idx < 2}
+                      unoptimized={shouldBypassNextImageOptimization(imageUrl)}
+                      className="object-cover"
+                    />
+                    <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-background/95 px-2.5 py-1 text-xs font-semibold text-primary shadow-2xs backdrop-blur-xs">
                       <MapPin
                         className="size-3 shrink-0 text-gold-text"
                         aria-hidden="true"
                       />
                       <span>{isMakkah ? "Makkah" : "Madinah"}</span>
                     </span>
-                    <ArabicText className="text-base font-semibold text-gold-text">
-                      {place.arabicName}
-                    </ArabicText>
                   </div>
 
-                  <h3 className="text-base leading-snug font-bold tracking-[-0.015em] text-primary">
-                    {place.name}
-                  </h3>
+                  <div className="flex flex-1 flex-col justify-between gap-3 p-4 sm:p-5">
+                    <div className="flex flex-col gap-2">
+                      <ArabicText className="text-sm font-semibold text-gold-text">
+                        {place.arabicName}
+                      </ArabicText>
 
-                  <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                    {place.description}
-                  </p>
-                </div>
+                      <h3 className="text-base leading-snug font-bold tracking-[-0.015em] text-primary">
+                        {place.name}
+                      </h3>
 
-                <div className="border-t border-border/70 pt-3">
-                  <Link
-                    href={citySpokeHref}
-                    className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-                  >
-                    <span>
-                      {isMakkah
-                        ? "Open Makkah & Taif Dossier"
-                        : "Open Madinah & Badr Dossier"}
-                    </span>
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
-              </article>
-            )
-          })}
+                      <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+                        {place.description}
+                      </p>
+                    </div>
+
+                    <div className="border-t border-border pt-3">
+                      <Link
+                        href={citySpokeHref}
+                        className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-primary underline decoration-gold-text/60 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                      >
+                        <span>
+                          {isMakkah
+                            ? "Explore Makkah & Taif guide"
+                            : "Explore Madinah & Badr guide"}
+                        </span>
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
         </div>
-      </div>
 
-      {/* Right Column: Sticky Live Family Fleet Recommender Card */}
-      <aside
-        aria-label="Private Family Fleet Recommender"
-        className="lg:sticky lg:top-24 lg:col-span-5"
-      >
-        <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-          <div className="flex flex-col gap-1 border-b border-border pb-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-lg font-bold tracking-[-0.02em] text-primary">
-                <Car
-                  className="size-5 shrink-0 text-gold-text"
-                  aria-hidden="true"
-                />
-                <span>Family Fleet Recommender</span>
-              </h2>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary tabular-nums">
-                <Users className="size-3.5 text-gold-text" aria-hidden="true" />
-                <span className="font-mono font-bold">{seatedPax}</span>{" "}
-                {seatedPax === 1 ? "Seat" : "Seats"}
-              </span>
+        {/* Right Column: Sticky Private Vehicle Finder */}
+        <aside
+          aria-label="Find Your Family Vehicle"
+          className="min-w-0 lg:sticky lg:top-24 lg:col-span-5"
+        >
+          <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold tracking-[-0.015em] text-primary">
+                  Find Your Family Vehicle
+                </h2>
+                <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 font-mono text-xs font-bold text-primary tabular-nums">
+                  {seatedPax} {seatedPax === 1 ? "Seat" : "Seats"}
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Adults and children count toward seats; infants under 2 travel
+                on lap at 0 seats.
+              </p>
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Size your private KSA vehicle from your party count and chosen
-              Haramain circuit.
-            </p>
-          </div>
 
-          {/* Ziyarat Scope Selector */}
-          <div className="flex flex-col gap-2">
-            <span
-              id="ziyarat-scope-label"
-              className="text-xs font-bold text-foreground"
-            >
-              Ziyarat Cities Scope
-            </span>
-            <ToggleGroup
-              multiple={false}
-              spacing={1}
-              value={[selectedScope]}
-              onValueChange={(vals) => {
-                const next = vals[0] as ZiyaratScopeKey | undefined
-                if (next) setSelectedScope(next)
-              }}
-              aria-labelledby="ziyarat-scope-label"
-              className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-3"
-            >
-              {scopeOptions.map((opt) => (
-                <ToggleGroupItem
-                  key={opt.key}
-                  value={opt.key}
-                  className="min-h-10 w-full justify-center rounded-xl border border-border bg-secondary/50 px-2.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
-                >
-                  {opt.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-
-          {/* Optional Excursion Toggles */}
-          <div className="flex flex-col gap-2.5 border-t border-border pt-4">
-            <span className="text-xs font-bold text-foreground">
-              Optional Intercity Heritage Excursions
-            </span>
-
-            <label
-              htmlFor="ziyarat-addon-taif"
-              className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-secondary/35 px-3 py-2.5 text-xs text-foreground transition-colors hover:border-gold-border motion-reduce:transition-none"
-            >
-              <Checkbox
-                id="ziyarat-addon-taif"
-                checked={includeTaif}
-                onCheckedChange={(checked) => setIncludeTaif(checked === true)}
-                className="mt-0.5"
-              />
-              <span className="flex flex-col gap-0.5">
-                <span className="font-semibold text-primary">
-                  Taif Mountain Excursion
-                </span>
-                <span className="text-muted-foreground">
-                  180 km Makkah return via Al-Hada and Qarn al-Manazil Miqat
-                </span>
+            {/* Tour Cities Selector */}
+            <div className="flex flex-col gap-2">
+              <span
+                id="ziyarat-scope-label"
+                className="text-xs font-semibold text-foreground"
+              >
+                Tour Cities
               </span>
-            </label>
+              <ToggleGroup
+                multiple={false}
+                spacing={1}
+                value={[selectedScope]}
+                onValueChange={(vals) => {
+                  const next = vals[0] as ZiyaratScopeKey | undefined
+                  if (next) setSelectedScope(next)
+                }}
+                aria-labelledby="ziyarat-scope-label"
+                className="grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-background p-1"
+              >
+                {scopeOptions.map((opt) => (
+                  <ToggleGroupItem
+                    key={opt.key}
+                    value={opt.key}
+                    className="min-h-9 w-full justify-center rounded-lg px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground motion-reduce:transition-none"
+                  >
+                    {opt.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
 
-            <label
-              htmlFor="ziyarat-addon-badr"
-              className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-secondary/35 px-3 py-2.5 text-xs text-foreground transition-colors hover:border-gold-border motion-reduce:transition-none"
-            >
-              <Checkbox
-                id="ziyarat-addon-badr"
-                checked={includeBadr}
-                onCheckedChange={(checked) => setIncludeBadr(checked === true)}
-                className="mt-0.5"
+            {/* Optional Day Trips */}
+            <div className="divide-y divide-border border-y border-border py-1">
+              <label
+                htmlFor="ziyarat-addon-taif"
+                className="flex cursor-pointer items-start gap-3 py-3"
+              >
+                <Checkbox
+                  id="ziyarat-addon-taif"
+                  checked={includeTaif}
+                  onCheckedChange={(checked) =>
+                    setIncludeTaif(checked === true)
+                  }
+                  className="mt-0.5"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-sm font-semibold text-primary">
+                    Taif Day Trip (from Makkah)
+                  </span>
+                  <span className="text-xs leading-relaxed text-muted-foreground">
+                    180 km round trip via Al-Hada &amp; Qarn al-Manazil Miqat
+                  </span>
+                </span>
+              </label>
+
+              <label
+                htmlFor="ziyarat-addon-badr"
+                className="flex cursor-pointer items-start gap-3 py-3"
+              >
+                <Checkbox
+                  id="ziyarat-addon-badr"
+                  checked={includeBadr}
+                  onCheckedChange={(checked) =>
+                    setIncludeBadr(checked === true)
+                  }
+                  className="mt-0.5"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-sm font-semibold text-primary">
+                    Badr Day Trip (from Madinah)
+                  </span>
+                  <span className="text-xs leading-relaxed text-muted-foreground">
+                    Shuhada of Badr &amp; Masjid al-Arish highway visit
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            {/* Travellers Steppers */}
+            <div className="divide-y divide-border">
+              <TravellerStepper
+                label="Adults (12+ yrs)"
+                hint="Full vehicle seat"
+                value={adults}
+                min={1}
+                max={MAX_ADULTS}
+                decrementLabel="Decrease adults"
+                incrementLabel="Increase adults"
+                onDecrement={() => handleAdultsChange(adults - 1)}
+                onIncrement={() => handleAdultsChange(adults + 1)}
               />
-              <span className="flex flex-col gap-0.5">
-                <span className="font-semibold text-primary">
-                  Battlefield of Badr Add-On
-                </span>
-                <span className="text-muted-foreground">
-                  Shuhada of Badr and Masjid al-Arish from Madinah or en route
-                </span>
-              </span>
-            </label>
-          </div>
+              <TravellerStepper
+                label="Children (2–11 yrs)"
+                hint="Full vehicle seat"
+                value={children}
+                min={0}
+                max={MAX_CHILDREN}
+                decrementLabel="Decrease children"
+                incrementLabel="Increase children"
+                onDecrement={() => setChildren((c) => Math.max(0, c - 1))}
+                onIncrement={() =>
+                  setChildren((c) => Math.min(MAX_CHILDREN, c + 1))
+                }
+              />
+              <TravellerStepper
+                label="Infants (under 2 yrs)"
+                hint="Lap travel, 0 seats"
+                value={infants}
+                min={0}
+                max={adults}
+                decrementLabel="Decrease infants"
+                incrementLabel="Increase infants"
+                onDecrement={() => setInfants((n) => Math.max(0, n - 1))}
+                onIncrement={() => setInfants((n) => Math.min(adults, n + 1))}
+              />
+            </div>
 
-          {/* Travellers Steppers */}
-          <div className="flex flex-col gap-2 border-t border-border pt-4">
-            <PaxStepperRow
-              label="Adults (12+ yrs)"
-              hint="Full vehicle seat"
-              value={adults}
-              min={1}
-              max={MAX_ADULTS}
-              decrementLabel="Decrease adults"
-              incrementLabel="Increase adults"
-              onDecrement={() => handleAdultsChange(adults - 1)}
-              onIncrement={() => handleAdultsChange(adults + 1)}
-            />
-            <PaxStepperRow
-              label="Children (2 to 11 yrs)"
-              hint="Full vehicle seat"
-              value={children}
-              min={0}
-              max={MAX_CHILDREN}
-              decrementLabel="Decrease children"
-              incrementLabel="Increase children"
-              onDecrement={() => setChildren((c) => Math.max(0, c - 1))}
-              onIncrement={() =>
-                setChildren((c) => Math.min(MAX_CHILDREN, c + 1))
-              }
-            />
-            <PaxStepperRow
-              label="Infants (<2 yrs)"
-              hint="Lap travel, 0 seats"
-              value={infants}
-              min={0}
-              max={adults}
-              decrementLabel="Decrease infants"
-              incrementLabel="Increase infants"
-              onDecrement={() => setInfants((n) => Math.max(0, n - 1))}
-              onIncrement={() => setInfants((n) => Math.min(adults, n + 1))}
-            />
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Vehicle seats count Adults + Children; Infants occupy{" "}
-              <span className="font-mono font-semibold text-primary tabular-nums">
-                0
-              </span>{" "}
-              seats.
-            </p>
-          </div>
+            {/* Warm-Ivory Recommendation Summary */}
+            <div
+              aria-live="polite"
+              className="overflow-hidden rounded-xl border border-gold-border/60 bg-background"
+            >
+              <div className="relative aspect-[16/9] w-full overflow-hidden bg-secondary">
+                <Image
+                  src={activeFleetPhotoUrl}
+                  alt={fleetMatch.vehicleTitle}
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 420px"
+                  unoptimized={shouldBypassNextImageOptimization(
+                    activeFleetPhotoUrl
+                  )}
+                  className="object-cover"
+                />
+                <span className="absolute top-3 right-3 rounded-full bg-background/95 px-3 py-1 font-mono text-xs font-bold text-primary tabular-nums shadow-2xs backdrop-blur-xs">
+                  {fleetMatch.rangeLabel}
+                </span>
+              </div>
 
-          {/* Auto-Matched KSA Vehicle Recommendation Box */}
-          <div
-            aria-live="polite"
-            className="flex flex-col gap-3 rounded-xl bg-secondary/65 p-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
-                <CheckCircle2
+              <div className="flex flex-col gap-2.5 p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-base font-bold tracking-[-0.015em] text-primary">
+                    {fleetMatch.vehicleTitle}
+                  </p>
+                  <span className="font-mono text-xs font-semibold text-gold-text tabular-nums">
+                    {fleetMatch.rangeLabel}
+                  </span>
+                </div>
+
+                <p className="text-sm leading-relaxed text-foreground">
+                  {fleetMatch.band.representativeModels}
+                </p>
+
+                {matchingRoadVehicles.length > 0 ? (
+                  <ul className="flex flex-col gap-2 border-t border-border pt-2.5 text-sm">
+                    {matchingRoadVehicles.map((vehicle) => {
+                      const vehicleImgUrl =
+                        resolvePublicVehicleImageUrl(vehicle)
+                      return (
+                        <li
+                          key={vehicle.id}
+                          className="flex items-center justify-between gap-2.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="relative h-7 w-11 shrink-0 overflow-hidden rounded-md bg-secondary">
+                              <Image
+                                src={vehicleImgUrl}
+                                alt={vehicle.name}
+                                fill
+                                sizes="44px"
+                                unoptimized={shouldBypassNextImageOptimization(
+                                  vehicleImgUrl
+                                )}
+                                className="object-cover"
+                              />
+                            </div>
+                            <span className="truncate font-medium text-primary">
+                              {vehicle.name}
+                            </span>
+                          </div>
+                          <span className="shrink-0 font-mono text-xs font-semibold text-muted-foreground tabular-nums">
+                            {vehicle.seatCapacity} seats (
+                            {formatBookingModeLabel(vehicle.bookingMode)})
+                          </span>
+                        </li>
+                      )
+                    })}
+                    {requiresMultiVehicleFallback ? (
+                      <li className="text-xs text-muted-foreground">
+                        Multi-vehicle group dispatch arranged for {seatedPax}{" "}
+                        seats
+                      </li>
+                    ) : null}
+                  </ul>
+                ) : null}
+
+                <p className="flex items-start gap-2 border-t border-border pt-2.5 text-sm leading-relaxed text-muted-foreground">
+                  <TrainFront
+                    className="mt-0.5 size-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Haramain High-Speed Train is shared city-to-city rail only,
+                    not used for landmark tours.
+                  </span>
+                </p>
+
+                <p className="text-xs font-semibold text-gold-text">
+                  {LIVE_RATE_CONFIRMATION_LABEL}
+                </p>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-col gap-2.5">
+              <Link
+                href={builderHref}
+                rel="nofollow"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+              >
+                <span>Add to Custom Umrah</span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-wa-surface="ziyarat_fleet_sidebar"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+              >
+                <MessageCircle
                   className="size-4 shrink-0 text-gold-text"
                   aria-hidden="true"
                 />
-                <span>Recommended KSA Vehicle</span>
-              </span>
-              <Badge
-                variant="outline"
-                className="h-auto rounded-md border-gold-border bg-card px-2.5 py-0.5 text-xs font-semibold text-gold-text tabular-nums"
-              >
-                {fleetMatch.rangeLabel}
-              </Badge>
+                <span>Ask on WhatsApp</span>
+              </a>
             </div>
-
-            <div className="flex flex-col gap-1">
-              <p className="text-base font-bold tracking-[-0.015em] text-primary">
-                {fleetMatch.vehicleTitle}
-              </p>
-              <p className="text-xs leading-relaxed text-foreground">
-                {fleetMatch.band.representativeModels}
-              </p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {fleetMatch.band.luggageAndAccess}
-              </p>
-            </div>
-
-            {matchingRoadVehicles.length > 0 ? (
-              <div className="flex flex-col gap-1.5 border-t border-border/80 pt-2.5">
-                <span className="text-xs font-semibold text-primary">
-                  {requiresMultiVehicleFallback
-                    ? "Closest active road fleet options (multi-vehicle group dispatch):"
-                    : "Matching active road fleet in catalog:"}
-                </span>
-                <ul className="flex flex-col gap-1.5">
-                  {matchingRoadVehicles.map((vehicle) => (
-                    <li
-                      key={vehicle.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background px-3 py-1.5 text-xs"
-                    >
-                      <span className="font-semibold text-primary">
-                        {vehicle.name}
-                      </span>
-                      <span className="shrink-0 text-muted-foreground tabular-nums">
-                        <span className="font-mono font-bold text-foreground">
-                          {vehicle.seatCapacity}
-                        </span>{" "}
-                        seats, {formatBookingModeLabel(vehicle.bookingMode)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            <div className="flex items-start gap-2 rounded-lg border border-border/70 bg-background px-3 py-2 text-xs text-muted-foreground">
-              <TrainFront
-                className="mt-0.5 size-3.5 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <span>
-                Haramain High-Speed Train = Shared Intercity Rail Only, never
-                dispatched for landmark tours.
-              </span>
-            </div>
-
-            <Badge
-              variant="outline"
-              className="h-auto w-fit max-w-full rounded-md border-gold-border bg-card px-2.5 py-1 text-left text-xs leading-snug font-semibold whitespace-normal text-gold-text"
-            >
-              {LIVE_RATE_CONFIRMATION_LABEL}
-            </Badge>
           </div>
-
-          {/* Actions */}
-          <div className="flex flex-col gap-2.5">
-            <Link
-              href={builderHref}
-              rel="nofollow"
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-            >
-              <span>Plan in Custom Builder</span>
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-wa-surface="ziyarat_fleet_sidebar"
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-transparent px-5 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-            >
-              <MessageCircle
-                className="size-4 shrink-0 text-gold-text"
-                aria-hidden="true"
-              />
-              <span>Request Private Vehicle on WhatsApp</span>
-            </a>
-          </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
     </section>
   )
 }

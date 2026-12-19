@@ -81,19 +81,23 @@ export function ResponsiveTableHead({
 
 export interface ResponsiveTableRowProps extends React.ComponentProps<"tr"> {
   mobileHidden?: boolean
+  collapsedHidden?: boolean
 }
 
 export function ResponsiveTableRow({
   mobileHidden = false,
+  collapsedHidden = false,
   className,
   ...props
 }: ResponsiveTableRowProps): React.ReactElement {
   return (
     <tr
       data-slot="table-row"
+      hidden={collapsedHidden || undefined}
       className={cn(
         "flex flex-col gap-2.5 border-b border-border p-4 transition-colors last:border-b-0 hover:bg-secondary/35 motion-reduce:transition-none md:table-row md:p-0",
         mobileHidden && "max-md:hidden",
+        collapsedHidden && "hidden",
         className
       )}
       {...props}
@@ -102,11 +106,13 @@ export function ResponsiveTableRow({
 }
 
 export interface ResponsiveTableBodyProps extends React.ComponentProps<"tbody"> {
+  initialRows?: number
   mobileInitialRows?: number
   mobileItemLabel?: string
 }
 
 export function ResponsiveTableBody({
+  initialRows,
   mobileInitialRows,
   mobileItemLabel = "rows",
   className,
@@ -116,29 +122,39 @@ export function ResponsiveTableBody({
   const [isExpanded, setIsExpanded] = React.useState(false)
   const childArray = React.Children.toArray(children)
   const totalRows = childArray.length
+  const effectiveInitialRows =
+    typeof initialRows === "number" && initialRows > 0
+      ? initialRows
+      : mobileInitialRows
+  const isAllViewportsCap = typeof initialRows === "number" && initialRows > 0
   const hasDisclosure =
-    typeof mobileInitialRows === "number" &&
-    mobileInitialRows > 0 &&
-    totalRows > mobileInitialRows
-  const hiddenCount = hasDisclosure ? totalRows - mobileInitialRows : 0
+    typeof effectiveInitialRows === "number" &&
+    effectiveInitialRows > 0 &&
+    totalRows > effectiveInitialRows
+  const hiddenCount =
+    hasDisclosure && effectiveInitialRows ? totalRows - effectiveInitialRows : 0
   const toggleLabel = isExpanded
-    ? `Show first ${mobileInitialRows} ${mobileItemLabel}`
+    ? `Show first ${effectiveInitialRows} ${mobileItemLabel}`
     : `Show all ${totalRows} ${mobileItemLabel} (+${hiddenCount} more)`
 
-  const mappedChildren = hasDisclosure
-    ? childArray.map((child, idx) => {
-        if (
-          !isExpanded &&
-          idx >= mobileInitialRows &&
-          React.isValidElement<ResponsiveTableRowProps>(child)
-        ) {
-          return React.cloneElement(child, {
-            mobileHidden: true,
-          })
-        }
-        return child
-      })
-    : children
+  const mappedChildren =
+    hasDisclosure && effectiveInitialRows
+      ? childArray.map((child, idx) => {
+          if (
+            !isExpanded &&
+            idx >= effectiveInitialRows &&
+            React.isValidElement<ResponsiveTableRowProps>(child)
+          ) {
+            return React.cloneElement(
+              child,
+              isAllViewportsCap
+                ? { collapsedHidden: true }
+                : { mobileHidden: true }
+            )
+          }
+          return child
+        })
+      : children
 
   return (
     <>
@@ -155,16 +171,26 @@ export function ResponsiveTableBody({
       {hasDisclosure ? (
         <tfoot
           data-slot="table-mobile-disclosure"
-          className="block border-t border-border bg-secondary/35 md:hidden"
+          className={cn(
+            "border-t border-border bg-secondary/35",
+            isAllViewportsCap
+              ? "block md:table-footer-group"
+              : "block md:hidden"
+          )}
         >
-          <tr className="block">
-            <td colSpan={20} className="block p-3">
+          <tr className={isAllViewportsCap ? "block md:table-row" : "block"}>
+            <td
+              colSpan={20}
+              className={
+                isAllViewportsCap ? "block p-3 md:table-cell" : "block p-3"
+              }
+            >
               <Button
                 type="button"
                 variant="outline"
                 aria-expanded={isExpanded}
                 onClick={() => setIsExpanded((prev) => !prev)}
-                className="min-h-11 w-full rounded-xl border-border bg-card px-4 py-2.5 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                className="min-h-10 w-full rounded-xl border-border bg-background px-4 py-2 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
               >
                 <span>{toggleLabel}</span>
                 {isExpanded ? (

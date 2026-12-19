@@ -599,10 +599,10 @@ export function HotelsCityExplorer({
           </Card>
         </aside>
 
-        {/* Right Property Rows List (all matching properties rendered in SSR) */}
+        {/* Right Property Cards List (all matching properties rendered in SSR) */}
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-9">
           {filteredHotels.length > 0 ? (
-            <div className="divide-y divide-border border-y border-border bg-card">
+            <div className="flex flex-col gap-3.5">
               {filteredHotels.map((hotel, idx) => {
                 const displayName = formatHotelDisplayName(hotel.name)
                 const hotelSlug = slugifyHotelName(hotel.name)
@@ -639,7 +639,7 @@ export function HotelsCityExplorer({
                 return (
                   <article
                     key={hotel.id}
-                    className="p-4 transition-colors hover:bg-secondary/25 motion-reduce:transition-none sm:p-5"
+                    className="rounded-2xl border border-border bg-card p-4 shadow-2xs transition-colors hover:border-gold-border motion-reduce:transition-none sm:p-5"
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       {cardPhotoUrl ? (
@@ -732,7 +732,7 @@ export function HotelsCityExplorer({
                             hotel.availableRoomTypes,
                             hotel.allowsSharedRooms
                           )}{" "}
-                          <span aria-hidden="true">·</span>{" "}
+                          <span aria-hidden="true">|</span>{" "}
                           <span className="font-semibold text-foreground">
                             Dining:
                           </span>{" "}
@@ -777,12 +777,12 @@ export function HotelsCityExplorer({
                             whatsappNumber={whatsappNumber}
                             triggerLabel="Request Room Rate"
                             triggerVariant="default"
-                            triggerSize="sm"
-                            triggerClassName="w-full"
+                            triggerSize="default"
+                            triggerClassName="min-h-11 w-full rounded-xl px-4 py-2.5 text-xs font-bold sm:text-sm"
                           />
                           <Link
                             href={packagesHref}
-                            className="inline-flex min-h-9 items-center justify-center rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                            className="inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                           >
                             View Packages
                           </Link>

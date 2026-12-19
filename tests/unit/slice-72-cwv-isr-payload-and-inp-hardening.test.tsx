@@ -49,8 +49,8 @@ describe("Slice 72 (Spec 0052): Core Web Vitals, Singapore (sin1) Co-Location, E
     const isrPages = [
       "app/(public)/umrah-packages/page.tsx",
       "app/(public)/umrah-packages/[slug]/page.tsx",
-      "app/(public)/umrah-packages/from-[city]/page.tsx",
       "app/(public)/umrah-packages/[slug]/[facet]/page.tsx",
+      "app/(public)/ramadan-umrah-2027/page.tsx",
     ]
     for (const relPath of isrPages) {
       const src = readFileSync(resolve(WEB_ROOT, relPath), "utf8")

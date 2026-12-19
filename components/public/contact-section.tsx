@@ -474,7 +474,7 @@ export function ContactSection({
                           : "0327 4029701"
                       }
                       aria-invalid={fieldState.invalid}
-                      className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:bg-secondary/60 disabled:opacity-75"
+                      className="min-h-11 bg-background font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:bg-secondary disabled:opacity-75"
                     />
                     <FieldError errors={[fieldState.error]} />
                   </Field>
@@ -594,7 +594,7 @@ export function ContactSection({
     <section
       id="contact"
       aria-labelledby="home-contact-heading"
-      className="scroll-mt-20 border-t border-border bg-secondary/45 py-14 sm:py-16"
+      className="scroll-mt-20 border-t border-border bg-background py-14 sm:py-16"
     >
       <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-8 px-4 sm:px-6 lg:px-8">
         {/* Editorial Left-Aligned Header */}

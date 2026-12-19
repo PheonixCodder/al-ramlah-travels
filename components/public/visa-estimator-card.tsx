@@ -17,15 +17,12 @@ import {
   VISA_BUILDER_FALLBACK_RATE_LABEL,
   type NormalizedVisaTierRow,
 } from "@/components/seo/guides-visa-data"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
 import {
   Calendar,
   useIsDesktopCalendar,
   type CalendarStayWindow,
 } from "@/components/ui/calendar"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { FieldLabel } from "@/components/ui/field"
 import {
   Popover,
@@ -45,11 +42,18 @@ import {
   calculateVisaTierAndCost,
   departureDateFromDurationDays,
 } from "@/lib/domain/visa-calc"
-import { cn } from "@/lib/utils"
 
 export interface VisaEstimatorCardProps {
   tierRows: ReadonlyArray<NormalizedVisaTierRow>
   whatsappNumber: string
+  selectedTierOverride?: {
+    tier: "short_term" | "long_term"
+    nonce: number
+  } | null
+  onDerivedTierChange?: (
+    tier: "short_term" | "long_term",
+    totalDays: number
+  ) => void
 }
 
 const MAX_ADULTS = 20
@@ -88,10 +92,7 @@ function VisaDateField({
 }: VisaDateFieldProps): React.ReactElement {
   const [open, setOpen] = React.useState(false)
 
-  const selectedDate = React.useMemo(
-    () => parseIsoCalendarDate(value),
-    [value]
-  )
+  const selectedDate = React.useMemo(() => parseIsoCalendarDate(value), [value])
   const minDateObj = React.useMemo(
     () => parseIsoCalendarDate(minDate),
     [minDate]
@@ -148,9 +149,7 @@ function VisaDateField({
               id={id}
               type="button"
               variant="outline"
-              className={cn(
-                "min-h-11 w-full justify-between gap-2 rounded-xl border-border bg-secondary/45 px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-gold-border hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:text-sm"
-              )}
+              className="min-h-11 w-full justify-between gap-2 rounded-xl border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:text-sm"
             />
           }
         >
@@ -165,7 +164,7 @@ function VisaDateField({
         <PopoverContent
           align="start"
           sideOffset={6}
-          className="w-auto rounded-2xl border border-border bg-popover p-0 shadow-md"
+          className="w-auto rounded-2xl border border-border bg-popover p-0"
         >
           {/* satisfies AC-11: linked stayWindow, PKT today, and no today <td> collision */}
           <Calendar
@@ -221,40 +220,34 @@ function TravellerStepper({
   onIncrement,
 }: TravellerStepperProps): React.ReactElement {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/45 px-3.5 py-2.5">
+    <div className="flex items-center justify-between gap-3 py-3">
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs font-bold text-foreground sm:text-sm">
-          {label}
-        </span>
+        <span className="text-sm font-semibold text-foreground">{label}</span>
         <span className="text-xs text-muted-foreground">{hint}</span>
       </div>
-      <ButtonGroup>
-        <Button
+      <div className="flex shrink-0 items-center gap-1">
+        <button
           type="button"
-          variant="outline"
-          size="icon"
           disabled={value <= min}
           onClick={onDecrement}
           aria-label={decrementLabel}
-          className="size-8 bg-card active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
         >
           <Minus className="size-3.5" aria-hidden="true" />
-        </Button>
-        <ButtonGroupText className="w-9 justify-center border-border bg-card px-0 text-sm font-bold text-primary tabular-nums">
+        </button>
+        <span className="w-8 text-center font-mono text-sm font-bold text-primary tabular-nums">
           {value}
-        </ButtonGroupText>
-        <Button
+        </span>
+        <button
           type="button"
-          variant="outline"
-          size="icon"
           disabled={value >= max}
           onClick={onIncrement}
           aria-label={incrementLabel}
-          className="size-8 bg-card active:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
         >
           <Plus className="size-3.5" aria-hidden="true" />
-        </Button>
-      </ButtonGroup>
+        </button>
+      </div>
     </div>
   )
 }
@@ -262,6 +255,8 @@ function TravellerStepper({
 export function VisaEstimatorCard({
   tierRows,
   whatsappNumber,
+  selectedTierOverride,
+  onDerivedTierChange,
 }: VisaEstimatorCardProps): React.ReactElement {
   const isDesktop = useIsDesktopCalendar()
   const todayPktIso = React.useMemo(() => getTodayPktIso(), [])
@@ -275,6 +270,22 @@ export function VisaEstimatorCard({
       DEFAULT_STAY_DAYS
     )
   )
+  const [prevOverrideNonce, setPrevOverrideNonce] = React.useState<
+    number | null
+  >(null)
+
+  if (
+    selectedTierOverride &&
+    selectedTierOverride.nonce !== prevOverrideNonce
+  ) {
+    setPrevOverrideNonce(selectedTierOverride.nonce)
+    setDepartureDate(
+      departureDateFromDurationDays(
+        arrivalDate,
+        selectedTierOverride.tier === "short_term" ? 14 : 45
+      )
+    )
+  }
 
   const maxDepartureDate = React.useMemo(
     () => addDaysIso(arrivalDate, MAX_UMRAH_STAY_NIGHTS),
@@ -314,6 +325,10 @@ export function VisaEstimatorCard({
       longRow?.pricePkr,
     ]
   )
+
+  React.useEffect(() => {
+    onDerivedTierChange?.(calc.tier, calc.totalKsaDays)
+  }, [calc.tier, calc.totalKsaDays, onDerivedTierChange])
 
   const exceedsNinetyDayCap =
     calc.isValidDateRange && calc.totalKsaDays > MAX_UMRAH_VISA_DAYS
@@ -361,8 +376,8 @@ export function VisaEstimatorCard({
   const tierSummaryLabel = exceedsNinetyDayCap
     ? "Exceeds 90-Day Visa Cap"
     : calc.tier === "short_term"
-      ? "Short-Term Umrah Visa"
-      : "Long-Term Umrah Visa"
+      ? "Short-Term Visa"
+      : "Long-Term Visa"
 
   const waMessage = React.useMemo(() => {
     const tierNote = exceedsNinetyDayCap
@@ -417,203 +432,183 @@ export function VisaEstimatorCard({
       params.set("infants", String(infants))
     }
     return `/custom-umrah?${params.toString()}`
-  }, [adults, arrivalDate, children, departureDate, exceedsNinetyDayCap, infants])
+  }, [
+    adults,
+    arrivalDate,
+    children,
+    departureDate,
+    exceedsNinetyDayCap,
+    infants,
+  ])
 
   return (
-    <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
-      <CardHeader className="border-b border-border px-5 pt-5 pb-4">
-        <CardTitle className="text-lg font-bold tracking-[-0.02em] text-primary">
+    <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 text-foreground">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-bold tracking-[-0.015em] text-primary">
           Instant Visa PKR Estimator
-        </CardTitle>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Duration tier updates automatically from your KSA arrival and
-          departure dates.
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Pick your travel dates to see your exact passport total.
         </p>
-      </CardHeader>
+      </div>
 
-      <CardContent className="flex flex-col gap-4 p-5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <VisaDateField
-            id="visa-calc-arrival-date"
-            label="KSA Arrival Date"
-            value={arrivalDate}
-            minDate={todayPktIso}
-            stayWindow={stayWindow}
-            numberOfMonths={isDesktop ? 2 : 1}
-            todayPktDate={todayPktDate}
-            onChange={handleArrivalChange}
-          />
-          <VisaDateField
-            id="visa-calc-departure-date"
-            label="KSA Departure Date"
-            value={departureDate}
-            minDate={arrivalDate}
-            maxDate={maxDepartureDate}
-            stayWindow={stayWindow}
-            numberOfMonths={isDesktop ? 2 : 1}
-            footerHint="90 inclusive KSA days maximum"
-            todayPktDate={todayPktDate}
-            onChange={handleDepartureChange}
-          />
-        </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <VisaDateField
+          id="visa-calc-arrival-date"
+          label="KSA Arrival"
+          value={arrivalDate}
+          minDate={todayPktIso}
+          stayWindow={stayWindow}
+          numberOfMonths={isDesktop ? 2 : 1}
+          todayPktDate={todayPktDate}
+          onChange={handleArrivalChange}
+        />
+        <VisaDateField
+          id="visa-calc-departure-date"
+          label="KSA Departure"
+          value={departureDate}
+          minDate={arrivalDate}
+          maxDate={maxDepartureDate}
+          stayWindow={stayWindow}
+          numberOfMonths={isDesktop ? 2 : 1}
+          footerHint="90 inclusive KSA days maximum"
+          todayPktDate={todayPktDate}
+          onChange={handleDepartureChange}
+        />
+      </div>
 
-        <div className="flex flex-col gap-2">
-          <TravellerStepper
-            label="Adults (12+ yrs)"
-            hint="Standard passport & e-visa"
-            value={adults}
-            min={1}
-            max={MAX_ADULTS}
-            decrementLabel="Decrease adults"
-            incrementLabel="Increase adults"
-            onDecrement={() => handleAdultsChange(adults - 1)}
-            onIncrement={() => handleAdultsChange(adults + 1)}
-          />
-          <TravellerStepper
-            label="Children (2 to 11 yrs)"
-            hint="Standard passport & e-visa"
-            value={children}
-            min={0}
-            max={MAX_CHILDREN}
-            decrementLabel="Decrease children"
-            incrementLabel="Increase children"
-            onDecrement={() => setChildren((c) => Math.max(0, c - 1))}
-            onIncrement={() =>
-              setChildren((c) => Math.min(MAX_CHILDREN, c + 1))
-            }
-          />
-          <TravellerStepper
-            label="Infants (<2 yrs)"
-            hint="0 beds or seats, full e-visa"
-            value={infants}
-            min={0}
-            max={adults}
-            decrementLabel="Decrease infants"
-            incrementLabel="Increase infants"
-            onDecrement={() => setInfants((n) => Math.max(0, n - 1))}
-            onIncrement={() => setInfants((n) => Math.min(adults, n + 1))}
-          />
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            All passports (Adults + Children + Infants) carry the same MOFA
-            e-visa tariff.
-          </p>
-        </div>
+      <div className="divide-y divide-border border-y border-border">
+        <TravellerStepper
+          label="Adults"
+          hint="12+ years"
+          value={adults}
+          min={1}
+          max={MAX_ADULTS}
+          decrementLabel="Decrease adults"
+          incrementLabel="Increase adults"
+          onDecrement={() => handleAdultsChange(adults - 1)}
+          onIncrement={() => handleAdultsChange(adults + 1)}
+        />
+        <TravellerStepper
+          label="Children"
+          hint="2–11 years"
+          value={children}
+          min={0}
+          max={MAX_CHILDREN}
+          decrementLabel="Decrease children"
+          incrementLabel="Increase children"
+          onDecrement={() => setChildren((c) => Math.max(0, c - 1))}
+          onIncrement={() =>
+            setChildren((c) => Math.min(MAX_CHILDREN, c + 1))
+          }
+        />
+        <TravellerStepper
+          label="Infants"
+          hint="Under 2 years"
+          value={infants}
+          min={0}
+          max={adults}
+          decrementLabel="Decrease infants"
+          incrementLabel="Increase infants"
+          onDecrement={() => setInfants((n) => Math.max(0, n - 1))}
+          onIncrement={() => setInfants((n) => Math.min(adults, n + 1))}
+        />
+      </div>
 
-        {exceedsNinetyDayCap ? (
-          <div
-            role="status"
-            className="flex flex-col gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3.5 text-xs text-status-warning"
-          >
-            <div className="flex items-start gap-2">
-              <AlertTriangle
-                className="mt-0.5 size-4 shrink-0"
-                aria-hidden="true"
-              />
-              <p className="leading-relaxed">
-                Saudi Umrah visas cap at{" "}
-                <strong className="tabular-nums">90 inclusive days</strong> in
-                KSA. Shorten your departure date to 90 days or fewer for an
-                exact PKR quote.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setDepartureDate(
-                  departureDateFromDurationDays(
-                    arrivalDate,
-                    MAX_UMRAH_VISA_DAYS
-                  )
-                )
-              }
-              className="w-fit rounded-lg border-status-warning-border bg-card text-xs font-semibold text-status-warning hover:bg-card/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              Adjust Stay to 90 Days
-            </Button>
-          </div>
-        ) : null}
-
-        <div className="flex flex-col gap-2.5 rounded-xl bg-secondary/65 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge
-              variant="outline"
-              className={cn(
-                "h-auto rounded-md px-2.5 py-0.5 text-xs font-semibold",
-                exceedsNinetyDayCap
-                  ? "border-status-warning-border bg-status-warning-bg text-status-warning"
-                  : "border-gold-border bg-card text-gold-text"
-              )}
-            >
-              {tierSummaryLabel}
-            </Badge>
-            <span className="text-xs font-semibold text-primary tabular-nums">
-              {calc.totalKsaDays} {calc.totalKsaDays === 1 ? "Day" : "Days"} in
-              KSA
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>Per-passport tariff</span>
-            <span className="font-semibold text-foreground tabular-nums">
-              {exceedsNinetyDayCap
-                ? "90-day maximum exceeded"
-                : perPassportPkr !== null
-                  ? `${formatPkr(perPassportPkr)} × ${totalPassports} ${totalPassports === 1 ? "passport" : "passports"}`
-                  : VISA_BUILDER_FALLBACK_RATE_LABEL}
-            </span>
-          </div>
-
-          <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5">
-            <span className="text-sm font-semibold text-foreground">
-              Estimated Total
-            </span>
-            <span className="text-xl font-bold text-primary tabular-nums sm:text-2xl">
-              {exceedsNinetyDayCap
-                ? "Adjust Dates"
-                : estimatedTotalPkr !== null
-                  ? formatPkr(estimatedTotalPkr)
-                  : "Check Builder"}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2.5">
-          <Button
-            nativeButton={false}
-            render={<Link href={builderHref} rel="nofollow" />}
-            className="min-h-11 w-full justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
-          >
-            <span>Continue Visa-Only Application</span>
-            <ArrowRight
-              className="size-4"
-              data-icon="inline-end"
+      {exceedsNinetyDayCap ? (
+        <div
+          role="status"
+          className="flex flex-col gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3.5 text-xs text-status-warning"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle
+              className="mt-0.5 size-4 shrink-0"
               aria-hidden="true"
             />
-          </Button>
-
+            <p className="leading-relaxed">
+              Saudi Umrah visas cap at{" "}
+              <strong className="tabular-nums">90 inclusive days</strong> in
+              KSA. Shorten your departure date to 90 days or fewer for an exact
+              PKR quote.
+            </p>
+          </div>
           <Button
+            type="button"
             variant="outline"
-            render={
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-wa-surface="visa_estimator"
-              />
+            size="sm"
+            onClick={() =>
+              setDepartureDate(
+                departureDateFromDurationDays(arrivalDate, MAX_UMRAH_VISA_DAYS)
+              )
             }
-            className="min-h-11 w-full justify-center gap-2 rounded-xl border-border bg-card px-5 py-2.5 text-sm font-semibold text-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
+            className="w-fit rounded-lg border-status-warning-border bg-background text-xs font-semibold text-status-warning hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50"
           >
-            <MessageCircle
-              className="size-4 text-gold-text"
-              data-icon="inline-start"
-              aria-hidden="true"
-            />
-            <span>Send Dates on WhatsApp</span>
+            Adjust Stay to 90 Days
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      ) : null}
+
+      <div className="flex flex-col gap-2 rounded-xl border border-gold-border/45 bg-accent/35 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-gold-text">
+            {tierSummaryLabel}
+          </span>
+          <span className="text-xs font-semibold text-primary tabular-nums">
+            <span className="font-mono">{calc.totalKsaDays}</span>{" "}
+            {calc.totalKsaDays === 1 ? "day" : "days"} in Saudi Arabia
+          </span>
+        </div>
+
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {exceedsNinetyDayCap
+            ? "90-day maximum exceeded"
+            : perPassportPkr !== null
+              ? `${formatPkr(perPassportPkr)} × ${totalPassports} ${totalPassports === 1 ? "passport" : "passports"}`
+              : VISA_BUILDER_FALLBACK_RATE_LABEL}
+        </p>
+
+        <div className="flex items-baseline justify-between gap-3 border-t border-gold-border/35 pt-2">
+          <span className="text-sm font-bold text-primary">
+            Estimated Total
+          </span>
+          <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+            {exceedsNinetyDayCap
+              ? "Adjust Dates"
+              : estimatedTotalPkr !== null
+                ? formatPkr(estimatedTotalPkr)
+                : "Check Builder"}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2.5">
+        <Button
+          nativeButton={false}
+          render={<Link href={builderHref} rel="nofollow" />}
+          className="min-h-11 w-full justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 disabled:pointer-events-none disabled:opacity-50"
+        >
+          <span>Apply for Visa Online</span>
+          <ArrowRight
+            className="size-4"
+            data-icon="inline-end"
+            aria-hidden="true"
+          />
+        </Button>
+
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-wa-surface="visa_estimator"
+          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+        >
+          <MessageCircle
+            className="size-3.5 shrink-0 text-gold-text"
+            aria-hidden="true"
+          />
+          <span>Ask on WhatsApp</span>
+        </a>
+      </div>
+    </div>
   )
 }

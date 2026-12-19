@@ -1,8 +1,9 @@
 import * as React from "react"
 import Link from "next/link"
 import { Mail, Phone } from "lucide-react"
-import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { TrustLegalCrosslinks } from "@/components/seo/trust-legal-crosslinks"
+import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import { cn } from "@/lib/utils"
 
 export interface LegalSectionAnchor {
@@ -72,44 +73,38 @@ export function LegalDocumentShell({
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <div className="flex flex-col gap-5 border-b border-border pb-6">
-          <PublicBreadcrumbs
-            items={[{ label: breadcrumbLabel, href: currentPath }]}
-          />
-
-          <nav
-            aria-label="Legal policy documents"
-            className="flex flex-wrap items-center gap-2"
-          >
-            {POLICY_SWITCHER_ITEMS.map((item) => {
-              const isActive = item.href === currentPath
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-9 items-center rounded-full border px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none sm:text-sm",
-                    isActive
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-primary hover:border-gold-border hover:text-gold-text"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              )
-            })}
-          </nav>
-
-          <header className="flex flex-col gap-2">
-            <h1 className="min-w-0 font-heading text-3xl font-bold tracking-tight text-balance wrap-break-word text-primary sm:text-4xl">
-              {title}
-            </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              {subtitle}
-            </p>
-          </header>
-        </div>
+        <PublicPageHeader
+          container="inline"
+          breadcrumbs={[{ label: breadcrumbLabel, href: currentPath }]}
+          topSlot={
+            <nav
+              aria-label="Legal policy documents"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {POLICY_SWITCHER_ITEMS.map((item) => {
+                const isActive = item.href === currentPath
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    className={cn(
+                      "inline-flex min-h-9 items-center rounded-full border px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-80 motion-reduce:transition-none sm:text-sm",
+                      isActive
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-primary hover:border-gold-border hover:text-gold-text"
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </nav>
+          }
+          title={title}
+          description={subtitle}
+          arabicText={BRAND_ARABIC_NAME}
+        />
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
           <aside

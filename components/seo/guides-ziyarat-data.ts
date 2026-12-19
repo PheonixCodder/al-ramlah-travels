@@ -1,3 +1,7 @@
+import {
+  FLEET_MEDIA_PATHS,
+  ZIYARAT_MEDIA_PATHS,
+} from "@/lib/domain/ziyarat-fleet-media"
 import { CANONICAL_ORIGIN } from "@/lib/seo/metadata"
 import { ORGANIZATION_JSONLD_ID, type FaqJsonLdItem } from "@/lib/seo/json-ld"
 import type {
@@ -37,7 +41,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "جبل النور وغار حراء",
     description:
       "The Mountain of Light northeast of Masjid al-Haram where the first Quranic revelation of Surah Al-Alaq descended upon Prophet Muhammad (PBUH).",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.jabalAlNour,
     sortOrder: 1,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -48,7 +52,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "جبل ثور وغار ثور",
     description:
       "The rugged southern mountain sanctuary where the Prophet (PBUH) and Abu Bakr As-Siddiq (RA) sheltered for three nights during the Hijrah.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.jabalThawr,
     sortOrder: 2,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -59,7 +63,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "المشاعر المقدسة: منى ومزدلفة وعرفات",
     description:
       "Panoramic scholar-led circuit through the Mashair plains viewing Mina, Muzdalifah, Masjid Namirah, and Jabal al-Rahmah at Arafat.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.mashairArafat,
     sortOrder: 3,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -70,7 +74,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "مقبرة المعلاة",
     description:
       "Historic burial ground north of Masjid al-Haram holding the resting place of Umm al-Mu'minin Sayyidah Khadijah al-Kubra (RA).",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.jannatAlMualla,
     sortOrder: 4,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -81,7 +85,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "مسجد الجن ومسجد الشجرة",
     description:
       "Historic mosques along the northern Haram corridor commemorating the pledge of the Jinn upon hearing the Holy Quran.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.masjidAlJinn,
     sortOrder: 5,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -92,7 +96,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "مسجد قباء",
     description:
       "The first mosque founded upon piety in Islam; departing one's Madinah hotel in wudu and praying two rak'ahs nafl here carries the reward of an Umrah.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.masjidQuba,
     sortOrder: 6,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -103,7 +107,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "جبل أحد ومقبرة الشهداء",
     description:
       "Beloved northern ridge of Madinah visiting Jabal al-Rumat (Archers' Hill) and greeting Sayyid ash-Shuhada Hamza ibn Abdul-Muttalib (RA).",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.mountUhud,
     sortOrder: 7,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -114,7 +118,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "مسجد القبلتين",
     description:
       "Mosque of the Two Qiblahs in northwestern Madinah where revelation commanded shifting the prayer direction toward the Holy Kaaba.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.masjidQiblatayn,
     sortOrder: 8,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -125,7 +129,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "المساجد السبعة وموقع غزوة الخندق",
     description:
       "Historic pavilion mosques along the Sela' foothills marking the defensive trench dug by the Prophet (PBUH) and Sahabah during Ahzab.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.sevenMosquesKhandaq,
     sortOrder: 9,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -136,7 +140,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "مقبرة بقيع الغرقد",
     description:
       "Adjacent east of Masjid an-Nabawi, resting place of Ahl al-Bayt, Mothers of the Believers, Uthman ibn Affan (RA), and ten thousand Sahabah.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.jannatAlBaqi,
     sortOrder: 10,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -147,7 +151,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "بئر عثمان بن عفان رضي الله عنه",
     description:
       "Historic Bir Rumah freshwater well and date grove endowed by Uthman ibn Affan (RA) as a perpetual waqf in Madinah.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.birUthman,
     sortOrder: 11,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -158,7 +162,7 @@ export const FALLBACK_PUBLIC_ZIYARAT_PLACES: PublicZiyaratDto[] = [
     arabicName: "سوق تمور المدينة",
     description:
       "Central harvest market south of the Haram offering graded Ajwa al-Aliyah, Safawi, Mabroom, and Amber dates directly from Madinah orchards.",
-    imageUrl: null,
+    imageUrl: ZIYARAT_MEDIA_PATHS.madinahDatesMarket,
     sortOrder: 12,
     updatedAt: STATIC_REFERENCE_DATE,
   },
@@ -170,6 +174,7 @@ export interface FleetBandRow {
   representativeModels: string
   bookingModeNote: string
   luggageAndAccess: string
+  imageUrl: string
 }
 
 export const ZIYARAT_FLEET_CAPACITY_BANDS: readonly FleetBandRow[] = [
@@ -180,6 +185,7 @@ export const ZIYARAT_FLEET_CAPACITY_BANDS: readonly FleetBandRow[] = [
     bookingModeNote: "Private Only · Door-to-door hotel lobby pickup",
     luggageAndAccess:
       "2–3 medium suitcases; agile curbside pull-up near Haramain courtyards (Infants < 2 yrs = 0 seats).",
+    imageUrl: FLEET_MEDIA_PATHS.executiveSedan,
   },
   {
     passengerBand: "4 – 6 Seats (Adults + Children)",
@@ -188,6 +194,7 @@ export const ZIYARAT_FLEET_CAPACITY_BANDS: readonly FleetBandRow[] = [
     bookingModeNote: "Private Only · Custom post-Fajr or post-Asr departure",
     luggageAndAccess:
       "5–6 suitcases; plush captain seating and wide doors ideal for elderly parents and strollers.",
+    imageUrl: FLEET_MEDIA_PATHS.luxurySuvYukon,
   },
   {
     passengerBand: "7 – 12 Seats (Adults + Children)",
@@ -196,6 +203,7 @@ export const ZIYARAT_FLEET_CAPACITY_BANDS: readonly FleetBandRow[] = [
     bookingModeNote: "Private Family Group · Flexible scholar stop durations",
     luggageAndAccess:
       "8–12 suitcases; tall cabin headroom for joint Pakistani & overseas diaspora households.",
+    imageUrl: FLEET_MEDIA_PATHS.familyMinibusHiace,
   },
   {
     passengerBand: "13+ Seats (Adults + Children)",
@@ -205,6 +213,7 @@ export const ZIYARAT_FLEET_CAPACITY_BANDS: readonly FleetBandRow[] = [
     bookingModeNote: "Private Group or Guided Batch Allocation",
     luggageAndAccess:
       "Underfloor luggage bays, PA microphone for Urdu/English scholar commentary, and Naqaba permits.",
+    imageUrl: FLEET_MEDIA_PATHS.groupCoachCoaster,
   },
   {
     passengerBand: "Intercity Rail Only (Not Ziyarat)",
@@ -214,6 +223,7 @@ export const ZIYARAT_FLEET_CAPACITY_BANDS: readonly FleetBandRow[] = [
       "shared_only per-seat rail ticket · Station-to-station intercity transfer ONLY",
     luggageAndAccess:
       "Strict single suitcase dimension cap; never operates local Ziyarat circuits or Badr/Taif detours.",
+    imageUrl: FLEET_MEDIA_PATHS.haramainTrain,
   },
 ] as const
 
@@ -223,6 +233,7 @@ export interface IntercityExcursionRow {
   distanceAndDuration: string
   miqatAndRitualRule: string
   highlights: string
+  imageUrl: string
 }
 
 export const INTERCITY_ZIYARAT_EXCURSIONS: readonly IntercityExcursionRow[] = [
@@ -234,6 +245,7 @@ export const INTERCITY_ZIYARAT_EXCURSIONS: readonly IntercityExcursionRow[] = [
       "Crosses outside the Haram boundary; pilgrims intending a fresh Umrah upon returning to Makkah enter Ihram at Miqat Qarn al-Manazil (As-Sail al-Kabir) or Al-Hada (Wadi Muharram).",
     highlights:
       "Masjid Abdullah ibn Abbas (RA), Masjid Addas, Al-Hada cable-car escarpment, rosewater distilleries, and cool mountain climate.",
+    imageUrl: ZIYARAT_MEDIA_PATHS.taifHighlands,
   },
   {
     sectorCode: "MAK_BADR_MED",
@@ -243,6 +255,7 @@ export const INTERCITY_ZIYARAT_EXCURSIONS: readonly IntercityExcursionRow[] = [
       "When traveling Madinah → Badr → Makkah in reverse, pilgrims MUST stop at Miqat Dhul Hulayfah (Abyar Ali) outside Madinah to assume Ihram before heading toward Badr.",
     highlights:
       "Masjid al-Arish (Prophetic command pavilion site), Enclosure of the 14 Shuhada of Badr, and Kathib al-Hannan sand dune.",
+    imageUrl: ZIYARAT_MEDIA_PATHS.badrBattlefield,
   },
 ] as const
 
@@ -305,6 +318,7 @@ export interface ZiyaratCityEditorialRow {
   zoneAndDistance: string
   seerahSignificance: string
   pilgrimEtiquetteAndAccess: string
+  imageUrl: string
 }
 
 export interface ZiyaratCitySpokeConfig {
@@ -372,6 +386,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Site where Angel Jibreel (AS) delivered the opening verses of Surah Al-Alaq ('Iqra').",
         pilgrimEtiquetteAndAccess:
           "Standard Ziyarat vehicles stop at the Hira Cultural District base. Climbing ~1,200 steep rock steps takes 60–90 minutes and is NOT required by Sunnah; elderly parents should view from the base.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.jabalAlNour,
       },
       {
         landmarkName: "Jabal Thawr (Ghar-e-Thawr)",
@@ -381,6 +396,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Three-night Hijrah refuge of Prophet Muhammad (PBUH) and Abu Bakr As-Siddiq (RA) immortalized in Surah At-Tawbah (9:40).",
         pilgrimEtiquetteAndAccess:
           "Panoramic base reflection and scholar narration; full summit ascent takes ~2 hours of strenuous trekking and requires pre-dawn hydration.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.jabalThawr,
       },
       {
         landmarkName: "Mina, Muzdalifah & Plain of Arafat (Jabal al-Rahmah)",
@@ -390,6 +406,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "The tent city of Mina, Jamarat Bridge, Muzdalifah sanctuary, Masjid Namirah, and Mount of Mercy where the Farewell Sermon was delivered.",
         pilgrimEtiquetteAndAccess:
           "Outside Dhul Hijjah Hajj cordons, private SUVs and vans drive smoothly through Mina/Muzdalifah with flat walking access around Jabal al-Rahmah.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.mashairArafat,
       },
       {
         landmarkName: "Jannat al-Mu'alla & Northern Haram Mosques",
@@ -399,6 +416,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Resting place of Sayyidah Khadijah al-Kubra (RA) alongside Masjid al-Jinn and Masjid ash-Shajarah.",
         pilgrimEtiquetteAndAccess:
           "Greet the dwellers of the graves peacefully from the outer pedestrian walkway following authentic Sunnah du'a without innovations.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.jannatAlMualla,
       },
       {
         landmarkName: "Masjid Aisha (At-Tan'eem) & Ji'ranah",
@@ -408,6 +426,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Nearest Hill (outside Haram boundary) points where pilgrims already inside Makkah enter Ihram for an additional Umrah.",
         pilgrimEtiquetteAndAccess:
           "Spacious ablution and Ihram changing complexes; confirm scholarly guidance on performing multiple Umrahs during one trip.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.masjidAisha,
       },
       {
         landmarkName: "Taif Mountain Excursion & Qarn al-Manazil Miqat",
@@ -417,6 +436,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Masjid Abdullah ibn Abbas (RA) and historic sites recalling the Prophet's (PBUH) steadfastness and du'a in Taif.",
         pilgrimEtiquetteAndAccess:
           "Crossing into Taif exits the Makkah Haram zone: if re-entering Makkah to perform Umrah, assume Ihram at Miqat Qarn al-Manazil (As-Sail al-Kabir) or Wadi Muharram.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.taifHighlands,
       },
     ],
     specialRuleBanner: {
@@ -487,6 +507,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "First mosque built in Islamic history upon the Prophet's (PBUH) arrival in Madinah (Surah At-Tawbah 9:108).",
         pilgrimEtiquetteAndAccess:
           "Authentic Hadith virtue (Sunan Ibn Majah / Tirmidhi): perform fresh Wudu inside your Madinah hotel room before departing, then pray two rak'ahs nafl in Masjid Quba for the reward of an Umrah. Fully wheelchair-accessible.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.masjidQuba,
       },
       {
         landmarkName: "Mount Uhud, Jabal al-Rumat & Shuhada Enclosure",
@@ -496,6 +517,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Site of the Battle of Uhud (3 AH), Archers' Mound, and resting enclosure of Sayyiduna Hamza ibn Abdul-Muttalib (RA), Mus'ab ibn Umayr (RA), and seventy martyrs.",
         pilgrimEtiquetteAndAccess:
           "Level paved plaza facing the martyrs' wall for offering Salam and Sunnah du'a; avoid climbing loose rocks on Jabal al-Rumat during crowded morning peaks.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.mountUhud,
       },
       {
         landmarkName: "Masjid al-Qiblatayn (Mosque of the Two Qiblahs)",
@@ -505,6 +527,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Historic congregational site commemorating the revelation of Surah Al-Baqarah (2:144) turning Qiblah from Bayt al-Maqdis to the Holy Kaaba.",
         pilgrimEtiquetteAndAccess:
           "Recently expanded plazas, clean ablution blocks, and elevator/ramp access into both men's and women's prayer halls.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.masjidQiblatayn,
       },
       {
         landmarkName: "The Seven Mosques (Sab'ah Masajid / Khandaq)",
@@ -514,6 +537,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Marks the defensive trench line of the Battle of Al-Ahzab (5 AH), anchored by the large modern Masjid al-Fath complex.",
         pilgrimEtiquetteAndAccess:
           "Flat courtyard promenade viewing historic stone pavilions (Masjid Salman al-Farsi RA) with shaded seating for seniors.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.sevenMosquesKhandaq,
       },
       {
         landmarkName: "Jannat al-Baqi (Baqi al-Gharqad)",
@@ -523,6 +547,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Blessed cemetery of Madinah holding Ahl al-Bayt, Mothers of the Believers, Uthman ibn Affan (RA), and ~10,000 Companions.",
         pilgrimEtiquetteAndAccess:
           "Visited on foot directly from the Haram piazza (no vehicle required); gates typically open for male visitors after Fajr and Asr prayers.",
+        imageUrl: ZIYARAT_MEDIA_PATHS.jannatAlBaqi,
       },
       {
         landmarkName: "Battlefield of Badr & Shuhada of Badr (Excursion)",
@@ -532,6 +557,7 @@ export const ZIYARAT_CITY_SPOKE_CONFIGS: Record<
           "Site of Yawm al-Furqan (17 Ramadan, 2 AH), Masjid al-Arish, and the memorial roster of the 14 Martyrs of Badr.",
         pilgrimEtiquetteAndAccess:
           "Booked either as a half-day private excursion from Madinah or integrated seamlessly into a private Makkah → Badr → Madinah road transfer (490 km).",
+        imageUrl: ZIYARAT_MEDIA_PATHS.badrBattlefield,
       },
     ],
     specialRuleBanner: {

@@ -8,6 +8,10 @@ import {
   canonicalizeHotelName,
 } from "../lib/domain/hotel-canonical"
 import {
+  FLEET_MEDIA_PATHS,
+  ZIYARAT_MEDIA_PATHS,
+} from "../lib/domain/ziyarat-fleet-media"
+import {
   assertSafeScriptTarget,
   loadSafeScriptEnv,
   resolveGuardedScriptDatabaseUrl,
@@ -463,9 +467,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 450,
       roomPriceSar: 1250,
@@ -500,9 +502,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 380,
       roomPriceSar: 980,
@@ -537,9 +537,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 350,
       roomPriceSar: 900,
@@ -569,9 +567,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 260,
       roomPriceSar: 680,
@@ -604,9 +600,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 95,
       roomPriceSar: 260,
@@ -640,9 +634,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 42,
       roomPriceSar: 140,
@@ -675,9 +667,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 55,
       roomPriceSar: 180,
@@ -706,9 +696,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 47,
       roomPriceSar: 140,
@@ -737,9 +725,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 42,
       roomPriceSar: 130,
@@ -768,9 +754,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 34,
       roomPriceSar: 110,
@@ -807,9 +791,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 490,
       roomPriceSar: 1400,
@@ -842,9 +824,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 420,
       roomPriceSar: 1200,
@@ -877,9 +857,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 360,
       roomPriceSar: 950,
@@ -913,9 +891,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 180,
       roomPriceSar: 480,
@@ -948,9 +924,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 170,
       roomPriceSar: 450,
@@ -984,9 +958,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 60,
       roomPriceSar: 190,
@@ -1015,9 +987,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 45,
       roomPriceSar: 140,
@@ -1046,9 +1016,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsSharedRooms: true,
       allowsPrivateRooms: true,
       availableRoomTypes: ["double", "triple", "quad"] as (
-        | "double"
-        | "triple"
-        | "quad"
+        "double" | "triple" | "quad"
       )[],
       sharingPriceSar: 50,
       roomPriceSar: 150,
@@ -1177,8 +1145,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 230,
       ziyaratRateSar: 200,
-      imageUrl:
-        "https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.executiveSedan,
       description:
         "Standard luxury executive sedan for up to 4 pilgrims. Includes air conditioning and chilled mineral water.",
       sortOrder: 1,
@@ -1192,8 +1159,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 230,
       ziyaratRateSar: 200,
-      imageUrl:
-        "https://images.unsplash.com/photo-1550355291-bbee04a92027?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.executiveSedan,
       description:
         "Comfortable executive sedan for solo pilgrims and couples. Includes chilled mineral water.",
       sortOrder: 2,
@@ -1207,8 +1173,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 230,
       ziyaratRateSar: 200,
-      imageUrl:
-        "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.executiveSedan,
       description:
         "Modern private sedan with air conditioning, optimal for airport transfers and intimate travel.",
       sortOrder: 3,
@@ -1223,8 +1188,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 400,
       ziyaratRateSar: 350,
-      imageUrl:
-        "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.luxurySuvYukon,
       description:
         "Luxury VIP large-body SUV with leather seating and 7-passenger capacity with ample luggage.",
       sortOrder: 4,
@@ -1238,8 +1202,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 400,
       ziyaratRateSar: 350,
-      imageUrl:
-        "https://images.unsplash.com/photo-1563720223185-11003d516935?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.luxurySuvYukon,
       description:
         "Executive 7-seater American SUV with massive luggage compartment for family comfort.",
       sortOrder: 5,
@@ -1254,8 +1217,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 280,
       ziyaratRateSar: 250,
-      imageUrl:
-        "https://images.unsplash.com/photo-1559297434-fae8a1916a79?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.executiveVanStaria,
       description:
         "Futuristic VIP 7-seater family van with captain chairs, climate control, and ample luggage space.",
       sortOrder: 6,
@@ -1269,8 +1231,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 280,
       ziyaratRateSar: 250,
-      imageUrl:
-        "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.executiveVanStaria,
       description:
         "Reliable medium-size family van designed for intercity transfers between holy cities.",
       sortOrder: 7,
@@ -1285,8 +1246,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 350,
       ziyaratRateSar: 300,
-      imageUrl:
-        "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.familyMinibusHiace,
       description:
         "Spacious 11-seater minibus popular for extended family groups and custom travel parties with 15 luggage capacity.",
       sortOrder: 8,
@@ -1300,8 +1260,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: true,
       defaultRateSar: 550,
       ziyaratRateSar: 450,
-      imageUrl:
-        "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.groupCoachCoaster,
       description:
         "17-seater mid-size luxury coach ideal for medium groups, ziyarat tours, and group arrivals.",
       sortOrder: 9,
@@ -1315,8 +1274,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: false,
       defaultRateSar: 850,
       ziyaratRateSar: 650,
-      imageUrl:
-        "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.groupCoachCoaster,
       description:
         "49-passenger luxury touring coach with undercarriage cargo, PA system, and air conditioning.",
       sortOrder: 10,
@@ -1331,8 +1289,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       allowsCustomPickupTime: false,
       defaultRateSar: 75,
       ziyaratRateSar: 0,
-      imageUrl:
-        "https://images.unsplash.com/photo-1474487548417-781cb71495f3?w=800",
+      imageUrl: FLEET_MEDIA_PATHS.haramainTrain,
       description:
         "300 km/h high-speed rail transit connecting Makkah, Jeddah Airport, and Madinah in comfort.",
       sortOrder: 11,
@@ -1364,6 +1321,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
           luggageCapacity: v.luggageCapacity,
           defaultRateSar: v.defaultRateSar,
           ziyaratRateSar: v.ziyaratRateSar,
+          imageUrl: v.imageUrl,
           description: v.description,
         })
         .where(eq(schema.vehicles.id, existing.id))
@@ -1838,8 +1796,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "جبل النور وغار حراء",
       description:
         "The Mountain of Light northeast of Masjid al-Haram where the first divine revelation of Surah Al-Alaq descended upon Prophet Muhammad (PBUH). Guided early-morning visits include lower base orientation and scholar commentary.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1565552645632-d725f8bfc19a?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.jabalAlNour,
       sortOrder: 1,
     },
     {
@@ -1848,8 +1805,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "جبل ثور وغار ثور",
       description:
         "The rugged southern mountain sanctuary where the Prophet (PBUH) and Abu Bakr As-Siddiq (RA) sheltered for three nights during the sacred Hijrah from Makkah to Madinah.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1519817650390-64a93db51149?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.jabalThawr,
       sortOrder: 2,
     },
     {
@@ -1858,8 +1814,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "المشاعر المقدسة: منى ومزدلفة وعرفات",
       description:
         "Panoramic scholar-led circuit through the Mashair plains of Hajj, viewing the Mina tent valley, Muzdalifah open sanctuary, Masjid Namirah, and Jabal al-Rahmah on the Plain of Arafat.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1580418827493-f2b22c0a76cb?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.mashairArafat,
       sortOrder: 3,
     },
     {
@@ -1868,8 +1823,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "مقبرة المعلاة",
       description:
         "The historic burial ground north of Masjid al-Haram holding the resting place of Umm al-Mu'minin Sayyidah Khadijah al-Kubra (RA) and early companions.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1537181534458-45dcee76ae90?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.jannatAlMualla,
       sortOrder: 4,
     },
     {
@@ -1878,8 +1832,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "مسجد الجن ومسجد الشجرة",
       description:
         "Historic mosques along the northern Haram corridor commemorating the pledge of the Jinn upon hearing the Holy Quran and the miracle of the obedient tree.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1542816417-0983c9c9ad53?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.masjidAlJinn,
       sortOrder: 5,
     },
 
@@ -1890,8 +1843,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "مسجد قباء",
       description:
         "The first mosque founded upon piety in Islamic history; departing one's Madinah hotel in wudu and praying two rak'ats nafl at Masjid Quba carries the reward of an accepted Umrah.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1564769625905-50e93615e769?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.masjidQuba,
       sortOrder: 6,
     },
     {
@@ -1900,8 +1852,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "جبل أحد ومقبرة الشهداء",
       description:
         "The beloved mountain ridge north of Madinah, visiting Jabal al-Rumat (Archers' Hill) and paying salam at the enclosure of Sayyid ash-Shuhada Hamza ibn Abdul-Muttalib (RA) and the seventy martyrs of Uhud.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.mountUhud,
       sortOrder: 7,
     },
     {
@@ -1910,8 +1861,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "مسجد القبلتين",
       description:
         "The Mosque of the Two Qiblahs in northwestern Madinah where divine revelation commanded the prayer direction to shift toward the Holy Kaaba in Makkah.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.masjidQiblatayn,
       sortOrder: 8,
     },
     {
@@ -1920,8 +1870,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "المساجد السبعة وموقع غزوة الخندق",
       description:
         "Historic pavilion mosques along the western Sela' foothills marking the defensive trench dug by the Prophet (PBUH) and Sahabah during the Battle of Ahzab.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1512632578888-169bbbc64f33?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.sevenMosquesKhandaq,
       sortOrder: 9,
     },
     {
@@ -1930,8 +1879,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "مقبرة بقيع الغرقد",
       description:
         "Located immediately east of Masjid an-Nabawi's courtyard, the blessed resting ground of Ahl al-Bayt, the Mothers of the Believers, Uthman ibn Affan (RA), and ten thousand noble Sahabah.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.jannatAlBaqi,
       sortOrder: 10,
     },
     {
@@ -1940,8 +1888,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "بئر عثمان بن عفان رضي الله عنه",
       description:
         "The historic Bir Rumah freshwater well and palm grove endowed by Uthman ibn Affan (RA) as an enduring charitable waqf for the people and pilgrims of Madinah.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1508964942454-1a56651d54ac?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.birUthman,
       sortOrder: 11,
     },
     {
@@ -1950,8 +1897,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       arabicName: "سوق تمور المدينة",
       description:
         "Madinah's central harvest souq south of the Haram, offering authentic graded Ajwa al-Aliyah, Safawi, Mabroom, and Amber dates directly from local orchards.",
-      imageUrl:
-        "https://images.unsplash.com/photo-1590076215667-875d4ef2d7de?w=800",
+      imageUrl: ZIYARAT_MEDIA_PATHS.madinahDatesMarket,
       sortOrder: 12,
     },
   ]
@@ -2202,8 +2148,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         makkahDistanceMeters: fairmont?.distanceMeters ?? 0,
         makkahStars: fairmont?.starRating ?? 5,
         makkahIsShuttle: false,
-        madinahHotelNameSnapshot:
-          biltmore?.name ?? "The Biltmore Al Madinah",
+        madinahHotelNameSnapshot: biltmore?.name ?? "The Biltmore Al Madinah",
         madinahDistanceMeters: biltmore?.distanceMeters ?? 50,
         madinahStars: biltmore?.starRating ?? 5,
         madinahIsShuttle: false,
@@ -2245,8 +2190,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         makkahDistanceMeters: fairmont?.distanceMeters ?? 0,
         makkahStars: fairmont?.starRating ?? 5,
         makkahIsShuttle: false,
-        madinahHotelNameSnapshot:
-          biltmore?.name ?? "The Biltmore Al Madinah",
+        madinahHotelNameSnapshot: biltmore?.name ?? "The Biltmore Al Madinah",
         madinahDistanceMeters: biltmore?.distanceMeters ?? 50,
         madinahStars: biltmore?.starRating ?? 5,
         madinahIsShuttle: false,
@@ -2439,8 +2383,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         makkahDistanceMeters: kiswah?.distanceMeters ?? 1500,
         makkahStars: kiswah?.starRating ?? 2,
         makkahIsShuttle: true,
-        madinahHotelNameSnapshot:
-          emaar?.name ?? "Emaar Elite Hotel Madinah",
+        madinahHotelNameSnapshot: emaar?.name ?? "Emaar Elite Hotel Madinah",
         madinahDistanceMeters: emaar?.distanceMeters ?? 450,
         madinahStars: emaar?.starRating ?? 3,
         madinahIsShuttle: false,
@@ -2483,8 +2426,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         makkahDistanceMeters: kiswah?.distanceMeters ?? 1500,
         makkahStars: kiswah?.starRating ?? 2,
         makkahIsShuttle: true,
-        madinahHotelNameSnapshot:
-          emaar?.name ?? "Emaar Elite Hotel Madinah",
+        madinahHotelNameSnapshot: emaar?.name ?? "Emaar Elite Hotel Madinah",
         madinahDistanceMeters: emaar?.distanceMeters ?? 450,
         madinahStars: emaar?.starRating ?? 3,
         madinahIsShuttle: false,
@@ -2495,7 +2437,8 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
   }
 
   // Seed Rolling Future PKT Departures across Packages 1–4 covering LHE, KHI & ISB
-  const rollingDepartures: Array<typeof schema.groupDepartures.$inferInsert> = []
+  const rollingDepartures: Array<typeof schema.groupDepartures.$inferInsert> =
+    []
 
   if (pkg1 && isbCity && lheCity && khiCity) {
     rollingDepartures.push(
@@ -2749,7 +2692,9 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       })
     }
   }
-  console.log("   ✅ 4 group packages and 12 rolling PKT departure batches seeded across LHE, KHI & ISB.")
+  console.log(
+    "   ✅ 4 group packages and 12 rolling PKT departure batches seeded across LHE, KHI & ISB."
+  )
 
   // ==========================================
   // 10b. STANDALONE GROUP TICKETS (`Spec 0032`)
@@ -2799,8 +2744,7 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       destinationCode: "MED",
       sector: "KHI-MED",
       airlineId: pia?.id ?? null,
-      airlineNameSnapshot:
-        pia?.name ?? "Pakistan International Airlines (PIA)",
+      airlineNameSnapshot: pia?.name ?? "Pakistan International Airlines (PIA)",
       outboundFlightNumber: "PK-743",
       outboundDate: addPktDaysIso(todayPktIso, 21),
       outboundTime: "07:45",
@@ -2891,7 +2835,9 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
       })
     }
   }
-  console.log("   ✅ 3 standalone group tickets seeded (LHE-JED, KHI-MED, LHE-DXB).")
+  console.log(
+    "   ✅ 3 standalone group tickets seeded (LHE-JED, KHI-MED, LHE-DXB)."
+  )
 
   // ==========================================
   // 11. PUBLIC CMS (HERO, TESTIMONIALS, FAQS)
@@ -2960,8 +2906,6 @@ export async function runSeed(options?: RunSeedOptions): Promise<void> {
         .where(eq(schema.heroSlides.id, existing.id))
     }
   }
-
-
 
   // FAQs (14 Dynamic-Safe Pilgrimage Q&As across all 6 categories)
   const faqsData = [

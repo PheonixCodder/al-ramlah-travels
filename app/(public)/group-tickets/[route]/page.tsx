@@ -1,17 +1,16 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import {
-  ArrowRight,
-  CalendarRange,
-  HelpCircle,
-  Luggage,
-  ShieldCheck,
-} from "lucide-react"
+import { ArrowLeft, ArrowRight, MessageCircle, Phone } from "lucide-react"
 import { HaramainSectionReveal } from "@/components/motion"
 import { AirlineLogo } from "@/components/public/airline-logo"
-import { GroupTicketsExplorer } from "@/components/public/group-tickets-explorer"
-import { formatPkr } from "@/components/public/public-utils"
+import { FaqAccordionClient } from "@/components/public/faq-accordion-client"
+import {
+  GroupTicketsExplorer,
+  type GroupTicketQuickCorridorLink,
+} from "@/components/public/group-tickets-explorer"
+import { PublicPageHeader } from "@/components/public/public-page-header"
+import { formatPkr, toWaMeUrl } from "@/components/public/public-utils"
 import {
   ResponsiveDataCell,
   ResponsiveDataTable,
@@ -20,8 +19,13 @@ import {
   ResponsiveTableHeader,
   ResponsiveTableRow,
 } from "@/components/public/responsive-data-table"
+import {
+  CorridorInsightsTabs,
+  type CorridorInsightTabItem,
+} from "@/components/public/umrah/corridor-insights-tabs"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardHeader } from "@/components/ui/card"
+import { formatPkPhoneDisplay, toTelHref } from "@/lib/company-info"
+import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 import {
   getPopularPublicTicketCorridors,
   getTicketCorridorPageData,
@@ -66,7 +70,7 @@ export async function generateMetadata({
       path: "/group-tickets",
       title: "Flight Route Not Found | Al Ramlah Travels",
       description:
-        "The requested flight corridor is not currently listed. Browse confirmed group air tickets from Lahore, Karachi, and Islamabad in PKR.",
+        "The requested group air ticket corridor could not be found. Browse all confirmed PKR group air tickets from Pakistan to Saudi Arabia, UAE, Gulf, and UK.",
       noIndex: true,
     })
   }
@@ -112,6 +116,33 @@ function formatIsoDateLabel(isoDate: string | null | undefined): string {
   }).format(dt)
 }
 
+function formatCorridorBaggageText(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim()
+  if (!trimmed) return "Standard Baggage"
+  if (/^\d+$/.test(trimmed)) return `${trimmed} kg checked`
+  const singleMatch = /^\s*(\d+)\s*\+\s*(\d+)\s*(?:kg)?\s*$/i.exec(trimmed)
+  if (singleMatch) {
+    const a = Number(singleMatch[1])
+    const b = Number(singleMatch[2])
+    return b <= 10 ? `${a} kg checked + ${b} kg cabin` : `${a} + ${b} kg`
+  }
+  const dualMatch =
+    /^\s*(\d+)\s*\+\s*(\d+)\s*(?:kg)?[\s,/]+(\d+)\s*\+\s*(\d+)\s*(?:kg)?\s*$/i.exec(
+      trimmed
+    )
+  if (dualMatch) {
+    const a1 = Number(dualMatch[1])
+    const a2 = Number(dualMatch[2])
+    const b1 = Number(dualMatch[3])
+    const b2 = Number(dualMatch[4])
+    if (a1 === b1 && a2 === b2) {
+      return a2 <= 10 ? `${a1} kg checked + ${a2} kg cabin` : `${a1} + ${a2} kg`
+    }
+    return `Out ${a1}+${a2} kg / Ret ${b1}+${b2} kg`
+  }
+  return trimmed
+}
+
 const SAUDI_CORRIDOR_CODES = new Set([
   "JED",
   "MED",
@@ -137,6 +168,13 @@ const GULF_CORRIDOR_CODES = new Set([
 
 type CorridorRegionKind = "saudi" | "gulf" | "international"
 
+function resolveCorridorRegionKind(destCode: string): CorridorRegionKind {
+  const normalized = destCode.trim().toUpperCase()
+  if (SAUDI_CORRIDOR_CODES.has(normalized)) return "saudi"
+  if (GULF_CORRIDOR_CODES.has(normalized)) return "gulf"
+  return "international"
+}
+
 interface CarrierComparisonRow {
   tier: string
   badgeLabel: string
@@ -148,152 +186,90 @@ interface CarrierComparisonRow {
   pnrRule: string
 }
 
-interface CorridorBaggageGuide {
-  heading: string
-  intro: string
-  tableCaption: string
-  rows: ReadonlyArray<CarrierComparisonRow>
-  pnrRulesTitle: string
-  pnrRulesBody: string
-  secondaryNoteTitle: string
-  secondaryNoteBody: string
-}
-
-function resolveCorridorRegionKind(destCode: string): CorridorRegionKind {
-  const normalized = destCode.trim().toUpperCase()
-  if (SAUDI_CORRIDOR_CODES.has(normalized)) return "saudi"
-  if (GULF_CORRIDOR_CODES.has(normalized)) return "gulf"
-  return "international"
-}
-
-function buildCorridorBaggageGuide(corridor: {
-  originCode: string
-  originCityName: string
-  originAirportName: string
+function buildCorridorCarrierRows(
   destCode: string
-  destCityName: string
-}): CorridorBaggageGuide {
-  const region = resolveCorridorRegionKind(corridor.destCode)
-  const sectorLabel = `${corridor.originCode} to ${corridor.destCode}`
-
-  const pnrRulesTitle = "Fixed-Date Group PNR Rules"
-  const pnrRulesBody =
-    "Flights-only group seats lock exact outbound and return dates (typically 14, 20, or 21 days on round-trip blocks, or a single locked departure date on one-way sectors) at contracted PKR fares. Once ticketed, group PNR blocks do not permit free date or name changes, and can be paired directly with custom Saudi Umrah e-visa and Makkah/Madinah hotels."
-
+): ReadonlyArray<CarrierComparisonRow> {
+  const region = resolveCorridorRegionKind(destCode)
   if (region === "saudi") {
-    const gatewayDetail =
-      corridor.destCode === "JED"
-        ? "Jeddah (JED) serves as the primary arrival gateway for Makkah transfers."
-        : corridor.destCode === "MED"
-          ? "Madinah (MED) receives direct flights close to Masjid an-Nabawi."
-          : `${corridor.destCityName} (${corridor.destCode}) operates as a primary Saudi commercial and connecting corridor.`
-
-    return {
-      heading: "Direct vs. Flag Carrier Baggage & 5L Zamzam Guide",
-      intro: `Compare budget direct carriers and full-service flag carriers operating ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}). ${gatewayDetail}`,
-      tableCaption: `Comparison of budget direct and full-service flag carrier baggage, meals, 5L Zamzam, and PNR rules for ${sectorLabel}`,
-      rows: [
-        {
-          tier: "Budget Direct Carriers",
-          badgeLabel: "Value PKR Fares",
-          badgeTone: "outline",
-          carriers: "Airblue (PA), Fly Jinnah (9P), Flynas (XY)",
-          checkedBaggage: "20–30 kg checked",
-          cabinBaggage: "7 kg hand carry",
-          mealsAndZamzam:
-            "Value PKR fares with optional or buy-on-board snacks; 5L Zamzam carriage is subject to carrier & GACA seasonal rules and is often excluded or paid separately on point-to-point budget fares.",
-          pnrRule: "Fixed group PNR dates (locked outbound/return)",
-        },
-        {
-          tier: "Full-Service Flag Carriers",
-          badgeLabel: "5L Zamzam Eligible",
-          badgeTone: "success",
-          carriers: "Saudia (SV), PIA (PK), AirSial (PF)",
-          checkedBaggage: "30 kg or 2×23 kg checked",
-          cabinBaggage: "7 kg hand carry",
-          mealsAndZamzam:
-            "Hot meals included plus standard 5-liter sealed Zamzam allowance on eligible Umrah and Saudi return tickets (subject to airline & GACA seasonal rules).",
-          pnrRule: "Fixed group PNR dates (typically 14, 20, or 21 days)",
-        },
-      ],
-      pnrRulesTitle,
-      pnrRulesBody,
-      secondaryNoteTitle: `5L Sealed Zamzam & ${corridor.destCode} Baggage Verification`,
-      secondaryNoteBody: `Eligible Umrah and Saudi return passengers on full-service flag carriers (Saudia, PIA, AirSial) carry one GACA-approved 5-liter sealed Zamzam carton checked separately at the airport—never packed loose inside checked suitcases—subject to airline and GACA seasonal rules. Confirm the exact kg figure printed on each flight card above before reporting at ${corridor.originAirportName} (${corridor.originCode}).`,
-    }
+    return [
+      {
+        tier: "Full-Service Flag Carriers",
+        badgeLabel: "5L Zamzam Eligible",
+        badgeTone: "success",
+        carriers: "Saudia (SV), PIA (PK), AirSial (PF)",
+        checkedBaggage: "30 kg or 2×23 kg checked",
+        cabinBaggage: "7 kg cabin",
+        mealsAndZamzam:
+          "Hot meals included plus standard 5-liter sealed Zamzam allowance on eligible Umrah and Saudi return tickets (subject to airline & GACA seasonal rules).",
+        pnrRule: "Fixed group PNR dates (typically 14, 20, or 21 days)",
+      },
+      {
+        tier: "Budget Direct Carriers",
+        badgeLabel: "Value PKR Fares",
+        badgeTone: "outline",
+        carriers: "Airblue (PA), Fly Jinnah (9P), Flynas (XY), SalamAir (OV)",
+        checkedBaggage: "20–30 kg checked",
+        cabinBaggage: "5–7 kg cabin",
+        mealsAndZamzam:
+          "Value PKR fares with optional snacks; 5L Zamzam carriage depends on carrier and GACA seasonal rules and is often excluded on point-to-point budget fares.",
+        pnrRule: "Fixed group PNR dates (locked outbound/return)",
+      },
+    ]
   }
 
   if (region === "gulf") {
-    return {
-      heading: "Direct vs. Flag Carrier Baggage & Gulf Carrier Guide",
-      intro: `Compare budget direct and full-service flag carrier allowances on ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}), including Gulf carrier baggage guidance across DXB, SHJ, AUH, DOH, and MCT.`,
-      tableCaption: `Comparison of budget direct and full-service flag carrier baggage, meals, and fixed-date group PNR rules for ${sectorLabel}`,
-      rows: [
-        {
-          tier: "Budget Direct Carriers",
-          badgeLabel: "Value PKR Fares",
-          badgeTone: "outline",
-          carriers:
-            "Airblue (PA), Fly Jinnah (9P), Flynas (XY), Air Arabia (G9), Flydubai (FZ)",
-          checkedBaggage: "20–30 kg checked",
-          cabinBaggage: "7 kg hand carry",
-          mealsAndZamzam:
-            "Value PKR fares with snacks optional or buy-on-board; standalone Gulf sectors do not include Saudi 5L Zamzam entitlements.",
-          pnrRule: "Fixed group PNR dates (locked departure & return)",
-        },
-        {
-          tier: "Full-Service Flag Carriers",
-          badgeLabel: "Hot Meals & Full Baggage",
-          badgeTone: "success",
-          carriers:
-            "Saudia (SV), PIA (PK), AirSial (PF), Emirates (EK), Qatar Airways (QR)",
-          checkedBaggage: "30 kg or 2×23 kg checked",
-          cabinBaggage: "7 kg hand carry",
-          mealsAndZamzam:
-            "Hot meals included; standard 5-liter sealed Zamzam allowance applies only to eligible Umrah/Saudi return tickets (subject to airline & GACA seasonal rules).",
-          pnrRule: "Fixed group PNR dates (14, 20, or 21 days on returns)",
-        },
-      ],
-      pnrRulesTitle,
-      pnrRulesBody,
-      secondaryNoteTitle: "Gulf Carrier Baggage Note (DXB, SHJ, AUH, DOH, MCT)",
-      secondaryNoteBody: `UAE, Qatar, and Oman flights (${corridor.destCode}) follow carrier-specific checked limits—typically 20–30 kg plus 7 kg hand carry on budget direct carriers, or 30 kg to 2×23 kg plus hot meals on full-service flag airlines. The standard 5-liter sealed Zamzam allowance applies only to eligible Umrah and Saudi return tickets (JED, MED, RUH, DMM), subject to airline and GACA seasonal rules.`,
-    }
-  }
-
-  return {
-    heading: "Direct vs. Flag Carrier Baggage & Group PNR Guide",
-    intro: `Compare budget direct and full-service flag carrier checked baggage limits, meals, and fixed group PNR conditions on ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}).`,
-    tableCaption: `Comparison of budget and full-service carrier baggage and PNR rules for ${sectorLabel}`,
-    rows: [
+    return [
       {
-        tier: "Budget Direct / Value Carriers",
-        badgeLabel: "Value PKR Fares",
-        badgeTone: "outline",
-        carriers: "Airblue (PA), Fly Jinnah (9P), Flynas (XY) & value partners",
-        checkedBaggage: "20–30 kg checked",
-        cabinBaggage: "7 kg hand carry",
+        tier: "Full-Service Flag Carriers",
+        badgeLabel: "Hot Meals & Full Baggage",
+        badgeTone: "success",
+        carriers:
+          "Saudia (SV), PIA (PK), AirSial (PF), Emirates (EK), Qatar Airways (QR)",
+        checkedBaggage: "30 kg or 2×23 kg checked",
+        cabinBaggage: "7 kg cabin",
         mealsAndZamzam:
-          "Value PKR fares; meals optional or buy-on-board depending on sector.",
+          "Hot meals included; Saudi 5L Zamzam allowance applies only on eligible Umrah/Saudi return sectors, not standalone Gulf flights.",
         pnrRule: "Fixed group PNR dates",
       },
       {
-        tier: "Full-Service Flag Carriers",
-        badgeLabel: "Hot Meals Included",
-        badgeTone: "success",
-        carriers: "PIA (PK), Saudia (SV), AirSial (PF) & full-service carriers",
-        checkedBaggage: "30 kg or 2×23 kg checked",
-        cabinBaggage: "7 kg hand carry",
+        tier: "Budget Direct Carriers",
+        badgeLabel: "Value PKR Fares",
+        badgeTone: "outline",
+        carriers:
+          "Airblue (PA), Fly Jinnah (9P), Air Arabia (G9), Flydubai (FZ)",
+        checkedBaggage: "20–30 kg checked",
+        cabinBaggage: "7 kg cabin",
         mealsAndZamzam:
-          "Hot meals included; standard 5-liter sealed Zamzam allowance applies solely to eligible Umrah/Saudi return tickets (subject to airline & GACA seasonal rules).",
-        pnrRule: "Fixed group PNR dates (locked outbound/return)",
+          "Value PKR fares with optional buy-on-board snacks; standalone Gulf sectors do not include Saudi 5L Zamzam entitlements.",
+        pnrRule: "Fixed group PNR dates (locked departure & return)",
       },
-    ],
-    pnrRulesTitle,
-    pnrRulesBody,
-    secondaryNoteTitle: `${corridor.destCityName} (${corridor.destCode}) Baggage & Umrah Pairing Note`,
-    secondaryNoteBody: `Verify weight versus piece baggage allowances (30 kg or 2×23 kg checked plus 7 kg hand carry) on each flight card above prior to booking. Standard 5-liter sealed Zamzam entitlements apply only on eligible Umrah/Saudi return tickets (subject to airline and GACA seasonal rules).`,
+    ]
   }
+
+  return [
+    {
+      tier: "Full-Service Flag Carriers",
+      badgeLabel: "Hot Meals Included",
+      badgeTone: "success",
+      carriers: "PIA (PK), Saudia (SV), AirSial (PF) & full-service carriers",
+      checkedBaggage: "30 kg or 2×23 kg checked",
+      cabinBaggage: "7 kg cabin",
+      mealsAndZamzam:
+        "Hot meals included; 5L Zamzam applies solely on eligible Umrah and Saudi return sectors.",
+      pnrRule: "Fixed group PNR dates",
+    },
+    {
+      tier: "Budget & Value Carriers",
+      badgeLabel: "Value PKR Fares",
+      badgeTone: "outline",
+      carriers: "Airblue (PA), Fly Jinnah (9P), Flynas (XY) & value partners",
+      checkedBaggage: "20–30 kg checked",
+      cabinBaggage: "7 kg cabin",
+      mealsAndZamzam:
+        "Value PKR fares with optional meals depending on sector.",
+      pnrRule: "Fixed group PNR dates",
+    },
+  ]
 }
 
 function buildBaggageZamzamFaq(corridor: {
@@ -358,7 +334,32 @@ export default async function GroupTicketCorridorPage({
       ? formatPkr(stats.lowestAdultPkr)
       : "On Request"
 
-  const baggageGuide = buildCorridorBaggageGuide(corridor)
+  const carrierRows = buildCorridorCarrierRows(corridor.destCode)
+  const isSaudiCorridor =
+    resolveCorridorRegionKind(corridor.destCode) === "saudi"
+
+  const seenQuickSlugs = new Set<string>()
+  const quickCorridors: GroupTicketQuickCorridorLink[] = []
+  for (const rel of [...relatedFromOrigin, ...relatedToDestination]) {
+    if (seenQuickSlugs.has(rel.routeSlug)) continue
+    seenQuickSlugs.add(rel.routeSlug)
+    quickCorridors.push({
+      routeSlug: rel.routeSlug,
+      originCode: rel.originCode,
+      destCode: rel.destCode,
+      originCityName: rel.originCityName,
+      destCityName: rel.destCityName,
+      lowestAdultPkr: rel.lowestAdultPkr,
+    })
+    if (quickCorridors.length >= 5) break
+  }
+
+  const primaryPhoneDisplay = formatPkPhoneDisplay(company.primaryWhatsapp)
+  const primaryTelHref = toTelHref(company.primaryWhatsapp)
+  const corridorWaHref = toWaMeUrl(
+    company.primaryWhatsapp,
+    `Assalam o Alaikum, I would like to inquire about ${corridor.originCityName} (${corridor.originCode}) to ${corridor.destCityName} (${corridor.destCode}) group flight seats.`
+  )
 
   const corridorFaqs = [
     {
@@ -385,6 +386,289 @@ export default async function GroupTicketCorridorPage({
       question: `Can I pair ${corridor.originCityName} to ${corridor.destCityName} flights with a Land-Only Umrah package or e-visa?`,
       answer:
         "Yes. You can reserve confirmed seats on this corridor online and pair them with our Land-Only Umrah hotel packages or standalone 5-pillar Custom Umrah Builder from Lahore.",
+    },
+  ]
+
+  const insightTabs: CorridorInsightTabItem[] = [
+    ...(priceByAirline.length > 0
+      ? [
+          {
+            id: "by-airline",
+            label: "Fares by Airline",
+            badge: String(priceByAirline.length),
+            content: (
+              <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                <ResponsiveDataTable
+                  caption={`Airline price comparison for ${corridor.originCityName} to ${corridor.destCityName}`}
+                >
+                  <ResponsiveTableHeader className="bg-secondary/40">
+                    <ResponsiveTableRow className="border-border hover:bg-secondary/40">
+                      <ResponsiveTableHead className="md:py-3">
+                        Airline
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead className="md:px-3 md:py-3">
+                        Typical Baggage
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead
+                        align="right"
+                        className="md:px-3 md:py-3"
+                      >
+                        Active Blocks
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead align="right" className="md:py-3">
+                        Lowest Adult PKR
+                      </ResponsiveTableHead>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody>
+                    {priceByAirline.map((row) => {
+                      const { shortName, displayLabel } = formatAirlineWithIata(
+                        row.airlineName,
+                        row.airlineIata
+                      )
+                      return (
+                        <ResponsiveTableRow
+                          key={`${row.airlineName}-${row.airlineIata ?? ""}`}
+                          className="border-border hover:bg-secondary/40"
+                        >
+                          <ResponsiveDataCell isRowHeader>
+                            <div className="flex items-center gap-2.5">
+                              <AirlineLogo
+                                iataCode={row.airlineIata}
+                                airlineName={shortName}
+                                size="xs"
+                              />
+                              <span>{displayLabel}</span>
+                            </div>
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Typical Baggage"
+                            mobileLayout="inline"
+                            className="md:px-3 md:py-3"
+                            valueClassName="text-xs text-muted-foreground"
+                          >
+                            {formatCorridorBaggageText(row.baggageSummary)}
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Active Blocks"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:px-3 md:py-3"
+                            valueClassName="font-mono text-xs tabular-nums"
+                          >
+                            {row.flightsCount}
+                          </ResponsiveDataCell>
+                          <ResponsiveDataCell
+                            label="Lowest Adult PKR"
+                            mobileLayout="inline"
+                            align="right"
+                            className="md:py-3"
+                            valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
+                          >
+                            {row.lowestAdultPkr > 0
+                              ? formatPkr(row.lowestAdultPkr)
+                              : "On Request"}
+                          </ResponsiveDataCell>
+                        </ResponsiveTableRow>
+                      )
+                    })}
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(priceByDate.length > 0
+      ? [
+          {
+            id: "by-date",
+            label: "Fares by Date",
+            badge: String(priceByDate.length),
+            content: (
+              <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                <ResponsiveDataTable
+                  caption={`Ticket price by departure date for ${corridor.originCode} to ${corridor.destCode}`}
+                >
+                  <ResponsiveTableHeader className="bg-secondary/40">
+                    <ResponsiveTableRow className="border-border hover:bg-secondary/40">
+                      <ResponsiveTableHead className="md:py-3">
+                        Departure Date
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead
+                        align="right"
+                        className="md:px-3 md:py-3"
+                      >
+                        Blocks
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead
+                        align="right"
+                        className="md:px-3 md:py-3"
+                      >
+                        Open Seats
+                      </ResponsiveTableHead>
+                      <ResponsiveTableHead align="right" className="md:py-3">
+                        Lowest Adult PKR
+                      </ResponsiveTableHead>
+                    </ResponsiveTableRow>
+                  </ResponsiveTableHeader>
+                  <ResponsiveTableBody
+                    initialRows={8}
+                    mobileItemLabel="departure dates"
+                  >
+                    {priceByDate.map((row) => (
+                      <ResponsiveTableRow
+                        key={row.date}
+                        className="border-border hover:bg-secondary/40"
+                      >
+                        <ResponsiveDataCell
+                          isRowHeader
+                          className="tabular-nums"
+                        >
+                          <span className="inline-flex flex-wrap items-center gap-2">
+                            <span className="font-mono whitespace-nowrap">
+                              {formatIsoDateLabel(row.date)}
+                            </span>
+                            {row.isCheapest ? (
+                              <Badge className="bg-status-success-bg text-status-success">
+                                Best Fare
+                              </Badge>
+                            ) : null}
+                          </span>
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Blocks"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-3"
+                          valueClassName="font-mono text-xs tabular-nums"
+                        >
+                          {row.flightsCount}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Open Seats"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:px-3 md:py-3"
+                          valueClassName="font-mono text-xs tabular-nums"
+                        >
+                          {row.seatsCount}
+                        </ResponsiveDataCell>
+                        <ResponsiveDataCell
+                          label="Lowest Adult PKR"
+                          mobileLayout="inline"
+                          align="right"
+                          className="md:py-3"
+                          valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
+                        >
+                          {row.lowestAdultPkr > 0
+                            ? formatPkr(row.lowestAdultPkr)
+                            : "On Request"}
+                        </ResponsiveDataCell>
+                      </ResponsiveTableRow>
+                    ))}
+                  </ResponsiveTableBody>
+                </ResponsiveDataTable>
+              </div>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "baggage-rules",
+      label: isSaudiCorridor ? "Baggage & 5L Zamzam" : "Baggage & PNR Rules",
+      content: (
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <ResponsiveDataTable
+            className="md:min-w-[680px]"
+            caption={`Carrier baggage, meals, 5L Zamzam, and fixed group PNR rules for ${corridor.originCode} to ${corridor.destCode}`}
+          >
+            <ResponsiveTableHeader className="bg-secondary/40">
+              <ResponsiveTableRow className="border-border hover:bg-secondary/40">
+                <ResponsiveTableHead className="md:py-3">
+                  Carrier Tier
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="md:px-3 md:py-3">
+                  Airlines
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="md:px-3 md:py-3">
+                  Allowance
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="md:px-3 md:py-3">
+                  Meals &amp; Zamzam
+                </ResponsiveTableHead>
+                <ResponsiveTableHead className="md:py-3">
+                  Group PNR Rule
+                </ResponsiveTableHead>
+              </ResponsiveTableRow>
+            </ResponsiveTableHeader>
+            <ResponsiveTableBody>
+              {carrierRows.map((row) => (
+                <ResponsiveTableRow
+                  key={row.tier}
+                  className="border-border hover:bg-secondary/40"
+                >
+                  <ResponsiveDataCell isRowHeader>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="text-xs font-bold text-primary sm:text-sm">
+                        {row.tier}
+                      </span>
+                      {row.badgeTone === "success" ? (
+                        <Badge className="h-auto bg-status-success-bg px-2 py-0.5 text-xs font-semibold text-status-success">
+                          {row.badgeLabel}
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="h-auto border-gold-border bg-background px-2 py-0.5 text-xs font-semibold text-gold-text"
+                        >
+                          {row.badgeLabel}
+                        </Badge>
+                      )}
+                    </div>
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Airlines"
+                    mobileLayout="stacked"
+                    className="md:px-3"
+                    valueClassName="text-xs font-semibold text-foreground"
+                  >
+                    {row.carriers}
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Allowance"
+                    mobileLayout="stacked"
+                    className="md:px-3"
+                    valueClassName="font-mono text-xs tabular-nums"
+                  >
+                    <span className="block font-bold text-primary">
+                      {row.checkedBaggage}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      + {row.cabinBaggage}
+                    </span>
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Meals & Zamzam"
+                    mobileLayout="stacked"
+                    className="md:px-3"
+                    valueClassName="text-xs leading-relaxed text-muted-foreground"
+                  >
+                    {row.mealsAndZamzam}
+                  </ResponsiveDataCell>
+                  <ResponsiveDataCell
+                    label="Group PNR Rule"
+                    mobileLayout="stacked"
+                    valueClassName="font-mono text-xs text-muted-foreground tabular-nums"
+                  >
+                    {row.pnrRule}
+                  </ResponsiveDataCell>
+                </ResponsiveTableRow>
+              ))}
+            </ResponsiveTableBody>
+          </ResponsiveDataTable>
+        </div>
+      ),
     },
   ]
 
@@ -430,604 +714,153 @@ export default async function GroupTicketCorridorPage({
       <JsonLd data={jsonLdGraphs} />
 
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <h1 className="sr-only">
-          {corridor.originCityName} to {corridor.destCityName} Flights (
-          {corridor.originCode} to {corridor.destCode})
-        </h1>
+        <PublicPageHeader
+          container="inline"
+          topSlot={
+            <Link
+              href="/group-tickets"
+              className="inline-flex min-h-8 w-fit items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+            >
+              <ArrowLeft
+                className="size-3.5 text-gold-text"
+                aria-hidden="true"
+              />
+              <span>All Group Air Tickets</span>
+            </Link>
+          }
+          title={`${corridor.originCityName} to ${corridor.destCityName} Flights (${corridor.originCode} to ${corridor.destCode})`}
+          description={`Confirmed group airfare blocks from ${corridor.originAirportName} to ${corridor.destAirportName} in PKR.`}
+          arabicText={BRAND_ARABIC_NAME}
+        />
 
-        {/* Filtered Route Flight Explorer (Results-First Above the Fold) */}
+        {/* Filtered Route Flight Explorer (Sticky Left Filter Rail + Flight Cards Feed) */}
         <div id="route-flights-explorer">
           <GroupTicketsExplorer
             tickets={tickets}
             agencyWhatsapp={company.primaryWhatsapp}
             lockedOrigin={corridor.originCode}
             lockedDestination={corridor.destCode}
+            quickCorridors={quickCorridors}
           />
         </div>
 
-        {/* 4 Corridor KPI Stat Cards */}
-        <section
-          aria-label="Route corridor summary figures"
-          className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
-        >
-          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
-            <span className="block text-xs font-medium text-muted-foreground">
-              Lowest Adult Fare
-            </span>
-            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
-              {lowestRateLabel}
-            </span>
-          </Card>
-          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
-            <span className="block text-xs font-medium text-muted-foreground">
-              Confirmed Flight Blocks
-            </span>
-            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
-              {stats.flightBlocksCount}
-            </span>
-          </Card>
-          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
-            <span className="block text-xs font-medium text-muted-foreground">
-              Total Open Seats
-            </span>
-            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
-              {stats.totalOpenSeats}
-            </span>
-          </Card>
-          <Card className="min-w-0 gap-1.5 rounded-2xl border border-border px-3.5 py-4 shadow-xs ring-0 sm:px-5 sm:py-5">
-            <span className="block text-xs font-medium text-muted-foreground">
-              Operating Airlines
-            </span>
-            <span className="block font-mono text-base font-bold text-primary tabular-nums sm:text-2xl">
-              {stats.airlinesCount}
-            </span>
-          </Card>
-        </section>
-
-        {/* 2-Column Fare Intelligence Tables */}
-        {priceByDate.length > 0 || priceByAirline.length > 0 ? (
-          <HaramainSectionReveal>
-            <section
-              aria-labelledby="corridor-fare-intel-heading"
-              className="grid grid-cols-1 gap-6 lg:grid-cols-2"
-            >
-              <h2 id="corridor-fare-intel-heading" className="sr-only">
-                {corridor.originCityName} to {corridor.destCityName} Fare
-                Breakdown by Date and Airline
-              </h2>
-
-              {/* Ticket Price by Date */}
-              <Card className="min-w-0 gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
-                <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
-                  <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
-                    Ticket Price by Date ({corridor.originCode} to{" "}
-                    {corridor.destCode})
-                  </h3>
-                </CardHeader>
-                <ResponsiveDataTable
-                  caption={`Ticket price by departure date for ${corridor.originCode} to ${corridor.destCode}`}
-                >
-                  <ResponsiveTableHeader className="bg-secondary/40">
-                    <ResponsiveTableRow className="border-border hover:bg-secondary/40">
-                      <ResponsiveTableHead className="md:py-2.5">
-                        Departure Date
-                      </ResponsiveTableHead>
-                      <ResponsiveTableHead
-                        align="right"
-                        className="md:px-3 md:py-2.5"
-                      >
-                        Blocks
-                      </ResponsiveTableHead>
-                      <ResponsiveTableHead
-                        align="right"
-                        className="md:px-3 md:py-2.5"
-                      >
-                        Open Seats
-                      </ResponsiveTableHead>
-                      <ResponsiveTableHead align="right" className="md:py-2.5">
-                        Lowest Adult PKR
-                      </ResponsiveTableHead>
-                    </ResponsiveTableRow>
-                  </ResponsiveTableHeader>
-                  <ResponsiveTableBody
-                    mobileInitialRows={8}
-                    mobileItemLabel="departure dates"
-                  >
-                    {priceByDate.length === 0 ? (
-                      <ResponsiveTableRow className="border-border hover:bg-transparent">
-                        <td
-                          colSpan={4}
-                          className="block px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground md:table-cell"
-                        >
-                          No dated blocks currently open.
-                        </td>
-                      </ResponsiveTableRow>
-                    ) : (
-                      priceByDate.map((row) => (
-                        <ResponsiveTableRow
-                          key={row.date}
-                          className="border-border hover:bg-secondary/40"
-                        >
-                          <ResponsiveDataCell
-                            isRowHeader
-                            className="tabular-nums"
-                          >
-                            <span className="inline-flex flex-wrap items-center gap-2">
-                              <span className="font-mono whitespace-nowrap">
-                                {formatIsoDateLabel(row.date)}
-                              </span>
-                              {row.isCheapest ? (
-                                <Badge className="bg-status-success-bg text-status-success">
-                                  Cheapest
-                                </Badge>
-                              ) : null}
-                            </span>
-                          </ResponsiveDataCell>
-                          <ResponsiveDataCell
-                            label="Blocks"
-                            mobileLayout="inline"
-                            align="right"
-                            className="md:px-3 md:py-3"
-                            valueClassName="font-mono text-xs tabular-nums"
-                          >
-                            {row.flightsCount}
-                          </ResponsiveDataCell>
-                          <ResponsiveDataCell
-                            label="Open Seats"
-                            mobileLayout="inline"
-                            align="right"
-                            className="md:px-3 md:py-3"
-                            valueClassName="font-mono text-xs tabular-nums"
-                          >
-                            {row.seatsCount}
-                          </ResponsiveDataCell>
-                          <ResponsiveDataCell
-                            label="Lowest Adult PKR"
-                            mobileLayout="inline"
-                            align="right"
-                            className="md:py-3"
-                            valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
-                          >
-                            {row.lowestAdultPkr > 0
-                              ? formatPkr(row.lowestAdultPkr)
-                              : "On Request"}
-                          </ResponsiveDataCell>
-                        </ResponsiveTableRow>
-                      ))
-                    )}
-                  </ResponsiveTableBody>
-                </ResponsiveDataTable>
-              </Card>
-
-              {/* Price by Airline */}
-              <Card className="min-w-0 gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
-                <CardHeader className="border-b border-border bg-secondary/65 px-5 py-4">
-                  <h3 className="text-lg font-bold tracking-[-0.02em] text-primary">
-                    Price by Airline ({corridor.originCityName} to{" "}
-                    {corridor.destCityName})
-                  </h3>
-                </CardHeader>
-                <ResponsiveDataTable
-                  caption={`Airline price comparison for ${corridor.originCityName} to ${corridor.destCityName}`}
-                >
-                  <ResponsiveTableHeader className="bg-secondary/40">
-                    <ResponsiveTableRow className="border-border hover:bg-secondary/40">
-                      <ResponsiveTableHead className="md:py-2.5">
-                        Airline
-                      </ResponsiveTableHead>
-                      <ResponsiveTableHead className="md:px-3 md:py-2.5">
-                        Baggage
-                      </ResponsiveTableHead>
-                      <ResponsiveTableHead
-                        align="right"
-                        className="md:px-3 md:py-2.5"
-                      >
-                        Blocks
-                      </ResponsiveTableHead>
-                      <ResponsiveTableHead align="right" className="md:py-2.5">
-                        Lowest Adult PKR
-                      </ResponsiveTableHead>
-                    </ResponsiveTableRow>
-                  </ResponsiveTableHeader>
-                  <ResponsiveTableBody>
-                    {priceByAirline.length === 0 ? (
-                      <ResponsiveTableRow className="border-border hover:bg-transparent">
-                        <td
-                          colSpan={4}
-                          className="block px-4 py-5 text-center text-xs whitespace-normal text-muted-foreground md:table-cell"
-                        >
-                          Carrier fares confirmed on request.
-                        </td>
-                      </ResponsiveTableRow>
-                    ) : (
-                      priceByAirline.map((row) => {
-                        const { shortName, displayLabel } =
-                          formatAirlineWithIata(
-                            row.airlineName,
-                            row.airlineIata
-                          )
-                        return (
-                          <ResponsiveTableRow
-                            key={`${row.airlineName}-${row.airlineIata ?? ""}`}
-                            className="border-border hover:bg-secondary/40"
-                          >
-                            <ResponsiveDataCell isRowHeader>
-                              <div className="flex items-center gap-2.5">
-                                <AirlineLogo
-                                  iataCode={row.airlineIata}
-                                  airlineName={shortName}
-                                  size="xs"
-                                />
-                                <span>{displayLabel}</span>
-                              </div>
-                            </ResponsiveDataCell>
-                            <ResponsiveDataCell
-                              label="Baggage"
-                              mobileLayout="inline"
-                              className="md:px-3 md:py-3"
-                              valueClassName="text-xs text-muted-foreground"
-                            >
-                              {row.baggageSummary || "Standard Baggage"}
-                            </ResponsiveDataCell>
-                            <ResponsiveDataCell
-                              label="Blocks"
-                              mobileLayout="inline"
-                              align="right"
-                              className="md:px-3 md:py-3"
-                              valueClassName="font-mono text-xs tabular-nums"
-                            >
-                              {row.flightsCount}
-                            </ResponsiveDataCell>
-                            <ResponsiveDataCell
-                              label="Lowest Adult PKR"
-                              mobileLayout="inline"
-                              align="right"
-                              className="md:py-3"
-                              valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
-                            >
-                              {row.lowestAdultPkr > 0
-                                ? formatPkr(row.lowestAdultPkr)
-                                : "On Request"}
-                            </ResponsiveDataCell>
-                          </ResponsiveTableRow>
-                        )
-                      })
-                    )}
-                  </ResponsiveTableBody>
-                </ResponsiveDataTable>
-              </Card>
-            </section>
-          </HaramainSectionReveal>
-        ) : null}
-
-        {/* Full Corridor Flight Schedule Table */}
-        {tickets.length > 0 ? (
+        {/* Compact 3-Tab Route Fare & Baggage Breakdown (100% SSR-Mounted for Google Featured Snippets) */}
+        <HaramainSectionReveal>
           <section
-            aria-labelledby="corridor-full-schedule-heading"
-            className="flex flex-col gap-4"
+            aria-labelledby="corridor-fare-intel-heading"
+            className="flex flex-col gap-4 border-t border-border/70 pt-8"
           >
-            <h2
-              id="corridor-full-schedule-heading"
-              className="text-2xl font-bold tracking-[-0.02em] text-primary"
-            >
-              Full {corridor.originCityName} to {corridor.destCityName} Flight
-              Schedule
-            </h2>
-            <Card className="gap-0 rounded-2xl border border-border py-0 shadow-xs ring-0">
-              <ResponsiveDataTable
-                className="md:min-w-[740px]"
-                caption={`Full ${corridor.originCityName} to ${corridor.destCityName} flight schedule and live PKR tariffs`}
-              >
-                <ResponsiveTableHeader>
-                  <ResponsiveTableRow className="border-border hover:bg-secondary">
-                    <ResponsiveTableHead>Airline</ResponsiveTableHead>
-                    <ResponsiveTableHead className="md:px-3">
-                      Flight #
-                    </ResponsiveTableHead>
-                    <ResponsiveTableHead className="md:px-3">
-                      Outbound
-                    </ResponsiveTableHead>
-                    <ResponsiveTableHead className="md:px-3">
-                      Return / Trip
-                    </ResponsiveTableHead>
-                    <ResponsiveTableHead className="md:px-3">
-                      Baggage
-                    </ResponsiveTableHead>
-                    <ResponsiveTableHead align="right" className="md:px-3">
-                      Seats
-                    </ResponsiveTableHead>
-                    <ResponsiveTableHead align="right">
-                      Adult PKR
-                    </ResponsiveTableHead>
-                  </ResponsiveTableRow>
-                </ResponsiveTableHeader>
-                <ResponsiveTableBody
-                  mobileInitialRows={8}
-                  mobileItemLabel="scheduled flights"
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+              <div className="flex flex-col gap-1">
+                <h2
+                  id="corridor-fare-intel-heading"
+                  className="font-heading text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl"
                 >
-                  {tickets.map((ticket) => {
-                    const { shortName, displayLabel } = formatAirlineWithIata(
-                      ticket.airline?.name ?? ticket.airlineNameSnapshot,
-                      ticket.airline?.iataCode
-                    )
-                    return (
-                      <ResponsiveTableRow
-                        key={ticket.id}
-                        className="border-border hover:bg-secondary/40"
-                      >
-                        <ResponsiveDataCell isRowHeader>
-                          <div className="flex items-center gap-2.5">
-                            <AirlineLogo
-                              iataCode={ticket.airline?.iataCode}
-                              airlineName={shortName}
-                              logoUrl={ticket.airline?.logoUrl}
-                              size="xs"
-                            />
-                            <span>{displayLabel}</span>
-                          </div>
-                        </ResponsiveDataCell>
-                        <ResponsiveDataCell
-                          label="Flight #"
-                          mobileLayout="inline"
-                          className="md:px-3 md:py-3"
-                          valueClassName="font-mono text-xs font-semibold text-primary tabular-nums"
-                        >
-                          {ticket.outboundFlightNumber}
-                        </ResponsiveDataCell>
-                        <ResponsiveDataCell
-                          label="Outbound"
-                          mobileLayout="inline"
-                          className="md:px-3 md:py-3"
-                          valueClassName="font-mono text-xs tabular-nums"
-                        >
-                          {formatIsoDateLabel(ticket.outboundDate)}
-                          {ticket.outboundTime ? ` ${ticket.outboundTime}` : ""}
-                        </ResponsiveDataCell>
-                        <ResponsiveDataCell
-                          label="Return / Trip"
-                          mobileLayout="inline"
-                          className="md:px-3 md:py-3"
-                          valueClassName="font-mono text-xs tabular-nums"
-                        >
-                          {ticket.isRoundTrip && ticket.returnDate
-                            ? `${formatIsoDateLabel(ticket.returnDate)}${ticket.returnTime ? ` ${ticket.returnTime}` : ""}`
-                            : "One-Way"}
-                        </ResponsiveDataCell>
-                        <ResponsiveDataCell
-                          label="Baggage"
-                          mobileLayout="inline"
-                          className="md:px-3 md:py-3"
-                          valueClassName="text-xs text-muted-foreground"
-                        >
-                          {ticket.baggageAllowance || "Standard Baggage"}
-                        </ResponsiveDataCell>
-                        <ResponsiveDataCell
-                          label="Seats"
-                          mobileLayout="inline"
-                          align="right"
-                          className="md:px-3 md:py-3"
-                          valueClassName="font-mono text-xs font-semibold tabular-nums"
-                        >
-                          {ticket.status === "sold_out" ||
-                          ticket.seatsRemaining <= 0
-                            ? "Sold Out"
-                            : ticket.seatsRemaining}
-                        </ResponsiveDataCell>
-                        <ResponsiveDataCell
-                          label="Adult PKR"
-                          mobileLayout="inline"
-                          align="right"
-                          className="md:py-3"
-                          valueClassName="font-mono text-xs font-bold text-primary tabular-nums"
-                        >
-                          {ticket.adultPricePkr > 0
-                            ? formatPkr(ticket.adultPricePkr)
-                            : "On Request"}
-                        </ResponsiveDataCell>
-                      </ResponsiveTableRow>
-                    )
-                  })}
-                </ResponsiveTableBody>
-              </ResponsiveDataTable>
-            </Card>
-          </section>
-        ) : null}
-
-        {/* Direct vs. Flag Carrier Baggage, 5L Zamzam & Fixed Group PNR Guide */}
-        <section
-          aria-labelledby="corridor-baggage-zamzam-heading"
-          className="flex flex-col gap-5"
-        >
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-start gap-2">
-              <Luggage
-                className="mt-1 size-5 shrink-0 text-gold-text"
-                aria-hidden="true"
-              />
-              <h2
-                id="corridor-baggage-zamzam-heading"
-                className="text-2xl font-bold tracking-[-0.02em] text-primary"
-              >
-                {baggageGuide.heading}
-              </h2>
-            </div>
-            <p className="max-w-4xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
-              {baggageGuide.intro}
-            </p>
-          </div>
-
-          <Card className="gap-0 rounded-2xl border border-border bg-card py-0 shadow-xs ring-0">
-            <ResponsiveDataTable
-              className="md:min-w-[720px]"
-              caption={baggageGuide.tableCaption}
-            >
-              <ResponsiveTableHeader className="bg-secondary/40">
-                <ResponsiveTableRow className="border-border hover:bg-secondary/40">
-                  <ResponsiveTableHead>Carrier Tier</ResponsiveTableHead>
-                  <ResponsiveTableHead className="md:px-3">
-                    Typical Airlines
-                  </ResponsiveTableHead>
-                  <ResponsiveTableHead className="md:px-3">
-                    Baggage Allowance
-                  </ResponsiveTableHead>
-                  <ResponsiveTableHead className="md:px-3">
-                    Meals &amp; 5L Zamzam
-                  </ResponsiveTableHead>
-                  <ResponsiveTableHead>Group PNR Rules</ResponsiveTableHead>
-                </ResponsiveTableRow>
-              </ResponsiveTableHeader>
-              <ResponsiveTableBody>
-                {baggageGuide.rows.map((row) => (
-                  <ResponsiveTableRow
-                    key={row.tier}
-                    className="border-border hover:bg-secondary/40"
-                  >
-                    <ResponsiveDataCell isRowHeader>
-                      <div className="flex flex-col items-start gap-1.5">
-                        <span className="text-sm font-bold text-primary">
-                          {row.tier}
-                        </span>
-                        {row.badgeTone === "success" ? (
-                          <Badge className="h-auto bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success">
-                            {row.badgeLabel}
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className="h-auto border-gold-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-gold-text"
-                          >
-                            {row.badgeLabel}
-                          </Badge>
-                        )}
-                      </div>
-                    </ResponsiveDataCell>
-                    <ResponsiveDataCell
-                      label="Typical Airlines"
-                      mobileLayout="stacked"
-                      className="md:px-3"
-                      valueClassName="text-xs font-semibold text-foreground"
-                    >
-                      {row.carriers}
-                    </ResponsiveDataCell>
-                    <ResponsiveDataCell
-                      label="Baggage Allowance"
-                      mobileLayout="stacked"
-                      className="md:px-3"
-                      valueClassName="font-mono text-xs tabular-nums"
-                    >
-                      <span className="block font-bold text-primary">
-                        {row.checkedBaggage}
-                      </span>
-                      <span className="block text-muted-foreground">
-                        + {row.cabinBaggage}
-                      </span>
-                    </ResponsiveDataCell>
-                    <ResponsiveDataCell
-                      label="Meals & 5L Zamzam"
-                      mobileLayout="stacked"
-                      className="md:px-3"
-                      valueClassName="text-xs leading-relaxed text-muted-foreground"
-                    >
-                      {row.mealsAndZamzam}
-                    </ResponsiveDataCell>
-                    <ResponsiveDataCell
-                      label="Group PNR Rules"
-                      mobileLayout="stacked"
-                      valueClassName="font-mono text-xs text-muted-foreground tabular-nums"
-                    >
-                      {row.pnrRule}
-                    </ResponsiveDataCell>
-                  </ResponsiveTableRow>
-                ))}
-              </ResponsiveTableBody>
-            </ResponsiveDataTable>
-          </Card>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-surface p-5">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-start gap-2">
-                  <CalendarRange
-                    className="mt-1 size-4 shrink-0 text-gold-text"
-                    aria-hidden="true"
-                  />
-                  <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
-                    {baggageGuide.pnrRulesTitle}
-                  </h3>
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground tabular-nums sm:text-sm">
-                  {baggageGuide.pnrRulesBody}
+                  {corridor.originCityName} ({corridor.originCode}) to{" "}
+                  {corridor.destCityName} ({corridor.destCode}) Fare &amp;
+                  Baggage Summary
+                </h2>
+                <p className="text-xs text-muted-foreground sm:text-sm">
+                  Published adult group fares, carrier baggage limits, and fixed
+                  PNR rules on this route.
                 </p>
               </div>
-              <Link
-                href="/custom-umrah"
-                className="inline-flex min-h-10 w-fit items-center gap-1.5 rounded-xl border border-primary/30 bg-card px-4 py-2 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
-              >
-                <span>Pair with Custom Umrah Visa &amp; Hotels</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
+
+              <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                <div className="flex items-baseline gap-1.5">
+                  <dt className="text-muted-foreground">From</dt>
+                  <dd className="font-mono font-bold text-primary tabular-nums">
+                    {lowestRateLabel}
+                  </dd>
+                </div>
+                <div className="flex items-baseline gap-1.5 border-l border-border pl-4">
+                  <dt className="text-muted-foreground">Blocks</dt>
+                  <dd className="font-mono font-semibold text-foreground tabular-nums">
+                    {stats.flightBlocksCount}
+                  </dd>
+                </div>
+                <div className="flex items-baseline gap-1.5 border-l border-border pl-4">
+                  <dt className="text-muted-foreground">Open seats</dt>
+                  <dd className="font-mono font-semibold text-foreground tabular-nums">
+                    {stats.totalOpenSeats}
+                  </dd>
+                </div>
+                <div className="flex items-baseline gap-1.5 border-l border-border pl-4">
+                  <dt className="text-muted-foreground">Airlines</dt>
+                  <dd className="font-mono font-semibold text-foreground tabular-nums">
+                    {stats.airlinesCount}
+                  </dd>
+                </div>
+              </dl>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5">
-              <div className="flex items-start gap-2">
-                <ShieldCheck
-                  className="mt-1 size-4 shrink-0 text-gold-text"
-                  aria-hidden="true"
-                />
-                <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
-                  {baggageGuide.secondaryNoteTitle}
-                </h3>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground tabular-nums sm:text-sm">
-                {baggageGuide.secondaryNoteBody}
-              </p>
-            </div>
-          </div>
-        </section>
+            <CorridorInsightsTabs
+              ariaLabel={`${corridor.originCode} to ${corridor.destCode} fare and baggage tables`}
+              tabs={insightTabs}
+              defaultTabId={insightTabs[0]?.id}
+            />
+          </section>
+        </HaramainSectionReveal>
 
         {/* Corridor FAQs (1:1 DOM Parity with FAQPage JSON-LD) */}
         <section
           aria-labelledby="corridor-faq-heading"
-          className="flex flex-col gap-5"
+          className="border-t border-border/70 pt-8"
         >
-          <div className="flex items-start gap-2">
-            <HelpCircle
-              className="mt-1 size-5 shrink-0 text-gold-text"
-              aria-hidden="true"
-            />
-            <h2
-              id="corridor-faq-heading"
-              className="text-2xl font-bold tracking-[-0.02em] text-primary"
-            >
-              {corridor.originCityName} to {corridor.destCityName} Flight FAQs
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {corridorFaqs.map((item, idx) => (
-              <Card
-                key={item.question}
-                className={
-                  corridorFaqs.length % 2 === 1 &&
-                  idx === corridorFaqs.length - 1
-                    ? "gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0 md:col-span-2"
-                    : "gap-2 rounded-2xl border border-border px-5 py-5 shadow-xs ring-0"
-                }
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-24 lg:col-span-4">
+              <h2
+                id="corridor-faq-heading"
+                className="font-heading text-2xl font-bold tracking-[-0.02em] text-primary"
               >
-                <h3 className="text-base font-bold tracking-[-0.02em] text-primary">
-                  {item.question}
-                </h3>
-                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                  {item.answer}
-                </p>
-              </Card>
-            ))}
+                {corridor.originCityName} to {corridor.destCityName} Flight FAQs
+              </h2>
+              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                Need live {corridor.originCode} to {corridor.destCode} seat
+                holds, baggage verification, or Umrah e-visa pairing? Speak with
+                our Askari 10, Lahore Cantt ticketing desk.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={primaryTelHref}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 font-mono text-xs font-semibold text-primary tabular-nums transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                >
+                  <Phone
+                    className="size-3.5 text-gold-text"
+                    aria-hidden="true"
+                  />
+                  <span>{primaryPhoneDisplay}</span>
+                </a>
+
+                <a
+                  href={corridorWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-wa-surface="group_ticket_corridor_faq"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90 motion-reduce:transition-none"
+                >
+                  <MessageCircle className="size-3.5" aria-hidden="true" />
+                  <span>WhatsApp Desk</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="min-w-0 lg:col-span-8">
+              <FaqAccordionClient
+                faqs={corridorFaqs.map((item, idx) => ({
+                  id: `${corridor.routeSlug}-faq-${idx}`,
+                  question: item.question,
+                  answer: item.answer,
+                }))}
+              />
+            </div>
           </div>
         </section>
 
         {/* Cross-Route Internal Link Pills */}
         <section aria-labelledby="related-corridors-heading">
-          <Card className="gap-5 rounded-3xl border border-border px-6 py-6 shadow-xs ring-0 sm:px-8 sm:py-8">
+          <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 sm:p-8">
             <h2
               id="related-corridors-heading"
               className="text-xl font-bold tracking-[-0.02em] text-primary sm:text-2xl"
@@ -1049,7 +882,7 @@ export default async function GroupTicketCorridorPage({
 
               <Link
                 href="/group-tickets"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
               >
                 <span>All Group Air Corridors</span>
               </Link>
@@ -1058,7 +891,7 @@ export default async function GroupTicketCorridorPage({
                 <Link
                   key={rel.routeSlug}
                   href={`/group-tickets/${rel.routeSlug}`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary/75 px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   <span>
                     {rel.originCityName} to {rel.destCityName} (
@@ -1071,7 +904,7 @@ export default async function GroupTicketCorridorPage({
                 <Link
                   key={rel.routeSlug}
                   href={`/group-tickets/${rel.routeSlug}`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary/75 px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-85 motion-reduce:transition-none"
                 >
                   <span>
                     {rel.originCityName} to {rel.destCityName} (
@@ -1080,7 +913,7 @@ export default async function GroupTicketCorridorPage({
                 </Link>
               ))}
             </nav>
-          </Card>
+          </div>
         </section>
       </div>
     </div>

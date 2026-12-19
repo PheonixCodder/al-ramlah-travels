@@ -1,6 +1,7 @@
 import * as React from "react"
 import Link from "next/link"
 import {
+  ArrowLeft,
   ArrowRight,
   Bus,
   CheckCircle2,
@@ -11,7 +12,6 @@ import {
   ShieldCheck,
   Star,
 } from "lucide-react"
-import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
 import { ArabicText } from "@/components/public/arabic-text"
 import { HotelGalleryLightbox } from "@/components/public/hotel-gallery-lightbox"
 import { QuickHotelQuoteDrawer } from "@/components/public/quick-hotel-quote-drawer"
@@ -44,7 +44,11 @@ import {
   sanitizeGoogleMapsUrl,
 } from "@/lib/domain/hotel-canonical"
 import type { HotelDetailSpokeData } from "@/lib/seo/hotel-spokes"
-import { buildFaqPageJsonLd, JsonLd } from "@/lib/seo/json-ld"
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqPageJsonLd,
+  JsonLd,
+} from "@/lib/seo/json-ld"
 import { isEphemeralDateHashPackageSlug } from "@/lib/seo/slugs"
 
 export interface HotelDetailSpokeViewProps {
@@ -189,17 +193,24 @@ export function HotelDetailSpokeView({
     <div className="min-h-screen bg-background text-foreground">
       <JsonLd data={hotelJsonLd} />
       {faqJsonLd ? <JsonLd data={faqJsonLd} /> : null}
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { label: "Home", href: "/" },
+          { label: `${cityLabel} Hotels`, href: `/hotels/${city}` },
+          { label: displayName, href: data.canonicalPath },
+        ])}
+      />
 
       {/* 1-Band Flat Editorial Header */}
       <header className="border-b border-border bg-background">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <PublicBreadcrumbs
-            items={[
-              { label: "Home", href: "/" },
-              { label: `${cityLabel} Hotels`, href: `/hotels/${city}` },
-              { label: displayName, href: data.canonicalPath },
-            ]}
-          />
+          <Link
+            href={`/hotels/${city}`}
+            className="inline-flex min-h-8 w-fit items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+          >
+            <ArrowLeft className="size-3.5 text-gold-text" aria-hidden="true" />
+            <span>{cityLabel} Hotels</span>
+          </Link>
 
           <div
             className={
@@ -216,7 +227,7 @@ export function HotelDetailSpokeView({
               }
             >
               <div className="flex flex-col gap-2.5">
-                <h1 className="font-heading text-3xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-4xl">
+                <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-balance text-primary sm:text-3xl lg:text-4xl">
                   {displayName}
                 </h1>
 

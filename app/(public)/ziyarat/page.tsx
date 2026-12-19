@@ -2,7 +2,6 @@ import * as React from "react"
 import type { Metadata } from "next"
 import { ZIYARAT_HUB_METADATA_SPEC } from "@/components/seo/guides-ziyarat-data"
 import { GuidesZiyaratHubView } from "@/components/seo/guides-ziyarat-view"
-import { RelatedGuidesStrip } from "@/components/seo/related-guides-strip"
 import { buildPublicMetadata } from "@/lib/seo/metadata"
 import {
   getCachedCompanyInfo,
@@ -32,7 +31,6 @@ export default async function ZiyaratHubPage(): Promise<React.ReactElement> {
         vehicles={vehicles}
         companyInfo={companyInfo}
       />
-      <RelatedGuidesStrip spokeKey="ziyarat" />
     </div>
   )
 }

@@ -3,6 +3,7 @@
 import React, { useState } from "react"
 import dynamic from "next/dynamic"
 import { ArrowRight, ReceiptText } from "lucide-react"
+import { PublicPageHeader } from "@/components/public/public-page-header"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -30,6 +31,7 @@ import { ServicePillarToggles } from "./service-pillar-toggles"
 import { DatesAndTravellersBar } from "./dates-and-travellers-bar"
 import { CitySequenceModule } from "./city-sequence-module"
 import { LiveSummaryCard } from "./live-summary-card"
+import { BRAND_ARABIC_NAME } from "@/lib/constants/brand"
 
 function WizardStepSkeleton() {
   return (
@@ -119,7 +121,6 @@ function CustomJourneyWizardLayout({
   } = usePlanner()
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false)
 
-  const HeadingTag = headingLevel
   const sectionHeadingLevel: "h2" | "h3" = headingLevel === "h1" ? "h2" : "h3"
   const activeModeLabel = formatPresetModeLabel(presetMode)
   const hasNextStep =
@@ -130,20 +131,18 @@ function CustomJourneyWizardLayout({
   return (
     <section
       id="custom-journey"
-      className="w-full scroll-mt-20 pt-5 pb-24 sm:pt-7 lg:pb-12"
+      className="w-full scroll-mt-20 pt-6 pb-24 sm:pt-8 lg:pb-12"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="mb-4 text-center sm:mb-5 sm:text-left">
-          <HeadingTag className="font-heading text-2xl leading-snug font-extrabold tracking-tight text-primary sm:text-3xl lg:text-4xl">
-            Design Your Custom Umrah Pilgrimage
-          </HeadingTag>
-          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
-            Configure your bespoke sacred journey step-by-step across visas,
-            Pakistani &amp; international flights, Haram courtyard hotels,
-            private transport fleets, and historical ziyarat sanctuaries.
-          </p>
-        </div>
+        <PublicPageHeader
+          container="inline"
+          className="mb-6"
+          headingLevel={headingLevel}
+          title="Design Your Custom Umrah Pilgrimage"
+          description="Configure your bespoke sacred journey step-by-step across visas, flights, Haram courtyard hotels, private transport fleets, and Ziyarat sanctuaries."
+          arabicText={BRAND_ARABIC_NAME}
+        />
 
         {/* Main 2-Column Responsive Layout */}
         <div className="grid grid-cols-1 items-start gap-6 sm:gap-8 lg:grid-cols-12">

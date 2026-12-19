@@ -33,7 +33,6 @@ import TrackPage, {
   revalidate as trackRevalidate,
 } from "@/app/(public)/track/page"
 import UmrahPackageDetailPage from "@/app/(public)/umrah-packages/[slug]/page"
-import UmrahPackagesFromCityPage from "@/app/(public)/umrah-packages/from-[city]/page"
 import UmrahPackagesHubPage from "@/app/(public)/umrah-packages/page"
 import { PublicBreadcrumbs } from "@/components/layout/breadcrumbs"
 import {
@@ -78,7 +77,6 @@ const WEB_DIR = path.resolve(UNIT_DIR, "../..")
 
 const AC8_SLOPLINT_TARGETS = [
   "app/(public)/umrah-packages/page.tsx",
-  "app/(public)/umrah-packages/from-[city]",
   "app/(public)/umrah-packages/[slug]/page.tsx",
   "app/(public)/custom-umrah",
   "app/(public)/group-tickets",
@@ -510,25 +508,20 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
   })
 
   // covers: AC-4, AC-9
-  it("AC-4 & AC-9: renders identical HTML with Departure Readiness Summary across [slug] and from-[city] routes, empty catalog fallbacks, and 404 on unknown slugs", async () => {
-    const [slugElement, fromCityElement, hubElement] = await Promise.all([
+  it("AC-4 & AC-9: renders gateway Departure Readiness Summary on [slug] from-* routes, single <h1> on hub, empty catalog fallbacks, and 404 on unknown gateways/slugs", async () => {
+    const [slugElement, hubElement] = await Promise.all([
       UmrahPackageDetailPage({
         params: Promise.resolve({ slug: "from-lahore" }),
-      }),
-      UmrahPackagesFromCityPage({
-        params: Promise.resolve({ city: "lahore" }),
       }),
       UmrahPackagesHubPage(),
     ])
 
     const slugHtml = renderToStaticMarkup(slugElement)
-    const fromCityHtml = renderToStaticMarkup(fromCityElement)
     const hubHtml = renderToStaticMarkup(hubElement)
 
     expect(slugHtml).toContain("Departure Readiness Summary")
-    expect(fromCityHtml).toContain("Departure Readiness Summary")
     expect(slugHtml).toContain('href="/faq"')
-    expect(slugHtml).toBe(fromCityHtml)
+    expect((slugHtml.match(/<h1\b/gi) ?? []).length).toBe(1)
 
     expect((hubHtml.match(/<h1\b/gi) ?? []).length).toBe(1)
     expect(hubHtml).toContain('href="/custom-umrah?preset=complete_umrah"')
@@ -538,6 +531,12 @@ describe("Spec 0027: Secondary Public Hubs, Spokes & Shell Editorial Alignment",
     )
     expect(emptyTableHtml).toContain('tabindex="0"')
     expect(emptyTableHtml).toContain("<caption")
+
+    await expect(
+      UmrahPackageDetailPage({
+        params: Promise.resolve({ slug: "from-unknown-city" }),
+      })
+    ).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/)
 
     await expect(
       UmrahPackageDetailPage({

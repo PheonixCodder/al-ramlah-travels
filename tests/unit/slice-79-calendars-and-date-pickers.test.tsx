@@ -658,7 +658,6 @@ describe("Slice 79 (Spec 0059): Travel-Grade Calendars & Date Pickers", () => {
     const umrahSsrPages = [
       "app/(public)/umrah-packages/page.tsx",
       "app/(public)/umrah-packages/[slug]/page.tsx",
-      "app/(public)/umrah-packages/from-[city]/page.tsx",
       "app/(public)/umrah-packages/[slug]/[facet]/page.tsx",
     ] as const
     for (const relPage of umrahSsrPages) {

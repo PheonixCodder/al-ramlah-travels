@@ -22,6 +22,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { AirlineLogo } from "@/components/public/airline-logo"
 import { cn } from "@/lib/utils"
 import { usePlanner } from "./planner-context"
 import { formatDisplayDate } from "./planner-date-picker"
@@ -176,9 +177,7 @@ export function FlightPreferencesModule() {
                       Origin
                     </span>
                     <p className="text-xs font-bold text-primary sm:text-sm">
-                      {exitAirport === "MED"
-                        ? "Madinah (MED)"
-                        : "Jeddah (JED)"}
+                      {exitAirport === "MED" ? "Madinah (MED)" : "Jeddah (JED)"}
                     </p>
                   </div>
                   <ArrowRight
@@ -621,16 +620,24 @@ export function FlightPreferencesModule() {
                       )}
                     </div>
                   </div>
-                  <div>
-                    <p
-                      className={cn(
-                        "text-xs leading-snug font-bold tracking-tight transition-colors motion-reduce:transition-none sm:text-sm",
-                        isSelected ? "text-primary" : "text-foreground"
-                      )}
-                    >
-                      {airline.name}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-tight font-normal text-muted-foreground">
+                  <div className="w-full">
+                    <div className="flex items-center gap-2">
+                      <AirlineLogo
+                        iataCode={airline.iataCode}
+                        airlineName={airline.name}
+                        logoUrl={airline.logoUrl}
+                        size="xs"
+                      />
+                      <p
+                        className={cn(
+                          "min-w-0 flex-1 text-xs leading-snug font-bold tracking-tight transition-colors motion-reduce:transition-none sm:text-sm",
+                          isSelected ? "text-primary" : "text-foreground"
+                        )}
+                      >
+                        {airline.name}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-xs leading-tight font-normal text-muted-foreground">
                       {routeAvailability}
                     </p>
                   </div>

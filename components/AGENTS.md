@@ -12,7 +12,7 @@ Shared design system primitives (`ui/` on `shadcn` `base-nova`), shells and stat
 | [theme-provider.tsx](./theme-provider.tsx) | Single-theme light lock (`forcedTheme="light"`, `enableSystem={false}`) |
 | [motion/public-motion-provider.tsx](./motion/public-motion-provider.tsx) & [motion/haramain-reveal.tsx](./motion/haramain-reveal.tsx) | `<PublicMotionProvider>` (`Lenis` + `gsap.ticker` + `MotionConfig`), `shouldPreventLenisScroll`, `<HaramainSectionReveal>`, `<MotionPillIndicator>` |
 | [globals.css](../app/globals.css) | Tailwind v4 `@theme inline` tokens & `.never-dark` guard |
-| [public/arabic-text.tsx](./public/arabic-text.tsx), [public/public-page-hero.tsx](./public/public-page-hero.tsx) & [public/hero-slider.tsx](./public/hero-slider.tsx) | `<ArabicText>` (`lang="ar"`, `dir="rtl"`), `PublicPageHero`, & hybrid poster/video `HeroSlider` |
+| [public/arabic-text.tsx](./public/arabic-text.tsx), [public/public-page-header.tsx](./public/public-page-header.tsx), [public/public-page-hero.tsx](./public/public-page-hero.tsx) & [public/hero-slider.tsx](./public/hero-slider.tsx) | `<ArabicText>` (`lang="ar"`, `dir="rtl"`), unified `PublicPageHeader`, `PublicPageHero`, & hybrid poster/video `HeroSlider` |
 | [public/umrah-package-card.tsx](./public/umrah-package-card.tsx) & [public/umrah-packages-explorer.tsx](./public/umrah-packages-explorer.tsx) | Shared editorial `UmrahPackageCard` (`hotel.imageUrl` / editorial imagery) & filterable `UmrahPackagesExplorer` |
 | [layout/status-badge.tsx](./layout/status-badge.tsx) | `StatusBadge`, `AdminSlaProvider`, `<TabularPrice />` |
 | [planner/planner-context.tsx](./planner/planner-context.tsx) | Builder state, `sessionStorage` draft, `<Suspense><PlannerUrlHydrator /></Suspense>` |

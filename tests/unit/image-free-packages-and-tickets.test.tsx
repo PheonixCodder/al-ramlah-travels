@@ -378,7 +378,7 @@ describe("Spec 0032: 100% Image-Free Package Cards, Group Tickets Explorer & SEO
     expect(html).toContain("PKR 48,000")
     expect(html).toContain("PKR 98,500")
     expect(html).toContain("PKR 76,000")
-    expect(html).toContain("<table")
+    expect(html).not.toContain("Fare Matrix")
   })
 
   // covers: AC-8, AC-9
